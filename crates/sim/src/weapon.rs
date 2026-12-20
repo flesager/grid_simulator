@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The weapon's rules: the range of wavelengths a unit can fire, how wide
-//! the beam is at each, how fast the game runs, and what a frequency is in
-//! hertz. Game rules, shared by the simulation and every display.
+//! the beam is at each, and what a frequency is in hertz. Game rules,
+//! shared by the simulation and every display.
 
-use crate::{MIN_WAVELENGTH, SPEED};
+use crate::{MIN_WAVELENGTH, SPEED, TICKS_PER_SECOND};
 
-/// Rate the game runs at, in ticks per second. Times and frequencies the
-/// player sees (reloads, hertz) follow from it.
-pub const TICKS_PER_SECOND: f64 = 180.0;
 /// Peak value of a shot's source signal.
 pub const BURST_AMPLITUDE: f32 = 1.5;
 /// Oscillations per shot. The weapon reloads while they are emitted, so a

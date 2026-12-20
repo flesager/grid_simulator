@@ -24,7 +24,7 @@ const QUIET: f32 = 1e-4;
 
 /// The high channel of a field, and the per-cell envelopes over a
 /// rectangle of it (the part that is shown).
-pub struct Spectrum {
+pub(crate) struct Spectrum {
     high: WaveField,
     /// Wavelengths with all (shortest) and none (longest) of their shot in
     /// the high channel.
@@ -41,7 +41,7 @@ impl Spectrum {
     /// A spectrum for `field` (same size, borders and walls as it has now)
     /// for shots from `shortest` to `longest` wavelength, tracked over the
     /// `width` × `height` rectangle starting at field cell `origin`.
-    pub fn new(
+    pub(crate) fn new(
         field: &WaveField,
         (shortest, longest): (f32, f32),
         origin: (usize, usize),
@@ -78,19 +78,19 @@ impl Spectrum {
     }
 
     /// Mirrors a wall change made to the real field.
-    pub fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
+    pub(crate) fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
         self.high.set_wall(x, y, wall);
     }
 
     /// Mirrors a burst fired into the real field.
-    pub fn fire(&mut self, burst: Burst) {
+    pub(crate) fn fire(&mut self, burst: Burst) {
         let share = self.high_share(burst.wavelength());
         self.high.fire(Burst { amplitude: burst.amplitude * share, ..burst });
     }
 
     /// Advances the high channel by one tick, in step with `field` (call
     /// right after `field.step()`), and updates the envelopes.
-    pub fn step(&mut self, field: &WaveField) {
+    pub(crate) fn step(&mut self, field: &WaveField) {
         self.high.step();
         debug_assert_eq!(self.high.tick(), field.tick(), "spectrum out of step with its field");
         let (ox, oy) = self.origin;
@@ -112,7 +112,7 @@ impl Spectrum {
     /// Wavelength of the waves at a cell of the tracked rectangle: exact
     /// where one shot passes, a strength-weighted blend where several
     /// overlap. `None` where there is no wave.
-    pub fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
+    pub(crate) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
         let i = y * self.width + x;
         let (h, l) = (self.envelope_high[i], self.envelope_low[i]);
         let total = h + l;

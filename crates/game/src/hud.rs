@@ -8,7 +8,12 @@ use sim::weapon::{beam_angle_deg, frequency_hz};
 pub const AIM_LENGTH: f32 = 30.0;
 /// Opacity of the aim guide, drawn in the selected shot's color.
 pub const AIM_ALPHA: f32 = 0.6;
-/// Opacity of the dark outline under the aim guide and the reload arc.
+/// The player's cross and the reload arc: white.
+pub const PLAYER: [u8; 4] = [255, 255, 255, 255];
+pub const RELOAD: [u8; 4] = [255, 255, 255, 255];
+/// Dark outline under the aim guide and the reload arc, at this opacity:
+/// readable over any wave.
+pub const OUTLINE: [u8; 4] = [0, 0, 0, 255];
 pub const OUTLINE_ALPHA: f32 = 0.7;
 /// Radius of the reload arc around the player, in player radii.
 pub const RELOAD_RADIUS: f32 = 1.6;

@@ -3,22 +3,27 @@
 //! bursts at the selected wavelength.
 
 use game::colors;
-use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
+use game::hud::{self, AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
 use macroquad::prelude::*;
 use sim::MIN_WAVELENGTH;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, PLAYER_RADIUS};
-use sim::weapon::{MAX_SHOT_WAVELENGTH, TICKS_PER_SECOND, shot_wavelength};
+use sim::TICKS_PER_SECOND;
+use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
+use sim::weapon::{MAX_SHOT_WAVELENGTH, shot_wavelength};
 
 use crate::view::{FixedStep, GridImage, HUD_HEIGHT, Layout};
 
 /// Quick-select wavelengths (cells), from high to low frequency.
 const PRESETS: [f32; 4] = [10.0, 16.0, 24.0, 36.0];
 
-const PLAYER: Color = WHITE;
-/// Reload arc: white over a dark outline, readable over any wave.
-const RELOAD: Color = WHITE;
-/// Dark outline under the aim lines and the reload arc.
-const OUTLINE: Color = Color::new(0.0, 0.0, 0.0, OUTLINE_ALPHA);
+const PLAYER: Color = rgba(hud::PLAYER, 1.0);
+const RELOAD: Color = rgba(hud::RELOAD, 1.0);
+const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
+
+/// A shared color, at an opacity.
+const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
+    Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, alpha)
+}
+
 /// HUD wavelength bar: width in pixels.
 const SCALE_WIDTH: f32 = 170.0;
 
@@ -127,7 +132,7 @@ impl ArenaView {
         // reloading.
         let p = self.arena.player();
         let c = layout.grid_to_screen((p.x, p.y));
-        let arm = layout.cell * PLAYER_RADIUS;
+        let arm = layout.cell * UNIT_RADIUS;
         let thickness = (layout.cell * 0.6).max(2.0);
         draw_line(c.x - arm, c.y - arm, c.x + arm, c.y + arm, thickness, PLAYER);
         draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);

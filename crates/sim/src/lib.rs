@@ -8,5 +8,9 @@ mod wave;
 pub mod weapon;
 
 pub use sources::{Burst, Shape};
-pub use spectrum::Spectrum;
+use spectrum::Spectrum;
 pub use wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField};
+
+/// Rate the game runs at, in ticks per second. Times and frequencies the
+/// player sees (reloads, hertz, structure frequencies) follow from it.
+pub const TICKS_PER_SECOND: f64 = 180.0;

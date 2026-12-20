@@ -19,16 +19,12 @@
 use std::process::ExitCode;
 
 use game::colors;
-use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
+use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE, OUTLINE_ALPHA, PLAYER, RELOAD, RELOAD_RADIUS, shot_summary};
 use macroquad::texture::Image;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, PLAYER_RADIUS};
+use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
 use sim::weapon::shot_wavelength;
 
 const MAX_SCALE: usize = 8;
-/// Player, reload arc and outlines, as in the game.
-const PLAYER: [u8; 4] = [255, 255, 255, 255];
-const RELOAD: [u8; 4] = [255, 255, 255, 255];
-const OUTLINE: [u8; 4] = [0, 0, 0, 255];
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] \
                      [--move DX,DY] [--aim DX,DY] [--scale S]";
 
@@ -164,7 +160,7 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
     // The player's cross, as in the game: it fills the player's body.
     let p = arena.player();
     let (px, py) = (p.x * s as f32, p.y * s as f32);
-    let arm = PLAYER_RADIUS * s as f32;
+    let arm = UNIT_RADIUS * s as f32;
     let thickness = (s as i64 / 2).max(1);
     for d in -(arm as i64)..=arm as i64 {
         for t in 0..thickness {
