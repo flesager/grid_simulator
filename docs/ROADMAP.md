@@ -63,9 +63,16 @@ stays in the list with a state (stable indices); no overlapping structures;
 events in map coordinates; structures drawn over the grid (to shake and
 change color); a single place where waves are emitted.
 
-### V3: a squad
+### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.
+- Several unit types (user's decision; which ones is still open).
+- A map larger than the screen: the view follows the player and the map
+  scrolls around them (user's decision). The wave field covers the whole
+  map, so its cost grows with the map's area: a map four screens large
+  costs about four times as much (today 10% of a core for one screen).
+  Options when it gets heavy: spread the solver over several cores, or
+  simulate only a region around the player.
 - Shots from several units interfere: firing together can focus energy or
   steer a beam (phased array: delayed sources in a row tilt the wavefront;
   the beam shots already rely on the same principle).
@@ -103,6 +110,10 @@ Raised by the V1 review; to settle before or during V2.
 | Reviewer | `gameplay-reviewer` agent | Builds, tests, plays scripted scenarios, reviews code and UI from snapshots, reports | Edit the code |
 | Game designer | `game-designer` agent | Proposes mechanics, structure types, balancing, level ideas | Decide or validate |
 | Product owner | the user | Decides what goes in each version | |
+
+Balancing (damage, strengths, speeds) is tuned by playing, in several
+rounds, rather than fixed up front: tunable values are kept together and
+easy to change.
 
 Loop for each version: the developer builds it, the reviewer checks it,
 and the developer fixes the blocking issues. At the end of a version, the
