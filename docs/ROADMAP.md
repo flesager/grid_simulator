@@ -26,13 +26,34 @@ decoration.
 
 ### V2: resonance
 
-- Each structure has its own natural frequency and strength.
+Structure types (user's decision):
+
+| | Fixed | Mobile |
+|---|---|---|
+| **Breakable** | yes | yes |
+| **Unbreakable** | yes (scenery) | no |
+
+- The main split is breakable or not. Unbreakable structures are scenery:
+  they reflect waves and block movement, nothing more.
+- Fixed or mobile only says whether the position changes over time; a
+  mobile structure behaves like a fixed one otherwise.
+
+Resonance:
+
+- Each breakable structure has its own natural frequency and strength.
 - A structure is a damped oscillator driven by the wave field around it:
   it only builds up energy when the incoming frequency is close to its own.
   Past a threshold, it breaks (its wall cells disappear).
 - Visible feedback: the structure shakes and changes color as stress builds.
 - Test: sweep the frequencies and check that only the right band breaks a
   given structure.
+- Still to decide: how damage is counted (open question 1).
+
+Groundwork from the architecture review, before the resonance itself:
+resonance in its own module, testable on a small field; a broken structure
+stays in the list with a state (stable indices); no overlapping structures;
+events in map coordinates; structures drawn over the grid (to shake and
+change color); a single place where waves are emitted.
 
 ### V3: a squad
 
