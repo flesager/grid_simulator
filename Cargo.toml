@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/sim", "crates/game"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+# Optimize dependencies even in debug builds: keeps rendering fast while
+# our own crates still compile quickly with full debug info.
+[profile.dev.package."*"]
+opt-level = 3
+
+# The solver is the hot loop: unoptimized it can't keep up in real time.
+[profile.dev.package.sim]
+opt-level = 3

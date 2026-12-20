@@ -1,0 +1,8 @@
+[package]
+name = "sim"
+description = "Game simulation core: pure logic, no graphics dependencies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

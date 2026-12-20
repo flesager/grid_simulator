@@ -1,0 +1,11 @@
+[package]
+name = "game"
+description = "Game frontend: input, rendering, audio"
+default-run = "game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sim = { path = "../sim" }
+macroquad = "0.4"
