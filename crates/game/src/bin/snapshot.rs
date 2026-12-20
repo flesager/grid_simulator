@@ -11,6 +11,7 @@
 //!                       a press during a reload is lost, as in the game
 //!   --no-fire           do not fire at all
 //!   --move DX,DY        hold this movement direction the whole time
+//!   --aim DX,DY         aim in this direction (default 1,0: to the right)
 //!   --scale S           pixels per cell in the PNG, 1 to 8 (default 3)
 
 #[path = "../colors.rs"]
@@ -19,7 +20,7 @@ mod colors;
 use std::process::ExitCode;
 
 use macroquad::texture::Image;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, MAX_SHOT_WAVELENGTH, PLAYER_RADIUS};
+use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, MAX_SHOT_WAVELENGTH, PLAYER_RADIUS, beam_angle_deg};
 use sim::{MIN_WAVELENGTH, SPEED};
 
 /// Same rate as the game, to report frequencies in Hz.
@@ -27,8 +28,13 @@ const RATE: f32 = 180.0;
 const MAX_SCALE: usize = 8;
 const PLAYER: [u8; 4] = [255, 255, 255, 255];
 const RELOAD: [u8; 4] = [255, 230, 50, 255];
+/// Aim guide: white at 35% opacity, as in the game.
+const AIM: [u8; 4] = [255, 255, 255, 255];
+const AIM_ALPHA: f32 = 0.35;
+/// Length of the aim guide, in cells, as in the game.
+const AIM_LENGTH: f32 = 30.0;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[,T...]] [--no-fire] \
-                     [--move DX,DY] [--scale S]";
+                     [--move DX,DY] [--aim DX,DY] [--scale S]";
 
 struct Options {
     out: String,
@@ -36,12 +42,27 @@ struct Options {
     wavelength: f32,
     fire_at: Vec<u64>,
     move_dir: (f32, f32),
+    aim: (f32, f32),
     scale: usize,
 }
 
+/// Parses "DX,DY" into two finite numbers.
+fn pair(v: &str) -> Option<(f32, f32)> {
+    let (a, b) = v.split_once(',')?;
+    let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (a.is_finite() && b.is_finite()).then_some((a, b))
+}
+
 fn parse(args: &[String]) -> Result<Options, String> {
-    let mut opts =
-        Options { out: String::new(), ticks: 300, wavelength: 16.0, fire_at: vec![0], move_dir: (0.0, 0.0), scale: 3 };
+    let mut opts = Options {
+        out: String::new(),
+        ticks: 300,
+        wavelength: 16.0,
+        fire_at: vec![0],
+        move_dir: (0.0, 0.0),
+        aim: (1.0, 0.0),
+        scale: 3,
+    };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -56,11 +77,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 opts.fire_at =
                     list.split(',').map(|t| t.parse().map_err(|_| bad("--fire-at"))).collect::<Result<_, _>>()?;
             }
-            "--move" => {
-                let v = value("--move")?;
-                let (dx, dy) = v.split_once(',').ok_or(bad("--move"))?;
-                opts.move_dir = (dx.parse().map_err(|_| bad("--move"))?, dy.parse().map_err(|_| bad("--move"))?);
-            }
+            "--move" => opts.move_dir = pair(&value("--move")?).ok_or(bad("--move"))?,
+            "--aim" => opts.aim = pair(&value("--aim")?).filter(|&(x, y)| x != 0.0 || y != 0.0).ok_or(bad("--aim"))?,
             other if other.starts_with("--") => return Err(format!("unknown option {other}")),
             path if opts.out.is_empty() => opts.out = path.to_owned(),
             extra => return Err(format!("unexpected argument {extra}")),
@@ -74,9 +92,6 @@ fn parse(args: &[String]) -> Result<Options, String> {
     }
     if !opts.wavelength.is_finite() || opts.wavelength <= 0.0 {
         return Err("--wavelength must be a positive number".into());
-    }
-    if !opts.move_dir.0.is_finite() || !opts.move_dir.1.is_finite() {
-        return Err("--move needs two numbers".into());
     }
     Ok(opts)
 }
@@ -94,9 +109,19 @@ impl Canvas {
             self.pixels[y as usize * self.w + x as usize] = c;
         }
     }
+
+    /// Draws `c` over the pixel at `alpha` opacity.
+    fn blend(&mut self, x: i64, y: i64, c: [u8; 4], alpha: f32) {
+        if x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h {
+            let px = &mut self.pixels[y as usize * self.w + x as usize];
+            for k in 0..3 {
+                px[k] = (px[k] as f32 * (1.0 - alpha) + c[k] as f32 * alpha) as u8;
+            }
+        }
+    }
 }
 
-fn render(arena: &Arena, s: usize) -> Canvas {
+fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
     let (w, h) = (MAP_WIDTH * s, MAP_HEIGHT * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
     for cy in 0..MAP_HEIGHT {
@@ -119,6 +144,20 @@ fn render(arena: &Arena, s: usize) -> Canvas {
             canvas.put(px as i64 + d + t, py as i64 + d, PLAYER);
             canvas.put(px as i64 + d + t, py as i64 - d, PLAYER);
         }
+    }
+    // Aim guide: the edges of the beam, as in the game.
+    // Each pixel is blended once, however many samples land on it.
+    let mut guide = std::collections::BTreeSet::new();
+    for ((x0, y0), (x1, y1)) in arena.beam_guide(arena.aim(), wavelength, AIM_LENGTH) {
+        let steps = (AIM_LENGTH * s as f32 * 2.0) as usize;
+        for k in 0..=steps {
+            let t = k as f32 / steps as f32;
+            let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+            guide.insert(((x * s as f32) as i64, (y * s as f32) as i64));
+        }
+    }
+    for (x, y) in guide {
+        canvas.blend(x, y, AIM, AIM_ALPHA);
     }
     // Reload arc, clockwise from the top, as in the game.
     let reload = arena.reload_left();
@@ -151,10 +190,10 @@ fn main() -> ExitCode {
         let pressed = opts.fire_at.contains(&tick);
         let fired = pressed && arena.ready();
         shots += fired as u32;
-        arena.step(Input { move_dir: opts.move_dir, fire: pressed.then_some(wavelength) });
+        arena.step(Input { move_dir: opts.move_dir, fire: pressed.then_some(wavelength), aim: opts.aim });
     }
 
-    let canvas = render(&arena, opts.scale);
+    let canvas = render(&arena, opts.scale, wavelength);
     let mut image = Image::gen_image_color(canvas.w as u16, canvas.h as u16, macroquad::color::BLACK);
     // export_png flips rows (it expects GPU order), so hand it bottom-up rows.
     for (y, row) in canvas.pixels.chunks(canvas.w).enumerate() {
@@ -170,12 +209,15 @@ fn main() -> ExitCode {
         .fold(0.0f32, |m, (x, y)| m.max(arena.value(x, y).abs()));
     println!("wrote {} ({}x{})", opts.out, canvas.w, canvas.h);
     println!(
-        "tick {}  player ({:.1}, {:.1})  wavelength {:.0} cells ({:.1} Hz)",
+        "tick {}  player ({:.1}, {:.1})  aim ({:.2}, {:.2})  wavelength {:.0} cells ({:.1} Hz)  beam {:.0} deg",
         field.tick(),
         p.x,
         p.y,
+        arena.aim().0,
+        arena.aim().1,
         wavelength,
-        RATE * SPEED / wavelength
+        RATE * SPEED / wavelength,
+        beam_angle_deg(wavelength)
     );
     println!(
         "shots fired {shots} of {} presses  {}  bursts in flight {}",

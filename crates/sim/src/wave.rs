@@ -67,9 +67,16 @@ impl Emitter {
     }
 }
 
-/// A short wave packet fired from one cell: a few oscillations under a
-/// smooth (Hann) envelope, so it starts and stops without a jolt and its
-/// energy stays concentrated around one frequency.
+/// A short wave packet: a few oscillations under a smooth (Hann) envelope,
+/// so it starts and stops without a jolt and its energy stays concentrated
+/// around one frequency.
+///
+/// Without `aim`, it is a point source radiating all around. With `aim`, it
+/// is a beam: the source is a line `2 · aperture` cells wide across the aim,
+/// doubled by a second line one cell behind that cancels the backward wave.
+/// A source of a given width spreads its wave over an angle proportional to
+/// the wavelength (diffraction): long waves fan out, short ones go nearly
+/// straight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Burst {
     /// Column of the source cell.
@@ -83,13 +90,27 @@ pub struct Burst {
     /// Number of oscillations in the packet. More cycles: a longer packet
     /// with a purer frequency.
     pub cycles: f32,
+    /// Direction of the beam (any length, normalized when fired), or `None`
+    /// to radiate all around.
+    pub aim: Option<(f32, f32)>,
+    /// Half-width of a beam's source line, in cells (1/e of its Gaussian
+    /// taper). Wider: narrower beam.
+    pub aperture: f32,
 }
 
 impl Burst {
     /// A burst of amplitude 1 and 3 cycles; `wavelength` in cells, at least
     /// `MIN_WAVELENGTH`.
     pub fn new(x: usize, y: usize, wavelength: f32) -> Self {
-        Self { x, y, period: wavelength.max(MIN_WAVELENGTH) / SPEED, amplitude: 1.0, cycles: 3.0 }
+        Self {
+            x,
+            y,
+            period: wavelength.max(MIN_WAVELENGTH) / SPEED,
+            amplitude: 1.0,
+            cycles: 3.0,
+            aim: None,
+            aperture: 15.0,
+        }
     }
 
     /// Wavelength in cells.
@@ -112,6 +133,110 @@ impl Burst {
         let carrier = (age as f64 / period * TAU).sin();
         let envelope = 0.5 * (1.0 - (age as f64 / duration as f64 * TAU).cos());
         self.amplitude * (carrier * envelope) as f32
+    }
+
+    /// How long the burst drives the field, in ticks: a beam's back line
+    /// lags behind by `BEAM_LAG`.
+    fn lifetime(&self) -> u64 {
+        self.duration() + if self.aim.is_some() { BEAM_LAG } else { 0 }
+    }
+
+    /// Adds one tick of a beam's source to the field: a soft source (added
+    /// to the field, so waves cross it freely) on two lines across the aim.
+    /// The back line plays the front line's signal inverted and `BEAM_LAG`
+    /// ticks late: behind the burst the two cancel, ahead they add up.
+    ///
+    /// Each half of the lines grows from the center and stops at the first
+    /// wall, so a beam never starts on the far side of a wall.
+    fn drive_beam(&self, u: &mut [f32], wall: &[bool], width: usize, age: u64) {
+        let Some((ax, ay)) = self.aim else { return };
+        let len = ax.hypot(ay);
+        if !(len > 1e-6 && len.is_finite()) {
+            return;
+        }
+        let (dx, dy) = (ax / len, ay / len);
+        let (nx, ny) = (-dy, dx); // across the aim
+        let front = self.signal(age);
+        let back = if age >= BEAM_LAG { -self.signal(age - BEAM_LAG) } else { 0.0 };
+        if front == 0.0 && back == 0.0 {
+            return;
+        }
+        let gain = self.beam_gain();
+        let aperture = self.aperture.max(MIN_APERTURE);
+        let height = u.len() / width;
+        let (cx, cy) = (self.x as f32 + 0.5, self.y as f32 + 0.5);
+        let blocked = |x: f32, y: f32| {
+            let (x, y) = (x.floor(), y.floor());
+            x < 1.0 || y < 1.0 || x >= (width - 1) as f32 || y >= (height - 1) as f32 || {
+                wall[y as usize * width + x as usize]
+            }
+        };
+        // A source whose center is in a wall emits nothing, on either side.
+        if blocked(cx, cy) || blocked(cx - BEAM_SPACING * dx, cy - BEAM_SPACING * dy) {
+            return;
+        }
+        let reach = (BEAM_TAPER_REACH * aperture).ceil() as i32 * 2; // half-cell steps
+        for side in [1.0f32, -1.0] {
+            // The center point belongs to the first side only.
+            let first = if side > 0.0 { 0 } else { 1 };
+            for k in first..=reach {
+                let t = side * k as f32 * 0.5;
+                let (px, py) = (cx + t * nx, cy + t * ny);
+                let (bx, by) = (px - BEAM_SPACING * dx, py - BEAM_SPACING * dy);
+                if blocked(px, py) || blocked(bx, by) {
+                    break;
+                }
+                let taper = (-(t / aperture).powi(2)).exp() * 0.5 * gain;
+                splat(u, wall, width, height, px, py, taper * front);
+                splat(u, wall, width, height, bx, by, taper * back);
+            }
+        }
+    }
+
+    /// Scales a beam so that its strength on the axis matches `amplitude`
+    /// whatever the wavelength: the two lines reinforce each other less for
+    /// long waves, and a soft source drives long waves harder.
+    fn beam_gain(&self) -> f32 {
+        let wavelength = self.wavelength();
+        let pair = 2.0 * (std::f32::consts::PI * BEAM_SPACING * 2.0 / wavelength).sin();
+        let aperture = self.aperture.max(MIN_APERTURE);
+        self.amplitude * BEAM_DRIVE / (pair * aperture) * (MIN_WAVELENGTH / wavelength).powf(BEAM_LONG_WAVE_EXP)
+    }
+}
+
+/// Distance between a beam's two source lines, in cells, and the delay
+/// that matches it (the time the wave takes to cross it).
+const BEAM_SPACING: f32 = 1.0;
+const BEAM_LAG: u64 = (BEAM_SPACING / SPEED) as u64;
+/// The source line stops where its Gaussian taper is negligible.
+const BEAM_TAPER_REACH: f32 = 2.5;
+/// Narrowest source line, in cells: narrower adds nothing (the beam is
+/// already as wide as the cardioid of the two lines) and 0 would divide by 0.
+const MIN_APERTURE: f32 = 1.0;
+/// Overall strength of beams: on the axis, 120 cells away, a beam peaks at
+/// about `amplitude` / 5 (measured).
+const BEAM_DRIVE: f32 = 1.0;
+/// Evens out the beam's strength across wavelengths (measured: within ±6%
+/// on the axis from λ = 8 to 48).
+const BEAM_LONG_WAVE_EXP: f32 = 0.57;
+
+/// Adds `value` at a continuous position, shared between the 4 nearest
+/// cells (bilinear), so a line at any angle is smooth.
+fn splat(u: &mut [f32], wall: &[bool], width: usize, height: usize, x: f32, y: f32, value: f32) {
+    let (x, y) = (x - 0.5, y - 0.5); // cell centers at integer coordinates
+    let (x0, y0) = (x.floor(), y.floor());
+    let (fx, fy) = (x - x0, y - y0);
+    for (ox, oy, weight) in
+        [(0, 0, (1.0 - fx) * (1.0 - fy)), (1, 0, fx * (1.0 - fy)), (0, 1, (1.0 - fx) * fy), (1, 1, fx * fy)]
+    {
+        let (cx, cy) = (x0 as i64 + ox, y0 as i64 + oy);
+        // Border cells belong to the boundary condition: leave them alone.
+        if cx >= 1 && cy >= 1 && (cx as usize) < width - 1 && (cy as usize) < height - 1 {
+            let i = cy as usize * width + cx as usize;
+            if !wall[i] {
+                u[i] += weight * value;
+            }
+        }
     }
 }
 
@@ -343,10 +468,12 @@ impl WaveField {
         let (u, wall) = (&mut self.u, &self.wall);
         self.bursts.retain(|&(start, b)| {
             let age = tick - start;
-            if !wall[b.y * w + b.x] {
-                u[b.y * w + b.x] = b.signal(age);
+            if b.aim.is_some() {
+                b.drive_beam(u, wall, w, age);
+            } else if !wall[b.y * w + b.x] {
+                u[b.y * w + b.x] = b.signal(age); // hard point source
             }
-            age < b.duration()
+            age < b.lifetime()
         });
     }
 
@@ -584,6 +711,87 @@ mod tests {
         }
         let ring = (0..120).map(|x| f.values()[60 * 120 + x].abs()).fold(0.0, f32::max);
         assert!(ring > 0.05, "ring {ring}");
+    }
+
+    /// Peak |u| on a circle of radius 80 around a beam fired at the center
+    /// of an open field, every 5°, starting on the aim and going clockwise
+    /// on screen.
+    fn beam_pattern(wavelength: f32, aim_deg: f32, aperture: f32) -> Vec<f32> {
+        let n = 360;
+        let mut f = WaveField::new(n, n);
+        let aim = aim_deg.to_radians();
+        let aim_vec = (aim.cos(), aim.sin());
+        f.fire(Burst { aim: Some(aim_vec), aperture, ..Burst::new(180, 180, wavelength) });
+        let probes: Vec<usize> = (0..72)
+            .map(|k| {
+                let t = aim + (k as f32 * 5.0).to_radians();
+                (180.5 + 80.0 * t.sin()) as usize * n + (180.5 + 80.0 * t.cos()) as usize
+            })
+            .collect();
+        let mut peak = vec![0.0f32; 72];
+        let ticks = 160 + f.bursts().next().unwrap().lifetime() + 60;
+        for _ in 0..ticks {
+            f.step();
+            for (k, &i) in probes.iter().enumerate() {
+                peak[k] = peak[k].max(f.values()[i].abs());
+            }
+        }
+        peak
+    }
+
+    /// Number of 5° directions where the beam is at least half power.
+    fn beam_width(pattern: &[f32]) -> usize {
+        pattern.iter().filter(|&&p| p >= pattern[0] / 2f32.sqrt()).count()
+    }
+
+    #[test]
+    fn beam_goes_forward_and_spreads_with_wavelength() {
+        let short = beam_pattern(8.0, 0.0, 6.0);
+        let long = beam_pattern(32.0, 0.0, 6.0);
+        for (name, p) in [("short", &short), ("long", &long)] {
+            assert!(p[0] > 0.05, "{name}: axis {}", p[0]);
+            assert!(p[36] < 0.05 * p[0], "{name}: backward {} vs axis {}", p[36], p[0]);
+        }
+        assert!(beam_width(&long) >= 2 * beam_width(&short), "{} vs {}", beam_width(&long), beam_width(&short));
+    }
+
+    #[test]
+    fn beam_never_starts_behind_a_wall() {
+        // A full wall 3 cells to the right of the source, beam aimed up: the
+        // source line would cross the wall. Nothing may appear beyond it.
+        let n = 200;
+        let mut f = WaveField::new(n, n);
+        for y in 0..n {
+            f.set_wall(103, y, true);
+        }
+        f.fire(Burst { aim: Some((0.0, -1.0)), aperture: 15.0, ..Burst::new(100, 150, 8.0) });
+        let mut left = 0.0f32;
+        for _ in 0..200 {
+            f.step();
+            for y in 0..n {
+                assert_eq!(f.values()[y * n + 120], 0.0, "wave beyond the wall at y {y}");
+                left = left.max(f.values()[y * n + 90].abs());
+            }
+        }
+        assert!(left > 0.05, "the beam should still fire on the open side: {left}");
+    }
+
+    #[test]
+    fn zero_aperture_beam_stays_finite() {
+        let mut f = WaveField::new(100, 100);
+        f.fire(Burst { aim: Some((1.0, 0.0)), aperture: 0.0, ..Burst::new(50, 50, 16.0) });
+        for _ in 0..100 {
+            f.step();
+        }
+        assert!(f.values().iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn beam_can_aim_anywhere() {
+        let straight = beam_pattern(16.0, 0.0, 8.0);
+        let oblique = beam_pattern(16.0, 37.0, 8.0);
+        assert!((oblique[0] / straight[0] - 1.0).abs() < 0.1, "{} vs {}", oblique[0], straight[0]);
+        assert!(oblique[36] < 0.05 * oblique[0]);
     }
 
     #[test]

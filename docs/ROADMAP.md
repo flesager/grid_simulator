@@ -13,6 +13,9 @@ decoration.
   and cannot walk through walls.
 - Fires a wave burst (3 oscillations, smooth envelope) at a chosen
   wavelength. Reloads while the burst is emitted.
+- Shots are beams aimed with the mouse: about 120° wide at the lowest
+  frequency (λ = 48), narrowing to about 22° at the highest (λ = 8). Lines
+  from the player show the beam's width.
 - Three static structures on the right, not destructible yet.
 - The map is surrounded by a hidden absorbing margin, so waves leave it as
   if it were open ground (echo under ~10% at every wavelength) and the whole
@@ -43,15 +46,26 @@ decoration.
 
 Raised by the V1 review; to settle before or during V2.
 
-1. **High frequencies pay more.** The reload lasts the shot (6λ ticks), so
-   short wavelengths emit about 14 times more energy per second than
-   λ = 48. If damage counts received energy, low-frequency structures will
-   be tedious to break. Compensate (damage or strength per frequency)?
-2. **Point-blank shots dominate.** Firing next to a structure hits about 6
-   times harder and 50 times sooner than from the start. Forbidden zone
-   near structures, structures that fight back, or accept it?
+1. **Which frequency pays most?** Since shots are beams with the same
+   strength on their axis whatever the wavelength, a target in front gets
+   about the same energy per second from any frequency, and λ = 48 covers
+   120° instead of 22°: without resonance, the lowest frequency is simply
+   the best shot. Up close it also hits about 2.3 times harder (near field).
+   Resonance (V2) is meant to make the choice matter; decide how damage is
+   counted (received energy, peak amplitude, energy near the structure's
+   own frequency).
+2. **Point-blank shots dominate.** Near the source the beam is much
+   stronger than far away (on the axis: about 0.9 at 5 cells for λ = 48,
+   0.4 for λ = 8, against about 0.28 at 120 cells for all), and it arrives
+   at once. Forbidden zone near structures, structures that fight back, or
+   accept it?
 3. **The burst stays where it was fired** while the player moves on. Keep
    it (a dropped charge) or make it follow the player?
+4. **Beam shape, kept as is for now (user's decision).** The narrowest beam
+   is about 22° (25 cells wide at the muzzle, 47 at 120 cells), not a
+   straight line: narrower would need a finer grid. On screen, a 120° shot
+   reads wider than its guide lines because faint waves are brightened.
+   To revisit when more mechanics are in.
 
 ## How we work
 
@@ -71,7 +85,8 @@ designer proposes ideas for the next one, and the user picks.
 - **Rules and physics**: unit tests in `crates/sim` (`cargo test`). The
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
-  [--ticks N] [--wavelength L] [--fire-at T,...] [--no-fire] [--move DX,DY]` plays a scripted
+  [--ticks N] [--wavelength L] [--fire-at T,...] [--no-fire] [--move DX,DY]
+  [--aim DX,DY]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.
