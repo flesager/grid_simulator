@@ -3,10 +3,10 @@
 //! bursts at the selected wavelength.
 
 use macroquad::prelude::*;
-use sim::arena::{Arena, Input, MAX_WAVELENGTH};
+use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, MAX_SHOT_WAVELENGTH, PLAYER_RADIUS};
 use sim::{MIN_WAVELENGTH, SPEED};
 
-use crate::{GRID_H, GRID_W, Layout, upload};
+use crate::{Layout, upload_view};
 
 /// Fixed simulation rate in game mode, in ticks per second.
 const RATE: f64 = 180.0;
@@ -31,11 +31,11 @@ pub struct ArenaView {
 
 impl ArenaView {
     pub fn new() -> Self {
-        let image = Image::gen_image_color(GRID_W as u16, GRID_H as u16, BLACK);
+        let image = Image::gen_image_color(MAP_WIDTH as u16, MAP_HEIGHT as u16, BLACK);
         let texture = Texture2D::from_image(&image);
         texture.set_filter(FilterMode::Nearest);
         Self {
-            arena: Arena::new(GRID_W, GRID_H),
+            arena: Arena::new(),
             image,
             texture,
             wavelength: PRESETS[1],
@@ -57,7 +57,7 @@ impl ArenaView {
             self.paused = !self.paused;
         }
         if is_key_pressed(KeyCode::R) {
-            self.arena = Arena::new(GRID_W, GRID_H);
+            self.arena = Arena::new();
         }
         // Wavelength: wheel or +/- for fine steps, presets for quick swaps.
         let wheel = mouse_wheel().1;
@@ -68,7 +68,7 @@ impl ArenaView {
         if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) {
             delta -= 1.0;
         }
-        self.wavelength = (self.wavelength + delta).clamp(MIN_WAVELENGTH, MAX_WAVELENGTH);
+        self.wavelength = (self.wavelength + delta).clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
         let preset_keys = [
             [KeyCode::Key1, KeyCode::Kp1],
             [KeyCode::Key2, KeyCode::Kp2],
@@ -116,23 +116,25 @@ impl ArenaView {
     }
 
     fn draw(&mut self, hud_height: f32) {
-        let layout = Layout::fit(GRID_W, GRID_H);
-        upload(self.arena.field(), &mut self.image, &self.texture);
+        // Only the map is shown: the absorbing margin around it stays hidden.
+        let layout = Layout::fit(MAP_WIDTH, MAP_HEIGHT);
+        upload_view(self.arena.field(), self.arena.map_origin(), &mut self.image, &self.texture);
         draw_texture_ex(
             &self.texture,
             layout.origin.x,
             layout.origin.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(GRID_W as f32, GRID_H as f32) * layout.cell),
+                dest_size: Some(vec2(MAP_WIDTH as f32, MAP_HEIGHT as f32) * layout.cell),
                 ..Default::default()
             },
         );
 
-        // The player: a cross, with an arc around it while reloading.
+        // The player: a cross filling its body, with an arc around it while
+        // reloading.
         let p = self.arena.player();
         let c = layout.origin + vec2(p.x, p.y) * layout.cell;
-        let arm = layout.cell * 2.5;
+        let arm = layout.cell * PLAYER_RADIUS;
         let thickness = (layout.cell * 0.6).max(2.0);
         draw_line(c.x - arm, c.y - arm, c.x + arm, c.y + arm, thickness, PLAYER);
         draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);
@@ -151,8 +153,8 @@ impl ArenaView {
             if self.arena.ready() { "ready to fire" } else { "reloading" },
             get_fps(),
         );
-        let help = "Move: ZQSD / WASD / arrows  |  Fire: Space or left click  |  \
-                    Wavelength: wheel, +/-, presets 1-4  |  P pause  R restart  Tab playground  Esc quit";
+        let help = "ZQSD/WASD/arrows move  Space/click fire  wheel +/- 1-4 wavelength  \
+                    P pause  R restart  Tab playground  Esc quit";
         draw_text(&status, 10.0, hud_height - 28.0, 20.0, LIGHTGRAY);
         draw_text(help, 10.0, hud_height - 8.0, 18.0, GRAY);
     }

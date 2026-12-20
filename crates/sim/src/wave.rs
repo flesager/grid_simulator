@@ -2,9 +2,10 @@
 //! 2D scalar wave propagation, explicit finite differences (leapfrog).
 //!
 //! Solves `u_tt = c² ∇²u` on a regular grid, in grid units: distances in
-//! cells, time in ticks. Walls and the outer border are fixed at `u = 0`
-//! (perfect reflectors). An optional "sponge" layer along the border damps
-//! outgoing waves so the domain behaves as if it were open.
+//! cells, time in ticks. Walls are fixed at `u = 0` (perfect reflectors).
+//! The outer border is either reflective too, or absorbing: a "sponge"
+//! layer damps outgoing waves, and the border cells themselves let what is
+//! left pass out (Mur boundary), so the domain behaves as if it were open.
 
 use std::f64::consts::TAU;
 
@@ -16,18 +17,24 @@ const C2: f32 = SPEED * SPEED;
 /// Shortest wavelength the grid resolves cleanly. Below ~8 cells per
 /// wavelength the wave visibly breaks up.
 pub const MIN_WAVELENGTH: f32 = 8.0;
+/// Period of `MIN_WAVELENGTH`, in ticks: the fastest oscillation allowed.
 pub const MIN_PERIOD: f32 = MIN_WAVELENGTH / SPEED;
 
-/// Thickness of the absorbing layer along each edge, in cells.
-const SPONGE_WIDTH: usize = 24;
-/// Velocity damping applied per tick at the outermost sponge cell.
-const SPONGE_MAX: f32 = 0.12;
+/// Default absorbing layer: thickness along each edge in cells, and
+/// velocity damping per tick at its outermost cell. See `set_sponge`.
+const DEFAULT_SPONGE_WIDTH: usize = 24;
+const DEFAULT_SPONGE_DAMPING: f32 = 0.12;
+/// Mur's first-order absorbing boundary: a border cell takes the value its
+/// inner neighbor had, moved outward by one cell at the wave speed. Exact
+/// for waves leaving straight out, whatever their wavelength.
+const MUR: f32 = (SPEED - 1.0) / (SPEED + 1.0);
 
 /// A point source oscillating sinusoidally. Each emitter has its own
 /// frequency, phase and amplitude. Emitters with the same period are
 /// coherent: they interfere in a stable pattern set by their phases.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Emitter {
+    /// Source cell.
     pub x: usize,
     pub y: usize,
     /// Oscillation period in ticks (clamped to `MIN_PERIOD` when simulated).
@@ -65,10 +72,13 @@ impl Emitter {
 /// energy stays concentrated around one frequency.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Burst {
+    /// Column of the source cell.
     pub x: usize,
+    /// Row of the source cell.
     pub y: usize,
     /// Oscillation period in ticks (clamped to `MIN_PERIOD` when simulated).
     pub period: f32,
+    /// Peak value of the source signal.
     pub amplitude: f32,
     /// Number of oscillations in the packet. More cycles: a longer packet
     /// with a purer frequency.
@@ -76,6 +86,8 @@ pub struct Burst {
 }
 
 impl Burst {
+    /// A burst of amplitude 1 and 3 cycles; `wavelength` in cells, at least
+    /// `MIN_WAVELENGTH`.
     pub fn new(x: usize, y: usize, wavelength: f32) -> Self {
         Self { x, y, period: wavelength.max(MIN_WAVELENGTH) / SPEED, amplitude: 1.0, cycles: 3.0 }
     }
@@ -113,6 +125,8 @@ pub struct WaveField {
     prev: Vec<f32>,
     wall: Vec<bool>,
     damping: Vec<f32>,
+    sponge_width: usize,
+    sponge_damping: f32,
     emitters: Vec<Emitter>,
     /// Bursts in flight, with the tick they were fired at.
     bursts: Vec<(u64, Burst)>,
@@ -131,6 +145,8 @@ impl WaveField {
             prev: vec![0.0; n],
             wall: vec![false; n],
             damping: vec![0.0; n],
+            sponge_width: DEFAULT_SPONGE_WIDTH,
+            sponge_damping: DEFAULT_SPONGE_DAMPING,
             emitters: Vec::new(),
             bursts: Vec::new(),
             absorbing_edges: true,
@@ -189,6 +205,24 @@ impl WaveField {
     pub fn set_absorbing_edges(&mut self, on: bool) {
         self.absorbing_edges = on;
         self.rebuild_damping();
+        if !on {
+            self.clear_border();
+        }
+    }
+
+    /// Shapes the absorbing layer: `width` cells along each edge, with
+    /// velocity damping rising to `damping` per tick at the border. A thick,
+    /// gentle layer reflects less, long wavelengths especially, but waves
+    /// inside it are damped and distorted: keep gameplay out of it.
+    pub fn set_sponge(&mut self, width: usize, damping: f32) {
+        self.sponge_width = width;
+        self.sponge_damping = damping;
+        self.rebuild_damping();
+    }
+
+    /// Thickness of the absorbing layer, in cells.
+    pub fn sponge_width(&self) -> usize {
+        self.sponge_width
     }
 
     pub fn in_bounds(&self, x: i64, y: i64) -> bool {
@@ -279,7 +313,8 @@ impl WaveField {
     /// Advances the simulation by one tick.
     pub fn step(&mut self) {
         let w = self.width;
-        // Border cells are never written: they stay 0 (reflective edge).
+        // Border cells are not updated here: they stay 0 (reflective edge)
+        // unless the absorbing boundary below sets them.
         for y in 1..self.height - 1 {
             for x in 1..w - 1 {
                 let i = y * w + x;
@@ -291,6 +326,9 @@ impl WaveField {
                 let velocity = (u - self.prev[i]) * (1.0 - self.damping[i]);
                 self.prev[i] = u + velocity + C2 * laplacian;
             }
+        }
+        if self.absorbing_edges {
+            self.absorb_at_border();
         }
         std::mem::swap(&mut self.u, &mut self.prev);
         self.tick += 1;
@@ -331,16 +369,46 @@ impl WaveField {
         e
     }
 
+    /// Sets the border cells of the next tick (being built in `prev`) with
+    /// Mur's condition. Corners stay 0.
+    fn absorb_at_border(&mut self) {
+        let (w, h) = (self.width, self.height);
+        let (u, next, wall) = (&self.u, &mut self.prev, &self.wall);
+        let mut absorb = |border: usize, inner: usize| {
+            if !wall[border] {
+                next[border] = u[inner] + MUR * (next[inner] - u[border]);
+            }
+        };
+        for x in 1..w - 1 {
+            absorb(x, w + x);
+            absorb((h - 1) * w + x, (h - 2) * w + x);
+        }
+        for y in 1..h - 1 {
+            absorb(y * w, y * w + 1);
+            absorb(y * w + w - 1, y * w + w - 2);
+        }
+    }
+
+    /// Zeroes the outer border, as the reflective boundary requires.
+    fn clear_border(&mut self) {
+        let (w, h) = (self.width, self.height);
+        for i in (0..w).chain((h - 1) * w..h * w).chain((0..h).flat_map(|y| [y * w, y * w + w - 1])) {
+            self.u[i] = 0.0;
+            self.prev[i] = 0.0;
+        }
+    }
+
     fn rebuild_damping(&mut self) {
         let (w, h) = (self.width, self.height);
         for y in 0..h {
             for x in 0..w {
                 let edge_dist = x.min(y).min(w - 1 - x).min(h - 1 - y);
-                self.damping[y * w + x] = if self.absorbing_edges && edge_dist < SPONGE_WIDTH {
+                let width = self.sponge_width;
+                self.damping[y * w + x] = if self.absorbing_edges && edge_dist < width {
                     // Quadratic ramp: gentle at the inner side so waves
                     // enter the sponge without reflecting off it.
-                    let t = (SPONGE_WIDTH - edge_dist) as f32 / SPONGE_WIDTH as f32;
-                    SPONGE_MAX * t * t
+                    let t = (width - edge_dist) as f32 / width as f32;
+                    self.sponge_damping * t * t
                 } else {
                     0.0
                 };
@@ -433,6 +501,35 @@ mod tests {
         }
         let ratio = f.energy() / e0;
         assert!(ratio < 0.01, "energy ratio {ratio}");
+    }
+
+    #[test]
+    fn absorbing_border_alone_lets_waves_out() {
+        // No sponge: the border condition does all the work.
+        let mut f = WaveField::new(120, 120);
+        f.set_sponge(0, 0.0);
+        f.add_pulse(60.0, 60.0, 1.0, 2.0);
+        f.step();
+        let e0 = f.energy();
+        for _ in 0..600 {
+            f.step();
+        }
+        let ratio = f.energy() / e0;
+        assert!(ratio < 0.05, "energy ratio {ratio}");
+    }
+
+    #[test]
+    fn switching_to_reflective_clears_the_border() {
+        let mut f = WaveField::new(60, 60);
+        f.add_pulse(30.0, 30.0, 1.0, 2.0);
+        for _ in 0..70 {
+            f.step(); // the front reaches the absorbing border
+        }
+        f.set_absorbing_edges(false);
+        let (w, h) = (60, 60);
+        for i in (0..w).chain((h - 1) * w..h * w) {
+            assert_eq!(f.values()[i], 0.0);
+        }
     }
 
     #[test]

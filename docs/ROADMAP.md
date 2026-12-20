@@ -14,6 +14,9 @@ decoration.
 - Fires a wave burst (3 oscillations, smooth envelope) at a chosen
   wavelength. Reloads while the burst is emitted.
 - Three static structures on the right, not destructible yet.
+- The map is surrounded by a hidden absorbing margin, so waves leave it as
+  if it were open ground (echo under ~10% at every wavelength) and the whole
+  visible map is playable.
 
 ### V2: resonance
 
@@ -36,6 +39,20 @@ decoration.
 - Enemies and structures arrive in waves, with different frequencies and
   strengths. Levels, score, difficulty that grows.
 
+## Open questions (for the user to decide)
+
+Raised by the V1 review; to settle before or during V2.
+
+1. **High frequencies pay more.** The reload lasts the shot (6λ ticks), so
+   short wavelengths emit about 14 times more energy per second than
+   λ = 48. If damage counts received energy, low-frequency structures will
+   be tedious to break. Compensate (damage or strength per frequency)?
+2. **Point-blank shots dominate.** Firing next to a structure hits about 6
+   times harder and 50 times sooner than from the start. Forbidden zone
+   near structures, structures that fight back, or accept it?
+3. **The burst stays where it was fired** while the player moves on. Keep
+   it (a dropped charge) or make it follow the player?
+
 ## How we work
 
 | Role | Who | Does | Does not |
@@ -54,7 +71,7 @@ designer proposes ideas for the next one, and the user picks.
 - **Rules and physics**: unit tests in `crates/sim` (`cargo test`). The
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
-  [--ticks N] [--wavelength L] [--no-fire] [--move DX,DY]` plays a scripted
+  [--ticks N] [--wavelength L] [--fire-at T,...] [--no-fire] [--move DX,DY]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

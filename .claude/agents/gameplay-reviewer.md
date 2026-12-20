@@ -30,7 +30,8 @@ not what the developer says it does.
 ## Checks
 
 1. **Build and tests**: `cargo build --release`, `cargo test`,
-   `cargo clippy --all-targets`. Any warning or failure is a finding.
+   `cargo clippy --all-targets`, `cargo fmt --check`. Any warning or
+   failure is a finding.
 2. **Rules**: read the game rules in `crates/sim/src/arena.rs` and the
    solver in `crates/sim/src/wave.rs`. Does the behavior match the roadmap
    for the current version? Are the new rules covered by tests that would
@@ -38,7 +39,7 @@ not what the developer says it does.
    extreme wavelengths, holding fire, several shots).
 3. **Play scripted scenarios** with the snapshot tool:
    `cargo run --release --bin snapshot -- target/review/NAME.png [--ticks N]
-   [--wavelength L] [--no-fire] [--move DX,DY]`
+   [--wavelength L] [--fire-at T,...] [--no-fire] [--move DX,DY]`
    (180 ticks = 1 second). Cover at least: short and long wavelengths,
    early and late moments of a shot, a moving player. Open each PNG with
    Read and look at it.

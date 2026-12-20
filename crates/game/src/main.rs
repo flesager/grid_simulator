@@ -14,6 +14,7 @@ use panel::Panel;
 use sim::scenes::Scene;
 use sim::{Emitter, MIN_WAVELENGTH, WaveField};
 
+/// Playground grid size, in cells (the game's map size is in `sim::arena`).
 const GRID_W: usize = 320;
 const GRID_H: usize = 200;
 const HUD_HEIGHT: f32 = 48.0;
@@ -29,7 +30,8 @@ const PULSE_RADIUS: f32 = 2.0;
 const WALL_BRUSH_RADIUS: i32 = 1;
 /// How close (in cells) a click must be to an emitter to grab it.
 const PICK_RADIUS: f32 = 3.0;
-const MAX_WAVELENGTH: f32 = 60.0;
+/// Longest wavelength of playground emitters, in cells.
+const MAX_EMITTER_WAVELENGTH: f32 = 60.0;
 const MAX_AMPLITUDE: f32 = 2.0;
 
 const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
@@ -54,7 +56,7 @@ impl Tool {
 
 fn window_conf() -> Conf {
     Conf {
-        window_title: "Wave propagation".to_owned(),
+        window_title: "Grid simulator".to_owned(),
         window_width: 1280,
         window_height: 800 + HUD_HEIGHT as i32,
         high_dpi: true,
@@ -140,9 +142,20 @@ fn remove_emitter(field: &mut WaveField, selected: &mut Option<usize>, index: us
 /// Uploads the field into the texture: one pixel per cell, drawn later as a
 /// single scaled quad. One draw call regardless of grid size.
 fn upload(field: &WaveField, image: &mut Image, texture: &Texture2D) {
-    let cells = field.values().iter().zip(field.walls());
-    for (px, (&v, &wall)) in image.get_image_data_mut().iter_mut().zip(cells) {
-        *px = colors::cell_color(v, wall);
+    upload_view(field, (0, 0), image, texture);
+}
+
+/// Like `upload`, for the part of the field that starts at `origin` and is
+/// as large as the image.
+fn upload_view(field: &WaveField, origin: (usize, usize), image: &mut Image, texture: &Texture2D) {
+    let (w, h) = (image.width(), image.height());
+    let (values, walls) = (field.values(), field.walls());
+    let pixels = image.get_image_data_mut();
+    for y in 0..h {
+        let row = (origin.1 + y) * field.width() + origin.0;
+        for x in 0..w {
+            pixels[y * w + x] = colors::cell_color(values[row + x], walls[row + x]);
+        }
     }
     texture.update(image);
 }
@@ -155,9 +168,8 @@ fn emitter_panel(panel: &mut Panel, field: &mut WaveField, selected: &mut Option
 
     panel.begin();
     panel.label(&format!("Emitter {} of {}   at ({}, {})", i + 1, field.emitters().len(), e.x, e.y));
-    let mut changed = panel.slider("Wavelength", &mut wavelength, MIN_WAVELENGTH..=MAX_WAVELENGTH, |v| {
-        format!("{v:.1} cells")
-    });
+    let mut changed = panel
+        .slider("Wavelength", &mut wavelength, MIN_WAVELENGTH..=MAX_EMITTER_WAVELENGTH, |v| format!("{v:.1} cells"));
     changed |= panel.slider("Phase", &mut phase_deg, 0.0..=360.0, |v| format!("{v:.0} deg"));
     changed |= panel.slider("Amplitude", &mut amplitude, 0.0..=MAX_AMPLITUDE, |v| format!("{v:.2}"));
     if changed {
@@ -249,7 +261,7 @@ async fn main() {
         if let Some(i) = selected {
             let e = &mut field.emitters_mut()[i];
             if is_key_pressed(KeyCode::Up) {
-                e.set_wavelength((e.wavelength() + 1.0).min(MAX_WAVELENGTH));
+                e.set_wavelength((e.wavelength() + 1.0).min(MAX_EMITTER_WAVELENGTH));
             }
             if is_key_pressed(KeyCode::Down) {
                 e.set_wavelength(e.wavelength() - 1.0);

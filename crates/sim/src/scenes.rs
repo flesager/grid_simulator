@@ -6,23 +6,26 @@ use std::f32::consts::TAU;
 use crate::{Emitter, WaveField};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A preset of the wave playground.
 pub enum Scene {
+    /// Nothing: a blank field to draw on.
     Empty,
+    /// Plane wave through two slits.
     DoubleSlit,
+    /// Two coherent point sources.
     TwoSources,
+    /// Point source at the focus of a parabolic mirror.
     ParabolicReflector,
+    /// Steered beam from a line of phased emitters.
     PhasedArray,
 }
 
 impl Scene {
-    pub const ALL: [Scene; 5] = [
-        Scene::Empty,
-        Scene::DoubleSlit,
-        Scene::TwoSources,
-        Scene::ParabolicReflector,
-        Scene::PhasedArray,
-    ];
+    /// Every scene, in the order of the number keys.
+    pub const ALL: [Scene; 5] =
+        [Scene::Empty, Scene::DoubleSlit, Scene::TwoSources, Scene::ParabolicReflector, Scene::PhasedArray];
 
+    /// Display name.
     pub fn name(self) -> &'static str {
         match self {
             Scene::Empty => "Empty",
@@ -33,6 +36,7 @@ impl Scene {
         }
     }
 
+    /// Resets the field and sets the scene up in it.
     pub fn apply(self, field: &mut WaveField) {
         field.clear_all();
         field.set_absorbing_edges(true);
