@@ -1,48 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What drives the wave field: steady emitters (the playground) and short
-//! bursts, from a point or as an aimed beam (the game's shots).
+//! What drives the wave field: short bursts, from a point or as an aimed
+//! beam (the game's shots).
 
 use std::f64::consts::TAU;
 
 use crate::wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED};
-
-/// A point source oscillating sinusoidally. Each emitter has its own
-/// frequency, phase and amplitude. Emitters with the same period are
-/// coherent: they interfere in a stable pattern set by their phases.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Emitter {
-    /// Source cell.
-    pub x: usize,
-    pub y: usize,
-    /// Oscillation period in ticks (clamped to `MIN_PERIOD` when simulated).
-    pub period: f32,
-    /// Phase offset in radians.
-    pub phase: f32,
-    pub amplitude: f32,
-}
-
-impl Emitter {
-    pub fn new(x: usize, y: usize) -> Self {
-        Self { x, y, period: 20.0, phase: 0.0, amplitude: 1.0 }
-    }
-
-    /// Wavelength in cells.
-    pub fn wavelength(&self) -> f32 {
-        self.period.max(MIN_PERIOD) * SPEED
-    }
-
-    pub fn set_wavelength(&mut self, cells: f32) {
-        self.period = cells.max(MIN_WAVELENGTH) / SPEED;
-    }
-
-    /// Source value at a given tick.
-    pub fn signal(&self, tick: u64) -> f32 {
-        let period = self.period.max(MIN_PERIOD) as f64;
-        // fract() keeps precision for large tick counts.
-        let angle = (tick as f64 / period).fract() * TAU + self.phase as f64;
-        self.amplitude * angle.sin() as f32
-    }
-}
 
 /// A short wave packet: a few oscillations under a smooth (Hann) envelope,
 /// so it starts and stops without a jolt and its energy stays concentrated
@@ -234,31 +196,6 @@ fn splat(u: &mut [f32], wall: &[bool], width: usize, height: usize, x: f32, y: f
 mod tests {
     use super::*;
     use crate::WaveField;
-    use std::f32::consts::FRAC_PI_2;
-
-    #[test]
-    fn wavelength_is_clamped_to_grid_resolution() {
-        let mut e = Emitter::new(0, 0);
-        e.set_wavelength(1.0);
-        assert_eq!(e.wavelength(), MIN_WAVELENGTH);
-        e.set_wavelength(30.0);
-        assert_eq!(e.period, 30.0 / SPEED);
-    }
-
-    #[test]
-    fn emitters_drive_their_cell_independently() {
-        let mut f = WaveField::new(60, 40);
-        let a = Emitter { period: 20.0, ..Emitter::new(10, 10) };
-        let b = Emitter { period: 32.0, phase: FRAC_PI_2, amplitude: 0.5, ..Emitter::new(40, 30) };
-        f.add_emitter(a);
-        f.add_emitter(b);
-        for _ in 0..37 {
-            f.step();
-        }
-        assert_eq!(f.values()[10 * 60 + 10], a.signal(37));
-        assert_eq!(f.values()[30 * 60 + 40], b.signal(37));
-        assert_ne!(a.signal(37), b.signal(37));
-    }
 
     #[test]
     fn burst_starts_and_ends_smoothly() {

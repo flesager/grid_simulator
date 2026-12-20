@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Window plumbing shared by both modes: where the grid sits on screen, how
-//! it gets there, and the fixed-timestep clock.
+//! Window plumbing: where the grid sits on screen, how it gets there, and
+//! the fixed-timestep clock.
 
 use macroquad::prelude::*;
 
@@ -38,10 +38,6 @@ impl Layout {
     /// Screen position of a point in continuous grid coordinates.
     pub fn grid_to_screen(&self, (x, y): (f32, f32)) -> Vec2 {
         self.origin + vec2(x, y) * self.cell
-    }
-
-    pub fn cell_center(&self, x: usize, y: usize) -> Vec2 {
-        self.origin + (vec2(x as f32, y as f32) + 0.5) * self.cell
     }
 }
 

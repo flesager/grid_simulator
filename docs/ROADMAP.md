@@ -38,7 +38,8 @@ decoration.
 
 - Several units, selected and moved with the mouse.
 - Shots from several units interfere: firing together can focus energy or
-  steer a beam (phased array, already shown in the playground).
+  steer a beam (phased array: delayed sources in a row tilt the wavefront;
+  the beam shots already rely on the same principle).
 
 ### V4: tower defense
 

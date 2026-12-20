@@ -40,8 +40,8 @@ pushing it into needless abstraction.
    numbers or physics that leaked into the frontend, and for frontend
    concerns that leaked into `sim`.
 2. **Module boundaries and cohesion.** Is each file about one thing? Are
-   there files mixing several responsibilities (for example the playground
-   and the mode switching in `main.rs`)? Is code shared in a sound way
+   there files mixing several responsibilities (for example input,
+   simulation and drawing in one function)? Is code shared in a sound way
    (look at how `snapshot` shares code with the game binary)?
 3. **Coupling and duplication.** Constants or logic defined twice, hidden
    dependencies between modules, coordinate systems (map cells vs field

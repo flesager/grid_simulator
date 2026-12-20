@@ -157,7 +157,7 @@ impl ArenaView {
             get_fps(),
         );
         let help = "ZQSD/WASD/arrows move  mouse aim  Space/click fire  wheel +/- 1-4 wavelength  \
-                    P pause  R restart  Tab playground  Esc quit";
+                    P pause  R restart  Esc quit";
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 20.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);

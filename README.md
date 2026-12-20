@@ -2,7 +2,7 @@
 
 2D game in Rust, built on [macroquad](https://github.com/not-fl3/macroquad):
 fire waves at the right frequency to make enemy structures resonate and
-break. Also includes a 2D wave propagation playground (Tab).
+break.
 
 ## Run
 
@@ -26,7 +26,7 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 | 1 – 4 | Wavelength presets: 10, 16, 24, 36 cells |
 | P | Pause |
 | R | Restart |
-| Tab | Switch to the playground |
+| Esc | Quit |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
 the mouse. Low frequencies fan out wide (about 120° at 48 cells), high
@@ -45,34 +45,7 @@ linear, so a second field receives only a wavelength-dependent share of
 each shot, and its ratio to the real field gives the wavelength passing
 there (`crates/sim/src/spectrum.rs`). Where shots of different wavelengths
 overlap, the color shows a blend weighted by their strength, not either
-shot's own color. The
-playground keeps its orange/blue colors by sign.
-
-## Playground controls
-
-| Input | Action |
-|---|---|
-| P / W / E | Tool: pulse / wall / emitter |
-| Left mouse | Pulse: drop a pulse. Wall: draw. Emitter: place, select or drag |
-| Right mouse | Erase wall / remove emitter |
-| 0 – 4 | Scene: empty, double slit, two sources, parabolic reflector, phased array |
-| Space | Pause / resume |
-| N | Single step (while paused) |
-| Up / Down | Selected emitter's wavelength |
-| Del / Backspace | Delete selected emitter |
-| Left / Right | Simulation speed |
-| B | Toggle edges absorbing / reflective |
-| C | Clear waves (keep walls and emitters) |
-| X | Clear everything |
-| Esc | Quit |
-
-### Emitters
-
-Each emitter has its own wavelength, phase and amplitude. Select one (emitter
-tool, left click) to edit it in the side panel. New emitters copy the settings
-of the selected one, so you can tune one emitter and then click out an array.
-"Same freq for all" gives every emitter the selected one's wavelength. Emitters
-interfere in a stable pattern only when they share a frequency.
+shot's own color.
 
 ## How it works
 
@@ -96,12 +69,10 @@ cancel, ahead they add up.
   - `spectrum.rs`: which frequency passes where, by superposition.
   - `weapon.rs`: weapon rules: wavelength range, beam width, game rate, hertz.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play.
-  - `scenes.rs`: playground presets.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.
-  - `main.rs`: window and mode switching; `arena.rs`: the game view;
-    `playground.rs`: the playground; `view.rs`: layout, grid drawing, fixed timestep;
-    `panel.rs`: the playground's side panel.
+  - `main.rs`: window and main loop; `arena.rs`: the game view;
+    `view.rs`: layout, grid drawing, fixed timestep.
   - `bin/snapshot.rs`: headless snapshots of scripted game scenarios.
 
 ## License

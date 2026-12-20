@@ -2,7 +2,7 @@
 //! Colors, shared by the game window and the `snapshot` tool so both show
 //! exactly the same picture.
 //!
-//! In the game, waves are colored by frequency: the hue says which
+//! Waves are colored by frequency: the hue says which
 //! wavelength passes there, the brightness how strong the wave is (crests
 //! bright, troughs dimmer, so the wave's shape stays visible). The hues run
 //! from blue (short waves, high frequency) through gray to red-orange (long
@@ -72,20 +72,6 @@ pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
     }
     let target = wavelength.map_or(HUES[HUES.len() / 2], hue);
     let s = brightness(v);
-    let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
-    [mix(0), mix(1), mix(2), 255]
-}
-
-/// Playground colors: blue for negative, dark for zero, orange for positive
-/// (the playground does not track frequencies).
-pub fn signed_color(v: f32, wall: bool) -> [u8; 4] {
-    const POSITIVE: [f32; 3] = [255.0, 150.0, 40.0];
-    const NEGATIVE: [f32; 3] = [40.0, 140.0, 255.0];
-    if wall {
-        return WALL;
-    }
-    let target = if v >= 0.0 { POSITIVE } else { NEGATIVE };
-    let s = v.abs().min(1.0).sqrt();
     let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
     [mix(0), mix(1), mix(2), 255]
 }

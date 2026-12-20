@@ -7,7 +7,7 @@
 //! layer damps outgoing waves, and the border cells themselves let what is
 //! left pass out (Mur boundary), so the domain behaves as if it were open.
 
-use crate::sources::{Burst, Emitter, Shape};
+use crate::sources::{Burst, Shape};
 
 /// Wave speed in cells per tick. The scheme is stable (CFL condition) for
 /// speeds up to 1/√2 in 2D; staying well below keeps dispersion low.
@@ -41,7 +41,6 @@ pub struct WaveField {
     damping: Vec<f32>,
     sponge_width: usize,
     sponge_damping: f32,
-    emitters: Vec<Emitter>,
     /// Bursts in flight, with the tick they were fired at.
     bursts: Vec<(u64, Burst)>,
     absorbing_edges: bool,
@@ -61,7 +60,6 @@ impl WaveField {
             damping: vec![0.0; n],
             sponge_width: DEFAULT_SPONGE_WIDTH,
             sponge_damping: DEFAULT_SPONGE_DAMPING,
-            emitters: Vec::new(),
             bursts: Vec::new(),
             absorbing_edges: true,
             tick: 0,
@@ -88,16 +86,6 @@ impl WaveField {
 
     pub fn walls(&self) -> &[bool] {
         &self.wall
-    }
-
-    pub fn emitters(&self) -> &[Emitter] {
-        &self.emitters
-    }
-
-    /// Emitters can be edited (and moved) in place. One moved out of
-    /// bounds or into a wall is simply silent.
-    pub fn emitters_mut(&mut self) -> &mut [Emitter] {
-        &mut self.emitters
     }
 
     /// Fires a burst from now on. It drives its cell until it ends, then
@@ -144,10 +132,6 @@ impl WaveField {
         self.sponge_damping
     }
 
-    pub fn in_bounds(&self, x: i64, y: i64) -> bool {
-        x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height
-    }
-
     pub fn is_wall(&self, x: usize, y: usize) -> bool {
         self.wall[self.index(x, y)]
     }
@@ -159,45 +143,10 @@ impl WaveField {
         self.prev[i] = 0.0;
     }
 
-    /// Adds an emitter and returns its index. An emitter already on that
-    /// cell is replaced instead.
-    pub fn add_emitter(&mut self, emitter: Emitter) -> usize {
-        self.index(emitter.x, emitter.y); // bounds check
-        match self.emitters.iter().position(|e| (e.x, e.y) == (emitter.x, emitter.y)) {
-            Some(i) => {
-                self.emitters[i] = emitter;
-                i
-            }
-            None => {
-                self.emitters.push(emitter);
-                self.emitters.len() - 1
-            }
-        }
-    }
-
-    /// Removes an emitter. Indices of the following emitters shift down by one.
-    pub fn remove_emitter(&mut self, index: usize) -> Emitter {
-        self.emitters.remove(index)
-    }
-
-    /// Index of the emitter closest to (x, y), if any is within `radius` cells.
-    pub fn emitter_near(&self, x: f32, y: f32, radius: f32) -> Option<usize> {
-        let dist2 = |e: &Emitter| {
-            let (dx, dy) = (e.x as f32 + 0.5 - x, e.y as f32 + 0.5 - y);
-            dx * dx + dy * dy
-        };
-        self.emitters
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (i, dist2(e)))
-            .filter(|&(_, d2)| d2 <= radius * radius)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
-    }
-
     /// Adds a Gaussian bump at rest (zero initial velocity), which splits
-    /// into an expanding ring.
-    pub fn add_pulse(&mut self, cx: f32, cy: f32, amplitude: f32, radius: f32) {
+    /// into an expanding ring. For tests of the solver itself.
+    #[cfg(test)]
+    pub(crate) fn add_pulse(&mut self, cx: f32, cy: f32, amplitude: f32, radius: f32) {
         let reach = (radius * 3.0).ceil() as i64;
         let (ix, iy) = (cx.round() as i64, cy.round() as i64);
         for y in (iy - reach).max(1)..=(iy + reach).min(self.height as i64 - 2) {
@@ -212,21 +161,6 @@ impl WaveField {
                 self.prev[i] += g;
             }
         }
-    }
-
-    /// Zeroes the waves, keeps walls and emitters.
-    pub fn clear_waves(&mut self) {
-        self.u.fill(0.0);
-        self.prev.fill(0.0);
-        self.bursts.clear(); // their start ticks would no longer make sense
-        self.tick = 0;
-    }
-
-    /// Back to an empty field: no waves, walls or emitters.
-    pub fn clear_all(&mut self) {
-        self.clear_waves();
-        self.wall.fill(false);
-        self.emitters.clear();
     }
 
     /// Advances the simulation by one tick.
@@ -252,12 +186,6 @@ impl WaveField {
         std::mem::swap(&mut self.u, &mut self.prev);
         self.tick += 1;
 
-        // Hard sources: impose each emitter's signal on its cell.
-        for e in &self.emitters {
-            if e.x < w && e.y < self.height && !self.wall[e.y * w + e.x] {
-                self.u[e.y * w + e.x] = e.signal(self.tick);
-            }
-        }
         let tick = self.tick;
         let (u, wall) = (&mut self.u, &self.wall);
         self.bursts.retain(|&(start, b)| {
@@ -450,26 +378,5 @@ mod tests {
         for i in (0..w).chain((h - 1) * w..h * w) {
             assert_eq!(f.values()[i], 0.0);
         }
-    }
-
-    #[test]
-    fn adding_on_an_occupied_cell_replaces() {
-        let mut f = WaveField::new(20, 20);
-        let i = f.add_emitter(Emitter::new(5, 5));
-        f.add_emitter(Emitter::new(8, 8));
-        let j = f.add_emitter(Emitter { amplitude: 2.0, ..Emitter::new(5, 5) });
-        assert_eq!(i, j);
-        assert_eq!(f.emitters().len(), 2);
-        assert_eq!(f.emitters()[i].amplitude, 2.0);
-    }
-
-    #[test]
-    fn emitter_near_picks_the_closest_within_radius() {
-        let mut f = WaveField::new(40, 40);
-        f.add_emitter(Emitter::new(10, 10));
-        f.add_emitter(Emitter::new(13, 10));
-        assert_eq!(f.emitter_near(12.9, 10.5, 3.0), Some(1));
-        assert_eq!(f.emitter_near(10.5, 10.5, 3.0), Some(0));
-        assert_eq!(f.emitter_near(30.0, 30.0, 3.0), None);
     }
 }

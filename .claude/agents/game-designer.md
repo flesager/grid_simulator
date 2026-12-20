@@ -31,8 +31,9 @@ more interesting to play, grounded in what the simulation can do.
 - `crates/sim/src/wave.rs` (what the solver can and cannot do: grid
   resolution, `MIN_WAVELENGTH`, wave speed, absorbing edges) and
   `crates/sim/src/arena.rs` (current rules).
-- `crates/sim/src/scenes.rs`: physical effects already demonstrated in the
-  playground (double slit, parabolic reflector, phased array).
+- `crates/sim/src/sources.rs` and `crates/sim/src/weapon.rs`: how shots are
+  made (point and beam bursts) and the weapon's rules (wavelength range,
+  beam width, reload).
 
 To see what the game looks like now, use the snapshot tool:
 `cargo run --release --bin snapshot -- target/design/NAME.png [--ticks N]
