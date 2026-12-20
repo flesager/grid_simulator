@@ -24,7 +24,7 @@ decoration.
   if it were open ground (echo under ~10% at every wavelength) and the whole
   visible map is playable.
 
-### V2: resonance
+### V2: structures and damage
 
 Structure types (user's decision):
 
@@ -38,19 +38,27 @@ Structure types (user's decision):
 - Fixed or mobile only says whether the position changes over time; a
   mobile structure behaves like a fixed one otherwise.
 
-Resonance:
+Damage (user's decision):
 
-- Each breakable structure has its own natural frequency and strength.
-- A structure is a damped oscillator driven by the wave field around it:
-  it only builds up energy when the incoming frequency is close to its own.
-  Past a threshold, it breaks (its wall cells disappear).
-- Visible feedback: the structure shakes and changes color as stress builds.
-- Test: sweep the frequencies and check that only the right band breaks a
-  given structure.
-- Still to decide: how damage is counted (open question 1).
+- Shots: low frequency fires wide and weaker; high frequency goes farther,
+  aims more precisely and does more damage. A gameplay choice rather than
+  realism: the beam strength will decrease with the wavelength instead of
+  staying equal as in V1.
+- A structure's surface splits an incoming wave: part is reflected, part
+  absorbed. Only the absorbed part does damage.
+- Each breakable structure has a color, from the same palette as the waves:
+  it tells which frequencies it absorbs best. A blue structure is
+  vulnerable to high frequencies, an orange one to low frequencies. The
+  player reads a structure's color and picks the matching shot.
+- Damage depends on the number of units firing (V3): several units on one
+  target add up.
+- Past its strength, a breakable structure breaks (its wall cells
+  disappear). Visible feedback as damage builds.
+- Test: sweep the frequencies and check that a structure takes the most
+  damage in its own color's band.
 
-Groundwork from the architecture review, before the resonance itself:
-resonance in its own module, testable on a small field; a broken structure
+Groundwork from the architecture review, before the damage itself:
+absorption and damage in their own module, testable on a small field; a broken structure
 stays in the list with a state (stable indices); no overlapping structures;
 events in map coordinates; structures drawn over the grid (to shake and
 change color); a single place where waves are emitted.
@@ -71,14 +79,9 @@ change color); a single place where waves are emitted.
 
 Raised by the V1 review; to settle before or during V2.
 
-1. **Which frequency pays most?** Since shots are beams with the same
-   strength on their axis whatever the wavelength, a target in front gets
-   about the same energy per second from any frequency, and λ = 48 covers
-   120° instead of 22°: without resonance, the lowest frequency is simply
-   the best shot. Up close it also hits about 2.3 times harder (near field).
-   Resonance (V2) is meant to make the choice matter; decide how damage is
-   counted (received energy, peak amplitude, energy near the structure's
-   own frequency).
+1. ~~Which frequency pays most?~~ Settled (see V2, damage): high
+   frequencies are stronger, low frequencies wider, and each structure's
+   color sets which frequencies hurt it.
 2. **Point-blank shots dominate.** Near the source the beam is much
    stronger than far away (on the axis: about 0.9 at 5 cells for λ = 48,
    0.4 for λ = 8, against about 0.28 at 120 cells for all), and it arrives

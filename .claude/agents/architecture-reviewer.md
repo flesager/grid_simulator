@@ -27,7 +27,7 @@ pushing it into needless abstraction.
 
 ## Context to read first
 
-- `docs/ROADMAP.md`: versions (V2 resonance, V3 squad, V4 tower defense),
+- `docs/ROADMAP.md`: versions (V2 structures and damage, V3 squad, V4 tower defense),
   roles, test strategy.
 - `README.md`, `Cargo.toml`, `crates/*/Cargo.toml`, `rustfmt.toml`.
 - All of `crates/sim/src` and `crates/game/src`.
