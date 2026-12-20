@@ -8,12 +8,14 @@ use macroquad::prelude::*;
 use sim::MIN_WAVELENGTH;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
+use sim::structure::Rect;
+use sim::tuning::SHOT_PRESETS;
 use sim::weapon::{MAX_SHOT_WAVELENGTH, shot_wavelength};
 
 use crate::view::{FixedStep, GridImage, HUD_HEIGHT, Layout};
 
-/// Quick-select wavelengths (cells), from high to low frequency.
-const PRESETS: [f32; 4] = [10.0, 16.0, 24.0, 36.0];
+/// Wavelength change per wheel notch or +/- press, in cells.
+const WAVELENGTH_STEP: f32 = 2.0;
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const RELOAD: Color = rgba(hud::RELOAD, 1.0);
@@ -36,17 +38,33 @@ pub struct ArenaView {
     /// A shot requested this frame, kept until a tick consumes it so a
     /// click is never lost on a frame that runs no tick.
     fire_requested: bool,
+    /// Structures that just broke, shown as a fading flash for a moment.
+    debris: Vec<Debris>,
 }
+
+/// A structure that just broke.
+struct Debris {
+    rect: Rect,
+    color: [u8; 4],
+    /// Tick it broke at.
+    at: u64,
+}
+
+/// How long the flash of a breaking structure lasts, in ticks.
+const DEBRIS_TICKS: u64 = 60;
+/// How far the flash spreads around the structure, in cells.
+const DEBRIS_SPREAD: f32 = 4.0;
 
 impl ArenaView {
     pub fn new() -> Self {
         Self {
             arena: Arena::new(),
             grid: GridImage::new(MAP_WIDTH, MAP_HEIGHT),
-            wavelength: PRESETS[1],
+            wavelength: SHOT_PRESETS[1],
             paused: false,
             clock: FixedStep::default(),
             fire_requested: false,
+            debris: Vec::new(),
         }
     }
 
@@ -62,16 +80,18 @@ impl ArenaView {
             self.paused = !self.paused;
         }
         if is_key_pressed(KeyCode::R) {
+            // A new game: nothing of the old one carries over.
             self.arena = Arena::new();
+            self.debris.clear();
         }
         // Wavelength: wheel or +/- for fine steps, presets for quick swaps.
         let wheel = mouse_wheel().1;
-        let mut delta = wheel.signum() * (wheel != 0.0) as i32 as f32;
+        let mut delta = wheel.signum() * (wheel != 0.0) as i32 as f32 * WAVELENGTH_STEP;
         if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) {
-            delta += 1.0;
+            delta += WAVELENGTH_STEP;
         }
         if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) {
-            delta -= 1.0;
+            delta -= WAVELENGTH_STEP;
         }
         self.wavelength = shot_wavelength(self.wavelength + delta);
         let preset_keys = [
@@ -80,7 +100,7 @@ impl ArenaView {
             [KeyCode::Key3, KeyCode::Kp3],
             [KeyCode::Key4, KeyCode::Kp4],
         ];
-        for (keys, wavelength) in preset_keys.into_iter().zip(PRESETS) {
+        for (keys, wavelength) in preset_keys.into_iter().zip(SHOT_PRESETS) {
             if keys.into_iter().any(is_key_pressed) {
                 self.wavelength = wavelength;
             }
@@ -106,7 +126,13 @@ impl ArenaView {
         let (move_dir, aim) = (Self::move_dir(), self.mouse_aim());
         for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
             let fire = std::mem::take(&mut self.fire_requested).then_some(self.wavelength);
-            self.arena.step(Input { move_dir, fire, aim });
+            let events = self.arena.step(Input { move_dir, fire, aim });
+            let now = self.arena.tick();
+            self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
+            for i in events.broken {
+                let s = &self.arena.structures()[i];
+                self.debris.push(Debris { rect: s.rect(), color: colors::structure_color(s), at: self.arena.tick() });
+            }
         }
     }
 
@@ -127,6 +153,8 @@ impl ArenaView {
         self.grid.draw(&layout, |x, y| {
             colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
         });
+        self.draw_structures(&layout);
+        self.draw_debris(&layout);
 
         // The player: a cross filling its body, with an arc around it while
         // reloading.
@@ -154,8 +182,9 @@ impl ArenaView {
             draw_arc(c.x, c.y, 48, radius, -90.0, 2.0, 360.0 * reload, RELOAD);
         }
 
+        let (left, total) = self.arena.targets_left();
         let status = format!(
-            "GAME  |  {}  |  {}  |  {}  |  {} fps",
+            "GAME  |  {}  |  {}  |  {}  |  targets {left}/{total}  |  {} fps",
             if self.paused { "PAUSED" } else { "RUNNING" },
             shot_summary(self.wavelength),
             if p.ready(self.arena.tick()) { "ready to fire" } else { "reloading" },
@@ -166,6 +195,41 @@ impl ArenaView {
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 20.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
+    }
+
+    /// Structures over the grid: their color, its strength bar showing damage, and a
+    /// shake while they are being hit. Broken ones are gone.
+    fn draw_structures(&self, layout: &Layout) {
+        let outline = rgba(hud::STRUCTURE_OUTLINE, 1.0);
+        for s in self.arena.structures().iter().filter(|s| !s.is_broken()) {
+            let (x0, y0, x1, y1) = s.rect();
+            let (dx, dy) = hud::structure_shake(s, self.arena.tick());
+            let corner = layout.grid_to_screen((x0 as f32 + dx, y0 as f32 + dy));
+            let size = vec2((x1 - x0) as f32, (y1 - y0) as f32) * layout.cell;
+            draw_rectangle(corner.x, corner.y, size.x, size.y, rgba(colors::structure_color(s), 1.0));
+            draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 2.0, outline);
+            if s.is_breakable() {
+                let bar_h = hud::STRENGTH_BAR_HEIGHT * layout.cell;
+                let bar_y = corner.y - (hud::STRENGTH_BAR_GAP + hud::STRENGTH_BAR_HEIGHT) * layout.cell;
+                draw_rectangle(corner.x, bar_y, size.x, bar_h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
+                let left = size.x * (1.0 - s.damage());
+                draw_rectangle(corner.x, bar_y, left, bar_h, rgba(hud::STRENGTH_BAR, 1.0));
+            }
+        }
+    }
+
+    /// Breaking structures: a flash of their color that spreads and fades.
+    fn draw_debris(&self, layout: &Layout) {
+        let now = self.arena.tick();
+        for d in &self.debris {
+            let t = now.saturating_sub(d.at) as f32 / DEBRIS_TICKS as f32;
+            let (x0, y0, x1, y1) = d.rect;
+            let grow = DEBRIS_SPREAD * t;
+            let corner = layout.grid_to_screen((x0 as f32 - grow, y0 as f32 - grow));
+            let size = vec2((x1 - x0) as f32 + 2.0 * grow, (y1 - y0) as f32 + 2.0 * grow) * layout.cell;
+            draw_rectangle(corner.x, corner.y, size.x, size.y, rgba([255, 255, 255, 255], 0.5 * (1.0 - t)));
+            draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 3.0, rgba(d.color, 1.0 - t));
+        }
     }
 
     /// The colors of the whole weapon range, high frequency on the left,

@@ -14,6 +14,7 @@
 //! tritanopes alike (checked by the tests below).
 
 use sim::MIN_WAVELENGTH;
+use sim::structure::Structure;
 use sim::weapon::MAX_SHOT_WAVELENGTH;
 
 /// Hues every 4 cells of wavelength, from `MIN_WAVELENGTH` to
@@ -38,9 +39,9 @@ const ZERO: [f32; 3] = [10.0, 10.0, 16.0];
 const FULL_BRIGHTNESS: f32 = 0.5;
 /// Troughs are drawn at this fraction of a crest's brightness.
 const TROUGH: f32 = 0.45;
-/// Walls: much lighter than any wave, so the gray middle of the palette is
-/// never mistaken for one.
-pub const WALL: [u8; 4] = [228, 228, 234, 255];
+/// Scenery: much lighter than any wave, so the gray middle of the palette is
+/// never mistaken for it.
+pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
 
 /// Hue of a wavelength (cells), clamped to the weapon's range.
 fn hue(wavelength: f32) -> [f32; 3] {
@@ -57,6 +58,14 @@ pub fn shot_color(wavelength: f32) -> [u8; 4] {
     [r, g, b, 255]
 }
 
+/// Fill color of a structure: walls' color for scenery; for a breakable
+/// one, the color of the wavelength it absorbs best (the shots that hurt
+/// it). Damage shows on its strength bar, not in its color, so the color
+/// stays readable.
+pub fn structure_color(s: &Structure) -> [u8; 4] {
+    s.color().map_or(SCENERY, shot_color)
+}
+
 /// Brightness of a wave value, 0 to 1. The square root lifts faint waves
 /// so they stay visible as they spread out.
 fn brightness(v: f32) -> f32 {
@@ -65,10 +74,13 @@ fn brightness(v: f32) -> f32 {
 }
 
 /// Color of a game cell: wave value `v` with its local wavelength (`None`
-/// where there is no wave), or a wall.
+/// where there is no wave). Walls belong to structures, drawn over the
+/// grid: their cells are left dark, so that a shaking structure never
+/// shows a fringe of another color.
 pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
     if wall {
-        return WALL;
+        let [r, g, b] = ZERO.map(|c| c as u8);
+        return [r, g, b, 255];
     }
     let target = wavelength.map_or(HUES[HUES.len() / 2], hue);
     let s = brightness(v);
@@ -145,7 +157,8 @@ mod tests {
 
     #[test]
     fn wavelength_presets_look_different_to_everyone() {
-        let presets = [10.0, 16.0, 24.0, 36.0, MAX_SHOT_WAVELENGTH];
+        // The structures' colors, which the player must tell apart.
+        let presets = sim::tuning::SHOT_PRESETS;
         for (name, vision) in VISIONS {
             for (i, &a) in presets.iter().enumerate() {
                 for &b in &presets[i + 1..] {
@@ -166,11 +179,11 @@ mod tests {
     }
 
     #[test]
-    fn walls_stand_out_from_every_wave() {
-        let wall = WALL.map(|c| c as f32);
+    fn scenery_stands_out_from_every_wave() {
+        let wall = SCENERY.map(|c| c as f32);
         for w in 8..=48 {
             let delta = delta_e(wall[..3].try_into().unwrap(), hue(w as f32));
-            assert!(delta > 25.0, "λ {w} wave looks like a wall (ΔE {delta})");
+            assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
         }
     }
 
@@ -186,7 +199,14 @@ mod tests {
         let blue = |c: [u8; 4]| c[2] as i32 - c[0] as i32;
         let (short, long) = (cell_color(0.3, Some(8.0), false), cell_color(0.3, Some(48.0), false));
         assert!(blue(short) > 50 && blue(long) < -50, "short {short:?}, long {long:?}");
-        assert_eq!(cell_color(0.3, Some(30.0), true), WALL);
+        assert_eq!(cell_color(0.3, Some(30.0), true), [10, 10, 16, 255], "walls are left dark under structures");
+    }
+
+    #[test]
+    fn structures_show_the_color_of_the_shots_that_hurt_them() {
+        let fresh = Structure::breakable((0, 0, 4, 4), 8.0);
+        assert_eq!(structure_color(&fresh), shot_color(8.0), "the color of the shots that hurt it");
+        assert_eq!(structure_color(&Structure::scenery((0, 0, 4, 4))), SCENERY);
     }
 
     #[test]

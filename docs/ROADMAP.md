@@ -24,7 +24,7 @@ decoration.
   if it were open ground (echo under ~10% at every wavelength) and the whole
   visible map is playable.
 
-### V2: structures and damage
+### V2: structures and damage (first version done, to tune by playing)
 
 Structure types (user's decision):
 
@@ -90,9 +90,12 @@ Raised by the V1 review; to settle before or during V2.
    frequencies are stronger, low frequencies wider, and each structure's
    color sets which frequencies hurt it.
 2. **Point-blank shots dominate.** Near the source the beam is much
-   stronger than far away (on the axis: about 0.9 at 5 cells for λ = 48,
-   0.4 for λ = 8, against about 0.28 at 120 cells for all), and it arrives
-   at once. Forbidden zone near structures, structures that fight back, or
+   stronger than far away, and it arrives at once. On the V2 map, from
+   10 cells, one or two matching shots break a structure; from the middle
+   of the map, 2 to 6; from the start, 10 to 70 (cover and the patrol get
+   in the way). Walking to the middle takes about 7 s, so the map is
+   cleared in about 15 s: nothing makes shooting from afar worth it yet.
+   Forbidden zone near structures, structures that fight back (V4), or
    accept it?
 3. **The burst stays where it was fired** while the player moves on. Keep
    it (a dropped charge) or make it follow the player?
@@ -101,6 +104,24 @@ Raised by the V1 review; to settle before or during V2.
    straight line: narrower would need a finer grid. On screen, a 120° shot
    reads wider than its guide lines because faint waves are brightened.
    To revisit when more mechanics are in.
+
+5. ~~Overlapping shots of different frequencies.~~ Settled (user's
+   decision): accepted as a mechanic. A structure absorbs according to the
+   blend of the waves reaching it, so a short and a long wave together can
+   hurt a structure of a color in between that neither hurts alone.
+
+6. **Balance points to settle by playing** (from the V2 review):
+   - Firing 2 to 6 cells shorter than a structure's color does a little
+     more damage than its exact color (short waves are stronger and
+     narrower; the absorption band is ±6 cells around the color). Shift
+     the band, or accept it.
+   - Per second, color 10 breaks about 10 times faster than color 44 in
+     the open (low frequencies are weaker and reload slower). Give
+     low-frequency structures less strength (`with_strength`), or accept
+     it.
+   - With a single player, overlapping frequencies (question 5) never
+     happen: the weapon is busy while a shot lasts. They will with
+     several units (V3).
 
 ## How we work
 

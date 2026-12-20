@@ -11,8 +11,13 @@
 //! echoes included. Where shots of different wavelengths overlap, it gives
 //! the proportion of each.
 //!
-//! The cost is a second field to simulate. The real field is unchanged:
-//! game rules never read the high channel.
+//! The cost is a second field to simulate. The real field is unchanged.
+//!
+//! It is a game rule, not only a display: structures absorb according to
+//! the wavelength read here. Where shots of different wavelengths overlap,
+//! a structure sees their blend: a short and a long wave together can hurt
+//! a structure of a color in between that neither hurts alone. The user
+//! accepted that as a mechanic (docs/ROADMAP.md, open question 5).
 
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
@@ -80,6 +85,12 @@ impl Spectrum {
     /// Mirrors a wall change made to the real field.
     pub(crate) fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
         self.high.set_wall(x, y, wall);
+    }
+
+    /// Mirrors a damping change made to the real field: same coefficients,
+    /// so the channels stay proportional (the field stays linear).
+    pub(crate) fn set_damping(&mut self, x: usize, y: usize, damping: f32) {
+        self.high.set_damping(x, y, damping);
     }
 
     /// Mirrors a burst fired into the real field.

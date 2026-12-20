@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Structures: blocks on the map that waves bounce off.
+//!
+//! Two independent properties (see docs/ROADMAP.md, V2):
+//! - **Breakable or scenery.** Scenery only reflects. A breakable
+//!   structure's surface absorbs part of each wave, the more so the closer
+//!   the wave's wavelength is to the structure's color; what it absorbs
+//!   damages it, and past its strength it breaks.
+//! - **Fixed or mobile.** A mobile structure patrols back and forth; that
+//!   changes nothing else.
+//!
+//! Positions in map cells. The structure only keeps its own state; the
+//! arena applies it to the wave field (see `Arena::step`).
+
+use crate::tuning::{
+    ABSORPTION_BAND, DAMAGE_PER_ENERGY, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+};
+use crate::weapon::MAX_SHOT_WAVELENGTH;
+use crate::{MIN_WAVELENGTH, SPEED};
+
+/// A rectangle of map cells: (left, top, right, bottom), right and bottom
+/// exclusive.
+pub type Rect = (usize, usize, usize, usize);
+
+/// How fast the stress gauge (recent absorption) fades, per tick.
+const STRESS_DECAY: f32 = 0.95;
+/// Recent absorption shown as full stress.
+const FULL_STRESS: f32 = 0.02;
+/// Ticks a blocked patrol waits before turning back (2 seconds).
+const PATROL_PATIENCE: u32 = 360;
+
+/// Whether a structure can break.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    /// Reflects waves, never breaks.
+    Scenery,
+    /// Absorbs waves near its color and breaks past its strength.
+    Breakable {
+        /// The wavelength it absorbs best, in cells: its color on screen.
+        color: f32,
+        /// Damage it takes before breaking.
+        strength: f32,
+    },
+}
+
+/// Whether a structure moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motion {
+    /// Stays where it is.
+    Fixed,
+    /// Goes back and forth between its starting place and that place moved
+    /// by `offset` cells, at `speed` cells per tick.
+    Patrol {
+        /// How far the far end of the patrol is, in cells.
+        offset: (i32, i32),
+        /// Cells per tick.
+        speed: f32,
+    },
+}
+
+/// A structure on the map.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Structure {
+    /// Where it starts.
+    home: Rect,
+    /// Where it is now.
+    rect: Rect,
+    kind: Kind,
+    motion: Motion,
+    damage: f32,
+    broken: bool,
+    /// Recent absorption, fading: how hard it is being hit right now.
+    recent: f32,
+    /// Patrol progress, in cells along the way, and direction (+1 or -1).
+    travel: f32,
+    heading: f32,
+    /// A patrol step to other cells, waiting for the arena to allow it:
+    /// the cells, and the travel and heading it leads to.
+    pending: Option<(Rect, f32, f32)>,
+    /// Ticks its patrol has been blocked in a row.
+    blocked_for: u32,
+}
+
+impl Structure {
+    /// Scenery: reflects, never breaks.
+    pub fn scenery(rect: Rect) -> Self {
+        Self::new(rect, Kind::Scenery)
+    }
+
+    /// A breakable structure of this color (the wavelength it absorbs best,
+    /// in cells, within the weapon's range) and the default strength.
+    pub fn breakable(rect: Rect, color: f32) -> Self {
+        assert!(
+            (MIN_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
+            "color {color} is outside the weapon's range: no shot could match it"
+        );
+        Self::new(rect, Kind::Breakable { color, strength: STRUCTURE_STRENGTH })
+    }
+
+    fn new(rect: Rect, kind: Kind) -> Self {
+        let motion = Motion::Fixed;
+        let (damage, recent, travel, heading) = (0.0, 0.0, 0.0, 1.0);
+        let (pending, blocked_for) = (None, 0);
+        Self { home: rect, rect, kind, motion, damage, broken: false, recent, travel, heading, pending, blocked_for }
+    }
+
+    /// The same structure with this strength (positive), if it is breakable.
+    pub fn with_strength(self, strength: f32) -> Self {
+        assert!(strength > 0.0 && strength.is_finite(), "strength {strength} must be a positive number");
+        match self.kind {
+            Kind::Breakable { color, .. } => Self { kind: Kind::Breakable { color, strength }, ..self },
+            Kind::Scenery => self,
+        }
+    }
+
+    /// The same structure, patrolling up to `offset` cells away and back at
+    /// the default speed.
+    pub fn patrolling(self, offset: (i32, i32)) -> Self {
+        Self { motion: Motion::Patrol { offset, speed: STRUCTURE_SPEED }, ..self }
+    }
+
+    /// The same patrolling structure at this speed, in cells per tick: at
+    /// most 1, so that it moves one cell at a time and never jumps a wall.
+    /// Call it after `patrolling`.
+    pub fn with_speed(self, speed: f32) -> Self {
+        assert!(speed > 0.0 && speed <= 1.0, "speed {speed} must be above 0 and at most 1 cell per tick");
+        match self.motion {
+            Motion::Patrol { offset, .. } => Self { motion: Motion::Patrol { offset, speed }, ..self },
+            Motion::Fixed => panic!("only a patrolling structure has a speed: call `patrolling` first"),
+        }
+    }
+
+    /// Breakable or scenery.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// Fixed or patrolling.
+    pub fn motion(&self) -> Motion {
+        self.motion
+    }
+
+    /// Whether it can break (not scenery).
+    pub fn is_breakable(&self) -> bool {
+        matches!(self.kind, Kind::Breakable { .. })
+    }
+
+    /// The wavelength it absorbs best, for a breakable structure.
+    pub fn color(&self) -> Option<f32> {
+        match self.kind {
+            Kind::Breakable { color, .. } => Some(color),
+            Kind::Scenery => None,
+        }
+    }
+
+    /// Cells it covers now.
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    /// Whether it broke (it then covers no cell and absorbs nothing).
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
+    /// Damage taken, from 0 (intact) to 1 (about to break). Always 0 for
+    /// scenery.
+    pub fn damage(&self) -> f32 {
+        match self.kind {
+            Kind::Breakable { strength, .. } => (self.damage / strength).min(1.0),
+            Kind::Scenery => 0.0,
+        }
+    }
+
+    /// How hard it is being hit right now, from 0 to 1: recent absorption.
+    /// Always 0 for scenery, which absorbs nothing.
+    pub fn stress(&self) -> f32 {
+        (self.recent / FULL_STRESS).min(1.0)
+    }
+
+    /// Velocity damping of its skin, at its edge, for a wave of this
+    /// wavelength: how much it absorbs. Zero for scenery and broken
+    /// structures.
+    pub(crate) fn absorption(&self, wavelength: f32) -> f32 {
+        match self.kind {
+            Kind::Breakable { color, .. } if !self.broken => SKIN_ABSORPTION * sensitivity(color, wavelength),
+            _ => 0.0,
+        }
+    }
+
+    /// Thickness of its skin, in cells: proportional to its color, so that
+    /// a structure absorbs about the same share of a wave of its own color
+    /// whatever that color is (a skin thin next to the wavelength reflects
+    /// much of the wave, a thick one swallows it).
+    pub(crate) fn skin_depth(&self) -> usize {
+        let color = self.color().unwrap_or(MIN_WAVELENGTH);
+        ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
+    }
+
+    /// Cells of its skin: the rings around it, within a map of `width` ×
+    /// `height` cells, each with its share of the skin's absorption: 1
+    /// against the structure, fading outward.
+    pub(crate) fn skin(&self, width: usize, height: usize) -> impl Iterator<Item = (usize, usize, f32)> {
+        let (x0, y0, x1, y1) = self.rect;
+        let d = self.skin_depth();
+        let (left, top) = (x0.saturating_sub(d), y0.saturating_sub(d));
+        let (right, bottom) = ((x1 + d).min(width), (y1 + d).min(height));
+        (top..bottom).flat_map(move |y| (left..right).map(move |x| (x, y))).filter_map(move |(x, y)| {
+            // Distance to the structure, in rings (0 inside).
+            let dx = if x < x0 { x0 - x } else { (x + 1).saturating_sub(x1) };
+            let dy = if y < y0 { y0 - y } else { (y + 1).saturating_sub(y1) };
+            let ring = dx.max(dy);
+            (ring >= 1).then(|| (x, y, (d + 1 - ring) as f32 / d as f32))
+        })
+    }
+
+    /// Takes in what its skin absorbed this tick (see `absorbed`). Returns
+    /// true if it breaks now.
+    pub(crate) fn absorb(&mut self, absorbed: f32) -> bool {
+        let Kind::Breakable { strength, .. } = self.kind else { return false };
+        if self.broken {
+            return false;
+        }
+        self.recent = self.recent * STRESS_DECAY + absorbed;
+        self.damage += absorbed * DAMAGE_PER_ENERGY;
+        if self.damage >= strength {
+            self.broken = true;
+        }
+        self.broken
+    }
+
+    /// Advances its patrol by one tick. If that takes it to other cells,
+    /// returns them without going there: the arena then calls `move_on` if
+    /// the way is clear, or `blocked` if it is not.
+    pub(crate) fn advance_patrol(&mut self) -> Option<Rect> {
+        let Motion::Patrol { offset, speed } = self.motion else { return None };
+        let length = offset.0.abs().max(offset.1.abs()) as f32;
+        if self.broken || length == 0.0 {
+            return None;
+        }
+        let travel = (self.travel + self.heading * speed).clamp(0.0, length);
+        // Turn around at both ends.
+        let heading = if travel == 0.0 || travel == length { -self.heading } else { self.heading };
+        let t = travel / length;
+        let shift = |home: usize, by: i32| (home as f32 + by as f32 * t).round().max(0.0) as usize;
+        let (x0, y0, x1, y1) = self.home;
+        let (nx, ny) = (shift(x0, offset.0), shift(y0, offset.1));
+        let next = (nx, ny, nx + (x1 - x0), ny + (y1 - y0));
+        if next == self.rect {
+            (self.travel, self.heading) = (travel, heading);
+            None
+        } else {
+            self.pending = Some((next, travel, heading));
+            Some(next)
+        }
+    }
+
+    /// Goes to the cells `advance_patrol` proposed.
+    pub(crate) fn move_on(&mut self) {
+        if let Some((rect, travel, heading)) = self.pending.take() {
+            (self.rect, self.travel, self.heading) = (rect, travel, heading);
+            self.blocked_for = 0;
+        }
+    }
+
+    /// The way `advance_patrol` proposed is blocked: stay and wait for it to
+    /// clear; blocked for too long, go back the other way. Waiting rather
+    /// than turning at once keeps a structure from shuttling back and forth
+    /// a cell at a time next to whatever blocks it.
+    pub(crate) fn blocked(&mut self) {
+        self.pending = None;
+        self.blocked_for += 1;
+        if self.blocked_for >= PATROL_PATIENCE {
+            self.heading = -self.heading;
+            self.blocked_for = 0;
+        }
+    }
+}
+
+/// How strongly a structure of this color absorbs this wavelength, from 1
+/// (its own color) down toward 0 far from it.
+pub(crate) fn sensitivity(color: f32, wavelength: f32) -> f32 {
+    (-((wavelength - color) / ABSORPTION_BAND).powi(2)).exp()
+}
+
+/// What a skin cell absorbs in one tick, from its velocity, the wavelength
+/// passing there and its damping. The damping takes that share of the
+/// cell's motion away. What it takes is counted so that a shot of a given
+/// height does the same damage whatever its wavelength: wave height
+/// squared (velocity over angular frequency, squared), divided by the
+/// wavelength, because a shot lasts 3 periods and a long wave keeps
+/// working on a structure for proportionally longer. The frequency then
+/// only matters through the structure's color and the shot's strength, as
+/// the game intends.
+pub(crate) fn absorbed(velocity: f32, wavelength: f32, damping: f32) -> f32 {
+    let height = velocity * wavelength / (std::f32::consts::TAU * SPEED);
+    damping * (2.0 - damping) * height * height * MIN_WAVELENGTH / wavelength
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absorbs_its_own_color_best() {
+        let s = Structure::breakable((10, 10, 20, 20), 24.0);
+        assert_eq!(s.absorption(24.0), SKIN_ABSORPTION);
+        assert!(s.absorption(16.0) < s.absorption(22.0));
+        assert!(s.absorption(48.0) < 0.05 * SKIN_ABSORPTION);
+        assert_eq!(Structure::scenery((10, 10, 20, 20)).absorption(24.0), 0.0);
+    }
+
+    #[test]
+    fn absorption_counts_a_shot_the_same_whatever_its_wavelength() {
+        // The same wave height moves a cell faster at a shorter wavelength
+        // (velocity ∝ height / wavelength), and a shot of a longer
+        // wavelength lasts longer (ticks ∝ wavelength): per shot, what is
+        // absorbed stays the same.
+        let per_shot = |wavelength: f32| absorbed(1.0 / wavelength, wavelength, 0.3) * wavelength;
+        assert!((per_shot(8.0) - per_shot(48.0)).abs() < 1e-5 * per_shot(8.0));
+        assert_eq!(absorbed(0.5, 16.0, 0.0), 0.0, "no damping, nothing absorbed");
+        assert!(absorbed(0.5, 16.0, 0.6) > absorbed(0.5, 16.0, 0.3));
+    }
+
+    #[test]
+    fn skin_is_rings_around_it_as_deep_as_its_color_asks() {
+        let s = Structure::breakable((10, 10, 13, 12), 26.0);
+        let d = s.skin_depth();
+        let skin: Vec<_> = s.skin(100, 100).collect();
+        assert_eq!(skin.len(), (3 + 2 * d) * (2 + 2 * d) - 3 * 2);
+        // Full share against the structure, fading outward.
+        let at = |x, y| skin.iter().find(|c| (c.0, c.1) == (x, y)).unwrap().2;
+        assert_eq!(at(9, 10), 1.0);
+        assert!(at(10 - d, 10) < at(9, 10) && at(10 - d, 10) > 0.0);
+        // Long waves get a thicker skin.
+        assert!(
+            Structure::breakable((10, 10, 13, 12), 44.0).skin_depth()
+                > Structure::breakable((10, 10, 13, 12), 10.0).skin_depth()
+        );
+        // In a corner, the rings are cut by the map's edges.
+        let corner = Structure::breakable((0, 0, 2, 2), 26.0);
+        assert_eq!(corner.skin(100, 100).count(), (2 + d) * (2 + d) - 4);
+    }
+
+    #[test]
+    fn breaks_past_its_strength_and_only_once() {
+        let mut s = Structure::breakable((0, 0, 4, 4), 16.0);
+        let per_unit = 1.0 / DAMAGE_PER_ENERGY; // absorbed amount that does 1 damage
+        assert!(!s.absorb(0.6 * STRUCTURE_STRENGTH * per_unit));
+        assert!((s.damage() - 0.6).abs() < 1e-5);
+        assert!(s.absorb(0.5 * STRUCTURE_STRENGTH * per_unit), "breaks now");
+        assert!(s.is_broken() && s.damage() == 1.0);
+        assert!(!s.absorb(1.0), "already broken");
+        assert_eq!(s.absorption(16.0), 0.0, "a broken structure absorbs nothing");
+    }
+
+    #[test]
+    fn scenery_takes_no_damage() {
+        let mut s = Structure::scenery((0, 0, 4, 4));
+        assert!(!s.absorb(100.0));
+        assert_eq!((s.damage(), s.stress()), (0.0, 0.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "outside the weapon's range")]
+    fn colors_outside_the_weapon_range_are_refused() {
+        Structure::breakable((0, 0, 4, 4), f32::NAN);
+    }
+
+    #[test]
+    #[should_panic(expected = "must be a positive number")]
+    fn strength_must_be_positive() {
+        let _ = Structure::breakable((0, 0, 4, 4), 16.0).with_strength(0.0);
+    }
+
+    #[test]
+    fn patrols_back_and_forth() {
+        let mut s = Structure::breakable((10, 10, 14, 14), 16.0).patrolling((6, 0));
+        let mut xs = vec![];
+        for _ in 0..1000 {
+            if s.advance_patrol().is_some() {
+                s.move_on();
+            }
+            xs.push(s.rect().0);
+        }
+        assert!(xs.windows(2).all(|w| w[0].abs_diff(w[1]) <= 1), "one cell at a time");
+        let far = xs.iter().position(|&x| x == 16).expect("reaches the far end");
+        assert!(xs[far..].contains(&10), "and comes back");
+    }
+
+    #[test]
+    fn a_blocked_patrol_waits_then_turns_back() {
+        // Blocked beyond x = 12: it waits there, then heads back home.
+        let mut s = Structure::breakable((10, 10, 14, 14), 16.0).patrolling((6, 0));
+        let mut xs = vec![];
+        for _ in 0..3000 {
+            if let Some((x, ..)) = s.advance_patrol() {
+                if x > 12 { s.blocked() } else { s.move_on() }
+            }
+            xs.push(s.rect().0);
+        }
+        assert!(xs.contains(&12) && !xs.contains(&13), "it stops at the obstacle");
+        // Once there, it stays put while it waits: no shuttling.
+        let arrived = xs.iter().position(|&x| x == 12).unwrap();
+        let wait = (PATROL_PATIENCE as usize).min(300);
+        assert!(xs[arrived..arrived + wait].iter().all(|&x| x == 12), "it shuttles while waiting");
+        assert!(xs[arrived..].contains(&10), "it turns back after waiting");
+    }
+
+    #[test]
+    #[should_panic(expected = "call `patrolling` first")]
+    fn only_patrols_have_a_speed() {
+        let _ = Structure::breakable((0, 0, 4, 4), 16.0).with_speed(0.1);
+    }
+}

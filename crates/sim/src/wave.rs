@@ -136,6 +136,29 @@ impl WaveField {
         self.wall[self.index(x, y)]
     }
 
+    /// Velocity damping per tick at a cell: the share of its motion it
+    /// loses each tick, turning wave energy into nothing (absorption). For
+    /// surfaces that absorb, such as a structure's skin. It replaces the
+    /// absorbing layer's damping at that cell, and `set_sponge` or
+    /// `set_absorbing_edges` reset it all.
+    pub fn set_damping(&mut self, x: usize, y: usize, damping: f32) {
+        assert!(damping.is_finite(), "damping {damping} at ({x}, {y}) is not a number");
+        let i = self.index(x, y);
+        self.damping[i] = damping.clamp(0.0, 1.0);
+    }
+
+    /// Damping of a cell (see `set_damping`), for tests.
+    #[cfg(test)]
+    pub(crate) fn damping(&self, x: usize, y: usize) -> f32 {
+        self.damping[self.index(x, y)]
+    }
+
+    /// How fast a cell moves: its change over the last tick.
+    pub fn velocity(&self, x: usize, y: usize) -> f32 {
+        let i = self.index(x, y);
+        self.u[i] - self.prev[i]
+    }
+
     pub fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
         let i = self.index(x, y);
         self.wall[i] = wall;

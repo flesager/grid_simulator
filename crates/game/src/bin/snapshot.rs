@@ -18,10 +18,11 @@
 
 use std::process::ExitCode;
 
-use game::colors;
 use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE, OUTLINE_ALPHA, PLAYER, RELOAD, RELOAD_RADIUS, shot_summary};
+use game::{colors, hud};
 use macroquad::texture::Image;
 use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
+use sim::structure::Kind;
 use sim::weapon::shot_wavelength;
 
 const MAX_SCALE: usize = 8;
@@ -157,6 +158,30 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
             }
         }
     }
+    // Structures over the grid, as in the game: color, damage, shake.
+    for st in arena.structures().iter().filter(|st| !st.is_broken()) {
+        let (x0, y0, x1, y1) = st.rect();
+        let (dx, dy) = hud::structure_shake(st, arena.tick());
+        let (left, top) = (((x0 as f32 + dx) * s as f32) as i64, ((y0 as f32 + dy) * s as f32) as i64);
+        let (right, bottom) = (left + ((x1 - x0) * s) as i64, top + ((y1 - y0) * s) as i64);
+        let fill = colors::structure_color(st);
+        for y in top..bottom {
+            for x in left..right {
+                let edge = x == left || x == right - 1 || y == top || y == bottom - 1;
+                canvas.put(x, y, if edge { hud::STRUCTURE_OUTLINE } else { fill });
+            }
+        }
+        if st.is_breakable() {
+            let px = |cells: f32| (cells * s as f32).round() as i64;
+            let bar_top = top - px(hud::STRENGTH_BAR_GAP + hud::STRENGTH_BAR_HEIGHT);
+            let filled = left + ((right - left) as f32 * (1.0 - st.damage())).round() as i64;
+            for y in bar_top..bar_top + px(hud::STRENGTH_BAR_HEIGHT) {
+                for x in left..right {
+                    canvas.put(x, y, if x < filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK });
+                }
+            }
+        }
+    }
     // The player's cross, as in the game: it fills the player's body.
     let p = arena.player();
     let (px, py) = (p.x * s as f32, p.y * s as f32);
@@ -220,7 +245,7 @@ fn main() -> ExitCode {
     };
 
     // The game clamps the wavelength; report what is actually fired.
-    let wavelength = shot_wavelength(opts.wavelength);
+    let mut wavelength = shot_wavelength(opts.wavelength);
     let mut arena = Arena::new();
     let mut shots = 0;
     let mut aim = opts.aim;
@@ -231,7 +256,11 @@ fn main() -> ExitCode {
         }
         let fire = pressed.map(|s| s.wavelength.unwrap_or(wavelength));
         let events = arena.step(Input { move_dir: opts.move_dir, fire, aim });
-        shots += events.fired.is_some() as u32;
+        if let Some(shot) = events.fired {
+            shots += 1;
+            // Like the game, show the wavelength last fired.
+            wavelength = shot.wavelength;
+        }
     }
 
     let canvas = render(&arena, opts.scale, wavelength);
@@ -270,5 +299,17 @@ fn main() -> ExitCode {
         field.bursts().count()
     );
     println!("peak |u| on the map {peak:.3}  field energy {:.3}", field.energy());
+    let states: Vec<String> = arena
+        .structures()
+        .iter()
+        .enumerate()
+        .map(|(i, st)| match st.kind() {
+            Kind::Scenery => format!("#{i} scenery"),
+            Kind::Breakable { color, .. } if st.is_broken() => format!("#{i} λ{color:.0} broken"),
+            Kind::Breakable { color, .. } => format!("#{i} λ{color:.0} {:.0}%", 100.0 * st.damage()),
+        })
+        .collect();
+    let (left, total) = arena.targets_left();
+    println!("targets {left}/{total}  structures: {}", states.join("  "));
     ExitCode::SUCCESS
 }

@@ -3,13 +3,9 @@
 //! the beam is at each, and what a frequency is in hertz. Game rules,
 //! shared by the simulation and every display.
 
+use crate::tuning::LOW_FREQUENCY_STRENGTH;
 use crate::{MIN_WAVELENGTH, SPEED, TICKS_PER_SECOND};
 
-/// Peak value of a shot's source signal.
-pub const BURST_AMPLITUDE: f32 = 1.5;
-/// Oscillations per shot. The weapon reloads while they are emitted, so a
-/// shot takes `BURST_CYCLES` periods: low frequencies fire more slowly.
-pub const BURST_CYCLES: f32 = 3.0;
 /// Longest wavelength the weapon can fire, in cells. The shortest is
 /// `MIN_WAVELENGTH`, the finest the grid resolves.
 pub const MAX_SHOT_WAVELENGTH: f32 = 48.0;
@@ -44,6 +40,13 @@ fn range_position(wavelength: f32) -> f32 {
     (shot_wavelength(wavelength) - MIN_WAVELENGTH) / (MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH)
 }
 
+/// Strength of a shot at this wavelength, relative to the shortest: from 1
+/// down to `LOW_FREQUENCY_STRENGTH` at the longest (a gameplay choice: wide
+/// shots are weaker).
+pub fn shot_strength(wavelength: f32) -> f32 {
+    1.0 - (1.0 - LOW_FREQUENCY_STRENGTH) * range_position(wavelength)
+}
+
 /// Approximate width of a shot's beam, in degrees (where it keeps at least
 /// half its strength, measured): from 22° at the shortest wavelength to
 /// 120° at the longest.
@@ -73,6 +76,7 @@ pub(crate) fn near_field_spread(wavelength: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tuning::BURST_AMPLITUDE;
     use crate::{Burst, WaveField};
 
     #[test]
@@ -81,6 +85,14 @@ mod tests {
         assert_eq!(beam_angle_deg(MAX_SHOT_WAVELENGTH), 120.0);
         assert!(beam_angle_deg(16.0) < beam_angle_deg(36.0));
         assert!(beam_aperture(8.0) > beam_aperture(48.0), "high frequencies need a wider source");
+    }
+
+    #[test]
+    fn low_frequencies_are_weaker() {
+        use crate::tuning::LOW_FREQUENCY_STRENGTH;
+        assert_eq!(shot_strength(MIN_WAVELENGTH), 1.0);
+        assert_eq!(shot_strength(MAX_SHOT_WAVELENGTH), LOW_FREQUENCY_STRENGTH);
+        assert!(shot_strength(16.0) > shot_strength(36.0));
     }
 
     #[test]

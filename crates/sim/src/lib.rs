@@ -4,6 +4,8 @@
 pub mod arena;
 mod sources;
 mod spectrum;
+pub mod structure;
+pub mod tuning;
 mod wave;
 pub mod weapon;
 
