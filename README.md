@@ -34,6 +34,18 @@ frequencies go nearly straight (about 22° at 8 cells): that is diffraction,
 the same source spreads long waves more. The weapon reloads while it emits,
 so long wavelengths (low frequencies) fire more slowly.
 
+Waves are colored by frequency, from blue (high) through gray to
+red-orange (low), all at the same lightness so brightness only means
+strength. That blue-to-orange axis stays readable with the common kinds of
+color blindness (the color tests simulate them). The aim lines and the HUD
+scale show the color of the selected wavelength.
+
+The frequency at each cell is exact, by superposition: the wave equation is
+linear, so a second field receives only a wavelength-dependent share of
+each shot, and its ratio to the real field gives the wavelength passing
+there, even where shots overlap (`crates/sim/src/spectrum.rs`). The
+playground keeps its orange/blue colors by sign.
+
 ## Playground controls
 
 | Input | Action |

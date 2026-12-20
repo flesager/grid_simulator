@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Which frequencies pass where, exactly, by superposition.
+//!
+//! The wave equation is linear: a field driven by several sources is the
+//! sum of the fields each source would make alone. So besides the real
+//! field, a second field (the "high" channel) receives only a share of each
+//! shot: all of a shot at the shortest wavelength, none of one at the
+//! longest, in proportion in between. Wherever a single shot passes, the
+//! high channel is that exact share of the real wave, so the ratio between
+//! the two gives the shot's wavelength at every cell, from the first tick,
+//! echoes included. Where shots of different wavelengths overlap, it gives
+//! the proportion of each.
+//!
+//! The cost is a second field to simulate. The real field is unchanged:
+//! game rules never read the high channel.
+
+use crate::{Burst, MIN_WAVELENGTH, WaveField};
+
+/// How fast the per-cell strength envelopes fade, per tick. They hold each
+/// channel's recent peak so the ratio stays steady through zero crossings.
+const ENVELOPE_DECAY: f32 = 0.95;
+/// Below this envelope, a cell has no wave worth coloring.
+const QUIET: f32 = 1e-4;
+
+/// The high channel of a field, and the per-cell envelopes over a
+/// rectangle of it (the part that is shown).
+pub struct Spectrum {
+    high: WaveField,
+    /// Wavelengths with all (shortest) and none (longest) of their shot in
+    /// the high channel.
+    shortest: f32,
+    longest: f32,
+    origin: (usize, usize),
+    width: usize,
+    height: usize,
+    envelope_high: Vec<f32>,
+    envelope_low: Vec<f32>,
+}
+
+impl Spectrum {
+    /// A spectrum for `field` (same size, borders and walls as it has now)
+    /// for shots from `shortest` to `longest` wavelength, tracked over the
+    /// `width` × `height` rectangle starting at field cell `origin`.
+    pub fn new(
+        field: &WaveField,
+        (shortest, longest): (f32, f32),
+        origin: (usize, usize),
+        size: (usize, usize),
+    ) -> Self {
+        assert!(MIN_WAVELENGTH <= shortest && shortest < longest, "bad wavelength range");
+        let mut high = WaveField::new(field.width(), field.height());
+        high.set_absorbing_edges(field.absorbing_edges());
+        high.set_sponge(field.sponge_width(), field.sponge_damping());
+        for y in 0..field.height() {
+            for x in 0..field.width() {
+                if field.is_wall(x, y) {
+                    high.set_wall(x, y, true);
+                }
+            }
+        }
+        let (width, height) = size;
+        Self {
+            high,
+            shortest,
+            longest,
+            origin,
+            width,
+            height,
+            envelope_high: vec![0.0; width * height],
+            envelope_low: vec![0.0; width * height],
+        }
+    }
+
+    /// Share of a shot that goes to the high channel: 1 at the shortest
+    /// wavelength, 0 at the longest.
+    fn high_share(&self, wavelength: f32) -> f32 {
+        ((self.longest - wavelength) / (self.longest - self.shortest)).clamp(0.0, 1.0)
+    }
+
+    /// Mirrors a wall change made to the real field.
+    pub fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
+        self.high.set_wall(x, y, wall);
+    }
+
+    /// Mirrors a burst fired into the real field.
+    pub fn fire(&mut self, burst: Burst) {
+        let share = self.high_share(burst.wavelength());
+        self.high.fire(Burst { amplitude: burst.amplitude * share, ..burst });
+    }
+
+    /// Advances the high channel by one tick, in step with `field` (call
+    /// right after `field.step()`), and updates the envelopes.
+    pub fn step(&mut self, field: &WaveField) {
+        self.high.step();
+        debug_assert_eq!(self.high.tick(), field.tick(), "spectrum out of step with its field");
+        let (ox, oy) = self.origin;
+        let w = field.width();
+        for row in 0..self.height {
+            let start = (oy + row) * w + ox;
+            let real = &field.values()[start..start + self.width];
+            let high = &self.high.values()[start..start + self.width];
+            let first = row * self.width;
+            for k in 0..self.width {
+                let (h, l) = (high[k].abs(), (real[k] - high[k]).abs());
+                let (eh, el) = (&mut self.envelope_high[first + k], &mut self.envelope_low[first + k]);
+                *eh = (*eh * ENVELOPE_DECAY).max(h);
+                *el = (*el * ENVELOPE_DECAY).max(l);
+            }
+        }
+    }
+
+    /// Wavelength of the waves at a cell of the tracked rectangle: exact
+    /// where one shot passes, a strength-weighted blend where several
+    /// overlap. `None` where there is no wave.
+    pub fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
+        let i = y * self.width + x;
+        let (h, l) = (self.envelope_high[i], self.envelope_low[i]);
+        let total = h + l;
+        (total > QUIET).then(|| self.longest - (h / total) * (self.longest - self.shortest))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn beam(wavelength: f32, aim: (f32, f32)) -> Burst {
+        Burst { aim: Some(aim), aperture: 10.0, ..Burst::new(100, 100, wavelength) }
+    }
+
+    #[test]
+    fn a_single_shot_reads_its_exact_wavelength_everywhere() {
+        for wavelength in [8.0, 20.0, 48.0] {
+            let mut field = WaveField::new(200, 200);
+            let mut spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (200, 200));
+            field.fire(beam(wavelength, (1.0, 0.3)));
+            spectrum.fire(beam(wavelength, (1.0, 0.3)));
+            for t in 0..300 {
+                field.step();
+                spectrum.step(&field);
+                if t % 50 != 49 {
+                    continue;
+                }
+                for y in 0..200 {
+                    for x in 0..200 {
+                        if field.values()[y * 200 + x].abs() > 0.01 {
+                            let w = spectrum.wavelength(x, y).unwrap();
+                            assert!((w - wavelength).abs() < 0.01, "λ {wavelength}, tick {t}: ({x}, {y}) reads {w}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_shot_does_not_recolor_an_earlier_one() {
+        // λ 48 aimed down, then λ 8 aimed up: the long wave's cells below
+        // the shooter keep reading 48.
+        let mut field = WaveField::new(200, 200);
+        let mut spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (200, 200));
+        field.fire(beam(48.0, (0.0, 1.0)));
+        spectrum.fire(beam(48.0, (0.0, 1.0)));
+        for t in 0..260 {
+            if t == 120 {
+                field.fire(beam(8.0, (0.0, -1.0)));
+                spectrum.fire(beam(8.0, (0.0, -1.0)));
+            }
+            field.step();
+            spectrum.step(&field);
+        }
+        let probe = 160 * 200 + 100; // 60 cells below the source
+        assert!(field.values()[probe].abs() > 0.01);
+        let w = spectrum.wavelength(100, 160).unwrap();
+        assert!(w > 46.0, "long wave below the shooter reads {w}");
+    }
+
+    #[test]
+    fn quiet_cells_have_no_wavelength() {
+        let field = WaveField::new(50, 50);
+        let spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (50, 50));
+        assert_eq!(spectrum.wavelength(25, 25), None);
+    }
+}

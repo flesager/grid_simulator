@@ -6,7 +6,7 @@ use macroquad::prelude::*;
 use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, MAX_SHOT_WAVELENGTH, PLAYER_RADIUS, beam_angle_deg};
 use sim::{MIN_WAVELENGTH, SPEED};
 
-use crate::{Layout, upload_view};
+use crate::{Layout, colors, upload};
 
 /// Fixed simulation rate in game mode, in ticks per second.
 const RATE: f64 = 180.0;
@@ -15,10 +15,16 @@ const MAX_STEPS_PER_FRAME: u32 = 16;
 const PRESETS: [f32; 4] = [10.0, 16.0, 24.0, 36.0];
 
 const PLAYER: Color = WHITE;
-/// Aim guide: the beam's edges, drawn from the player toward the mouse.
-const AIM: Color = Color::new(1.0, 1.0, 1.0, 0.35);
+/// Aim guide: the beam's edges, drawn from the player toward the mouse in
+/// the color of the selected wavelength, at this opacity.
+const AIM_ALPHA: f32 = 0.6;
 const AIM_LENGTH: f32 = 30.0; // cells
-const RELOAD: Color = Color::new(1.0, 0.9, 0.2, 1.0);
+/// Reload arc: white over a dark outline, readable over any wave.
+const RELOAD: Color = WHITE;
+/// Dark outline under the aim lines and the reload arc.
+const OUTLINE: Color = Color::new(0.0, 0.0, 0.0, 0.7);
+/// HUD wavelength bar: width in pixels.
+const SCALE_WIDTH: f32 = 170.0;
 
 pub struct ArenaView {
     arena: Arena,
@@ -132,7 +138,10 @@ impl ArenaView {
     fn draw(&mut self, hud_height: f32) {
         // Only the map is shown: the absorbing margin around it stays hidden.
         let layout = Layout::fit(MAP_WIDTH, MAP_HEIGHT);
-        upload_view(self.arena.field(), self.arena.map_origin(), &mut self.image, &self.texture);
+        let arena = &self.arena;
+        upload(&mut self.image, &self.texture, |x, y| {
+            colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
+        });
         draw_texture_ex(
             &self.texture,
             layout.origin.x,
@@ -154,13 +163,19 @@ impl ArenaView {
         draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);
         // Aim guide: the edges of the beam the current wavelength would fire,
         // following the mouse even while paused.
+        let shot = colors::shot_color(self.wavelength);
+        let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
         let to_screen = |(x, y): (f32, f32)| layout.origin + vec2(x, y) * layout.cell;
-        for (start, end) in self.arena.beam_guide(self.mouse_aim(), self.wavelength, AIM_LENGTH) {
-            let (start, end) = (to_screen(start), to_screen(end));
-            draw_line(start.x, start.y, end.x, end.y, 1.5, AIM);
+        for edge in self.arena.beam_guide(self.mouse_aim(), self.wavelength, AIM_LENGTH) {
+            for pair in edge.windows(2) {
+                let (start, end) = (to_screen(pair[0]), to_screen(pair[1]));
+                draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
+                draw_line(start.x, start.y, end.x, end.y, 1.5, shot_color);
+            }
         }
         let reload = self.arena.reload_left();
         if reload > 0.0 {
+            draw_arc(c.x, c.y, 48, arm * 1.6 - 1.0, -90.0, 4.0, 360.0 * reload, OUTLINE);
             draw_arc(c.x, c.y, 48, arm * 1.6, -90.0, 2.0, 360.0 * reload, RELOAD);
         }
 
@@ -179,5 +194,24 @@ impl ArenaView {
                     P pause  R restart  Tab playground  Esc quit";
         draw_text(&status, 10.0, hud_height - 28.0, 20.0, LIGHTGRAY);
         draw_text(help, 10.0, hud_height - 8.0, 18.0, GRAY);
+        self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, hud_height - 42.0);
+    }
+
+    /// The colors of the whole weapon range, high frequency on the left,
+    /// with a mark on the selected wavelength: the key to the waves' colors.
+    fn draw_wavelength_scale(&self, x: f32, y: f32) {
+        let steps = 40;
+        let span = MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH;
+        for k in 0..steps {
+            let w = MIN_WAVELENGTH + span * (k as f32 + 0.5) / steps as f32;
+            let [r, g, b, _] = colors::shot_color(w);
+            let step = SCALE_WIDTH / steps as f32;
+            draw_rectangle(x + k as f32 * step, y, step + 0.5, 12.0, Color::from_rgba(r, g, b, 255));
+        }
+        let mark = x + SCALE_WIDTH * (self.wavelength - MIN_WAVELENGTH) / span;
+        draw_rectangle(mark - 2.0, y - 3.0, 4.0, 18.0, OUTLINE);
+        draw_rectangle(mark - 1.0, y - 2.0, 2.0, 16.0, WHITE);
+        draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
+        draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);
     }
 }

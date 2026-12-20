@@ -139,22 +139,15 @@ fn remove_emitter(field: &mut WaveField, selected: &mut Option<usize>, index: us
     };
 }
 
-/// Uploads the field into the texture: one pixel per cell, drawn later as a
-/// single scaled quad. One draw call regardless of grid size.
-fn upload(field: &WaveField, image: &mut Image, texture: &Texture2D) {
-    upload_view(field, (0, 0), image, texture);
-}
-
-/// Like `upload`, for the part of the field that starts at `origin` and is
-/// as large as the image.
-fn upload_view(field: &WaveField, origin: (usize, usize), image: &mut Image, texture: &Texture2D) {
+/// Fills the texture with one pixel per cell, colored by `color(x, y)`;
+/// it is drawn later as a single scaled quad, so one draw call regardless
+/// of grid size.
+fn upload(image: &mut Image, texture: &Texture2D, color: impl Fn(usize, usize) -> [u8; 4]) {
     let (w, h) = (image.width(), image.height());
-    let (values, walls) = (field.values(), field.walls());
     let pixels = image.get_image_data_mut();
     for y in 0..h {
-        let row = (origin.1 + y) * field.width() + origin.0;
         for x in 0..w {
-            pixels[y * w + x] = colors::cell_color(values[row + x], walls[row + x]);
+            pixels[y * w + x] = color(x, y);
         }
     }
     texture.update(image);
@@ -191,6 +184,7 @@ fn emitter_panel(panel: &mut Panel, field: &mut WaveField, selected: &mut Option
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut field = WaveField::new(GRID_W, GRID_H);
+    // Which wavelength passes where, to color the waves.
     let mut scene = Scene::DoubleSlit;
     scene.apply(&mut field);
 
@@ -359,7 +353,10 @@ async fn main() {
 
         // --- Render ----------------------------------------------------
         clear_background(BACKGROUND);
-        upload(&field, &mut image, &texture);
+        upload(&mut image, &texture, |x, y| {
+            let i = y * GRID_W + x;
+            colors::signed_color(field.values()[i], field.walls()[i])
+        });
         draw_texture_ex(
             &texture,
             layout.origin.x,

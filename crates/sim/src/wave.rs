@@ -200,7 +200,9 @@ impl Burst {
         let wavelength = self.wavelength();
         let pair = 2.0 * (std::f32::consts::PI * BEAM_SPACING * 2.0 / wavelength).sin();
         let aperture = self.aperture.max(MIN_APERTURE);
-        self.amplitude * BEAM_DRIVE / (pair * aperture) * (MIN_WAVELENGTH / wavelength).powf(BEAM_LONG_WAVE_EXP)
+        // No `amplitude` here: `signal` already carries it, and the field
+        // must stay linear in it (see `Spectrum`).
+        BEAM_DRIVE / (pair * aperture) * (MIN_WAVELENGTH / wavelength).powf(BEAM_LONG_WAVE_EXP)
     }
 }
 
@@ -215,7 +217,7 @@ const BEAM_TAPER_REACH: f32 = 2.5;
 const MIN_APERTURE: f32 = 1.0;
 /// Overall strength of beams: on the axis, 120 cells away, a beam peaks at
 /// about `amplitude` / 5 (measured).
-const BEAM_DRIVE: f32 = 1.0;
+const BEAM_DRIVE: f32 = 1.5;
 /// Evens out the beam's strength across wavelengths (measured: within ±6%
 /// on the axis from λ = 8 to 48).
 const BEAM_LONG_WAVE_EXP: f32 = 0.57;
@@ -348,6 +350,11 @@ impl WaveField {
     /// Thickness of the absorbing layer, in cells.
     pub fn sponge_width(&self) -> usize {
         self.sponge_width
+    }
+
+    /// Velocity damping per tick at the absorbing layer's outer edge.
+    pub fn sponge_damping(&self) -> f32 {
+        self.sponge_damping
     }
 
     pub fn in_bounds(&self, x: i64, y: i64) -> bool {
@@ -774,6 +781,55 @@ mod tests {
             }
         }
         assert!(left > 0.05, "the beam should still fire on the open side: {left}");
+    }
+
+    #[test]
+    fn beam_whose_center_is_blocked_emits_nothing() {
+        // Aimed diagonally from (50, 50), the source's back point falls in
+        // cell (49, 51). With only that cell walled, the first points of one
+        // half of the lines are free: without the check on the center, that
+        // half alone would fire, a lopsided shot.
+        let mut f = WaveField::new(100, 100);
+        f.set_wall(49, 51, true);
+        f.fire(Burst { aim: Some((1.0, -1.0)), aperture: 10.0, ..Burst::new(50, 50, 8.0) });
+        for _ in 0..20 {
+            f.step();
+        }
+        assert!(f.values().iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn beam_line_stops_where_its_back_line_meets_a_wall() {
+        // Aim up from (50, 50): the back line runs along row 51. A wall on
+        // that row from x = 56 on stops the right half of both lines there.
+        let mut f = WaveField::new(100, 100);
+        for x in 56..100 {
+            f.set_wall(x, 51, true);
+        }
+        f.fire(Burst { aim: Some((0.0, -1.0)), aperture: 10.0, ..Burst::new(50, 50, 8.0) });
+        for _ in 0..3 {
+            f.step(); // too soon for the wave to spread 10 cells
+        }
+        assert_eq!(f.values()[50 * 100 + 66], 0.0, "front line emitted past the wall's start");
+        assert_ne!(f.values()[50 * 100 + 44], 0.0, "left half should emit");
+    }
+
+    #[test]
+    fn beam_is_linear_in_its_amplitude() {
+        // Twice the amplitude, twice the wave, everywhere: the field must be
+        // linear in its sources (`Spectrum` relies on it).
+        let shot = |amplitude: f32| {
+            let mut f = WaveField::new(120, 120);
+            f.fire(Burst { amplitude, aim: Some((1.0, 0.4)), aperture: 8.0, ..Burst::new(60, 60, 16.0) });
+            for _ in 0..80 {
+                f.step();
+            }
+            f.values().to_vec()
+        };
+        let (one, two) = (shot(1.0), shot(2.0));
+        for (a, b) in one.iter().zip(&two) {
+            assert!((b - 2.0 * a).abs() <= 1e-6 * (1.0 + b.abs()), "{a} doubled is not {b}");
+        }
     }
 
     #[test]

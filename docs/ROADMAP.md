@@ -16,6 +16,9 @@ decoration.
 - Shots are beams aimed with the mouse: about 120° wide at the lowest
   frequency (λ = 48), narrowing to about 22° at the highest (λ = 8). Lines
   from the player show the beam's width.
+- Waves are colored by their local frequency (blue high, red-orange low),
+  exact by superposition, with a palette that stays readable for
+  color-blind players.
 - Three static structures on the right, not destructible yet.
 - The map is surrounded by a hidden absorbing margin, so waves leave it as
   if it were open ground (echo under ~10% at every wavelength) and the whole
@@ -85,7 +88,7 @@ designer proposes ideas for the next one, and the user picks.
 - **Rules and physics**: unit tests in `crates/sim` (`cargo test`). The
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
-  [--ticks N] [--wavelength L] [--fire-at T,...] [--no-fire] [--move DX,DY]
+  [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY]
   [--aim DX,DY]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from

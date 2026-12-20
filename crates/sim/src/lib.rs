@@ -3,6 +3,8 @@
 
 pub mod arena;
 pub mod scenes;
+mod spectrum;
 mod wave;
 
+pub use spectrum::Spectrum;
 pub use wave::{Burst, Emitter, MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField};
