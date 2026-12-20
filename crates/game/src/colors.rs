@@ -14,7 +14,7 @@
 //! tritanopes alike (checked by the tests below).
 
 use sim::MIN_WAVELENGTH;
-use sim::arena::MAX_SHOT_WAVELENGTH;
+use sim::weapon::MAX_SHOT_WAVELENGTH;
 
 /// Hues every 4 cells of wavelength, from `MIN_WAVELENGTH` to
 /// `MAX_SHOT_WAVELENGTH`: a path in CIELAB at constant lightness L* = 62,
@@ -78,7 +78,6 @@ pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
 
 /// Playground colors: blue for negative, dark for zero, orange for positive
 /// (the playground does not track frequencies).
-#[allow(dead_code)] // the snapshot tool includes this file but shows only the game
 pub fn signed_color(v: f32, wall: bool) -> [u8; 4] {
     const POSITIVE: [f32; 3] = [255.0, 150.0, 40.0];
     const NEGATIVE: [f32; 3] = [40.0, 140.0, 255.0];
@@ -194,6 +193,14 @@ mod tests {
         assert_eq!(shot_color(MIN_WAVELENGTH), [81, 150, 250, 255]);
         assert_eq!(shot_color(MAX_SHOT_WAVELENGTH), [251, 102, 70, 255]);
         assert_eq!(shot_color(1.0), shot_color(MIN_WAVELENGTH));
+    }
+
+    #[test]
+    fn cells_take_the_hue_of_their_wavelength() {
+        let blue = |c: [u8; 4]| c[2] as i32 - c[0] as i32;
+        let (short, long) = (cell_color(0.3, Some(8.0), false), cell_color(0.3, Some(48.0), false));
+        assert!(blue(short) > 50 && blue(long) < -50, "short {short:?}, long {long:?}");
+        assert_eq!(cell_color(0.3, Some(30.0), true), WALL);
     }
 
     #[test]

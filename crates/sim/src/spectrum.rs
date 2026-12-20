@@ -125,7 +125,7 @@ mod tests {
     use super::*;
 
     fn beam(wavelength: f32, aim: (f32, f32)) -> Burst {
-        Burst { aim: Some(aim), aperture: 10.0, ..Burst::new(100, 100, wavelength) }
+        Burst::beam(100, 100, wavelength, aim, 10.0)
     }
 
     #[test]

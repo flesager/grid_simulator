@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The game: seen from above, a player moves around a battlefield and fires
+//! The game: seen from above, a unit moves around a battlefield and fires
 //! wave bursts at a chosen frequency.
 //!
-//! Version 1: one player and static structures. The structures will become
-//! destructible by resonance in a later version, which is why the wavelength
-//! of each shot is a choice.
+//! Version 1: one unit (the player) and static structures. The structures
+//! will become destructible by resonance in a later version, which is why
+//! the wavelength of each shot is a choice.
 //!
 //! Shots are beams aimed by the player: low frequencies fan out wide (about
 //! 120° at the longest wavelength), high frequencies go nearly straight
-//! (about 22° at the shortest).
+//! (about 22° at the shortest). See `weapon`.
 //!
 //! The visible map is surrounded by a hidden absorbing margin: waves leave
 //! the map as if it were open ground, and the whole map is playable.
 //! Positions are in map cells; the field is larger by `MARGIN` on each side.
 
+use crate::weapon::{
+    BURST_AMPLITUDE, BURST_CYCLES, MAX_SHOT_WAVELENGTH, beam_angle_deg, beam_aperture, near_field_spread,
+    shot_wavelength,
+};
 use crate::{Burst, MIN_WAVELENGTH, Spectrum, WaveField};
 
 /// Width of the visible map, in cells.
@@ -25,35 +29,27 @@ pub const MAP_HEIGHT: usize = 200;
 pub const MARGIN: usize = 48;
 const MARGIN_DAMPING: f32 = 0.06;
 
-/// Player speed in cells per tick: well below the wave speed, so a burst
+/// Unit speed in cells per tick: well below the wave speed, so a burst
 /// always outruns its shooter.
 pub const PLAYER_SPEED: f32 = 0.15;
-/// Half-size of the player's body, in cells: the cross drawn on screen fits
-/// in it, and walls keep it at that distance.
+/// Half-size of a unit's body, in cells: the cross drawn on screen fits in
+/// it, and walls keep it at that distance.
 pub const PLAYER_RADIUS: f32 = 2.0;
-/// Peak value of a shot's source signal.
-pub const BURST_AMPLITUDE: f32 = 1.5;
-/// Oscillations per shot. The weapon reloads while they are emitted, so a
-/// shot takes `BURST_CYCLES` periods: low frequencies fire more slowly.
-pub const BURST_CYCLES: f32 = 3.0;
-/// Longest wavelength the weapon can fire, in cells.
-pub const MAX_SHOT_WAVELENGTH: f32 = 48.0;
-/// Width of the beam at both ends of the weapon's range, in degrees:
-/// `MIN_WAVELENGTH` and `MAX_SHOT_WAVELENGTH`. Measured 120 cells away, as
-/// the angle where the wave keeps at least half its strength on the axis.
-/// About 22° is the narrowest a source of any width gets at that distance.
-const NARROWEST_BEAM_DEG: f32 = 22.0;
-const WIDEST_BEAM_DEG: f32 = 120.0;
-/// Wavelength / source half-width ratio, by wavelength. A source spreads
-/// its wave over an angle that grows with this ratio, so the source narrows
-/// as the wavelength grows. Tuned by measuring the beam's width so that it
-/// follows `beam_angle_deg`.
-const BEAM_RATIOS: [(f32, f32); 5] = [(8.0, 0.534), (16.0, 1.347), (24.0, 1.988), (36.0, 3.079), (48.0, 4.376)];
-/// How far ahead of the player's center the beam starts, in cells: at the
-/// tip of the cross.
+/// How far ahead of a unit's center its beam starts, in cells: at the tip
+/// of the cross.
 const MUZZLE: f32 = PLAYER_RADIUS + 1.0;
 /// Step used to pull the muzzle back from a wall, in cells.
 const MUZZLE_STEP: f32 = 0.25;
+
+/// The version 1 map: where the player starts, and the structures, as
+/// (left, top, right, bottom) rectangles in map cells, right and bottom
+/// exclusive.
+const V1_START: (f32, f32) = (48.0, 100.0);
+const V1_STRUCTURES: [Rect; 3] = [(240, 40, 252, 70), (259, 90, 272, 112), (240, 130, 252, 160)];
+
+/// A rectangle of map cells: (left, top, right, bottom), right and bottom
+/// exclusive.
+pub type Rect = (usize, usize, usize, usize);
 
 /// What the player asks for during one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -68,82 +64,94 @@ pub struct Input {
     pub aim: (f32, f32),
 }
 
+/// What happened during one tick, for the display to react to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Events {
+    /// The shot fired this tick, if any (field coordinates).
+    pub fired: Option<Burst>,
+}
+
+/// A unit on the map: the player for now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Unit {
+    /// Column, from the map's left edge (continuous).
+    pub x: f32,
+    /// Row, from the map's top edge (continuous).
+    pub y: f32,
+    /// Unit vector it aims at.
+    aim: (f32, f32),
+    /// Tick at which it can fire again, and the length of its current
+    /// reload (for the HUD gauge).
+    ready_at: u64,
+    reload: u64,
+}
+
+impl Unit {
+    /// A unit at (x, y), aiming right, ready to fire.
+    fn new((x, y): (f32, f32)) -> Self {
+        Self { x, y, aim: (1.0, 0.0), ready_at: 0, reload: 0 }
+    }
+
+    /// Unit vector it aims at.
+    pub fn aim(&self) -> (f32, f32) {
+        self.aim
+    }
+
+    /// Whether it can fire at `tick`.
+    pub fn ready(&self, tick: u64) -> bool {
+        tick >= self.ready_at
+    }
+
+    /// Reload left at `tick`, from 1 (just fired) to 0 (ready).
+    pub fn reload_left(&self, tick: u64) -> f32 {
+        if self.ready(tick) { 0.0 } else { (self.ready_at - tick) as f32 / self.reload as f32 }
+    }
+}
+
+/// A structure: a block of wall on the map. Its own frequency and strength
+/// come with resonance (version 2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Structure {
+    /// Cells it covers.
+    pub rect: Rect,
+}
+
 /// The unit vector along `v`, if it has a usable direction (finite, not 0).
 fn unit((x, y): (f32, f32)) -> Option<(f32, f32)> {
     let len = x.hypot(y);
     (len > 1e-6 && len.is_finite()).then(|| (x / len, y / len))
 }
 
-/// Where along the weapon's range a wavelength is: 0 at `MIN_WAVELENGTH`,
-/// 1 at `MAX_SHOT_WAVELENGTH`.
-fn range_position(wavelength: f32) -> f32 {
-    let w = wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
-    (w - MIN_WAVELENGTH) / (MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH)
-}
-
-/// Approximate width of a shot's beam, in degrees (where it keeps at least
-/// half its strength, measured): from 22° at the shortest wavelength to
-/// 120° at the longest.
-pub fn beam_angle_deg(wavelength: f32) -> f32 {
-    NARROWEST_BEAM_DEG + (WIDEST_BEAM_DEG - NARROWEST_BEAM_DEG) * range_position(wavelength)
-}
-
-/// How much of its far angle a beam shows within the guide's reach (about
-/// 30 to 60 cells): wide beams are still forming that close (measured).
-fn near_field_spread(wavelength: f32) -> f32 {
-    const FROM: f32 = 24.0;
-    const AT_LONGEST: f32 = 0.71;
-    let w = wavelength.clamp(FROM, MAX_SHOT_WAVELENGTH);
-    1.0 - (1.0 - AT_LONGEST) * (w - FROM) / (MAX_SHOT_WAVELENGTH - FROM)
-}
-
-/// Half-width of the source line (`Burst::aperture`) that gives a shot of
-/// this wavelength the beam width of `beam_angle_deg`.
-pub fn beam_aperture(wavelength: f32) -> f32 {
-    let w = wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
-    let k = BEAM_RATIOS.iter().position(|&(l, _)| l >= w).unwrap_or(BEAM_RATIOS.len() - 1).max(1);
-    let ((l0, r0), (l1, r1)) = (BEAM_RATIOS[k - 1], BEAM_RATIOS[k]);
-    w / (r0 + (r1 - r0) * (w - l0) / (l1 - l0))
-}
-
-/// The player's position, in map cells (continuous).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Player {
-    /// Column, from the map's left edge.
-    pub x: f32,
-    /// Row, from the map's top edge.
-    pub y: f32,
-}
-
-/// The game state: wave field, map and player.
+/// The game state: wave field, map, structures and the player.
 pub struct Arena {
     field: WaveField,
-    /// Which wavelength passes where, for display (see `Spectrum`).
+    /// Which wavelength passes where, for display (see `Spectrum`). Its
+    /// walls must always match the field's: change walls with `set_wall`.
     spectrum: Spectrum,
-    player: Player,
-    /// Unit vector the player aims at.
-    aim: (f32, f32),
-    /// Tick at which the player can fire again, and the length of the
-    /// current reload (for the HUD gauge).
-    ready_at: u64,
-    reload: u64,
+    structures: Vec<Structure>,
+    player: Unit,
 }
 
 impl Arena {
     /// The version 1 map: the player on the left, structures on the right.
     pub fn new() -> Self {
+        Self::with_layout(V1_START, &V1_STRUCTURES)
+    }
+
+    /// A map with the player at `start` and these structures. Structures
+    /// must lie on the map; the player must not start inside one.
+    pub fn with_layout(start: (f32, f32), structures: &[Rect]) -> Self {
         let mut field = WaveField::new(MAP_WIDTH + 2 * MARGIN, MAP_HEIGHT + 2 * MARGIN);
         field.set_absorbing_edges(true);
         field.set_sponge(MARGIN, MARGIN_DAMPING);
         // Tracked over the visible map only: the margin is never shown.
         let range = (MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
         let spectrum = Spectrum::new(&field, range, (MARGIN, MARGIN), (MAP_WIDTH, MAP_HEIGHT));
-        let mut arena =
-            Self { field, spectrum, player: Player { x: 48.0, y: 100.0 }, aim: (1.0, 0.0), ready_at: 0, reload: 0 };
-        // Structures, in map cells: (left, top, right, bottom), exclusive.
-        for rect in [(240, 40, 252, 70), (259, 90, 272, 112), (240, 130, 252, 160)] {
-            arena.fill_rect(rect);
+        let mut arena = Self { field, spectrum, structures: Vec::new(), player: Unit::new(start) };
+        for &rect in structures {
+            arena.add_structure(rect);
         }
+        assert!(arena.fits(start.0, start.1), "the player starts in a wall or off the map");
         arena
     }
 
@@ -152,9 +160,19 @@ impl Arena {
         &self.field
     }
 
+    /// Ticks since the game started.
+    pub fn tick(&self) -> u64 {
+        self.field.tick()
+    }
+
     /// Field cell of the map's top-left corner.
     pub fn map_origin(&self) -> (usize, usize) {
         (MARGIN, MARGIN)
+    }
+
+    /// The structures on the map.
+    pub fn structures(&self) -> &[Structure] {
+        &self.structures
     }
 
     /// Whether a map cell is a wall.
@@ -171,25 +189,21 @@ impl Arena {
 
     /// Wave value at a map cell.
     pub fn value(&self, x: usize, y: usize) -> f32 {
+        assert!(x < MAP_WIDTH && y < MAP_HEIGHT, "({x}, {y}) is off the map");
         self.field.values()[(y + MARGIN) * self.field.width() + x + MARGIN]
     }
 
-    /// Where the player is now.
-    pub fn player(&self) -> Player {
-        self.player
-    }
-
-    /// Unit vector the player aims at.
-    pub fn aim(&self) -> (f32, f32) {
-        self.aim
+    /// The player.
+    pub fn player(&self) -> &Unit {
+        &self.player
     }
 
     /// Where a shot toward `aim` would start: the center of its source
     /// line, at the tip of the cross, or closer to the player when a wall
     /// is in the way (so a point-blank shot still fires). Map cells.
     pub fn muzzle(&self, aim: (f32, f32)) -> (f32, f32) {
-        let (dx, dy) = unit(aim).unwrap_or(self.aim);
-        let Player { x, y } = self.player;
+        let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
+        let Unit { x, y, .. } = self.player;
         // The source's back line, one cell behind its center, then lies
         // within the player's body, which is always free (it fits).
         let steps = (MUZZLE / MUZZLE_STEP) as usize;
@@ -208,7 +222,7 @@ impl Arena {
     /// player they show the source, far away the beam's angle. They stop at
     /// the first wall and at the map's edge.
     pub fn beam_guide(&self, aim: (f32, f32), wavelength: f32, length: f32) -> [Vec<(f32, f32)>; 2] {
-        let (dx, dy) = unit(aim).unwrap_or(self.aim);
+        let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
         let (mx, my) = self.muzzle((dx, dy));
         let (nx, ny) = (-dy, dx); // across the aim
         // Gaussian taper exp(-(t/a)²) is at half strength at t = a·√ln 2.
@@ -238,57 +252,46 @@ impl Arena {
         x >= 0.0 && y >= 0.0 && x < MAP_WIDTH as f32 && y < MAP_HEIGHT as f32 && !self.is_wall(x as usize, y as usize)
     }
 
-    /// Whether the weapon can fire this tick.
-    pub fn ready(&self) -> bool {
-        self.field.tick() >= self.ready_at
-    }
-
-    /// Reload left, from 1 (just fired) to 0 (ready).
-    pub fn reload_left(&self) -> f32 {
-        if self.ready() { 0.0 } else { (self.ready_at - self.field.tick()) as f32 / self.reload as f32 }
-    }
-
     /// Advances the game by one tick.
-    pub fn step(&mut self, input: Input) {
+    pub fn step(&mut self, input: Input) -> Events {
+        let mut events = Events::default();
         self.move_player(input.move_dir);
         if let Some(aim) = unit(input.aim) {
-            self.aim = aim;
+            self.player.aim = aim;
         }
+        let tick = self.tick();
         if let Some(wavelength) = input.fire
-            && self.ready()
+            && self.player.ready(tick)
         {
             // The burst stays where it was fired while the player moves on
             // (see the open questions in docs/ROADMAP.md).
-            let wavelength = wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
-            let muzzle = self.muzzle(self.aim);
+            let wavelength = shot_wavelength(wavelength);
+            let muzzle = self.muzzle(self.player.aim);
             let x = (muzzle.0.max(0.0) as usize).min(MAP_WIDTH - 1) + MARGIN;
             let y = (muzzle.1.max(0.0) as usize).min(MAP_HEIGHT - 1) + MARGIN;
             let burst = Burst {
                 amplitude: BURST_AMPLITUDE,
                 cycles: BURST_CYCLES,
-                aim: Some(self.aim),
-                aperture: beam_aperture(wavelength),
-                ..Burst::new(x, y, wavelength)
+                ..Burst::beam(x, y, wavelength, self.player.aim, beam_aperture(wavelength))
             };
             // One burst at a time: the weapon is busy while it emits.
-            self.reload = burst.duration();
-            self.ready_at = self.field.tick() + self.reload;
+            self.player.reload = burst.duration();
+            self.player.ready_at = tick + self.player.reload;
             self.field.fire(burst);
             self.spectrum.fire(burst);
+            events.fired = Some(burst);
         }
         self.field.step();
         self.spectrum.step(&self.field);
+        events
     }
 
     /// Moves one tick's worth along `dir`. Each axis is tried on its own,
     /// so pushing diagonally into a wall slides along it.
-    fn move_player(&mut self, (dx, dy): (f32, f32)) {
-        let len = dx.hypot(dy);
-        if !(len > 1e-6 && len.is_finite()) {
-            return;
-        }
-        let (dx, dy) = (dx / len * PLAYER_SPEED, dy / len * PLAYER_SPEED);
-        let Player { x, y } = self.player;
+    fn move_player(&mut self, dir: (f32, f32)) {
+        let Some((dx, dy)) = unit(dir) else { return };
+        let (dx, dy) = (dx * PLAYER_SPEED, dy * PLAYER_SPEED);
+        let Unit { x, y, .. } = self.player;
         if self.fits(x + dx, y) {
             self.player.x += dx;
         }
@@ -298,7 +301,7 @@ impl Arena {
         }
     }
 
-    /// Whether the player's body fits at (x, y): on the map, off the walls.
+    /// Whether a unit's body fits at (x, y): on the map, off the walls.
     /// Samples one point per cell across the body, so even one-cell walls
     /// are caught.
     fn fits(&self, x: f32, y: f32) -> bool {
@@ -316,13 +319,23 @@ impl Arena {
         })
     }
 
-    fn fill_rect(&mut self, (x0, y0, x1, y1): (usize, usize, usize, usize)) {
+    /// Puts a structure on the map.
+    fn add_structure(&mut self, rect: Rect) {
+        let (x0, y0, x1, y1) = rect;
+        assert!(x0 < x1 && y0 < y1 && x1 <= MAP_WIDTH && y1 <= MAP_HEIGHT, "structure {rect:?} is off the map");
         for y in y0..y1 {
             for x in x0..x1 {
-                self.field.set_wall(x + MARGIN, y + MARGIN, true);
-                self.spectrum.set_wall(x + MARGIN, y + MARGIN, true);
+                self.set_wall(x, y, true);
             }
         }
+        self.structures.push(Structure { rect });
+    }
+
+    /// Sets or clears a wall at a map cell, in the field and in its
+    /// spectrum alike.
+    fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
+        self.field.set_wall(x + MARGIN, y + MARGIN, wall);
+        self.spectrum.set_wall(x + MARGIN, y + MARGIN, wall);
     }
 }
 
@@ -347,8 +360,7 @@ mod tests {
     #[test]
     fn shots_go_where_the_player_aims() {
         // Aim up: strong wave above the player, almost nothing below.
-        let mut a = Arena::new();
-        a.player = Player { x: 160.0, y: 100.0 };
+        let mut a = Arena::with_layout((160.0, 100.0), &V1_STRUCTURES);
         a.step(Input { fire: Some(16.0), aim: (0.0, -1.0), ..Input::default() });
         let (mut above, mut below) = (0.0f32, 0.0f32);
         for _ in 0..300 {
@@ -366,62 +378,13 @@ mod tests {
         a.step(Input { aim: (0.0, 3.0), ..Input::default() });
         a.step(Input::default());
         a.step(Input { aim: (f32::INFINITY, 0.0), ..Input::default() });
-        assert_eq!(a.aim(), (0.0, 1.0));
-    }
-
-    #[test]
-    fn beam_widens_with_wavelength() {
-        assert_eq!(beam_angle_deg(MIN_WAVELENGTH), 22.0);
-        assert_eq!(beam_angle_deg(MAX_SHOT_WAVELENGTH), 120.0);
-        assert!(beam_angle_deg(16.0) < beam_angle_deg(36.0));
-        assert!(beam_aperture(8.0) > beam_aperture(48.0), "high frequencies need a wider source");
-    }
-
-    #[test]
-    fn measured_beam_matches_the_announced_width_and_strength() {
-        // Fire on open ground and find where the peak falls below half the
-        // axis value, on a circle 120 cells away, in 2.5° steps.
-        let mut axes = Vec::new();
-        for wavelength in [8.0, 16.0, 24.0, 36.0, 48.0] {
-            let n = 400;
-            let mut f = WaveField::new(n, n);
-            let burst =
-                Burst { aim: Some((1.0, 0.0)), aperture: beam_aperture(wavelength), ..Burst::new(60, 200, wavelength) };
-            f.fire(burst);
-            let directions: Vec<f32> = (-36..=36).map(|k| (k as f32 * 2.5).to_radians()).collect();
-            let probes: Vec<usize> = directions
-                .iter()
-                .map(|t| (200.5 + 120.0 * t.sin()) as usize * n + (60.5 + 120.0 * t.cos()) as usize)
-                .collect();
-            let mut peak = vec![0.0f32; probes.len()];
-            for _ in 0..(240 + burst.duration() + 60) {
-                f.step();
-                for (k, &i) in probes.iter().enumerate() {
-                    peak[k] = peak[k].max(f.values()[i].abs());
-                }
-            }
-            let axis = peak[36];
-            let strong = peak.iter().filter(|&&p| p >= axis / 2.0).count();
-            let measured = strong as f32 * 2.5;
-            let announced = beam_angle_deg(wavelength);
-            // 2.5° steps, plus 3% of the angle.
-            let tolerance = 2.5 + 0.03 * announced;
-            assert!(
-                (measured - announced).abs() <= tolerance,
-                "λ {wavelength}: measured {measured}°, announced {announced}°"
-            );
-            axes.push(axis);
-        }
-        // Same strength on the axis whatever the wavelength.
-        let (lo, hi) = axes.iter().fold((f32::MAX, 0.0f32), |(lo, hi), &a| (lo.min(a), hi.max(a)));
-        assert!(hi / lo < 1.2, "axis strengths {axes:?}");
+        assert_eq!(a.player().aim(), (0.0, 1.0));
     }
 
     /// Field energy after `ticks` ticks of one shot fired by a player at
     /// `player`, aiming `aim`.
-    fn shot_energy(player: Player, aim: (f32, f32), wavelength: f32, ticks: usize) -> f32 {
-        let mut a = Arena::new();
-        a.player = player;
+    fn shot_energy(player: (f32, f32), aim: (f32, f32), wavelength: f32, ticks: usize) -> f32 {
+        let mut a = Arena::with_layout(player, &V1_STRUCTURES);
         a.step(Input { fire: Some(wavelength), aim, ..Input::default() });
         for _ in 0..ticks {
             a.step(Input::default());
@@ -433,14 +396,14 @@ mod tests {
     fn point_blank_shots_still_fire() {
         // Flush against the left face of the first structure (x = 240),
         // aiming at it, straight or at an angle.
-        let flush = Player { x: 240.0 - PLAYER_RADIUS - 0.05, y: 55.0 };
+        let flush = (240.0 - PLAYER_RADIUS - 0.05, 55.0);
         for aim in [(1.0, 0.0), (1.0, 0.5), (1.0, -0.5)] {
             for wavelength in [8.0, 48.0] {
                 // Compared with the same shot in the open, as long as the
                 // shot itself: up close, much of it hits the wall at once.
                 let ticks = (6.0 * wavelength) as usize;
                 let energy = shot_energy(flush, aim, wavelength, ticks);
-                let open = shot_energy(Player { x: 100.0, y: 100.0 }, aim, wavelength, ticks);
+                let open = shot_energy((100.0, 100.0), aim, wavelength, ticks);
                 assert!(energy > 0.15 * open, "aim {aim:?}, λ {wavelength}: energy {energy} vs {open} in the open");
             }
         }
@@ -448,11 +411,11 @@ mod tests {
 
     #[test]
     fn muzzle_stays_out_of_walls_and_at_the_tip_in_the_open() {
-        let mut a = Arena::new();
+        let a = Arena::new();
         let open = a.muzzle((0.0, -1.0));
-        let p = a.player();
+        let p = *a.player();
         assert!((open.0 - p.x).abs() < 1e-4 && (p.y - open.1 - MUZZLE).abs() < 1e-4, "{open:?}");
-        a.player = Player { x: 240.0 - PLAYER_RADIUS - 0.05, y: 55.0 };
+        let a = Arena::with_layout((240.0 - PLAYER_RADIUS - 0.05, 55.0), &V1_STRUCTURES);
         for k in 0..16 {
             let t = k as f32 * std::f32::consts::TAU / 16.0;
             let (mx, my) = a.muzzle((t.cos(), t.sin()));
@@ -485,8 +448,7 @@ mod tests {
         }
         // Flush against a structure, aiming along and into it: the guide
         // never enters a wall nor leaves the map.
-        let mut a = Arena::new();
-        a.player = Player { x: 240.0 - PLAYER_RADIUS - 0.05, y: 55.0 };
+        let a = Arena::with_layout((240.0 - PLAYER_RADIUS - 0.05, 55.0), &V1_STRUCTURES);
         for aim in [(1.0, 0.0), (1.0, 1.0), (0.0, -1.0), (-1.0, -1.0)] {
             for edge in a.beam_guide(aim, 48.0, 60.0) {
                 for (x, y) in edge {
@@ -504,11 +466,7 @@ mod tests {
         for wavelength in [8.0, 16.0, 24.0, 36.0, 42.0, 48.0] {
             let n = 300;
             let mut f = WaveField::new(n, n);
-            let burst = Burst {
-                aim: Some((1.0, 0.0)),
-                aperture: beam_aperture(wavelength),
-                ..Burst::new(100, 150, wavelength)
-            };
+            let burst = Burst::beam(100, 150, wavelength, (1.0, 0.0), beam_aperture(wavelength));
             f.fire(burst);
             let x = 100 + 30;
             let mut peak = vec![0.0f32; n];
@@ -551,7 +509,7 @@ mod tests {
         }
         assert!(checked > 100, "only {checked} cells checked");
         // Along the short wave's axis, where it dominates: λ 8 or close.
-        let p = a.player();
+        let p = *a.player();
         let (dx, dy) = unit((1.0, -0.6)).unwrap();
         for d in 50..56 {
             let (x, y) = ((p.x + d as f32 * dx) as usize, (p.y + d as f32 * dy) as usize);
@@ -563,23 +521,56 @@ mod tests {
     }
 
     #[test]
+    fn colors_stay_exact_around_structures() {
+        // The spectrum must see the same walls as the field: a single shot
+        // reads its exact wavelength everywhere, echoes off structures
+        // included.
+        let mut a = Arena::new();
+        a.step(Input { fire: Some(16.0), aim: (1.0, 0.0), ..Input::default() });
+        for _ in 0..600 {
+            a.step(Input::default());
+        }
+        let mut checked = 0;
+        for y in 0..MAP_HEIGHT {
+            for x in 180..MAP_WIDTH {
+                if a.value(x, y).abs() > 0.005 {
+                    let w = a.local_wavelength(x, y).unwrap();
+                    assert!((w - 16.0).abs() < 0.01, "({x}, {y}) reads {w}");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 1000, "only {checked} cells checked");
+    }
+
+    #[test]
+    fn step_reports_the_shot_it_fires() {
+        let mut a = Arena::new();
+        let first = a.step(Input { fire: Some(16.0), ..Input::default() });
+        let fired = first.fired.expect("ready: the shot should fire");
+        assert_eq!(fired.wavelength(), 16.0);
+        let held = a.step(Input { fire: Some(16.0), ..Input::default() });
+        assert_eq!(held.fired, None, "reloading: no second shot");
+    }
+
+    #[test]
     fn non_finite_movement_is_ignored() {
         let mut a = Arena::new();
-        let start = a.player();
+        let start = *a.player();
         a.step(moving((f32::INFINITY, 1.0)));
         a.step(moving((f32::NAN, 0.0)));
-        assert_eq!(a.player(), start);
+        assert_eq!(*a.player(), start);
     }
 
     #[test]
     fn player_moves_at_the_same_speed_in_every_direction() {
         for dir in [(1.0, 0.0), (0.0, -3.0), (1.0, 1.0)] {
             let mut a = Arena::new();
-            let start = a.player();
+            let start = *a.player();
             for _ in 0..100 {
                 a.step(moving(dir));
             }
-            let end = a.player();
+            let end = *a.player();
             let dist = (end.x - start.x).hypot(end.y - start.y);
             assert!((dist - 100.0 * PLAYER_SPEED).abs() < 1e-3, "{dir:?}: {dist}");
         }
@@ -587,16 +578,14 @@ mod tests {
 
     #[test]
     fn player_body_stops_at_walls_and_slides_along_them() {
-        let mut a = Arena::new();
-        let p = a.player();
-        let wall_x = p.x as usize + 8;
-        for y in 0..MAP_HEIGHT {
-            a.fill_rect((wall_x, y, wall_x + 1, y + 1)); // a one-cell-thin wall
-        }
+        // A one-cell-thin wall, 8 cells to the right of the start.
+        let wall_x = V1_START.0 as usize + 8;
+        let mut a = Arena::with_layout(V1_START, &[(wall_x, 0, wall_x + 1, MAP_HEIGHT)]);
+        let p = *a.player();
         for _ in 0..300 {
             a.step(moving((1.0, 1.0)));
         }
-        let end = a.player();
+        let end = *a.player();
         assert!(end.x + PLAYER_RADIUS < wall_x as f32, "body overlaps the wall: {end:?}");
         assert!(end.y > p.y + 20.0, "did not slide: {end:?}");
     }
@@ -608,7 +597,7 @@ mod tests {
             for _ in 0..3000 {
                 a.step(moving(dir));
             }
-            let p = a.player();
+            let p = *a.player();
             let r = PLAYER_RADIUS;
             assert!(p.x - r >= 0.0 && p.y - r >= 0.0, "{dir:?}: {p:?}");
             assert!(p.x + r < MAP_WIDTH as f32 && p.y + r < MAP_HEIGHT as f32, "{dir:?}: {p:?}");
@@ -618,9 +607,15 @@ mod tests {
     #[test]
     fn map_has_structures_and_a_free_start() {
         let a = Arena::new();
+        assert_eq!(a.structures().len(), 3);
         let walls = (0..MAP_HEIGHT).flat_map(|y| (0..MAP_WIDTH).map(move |x| (x, y)));
-        assert!(walls.filter(|&(x, y)| a.is_wall(x, y)).count() > 500);
-        let p = a.player();
+        let area: usize = V1_STRUCTURES.iter().map(|&(x0, y0, x1, y1)| (x1 - x0) * (y1 - y0)).sum();
+        assert_eq!(walls.filter(|&(x, y)| a.is_wall(x, y)).count(), area);
+        for s in a.structures() {
+            let (x0, y0, x1, y1) = s.rect;
+            assert!(a.is_wall(x0, y0) && a.is_wall(x1 - 1, y1 - 1) && !a.is_wall(x1, y1));
+        }
+        let p = *a.player();
         assert!(a.fits(p.x, p.y));
     }
 
@@ -628,16 +623,16 @@ mod tests {
     fn firing_waits_for_the_reload() {
         let mut a = Arena::new();
         a.step(firing(16.0));
-        let reload = a.reload;
+        let reload = a.player().reload;
         assert_eq!(reload, 96);
-        assert!(!a.ready());
+        assert!(!a.player().ready(a.tick()));
         for _ in 1..reload {
             a.step(firing(16.0)); // held trigger: ignored until reloaded
             assert!(a.field().bursts().count() <= 1);
         }
-        assert!(a.ready());
+        assert!(a.player().ready(a.tick()));
         a.step(firing(16.0));
-        assert!(!a.ready(), "should have fired again");
+        assert!(!a.player().ready(a.tick()), "should have fired again");
     }
 
     #[test]
@@ -646,14 +641,14 @@ mod tests {
         for (asked, fired) in [(1.0, MIN_WAVELENGTH), (16.0, 16.0), (1000.0, MAX_SHOT_WAVELENGTH)] {
             let mut a = Arena::new();
             a.step(firing(asked));
-            assert_eq!(a.reload, (6.0 * fired) as u64, "asked {asked}");
+            assert_eq!(a.player().reload, (6.0 * fired) as u64, "asked {asked}");
         }
     }
 
     /// Wave value in front of the middle structure, tick by tick, after
     /// one shot from the start position.
     fn probe_series(field: &mut WaveField, source: (usize, usize), probe: (usize, usize), wavelength: f32) -> Vec<f32> {
-        field.fire(Burst { amplitude: BURST_AMPLITUDE, ..Burst::new(source.0, source.1, wavelength) });
+        field.fire(Burst { amplitude: BURST_AMPLITUDE, ..Burst::point(source.0, source.1, wavelength) });
         (0..800)
             .map(|_| {
                 field.step();

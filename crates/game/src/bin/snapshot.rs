@@ -16,27 +16,19 @@
 //!   --aim DX,DY         aim in this direction (default 1,0: to the right)
 //!   --scale S           pixels per cell in the PNG, 1 to 8 (default 3)
 
-#[path = "../colors.rs"]
-mod colors;
-
 use std::process::ExitCode;
 
+use game::colors;
+use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
 use macroquad::texture::Image;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, MAX_SHOT_WAVELENGTH, PLAYER_RADIUS, beam_angle_deg};
-use sim::{MIN_WAVELENGTH, SPEED};
+use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, PLAYER_RADIUS};
+use sim::weapon::shot_wavelength;
 
-/// Same rate as the game, to report frequencies in Hz.
-const RATE: f32 = 180.0;
 const MAX_SCALE: usize = 8;
+/// Player, reload arc and outlines, as in the game.
 const PLAYER: [u8; 4] = [255, 255, 255, 255];
-/// Reload arc and outlines, as in the game.
 const RELOAD: [u8; 4] = [255, 255, 255, 255];
 const OUTLINE: [u8; 4] = [0, 0, 0, 255];
-const OUTLINE_ALPHA: f32 = 0.7;
-/// Aim guide: the shot's color at 60% opacity, as in the game.
-const AIM_ALPHA: f32 = 0.6;
-/// Length of the aim guide, in cells, as in the game.
-const AIM_LENGTH: f32 = 30.0;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] \
                      [--move DX,DY] [--aim DX,DY] [--scale S]";
 
@@ -184,7 +176,7 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
     // Each pixel is blended once, however many samples land on it.
     let mut guide = std::collections::BTreeSet::new();
     let segments = arena
-        .beam_guide(arena.aim(), wavelength, AIM_LENGTH)
+        .beam_guide(arena.player().aim(), wavelength, AIM_LENGTH)
         .map(|edge| edge.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>());
     for ((x0, y0), (x1, y1)) in segments.into_iter().flatten() {
         let steps = ((x1 - x0).hypot(y1 - y0) * s as f32 * 2.0).ceil().max(1.0) as usize;
@@ -204,13 +196,18 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
         canvas.blend(x, y, colors::shot_color(wavelength), AIM_ALPHA);
     }
     // Reload arc, clockwise from the top, as in the game.
-    let reload = arena.reload_left();
+    let reload = arena.player().reload_left(arena.tick());
     if reload > 0.0 {
-        let radius = arm * 1.6;
+        let radius = arm * RELOAD_RADIUS;
         let points = (radius * std::f32::consts::TAU * reload).ceil() as usize * 2;
         for k in 0..=points {
             let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * reload * k as f32 / points.max(1) as f32;
-            canvas.put((px + radius * angle.cos()) as i64, (py + radius * angle.sin()) as i64, RELOAD);
+            let (ax, ay) = ((px + radius * angle.cos()) as i64, (py + radius * angle.sin()) as i64);
+            // A dark outline around the arc, then the arc itself.
+            for (ox, oy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                canvas.blend(ax + ox, ay + oy, OUTLINE, OUTLINE_ALPHA);
+            }
+            canvas.put(ax, ay, RELOAD);
         }
     }
     canvas
@@ -227,7 +224,7 @@ fn main() -> ExitCode {
     };
 
     // The game clamps the wavelength; report what is actually fired.
-    let wavelength = opts.wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
+    let wavelength = shot_wavelength(opts.wavelength);
     let mut arena = Arena::new();
     let mut shots = 0;
     let mut aim = opts.aim;
@@ -237,8 +234,8 @@ fn main() -> ExitCode {
             aim = a;
         }
         let fire = pressed.map(|s| s.wavelength.unwrap_or(wavelength));
-        shots += (fire.is_some() && arena.ready()) as u32;
-        arena.step(Input { move_dir: opts.move_dir, fire, aim });
+        let events = arena.step(Input { move_dir: opts.move_dir, fire, aim });
+        shots += events.fired.is_some() as u32;
     }
 
     let canvas = render(&arena, opts.scale, wavelength);
@@ -251,29 +248,28 @@ fn main() -> ExitCode {
     image.export_png(&opts.out);
 
     let field = arena.field();
-    let p = arena.player();
+    let p = *arena.player();
+    let ready = p.ready(arena.tick());
     let peak = (0..MAP_HEIGHT)
         .flat_map(|y| (0..MAP_WIDTH).map(move |x| (x, y)))
         .fold(0.0f32, |m, (x, y)| m.max(arena.value(x, y).abs()));
     println!("wrote {} ({}x{})", opts.out, canvas.w, canvas.h);
     println!(
-        "tick {}  player ({:.1}, {:.1})  aim ({:.2}, {:.2})  wavelength {:.0} cells ({:.1} Hz)  beam {:.0} deg",
-        field.tick(),
+        "tick {}  player ({:.1}, {:.1})  aim ({:.2}, {:.2})  {}",
+        arena.tick(),
         p.x,
         p.y,
-        arena.aim().0,
-        arena.aim().1,
-        wavelength,
-        RATE * SPEED / wavelength,
-        beam_angle_deg(wavelength)
+        p.aim().0,
+        p.aim().1,
+        shot_summary(wavelength)
     );
     println!(
         "shots fired {shots} of {} presses  {}  bursts in flight {}",
         opts.fire_at.iter().filter(|s| s.tick < opts.ticks).count(),
-        if arena.ready() {
+        if ready {
             "ready to fire".to_owned()
         } else {
-            format!("reloading ({:.0}% left)", 100.0 * arena.reload_left())
+            format!("reloading ({:.0}% left)", 100.0 * p.reload_left(arena.tick()))
         },
         field.bursts().count()
     );

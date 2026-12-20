@@ -43,7 +43,9 @@ scale show the color of the selected wavelength.
 The frequency at each cell is exact, by superposition: the wave equation is
 linear, so a second field receives only a wavelength-dependent share of
 each shot, and its ratio to the real field gives the wavelength passing
-there, even where shots overlap (`crates/sim/src/spectrum.rs`). The
+there (`crates/sim/src/spectrum.rs`). Where shots of different wavelengths
+overlap, the color shows a blend weighted by their strength, not either
+shot's own color. The
 playground keeps its orange/blue colors by sign.
 
 ## Playground controls
@@ -88,8 +90,19 @@ cancel, ahead they add up.
 
 ## Layout
 
-- `crates/sim`: simulation core (`wave.rs` solver, `arena.rs` game rules, `scenes.rs` playground presets). Pure logic, deterministic, no graphics dependencies.
-- `crates/game`: frontend. Main loop, input, rendering.
+- `crates/sim`: simulation core. Pure logic, deterministic, no graphics dependencies.
+  - `wave.rs`: the solver (`WaveField`), borders and absorbing layer.
+  - `sources.rs`: what drives the field: emitters, point and beam bursts.
+  - `spectrum.rs`: which frequency passes where, by superposition.
+  - `weapon.rs`: weapon rules: wavelength range, beam width, game rate, hertz.
+  - `arena.rs`: the game: map, structures, the player unit, a tick of play.
+  - `scenes.rs`: playground presets.
+- `crates/game`: frontend.
+  - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.
+  - `main.rs`: window and mode switching; `arena.rs`: the game view;
+    `playground.rs`: the playground; `view.rs`: layout, grid drawing, fixed timestep;
+    `panel.rs`: the playground's side panel.
+  - `bin/snapshot.rs`: headless snapshots of scripted game scenarios.
 
 ## License
 
