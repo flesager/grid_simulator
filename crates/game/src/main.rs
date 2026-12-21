@@ -3,6 +3,7 @@
 //! and driven by `arena`.
 
 mod arena;
+mod controls;
 mod view;
 
 use arena::ArenaView;
@@ -53,9 +54,11 @@ fn main() -> ExitCode {
 
 async fn play(map: Map) {
     let mut game = ArenaView::new(map);
-    while !is_key_pressed(KeyCode::Escape) {
+    loop {
         clear_background(BACKGROUND);
-        game.frame();
+        if !game.frame() {
+            break;
+        }
         next_frame().await;
     }
 }

@@ -12,39 +12,42 @@ pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
 const MAX_STEPS_PER_FRAME: u32 = 16;
 
 /// Where the map sits on screen: a view of `view` cells, its top-left at
-/// map cell `camera`, scaled to fit below the HUD. Recomputed each frame,
+/// map point `camera`, scaled to fit below the HUD. Recomputed each frame,
 /// so window resizing just works.
 pub struct Layout {
     /// Screen position of the view's top-left corner.
     pub origin: Vec2,
     /// Size of a cell, in pixels.
     pub cell: f32,
-    /// Map cell at the view's top-left corner.
-    pub camera: (usize, usize),
+    /// Map point at the view's top-left corner: not a whole cell, so the
+    /// view glides smoothly.
+    pub camera: (f32, f32),
     /// Size of the view, in cells.
     pub view: (usize, usize),
+    /// Size of the map, in cells.
+    pub map: (usize, usize),
 }
 
 impl Layout {
     /// The player's view of a `map`-sized map, around `focus` (map cells):
-    /// see `sim::map::view`.
+    /// see `sim::map::camera`.
     pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
-        let (camera, view) = sim::map::view(map, focus);
+        let (camera, view) = sim::map::camera(map, focus);
         let avail = vec2(screen_width(), screen_height() - HUD_HEIGHT);
         let cell = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
         let size = vec2(view.0 as f32, view.1 as f32) * cell;
         let origin = vec2((avail.x - size.x) / 2.0, HUD_HEIGHT + (avail.y - size.y) / 2.0);
-        Self { origin, cell, camera, view }
+        Self { origin, cell, camera, view, map }
     }
 
     /// Continuous map coordinates of a screen point (may be off the map).
     pub fn screen_to_grid(&self, pos: Vec2) -> Vec2 {
-        (pos - self.origin) / self.cell + vec2(self.camera.0 as f32, self.camera.1 as f32)
+        (pos - self.origin) / self.cell + vec2(self.camera.0, self.camera.1)
     }
 
     /// Screen position of a point in continuous map coordinates.
     pub fn grid_to_screen(&self, (x, y): (f32, f32)) -> Vec2 {
-        self.origin + (vec2(x, y) - vec2(self.camera.0 as f32, self.camera.1 as f32)) * self.cell
+        self.origin + (vec2(x, y) - vec2(self.camera.0, self.camera.1)) * self.cell
     }
 
     /// Covers everything around the view with `color`: what is drawn in
@@ -63,40 +66,53 @@ impl Layout {
 
 /// A grid drawn as one texture: one pixel per cell, scaled up as a single
 /// quad, so one draw call regardless of grid size.
+#[derive(Default)]
 pub struct GridImage {
-    image: Image,
-    texture: Texture2D,
+    /// The image and its texture, made at the size the view needs.
+    canvas: Option<(Image, Texture2D)>,
 }
 
 impl GridImage {
-    pub fn new(width: usize, height: usize) -> Self {
-        let image = Image::gen_image_color(width as u16, height as u16, BLACK);
-        let texture = Texture2D::from_image(&image);
-        texture.set_filter(FilterMode::Nearest); // crisp pixels, no blur when scaled
-        Self { image, texture }
-    }
-
-    /// Recolors every cell of the view with `color(x, y)`, in map cells,
-    /// and draws it at `layout`. The image must be the view's size.
+    /// Recolors the cells the view shows with `color(x, y)`, in map cells,
+    /// and draws them at `layout`. The view starts between cells, so one
+    /// more column and row are drawn; what falls past the view is left to
+    /// `Layout::mask_outside`.
     pub fn draw(&mut self, layout: &Layout, color: impl Fn(usize, usize) -> [u8; 4]) {
-        let (w, h) = (self.image.width(), self.image.height());
-        debug_assert_eq!((w, h), layout.view, "the grid image and the view differ in size");
-        let (cx, cy) = layout.camera;
-        let pixels = self.image.get_image_data_mut();
+        let (w, h) = (layout.view.0 + 1, layout.view.1 + 1);
+        let fits = self.canvas.as_ref().is_some_and(|(image, _)| (image.width(), image.height()) == (w, h));
+        if !fits {
+            let image = Image::gen_image_color(w as u16, h as u16, BLACK);
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Nearest); // crisp pixels, no blur when scaled
+            self.canvas = Some((image, texture));
+        }
+        let (image, texture) = self.canvas.as_mut().expect("made above");
+        let (cx, cy) = (layout.camera.0.floor() as usize, layout.camera.1.floor() as usize);
+        let outside = color_bytes(BACKGROUND);
+        let pixels = image.get_image_data_mut();
         for y in 0..h {
             for x in 0..w {
-                pixels[y * w + x] = color(x + cx, y + cy);
+                let (mx, my) = (x + cx, y + cy);
+                let on_map = mx < layout.map.0 && my < layout.map.1;
+                pixels[y * w + x] = if on_map { color(mx, my) } else { outside };
             }
         }
-        self.texture.update(&self.image);
+        texture.update(image);
+        let corner = layout.grid_to_screen((cx as f32, cy as f32));
+        let size = vec2(w as f32, h as f32) * layout.cell;
         draw_texture_ex(
-            &self.texture,
-            layout.origin.x,
-            layout.origin.y,
+            texture,
+            corner.x,
+            corner.y,
             WHITE,
-            DrawTextureParams { dest_size: Some(vec2(w as f32, h as f32) * layout.cell), ..Default::default() },
+            DrawTextureParams { dest_size: Some(size), ..Default::default() },
         );
     }
+}
+
+/// A color as the bytes of an image pixel.
+fn color_bytes(c: Color) -> [u8; 4] {
+    [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
 }
 
 /// Fixed-timestep clock: the simulation advances in whole ticks at a set

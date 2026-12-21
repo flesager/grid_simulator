@@ -17,7 +17,8 @@ use std::sync::Arc;
 
 use crate::footprint::Footprint;
 use crate::tuning::{
-    ABSORPTION_BAND, DAMAGE_PER_ENERGY, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+    ABSORPTION_BAND, DAMAGE_PER_ENERGY, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED,
+    STRUCTURE_STRENGTH,
 };
 use crate::weapon::MAX_SHOT_WAVELENGTH;
 use crate::{MIN_WAVELENGTH, SPEED};
@@ -113,8 +114,8 @@ impl Structure {
     }
 
     /// A rectangular breakable structure of this color (the wavelength it
-    /// absorbs best, in cells, within the weapon's range) and the default
-    /// strength.
+    /// absorbs best, in cells, within the weapon's range), as strong as
+    /// its area makes it (see `STRUCTURE_STRENGTH`).
     pub fn breakable(rect: Rect, color: f32) -> Self {
         let (at, shape) = placed(rect);
         Self::breakable_shaped(at, shape, color)
@@ -127,7 +128,8 @@ impl Structure {
             (MIN_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
             "color {color} is outside the weapon's range: no shot could match it"
         );
-        Self::new(at, shape, Kind::Breakable { color, strength: STRUCTURE_STRENGTH })
+        let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA;
+        Self::new(at, shape, Kind::Breakable { color, strength })
     }
 
     fn new(at: (usize, usize), shape: Footprint, kind: Kind) -> Self {
@@ -445,12 +447,25 @@ mod tests {
     }
 
     #[test]
+    fn strength_grows_with_area() {
+        let strength = |s: Structure| match s.kind() {
+            Kind::Breakable { strength, .. } => strength,
+            Kind::Scenery => 0.0,
+        };
+        // 192 cells: the reference strength; twice the area, twice as strong.
+        assert_eq!(strength(Structure::breakable((0, 0, 8, 24), 24.0)), STRUCTURE_STRENGTH);
+        assert_eq!(strength(Structure::breakable((0, 0, 16, 24), 24.0)), 2.0 * STRUCTURE_STRENGTH);
+        let l = Footprint::from_rows(&["#.", "##"]).unwrap();
+        assert_eq!(strength(Structure::breakable_shaped((0, 0), l, 24.0)), 3.0 * STRUCTURE_STRENGTH / STRENGTH_AREA);
+    }
+
+    #[test]
     fn breaks_past_its_strength_and_only_once() {
-        let mut s = Structure::breakable((0, 0, 4, 4), 16.0);
+        let mut s = Structure::breakable((0, 0, 4, 4), 16.0).with_strength(2.0);
         let per_unit = 1.0 / DAMAGE_PER_ENERGY; // absorbed amount that does 1 damage
-        assert!(!s.absorb(0.6 * STRUCTURE_STRENGTH * per_unit));
+        assert!(!s.absorb(0.6 * 2.0 * per_unit));
         assert!((s.damage() - 0.6).abs() < 1e-5);
-        assert!(s.absorb(0.5 * STRUCTURE_STRENGTH * per_unit), "breaks now");
+        assert!(s.absorb(0.5 * 2.0 * per_unit), "breaks now");
         assert!(s.is_broken() && s.damage() == 1.0);
         assert!(!s.absorb(1.0), "already broken");
         assert_eq!(s.absorption(16.0), 0.0, "a broken structure absorbs nothing");

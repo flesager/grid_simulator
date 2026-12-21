@@ -855,9 +855,9 @@ mod tests {
 
     #[test]
     fn a_matching_shot_from_200_cells_does_part_of_the_job() {
-        // The middle structure of the game map, alone: about 210 cells
-        // away, default strength.
-        let target = Structure::breakable((262, 88, 274, 112), TARGET_COLOR);
+        // A structure about 210 cells away, at the reference strength.
+        let strength = crate::tuning::STRUCTURE_STRENGTH;
+        let target = Structure::breakable((262, 88, 274, 112), TARGET_COLOR).with_strength(strength);
         let mut a = Arena::with_layout((48.0, 100.0), &[target]);
         a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
         for _ in 0..900 {

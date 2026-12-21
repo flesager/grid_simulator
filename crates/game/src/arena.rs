@@ -9,8 +9,8 @@ use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input, UNIT_RADIUS};
 use sim::footprint::{Footprint, Side};
 use sim::map::Map;
-use sim::tuning::SHOT_LEVELS;
 
+use crate::controls::{Aim, Commands, Controls, Level};
 use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
@@ -30,13 +30,16 @@ pub struct ArenaView {
     map: Map,
     arena: Arena,
     grid: GridImage,
-    /// The selected frequency level: an index into `SHOT_LEVELS`.
-    level: usize,
+    controls: Controls,
+    /// The level fired last (middle before any shot): the aim guide and
+    /// the HUD show it.
+    level: Level,
     paused: bool,
     clock: FixedStep,
-    /// A shot requested this frame, kept until a tick consumes it so a
-    /// click is never lost on a frame that runs no tick.
-    fire_requested: bool,
+    /// A level to fire, requested this frame, kept until a tick consumes
+    /// it so a click is never lost on a frame that runs no tick. Ignored
+    /// while the weapon reloads.
+    fire_requested: Option<Level>,
     /// Structures that just broke, shown as a fading flash for a moment.
     debris: Vec<Debris>,
 }
@@ -62,26 +65,31 @@ impl ArenaView {
         let arena = Arena::from_map(&map);
         Self {
             map,
-            grid: {
-                let (_, (w, h)) = sim::map::view((arena.width(), arena.height()), (0.0, 0.0));
-                GridImage::new(w, h)
-            },
+            grid: GridImage::default(),
             arena,
-            level: 1,
+            controls: Controls::default(),
+            level: Level::Middle,
             paused: false,
             clock: FixedStep::default(),
-            fire_requested: false,
+            fire_requested: None,
             debris: Vec::new(),
         }
     }
 
     /// Runs one frame: input, simulation, drawing. The view is placed once,
-    /// at the start of the frame, so that aiming and drawing agree.
-    pub fn frame(&mut self) {
-        self.input();
+    /// at the start of the frame, so that aiming and drawing agree. Returns
+    /// false when the player quits.
+    pub fn frame(&mut self) -> bool {
+        let commands = self.controls.read();
+        if commands.quit {
+            return false;
+        }
+        self.apply(&commands);
         let layout = self.layout();
-        self.update(&layout);
-        self.draw(&layout);
+        let aim = self.aim(&layout, commands.aim);
+        self.update(commands.move_dir, aim);
+        self.draw(&layout, aim);
+        true
     }
 
     /// The view: one screen of the map, following the player.
@@ -90,65 +98,41 @@ impl ArenaView {
         Layout::following((self.arena.width(), self.arena.height()), (p.x, p.y))
     }
 
-    fn input(&mut self) {
-        if is_key_pressed(KeyCode::P) {
+    /// Pause, restart and fire requests.
+    fn apply(&mut self, commands: &Commands) {
+        if commands.pause {
             self.paused = !self.paused;
+            // A shot asked for just before the pause is dropped, not kept
+            // for the resume.
+            self.fire_requested = None;
         }
-        if is_key_pressed(KeyCode::R) {
+        if commands.restart {
             // A new game: nothing of the old one carries over.
             self.arena = Arena::from_map(&self.map);
             self.debris.clear();
+            self.level = Level::Middle;
+            self.fire_requested = None;
+            self.paused = false;
         }
-        // Frequency level: the wheel or +/- step to the next level (wheel up
-        // toward low frequency), keys 1 to 3 pick one.
-        let wheel = mouse_wheel().1;
-        let mut step = if wheel > 0.0 {
-            1
-        } else if wheel < 0.0 {
-            -1
-        } else {
-            0
-        };
-        if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) {
-            step += 1;
+        if let Some(level) = commands.fire
+            && !self.paused
+        {
+            self.fire_requested = Some(level);
         }
-        if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) {
-            step -= 1;
-        }
-        self.level = self.level.saturating_add_signed(step).min(SHOT_LEVELS.len() - 1);
-        let level_keys = [[KeyCode::Key1, KeyCode::Kp1], [KeyCode::Key2, KeyCode::Kp2], [KeyCode::Key3, KeyCode::Kp3]];
-        for (level, keys) in level_keys.into_iter().enumerate() {
-            if keys.into_iter().any(is_key_pressed) {
+    }
+
+    /// Wavelength of the level fired last, in cells.
+    fn wavelength(&self) -> f32 {
+        self.level.wavelength()
+    }
+
+    fn update(&mut self, move_dir: (f32, f32), aim: (f32, f32)) {
+        for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
+            let fire = self.fire_requested.take().map(Level::wavelength);
+            let events = self.arena.step(Input { move_dir, fire, aim });
+            if let Some(level) = events.fired.and_then(|shot| Level::of(shot.wavelength)) {
                 self.level = level;
             }
-        }
-        if is_key_pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left) {
-            self.fire_requested = true;
-        }
-    }
-
-    /// Wavelength of the selected level, in cells.
-    fn wavelength(&self) -> f32 {
-        SHOT_LEVELS[self.level]
-    }
-
-    /// Movement direction from the keyboard. Both WASD and ZQSD work, so
-    /// QWERTY and AZERTY players are both at home; arrows too.
-    fn move_dir() -> (f32, f32) {
-        let down = |keys: &[KeyCode]| keys.iter().any(|&k| is_key_down(k)) as i32 as f32;
-        let right = down(&[KeyCode::D, KeyCode::Right]) - down(&[KeyCode::A, KeyCode::Q, KeyCode::Left]);
-        let south = down(&[KeyCode::S, KeyCode::Down]) - down(&[KeyCode::W, KeyCode::Z, KeyCode::Up]);
-        (right, south)
-    }
-
-    fn update(&mut self, layout: &Layout) {
-        if self.paused {
-            self.fire_requested = false;
-        }
-        let (move_dir, aim) = (Self::move_dir(), self.mouse_aim(layout));
-        for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
-            let fire = std::mem::take(&mut self.fire_requested).then_some(self.wavelength());
-            let events = self.arena.step(Input { move_dir, fire, aim });
             let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for i in events.broken {
@@ -159,16 +143,20 @@ impl ArenaView {
         }
     }
 
-    /// Direction from the player to the mouse, in map cells. (0, 0) when
-    /// the mouse is on the player: the arena then keeps its previous aim.
-    fn mouse_aim(&self, layout: &Layout) -> (f32, f32) {
-        let mouse = layout.screen_to_grid(mouse_position().into());
-        let p = self.arena.player();
-        let d = mouse - vec2(p.x, p.y);
-        if d.length() < 0.5 { (0.0, 0.0) } else { (d.x, d.y) }
+    /// The aim as a direction from the player, in map cells. (0, 0) when
+    /// the pointer is on the player: the arena then keeps its previous aim.
+    fn aim(&self, layout: &Layout, aim: Aim) -> (f32, f32) {
+        match aim {
+            Aim::Direction(d) => d,
+            Aim::Pointer(pointer) => {
+                let p = self.arena.player();
+                let d = layout.screen_to_grid(pointer) - vec2(p.x, p.y);
+                if d.length() < 0.5 { (0.0, 0.0) } else { (d.x, d.y) }
+            }
+        }
     }
 
-    fn draw(&mut self, layout: &Layout) {
+    fn draw(&mut self, layout: &Layout, aim: (f32, f32)) {
         // Only the view is shown: the rest of the map, and the absorbing
         // margin around it, stay hidden.
         let arena = &self.arena;
@@ -186,11 +174,11 @@ impl ArenaView {
         let thickness = (layout.cell * 0.6).max(2.0);
         draw_line(c.x - arm, c.y - arm, c.x + arm, c.y + arm, thickness, PLAYER);
         draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);
-        // Aim guide: the edges of the beam the current wavelength would fire,
+        // Aim guide: the edges of the beam of the level fired last,
         // following the mouse even while paused.
         let shot = hud::aim_color(self.wavelength());
         let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
-        for edge in self.arena.beam_guide(self.mouse_aim(layout), self.wavelength(), AIM_LENGTH) {
+        for edge in self.arena.beam_guide(aim, self.wavelength(), AIM_LENGTH) {
             for pair in edge.windows(2) {
                 let (start, end) = (layout.grid_to_screen(pair[0]), layout.grid_to_screen(pair[1]));
                 draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
@@ -206,18 +194,20 @@ impl ArenaView {
 
         // Whatever was drawn past the view's edges goes under the frame.
         layout.mask_outside(BACKGROUND);
+        self.draw_target_arrows(layout);
 
         let (left, total) = self.arena.targets_left();
+        // Kept short enough to end before the level scale on the right.
         let status = format!(
-            "GAME  |  {}  |  {}  |  {}  |  targets {left}/{total}  |  {} fps",
-            if self.paused { "PAUSED" } else { "RUNNING" },
+            "{}{}  |  {}  |  targets {left}/{total}  |  {} fps",
+            if self.paused { "PAUSED  |  " } else { "" },
             shot_summary(self.wavelength()),
-            if p.ready(self.arena.tick()) { "ready to fire" } else { "reloading" },
+            if p.ready(self.arena.tick()) { "ready" } else { "reloading" },
             get_fps(),
         );
-        let help = "ZQSD/WASD/arrows move  mouse aim  Space/click fire  wheel +/- 1-3 level  \
+        let help = "ZQSD/WASD/arrows move  mouse aim  buttons fire (see right, or keys 1-3)  \
                     P pause  R restart  Esc quit";
-        draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 20.0, LIGHTGRAY);
+        draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
     }
@@ -245,6 +235,17 @@ impl ArenaView {
         }
     }
 
+    /// Arrows at the view's edge toward targets out of view, in their color.
+    fn draw_target_arrows(&self, layout: &Layout) {
+        let p = self.arena.player();
+        for s in self.arena.structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
+            let Some(arrow) = hud::target_arrow(layout.camera, layout.view, (p.x, p.y), s.bounds()) else { continue };
+            let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
+            draw_triangle(tip, left, right, rgba(colors::structure_color(s), 1.0));
+            draw_triangle_lines(tip, left, right, 2.0, OUTLINE);
+        }
+    }
+
     /// Breaking structures: a flash of their color that spreads and fades.
     fn draw_debris(&self, layout: &Layout) {
         let now = self.arena.tick();
@@ -264,13 +265,15 @@ impl ArenaView {
     /// The three levels' colors, high frequency on the left, with a frame
     /// around the selected one: the key to the waves' colors.
     fn draw_wavelength_scale(&self, x: f32, y: f32) {
-        let width = SCALE_WIDTH / SHOT_LEVELS.len() as f32;
-        for (k, &w) in SHOT_LEVELS.iter().enumerate() {
+        let width = SCALE_WIDTH / Level::ALL.len() as f32;
+        // The button that fires each level, under its color.
+        for (k, level) in Level::ALL.into_iter().enumerate() {
             let left = x + k as f32 * width;
-            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(w), 1.0));
-            if k == self.level {
+            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(level.wavelength()), 1.0));
+            if level == self.level {
                 draw_rectangle_lines(left - 2.0, y - 3.0, width + 2.0, 18.0, 2.0, WHITE);
             }
+            draw_text(level.button(), left, y + 30.0, 14.0, GRAY);
         }
         draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
         draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);

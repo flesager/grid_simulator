@@ -24,9 +24,20 @@ pub const MAX_SCREENS: usize = 8;
 /// edges allow. Returns the map cell at its top-left corner, and its size.
 /// Waves only live around it (see `Arena`).
 pub fn view(map: (usize, usize), focus: (f32, f32)) -> ((usize, usize), (usize, usize)) {
+    let ((x, y), size) = camera(map, focus);
+    ((x.round() as usize, y.round() as usize), size)
+}
+
+/// The same view as `view`, its corner not rounded to a cell: for a camera
+/// that glides rather than steps from cell to cell. The waves live around
+/// `view`, at most half a cell away. A focus that is not a finite number
+/// counts as 0.
+pub fn camera(map: (usize, usize), focus: (f32, f32)) -> ((f32, f32), (usize, usize)) {
     let size = (SCREEN_WIDTH.min(map.0), SCREEN_HEIGHT.min(map.1));
-    let start =
-        |focus: f32, view: usize, map: usize| ((focus - view as f32 / 2.0).round().max(0.0) as usize).min(map - view);
+    let start = |focus: f32, view: usize, map: usize| {
+        let f = if focus.is_finite() { focus } else { 0.0 };
+        (f - view as f32 / 2.0).clamp(0.0, (map - view) as f32)
+    };
     ((start(focus.0, size.0, map.0), start(focus.1, size.1, map.1)), size)
 }
 
@@ -165,6 +176,18 @@ mod tests {
         assert_eq!(view(map, (0.0, 0.0)), ((0, 0), size));
         assert_eq!(view(map, (640.0, 400.0)), ((320, 200), size));
         assert_eq!(view(map, (-50.0, 1e6)), ((0, 200), size));
+    }
+
+    #[test]
+    fn the_camera_glides_between_cells_and_stops_at_the_edges() {
+        let map = (2 * SCREEN_WIDTH, 2 * SCREEN_HEIGHT);
+        let size = (SCREEN_WIDTH, SCREEN_HEIGHT);
+        let ((x, y), s) = camera(map, (320.3, 200.6));
+        assert!((x - 160.3).abs() < 1e-3 && (y - 100.6).abs() < 1e-3 && s == size, "({x}, {y})");
+        assert_eq!(view(map, (320.3, 200.6)), ((160, 101), size), "the waves' view: rounded");
+        assert_eq!(camera(map, (-5.0, 1e9)), ((0.0, 200.0), size));
+        // Not a finite number: the top-left corner.
+        assert_eq!(camera(map, (f32::NAN, f32::INFINITY)), ((0.0, 0.0), size));
     }
 
     #[test]

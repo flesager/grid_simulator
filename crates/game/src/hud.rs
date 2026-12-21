@@ -79,9 +79,9 @@ pub fn shot_summary(wavelength: f32) -> String {
     let level = SHOT_LEVELS
         .iter()
         .position(|&l| l == wavelength)
-        .map_or("", |k| ["high frequency (blue): ", "middle frequency (green): ", "low frequency (red): "][k]);
+        .map_or("", |k| ["high freq (blue): ", "middle freq (green): ", "low freq (red): "][k]);
     format!(
-        "{level}wavelength {:.0} cells ({:.1} Hz)  beam {:.0} deg",
+        "{level}wavelength {:.0} cells, {:.1} Hz, beam {:.0} deg",
         wavelength,
         frequency_hz(wavelength),
         beam_angle_deg(wavelength)
@@ -98,3 +98,103 @@ pub fn aim_color(wavelength: f32) -> [u8; 4] {
 
 /// How far aim lines are lightened toward white.
 const AIM_LIGHTEN: f32 = 0.45;
+
+/// How far inside the view's edge an arrow to a target points from, in
+/// cells.
+pub const ARROW_INSET: f32 = 6.0;
+/// Length of those arrows, in cells; their base is half as wide, so they
+/// read as arrows, not as triangles that could point anywhere.
+pub const ARROW_LENGTH: f32 = 6.0;
+const ARROW_HALF_WIDTH: f32 = ARROW_LENGTH / 4.0;
+
+/// An arrow toward a target out of view, in map cells.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arrow {
+    /// Where its tip is: on a frame `ARROW_INSET` inside the view's edge.
+    pub tip: (f32, f32),
+    /// Which way it points: a unit vector.
+    pub dir: (f32, f32),
+}
+
+impl Arrow {
+    /// Its three corners, tip first.
+    pub fn corners(&self) -> [(f32, f32); 3] {
+        let ((x, y), (dx, dy)) = (self.tip, self.dir);
+        let back = (x - dx * ARROW_LENGTH, y - dy * ARROW_LENGTH);
+        let side = (-dy * ARROW_HALF_WIDTH, dx * ARROW_HALF_WIDTH);
+        [self.tip, (back.0 + side.0, back.1 + side.1), (back.0 - side.0, back.1 - side.1)]
+    }
+}
+
+/// The arrow at the view's edge pointing from the player (`from`, map
+/// cells) to a target out of view, or `None` if the target's box
+/// (`bounds`, map cells) shows, even in part, in the view (its top-left
+/// `corner` and `size`, map cells).
+pub fn target_arrow(
+    corner: (f32, f32),
+    size: (usize, usize),
+    from: (f32, f32),
+    bounds: sim::structure::Rect,
+) -> Option<Arrow> {
+    let (x0, y0, x1, y1) = bounds;
+    let (vx1, vy1) = (corner.0 + size.0 as f32, corner.1 + size.1 as f32);
+    let shows = (x0 as f32) < vx1 && corner.0 < x1 as f32 && (y0 as f32) < vy1 && corner.1 < y1 as f32;
+    if shows {
+        return None;
+    }
+    // The frame the tips lie on, and the player kept inside it.
+    let (left, top) = (corner.0 + ARROW_INSET, corner.1 + ARROW_INSET);
+    let (right, bottom) = ((vx1 - ARROW_INSET).max(left), (vy1 - ARROW_INSET).max(top));
+    let from = (from.0.clamp(left, right), from.1.clamp(top, bottom));
+    let target = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+    let (dx, dy) = (target.0 - from.0, target.1 - from.1);
+    let length = dx.hypot(dy);
+    if length.is_nan() || length <= 1e-3 {
+        return None;
+    }
+    // Out along the line to the target, as far as the frame.
+    let reach = |d: f32, low: f32, high: f32, at: f32| {
+        if d > 1e-6 {
+            (high - at) / d
+        } else if d < -1e-6 {
+            (low - at) / d
+        } else {
+            f32::INFINITY
+        }
+    };
+    let t = reach(dx, left, right, from.0).min(reach(dy, top, bottom, from.1));
+    Some(Arrow { tip: (from.0 + t * dx, from.1 + t * dy), dir: (dx / length, dy / length) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrows_point_from_the_player_to_targets_out_of_view() {
+        let (corner, size) = ((100.0, 50.0), (320, 200));
+        let player = (260.0, 150.0);
+        // In view, even in part: no arrow.
+        assert_eq!(target_arrow(corner, size, player, (200, 100, 210, 120)), None);
+        assert_eq!(target_arrow(corner, size, player, (410, 100, 430, 120)), None);
+        // Straight to the right of the player.
+        let a = target_arrow(corner, size, player, (600, 140, 620, 160)).unwrap();
+        assert_eq!(a.tip, (420.0 - ARROW_INSET, 150.0));
+        assert_eq!(a.dir, (1.0, 0.0));
+        // From a player off center, toward a target above them: straight up.
+        let a = target_arrow(corner, size, (150.0, 200.0), (145, 0, 155, 10)).unwrap();
+        assert_eq!(a.tip, (150.0, 50.0 + ARROW_INSET));
+        assert_eq!(a.dir, (0.0, -1.0));
+        // Up and to the left: on the frame, pointing that way.
+        let a = target_arrow(corner, size, player, (0, 0, 10, 10)).unwrap();
+        assert!(a.dir.0 < 0.0 && a.dir.1 < 0.0);
+        let on_frame = (a.tip.0 - (100.0 + ARROW_INSET)).abs() < 1e-3 || (a.tip.1 - (50.0 + ARROW_INSET)).abs() < 1e-3;
+        assert!(on_frame, "tip at {:?}", a.tip);
+    }
+
+    #[test]
+    fn an_arrow_is_long_and_narrow() {
+        let a = Arrow { tip: (10.0, 10.0), dir: (1.0, 0.0) };
+        assert_eq!(a.corners(), [(10.0, 10.0), (4.0, 11.5), (4.0, 8.5)]);
+    }
+}

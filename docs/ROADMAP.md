@@ -65,7 +65,8 @@ change color); a single place where waves are emitted.
 
 - Three frequency levels instead of a continuous range: high (λ 10, blue),
   middle (λ 24, green), low (λ 44, red). The wheel steps between them, keys
-  1 to 3 pick one. Structures use the same three colors.
+  1 to 3 pick one. Structures use the same three colors. (Since replaced
+  by one mouse button per level, see below.)
 - Classic colors by default. The color-blind palette is kept for an option
   in the settings, later.
 - Later: small variations on the lights, maybe assembling lights.
@@ -104,24 +105,51 @@ change color); a single place where waves are emitted.
 - Later, maybe: random map generation (a generator can write map text,
   which can be saved and replayed).
 - Noted by the reviews, to settle by playing or later:
-  - shapes barely change how a target plays: every target takes about two
-    matching shots, whatever its size (strength does not grow with area),
-    and the ring's hole is sealed. Scale strength with size? Open rings?
-  - patrols (0.05 cells per tick) are now 7 times slower than the player;
+  - the ring's hole is sealed, so it plays as a solid block;
   - the strength bar sits over the shape's box, so on interlocking shapes
     it can land on the other one; the dark outline barely shows on the
     background;
   - `apply_skins` is serial; with many breakable structures on screen
     (V4) a dense scratch grid would halve its cost.
 - Noted by the reviews, to do later:
-  - arrows at the screen edge pointing to targets out of view;
-  - a smoother camera (today it moves by whole cells);
   - the three levels as a rule of the simulation (today only the game's
     controls enforce them; needed when units and enemies fire);
   - green looks brighter than blue and red at the same strength;
   - structure errors (color, strength out of range) reported by
     `Map::check` instead of a panic (map errors now name structures by
     number; a text map can only give valid colors).
+
+### Since V2: one button per level, a gliding view (user's decisions)
+
+- Firing: the left mouse button fires the high level (blue), the right
+  one the low level (red), the middle button (a click of the wheel) or
+  both side buttons together the middle level (green); keys 1 to 3 too.
+  The wheel no longer selects a level. Both buttons count as pressed
+  together within 60 ms (`CHORD_WINDOW`), so a side button's shot leaves
+  that much later; a click released sooner fires at once. All input
+  (move, aim, fire, pause, restart, quit) goes through
+  `crates/game/src/controls.rs` as `Commands`, so that gamepads can be
+  added there later (user's request: to support in the future); aim is a
+  screen point or a direction, ready for a stick. The aim guide and the
+  HUD show the level fired last.
+- A structure's strength grows with its area (`STRENGTH_AREA`: a
+  structure of three map characters has the reference strength). Size
+  now counts, but less than color: measured on maps/first.map, from 80
+  cells, a 4-character target takes 3 to 5 matching shots, the U (7
+  characters) 4 to 5, the ring (8) 7 to 8; up close (18 to 28 cells), 1
+  to 5. A
+  red target takes longest (its reload is 4 times a blue one's): the ring
+  about 10 s from 80 cells, a blue target about 2 s. To tune by playing:
+  strength could grow faster than area.
+- Faster: the player moves at 0.45 cells per tick (4 s to cross a
+  screen), just below the wave speed (0.5); patrols at 0.15. Next for the
+  player: inertia (user's decision, soon), which will also settle how
+  fast the cross may go.
+- Arrows at the edge of the view point from the player to the targets
+  out of view, in their color. Two targets in the same direction share
+  one place on the edge (their arrows overlap).
+- The view glides: it follows the player continuously, not cell by cell
+  (`map::camera`; the waves still live around the view rounded to cells).
 
 ### V3: a squad on a larger map
 

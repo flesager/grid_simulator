@@ -34,10 +34,10 @@ pub const WAVE_REACH: f32 = 0.5;
 /// Velocity damping per tick at the far edge of that ramp.
 pub const WAVE_REACH_DAMPING: f32 = 0.08;
 
-/// Unit speed in cells per tick (0.35: about 63 cells a second, 5 s to
-/// cross a screen): below the wave speed (0.5), so a burst always outruns
-/// its shooter.
-pub const UNIT_SPEED: f32 = 0.35;
+/// Unit speed in cells per tick (0.45: about 81 cells a second, 4 s to
+/// cross a screen): still below the wave speed (0.5), so a burst always
+/// outruns its shooter, if only just. Inertia will come later.
+pub const UNIT_SPEED: f32 = 0.45;
 
 /// How much of a wave a breakable structure's surface absorbs at its own
 /// color's wavelength: velocity damping per tick of its skin, at the
@@ -58,10 +58,15 @@ pub const ABSORPTION_BAND: f32 = 6.0;
 /// 0.26 to 0.30 (26), 0.18 (44), so 3 to 6 shots; from 10 cells, 0.7 to
 /// 1.2: one or two shots. On the V2 map, holding fire from the start: 10
 /// to 70 shots (cover and the patrol get in the way); from the middle of
-/// the map, 2 to 6.
+/// the map, 2 to 6. (Measured before strength grew with area: see
+/// docs/ROADMAP.md for the counts on maps/first.map.)
 pub const DAMAGE_PER_ENERGY: f32 = 0.045;
-/// Default strength of a breakable structure: the damage it takes before
-/// breaking.
+/// Default strength of a breakable structure of `STRENGTH_AREA` cells: the
+/// damage it takes before breaking. It grows with the structure's area: a
+/// structure twice as large takes twice the damage.
 pub const STRUCTURE_STRENGTH: f32 = 1.0;
-/// Speed of mobile structures, in cells per tick.
-pub const STRUCTURE_SPEED: f32 = 0.05;
+/// Area of a structure of strength `STRUCTURE_STRENGTH`, in cells: three
+/// characters of a text map (3 × 8 × 8).
+pub const STRENGTH_AREA: f32 = 192.0;
+/// Speed of mobile structures, in cells per tick (a third of the player's).
+pub const STRUCTURE_SPEED: f32 = 0.15;

@@ -160,6 +160,33 @@ impl Canvas {
     }
 }
 
+/// Arrows toward targets out of view, as in the game (see
+/// `hud::target_arrow`): filled triangles in the target's color.
+fn draw_target_arrows(canvas: &mut Canvas, arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize)) {
+    let corner = (origin.0 as f32, origin.1 as f32);
+    let p = arena.player();
+    for st in arena.structures().iter().filter(|st| st.is_breakable() && !st.is_broken()) {
+        let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), st.bounds()) else { continue };
+        let corners = arrow.corners().map(|(x, y)| ((x - corner.0) * s as f32, (y - corner.1) * s as f32));
+        // Inside the triangle: on the same side of its three edges.
+        let edge = |a: (f32, f32), b: (f32, f32), p: (f32, f32)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+        let color = colors::structure_color(st);
+        let (xs, ys) = (corners.map(|c| c.0), corners.map(|c| c.1));
+        let (left, right) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
+        let (top, bottom) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
+        for y in top.floor() as i64..=bottom.ceil() as i64 {
+            for x in left.floor() as i64..=right.ceil() as i64 {
+                let p = (x as f32 + 0.5, y as f32 + 0.5);
+                let sides =
+                    [edge(corners[0], corners[1], p), edge(corners[1], corners[2], p), edge(corners[2], corners[0], p)];
+                if sides.iter().all(|&v| v >= 0.0) || sides.iter().all(|&v| v <= 0.0) {
+                    canvas.put(x, y, color);
+                }
+            }
+        }
+    }
+}
+
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
 fn render(arena: &Arena, s: usize, wavelength: f32, origin: (usize, usize), size: (usize, usize)) -> Canvas {
@@ -317,7 +344,10 @@ fn main() -> ExitCode {
     } else {
         ((0, 0), map)
     };
-    let canvas = render(&arena, opts.scale, wavelength, origin, size);
+    let mut canvas = render(&arena, opts.scale, wavelength, origin, size);
+    if opts.view {
+        draw_target_arrows(&mut canvas, &arena, opts.scale, origin, size);
+    }
     let mut image = Image::gen_image_color(canvas.w as u16, canvas.h as u16, macroquad::color::BLACK);
     // export_png flips rows (it expects GPU order), so hand it bottom-up rows.
     for (y, row) in canvas.pixels.chunks(canvas.w).enumerate() {
