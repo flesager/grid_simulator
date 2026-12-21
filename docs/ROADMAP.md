@@ -88,6 +88,31 @@ change color); a single place where waves are emitted.
   large maps would need a field split into tiles.
 - Maps are checked: an invalid one is refused with a readable error
   (`Map::check`), ready for hand-drawn or generated maps.
+
+### Since V2: structure shapes and a hand-drawn map (user's decisions)
+
+- Structures can have any shape: a set of cells (`Footprint`), not only a
+  rectangle. Their absorbing skin follows the shape, into its hollows.
+- Maps are drawn as text files (`maps/`, format in `map_text.rs`): one
+  character per block of 8 by 8 cells. The game's map, `maps/first.map`,
+  is two screens by two, with a wall cut by a gap, rocks, a diagonal of
+  blocks, and structures shaped as an L, a U, a ring, a C, a T. The game
+  and the snapshot tool can load any map file; a mistake in it is
+  reported with its line.
+- The player moves faster: 0.35 cells per tick (was 0.15), about 5 s to
+  cross a screen, still below the wave speed (`UNIT_SPEED`).
+- Later, maybe: random map generation (a generator can write map text,
+  which can be saved and replayed).
+- Noted by the reviews, to settle by playing or later:
+  - shapes barely change how a target plays: every target takes about two
+    matching shots, whatever its size (strength does not grow with area),
+    and the ring's hole is sealed. Scale strength with size? Open rings?
+  - patrols (0.05 cells per tick) are now 7 times slower than the player;
+  - the strength bar sits over the shape's box, so on interlocking shapes
+    it can land on the other one; the dark outline barely shows on the
+    background;
+  - `apply_skins` is serial; with many breakable structures on screen
+    (V4) a dense scratch grid would halve its cost.
 - Noted by the reviews, to do later:
   - arrows at the screen edge pointing to targets out of view;
   - a smoother camera (today it moves by whole cells);
@@ -95,8 +120,8 @@ change color); a single place where waves are emitted.
     controls enforce them; needed when units and enemies fire);
   - green looks brighter than blue and red at the same strength;
   - structure errors (color, strength out of range) reported by
-    `Map::check` instead of a panic, and naming the structure by its
-    number.
+    `Map::check` instead of a panic (map errors now name structures by
+    number; a text map can only give valid colors).
 
 ### V3: a squad on a larger map
 
@@ -181,7 +206,7 @@ designer proposes ideas for the next one, and the user picks.
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY]
-  [--aim DX,DY] [--view]` plays a scripted
+  [--aim DX,DY] [--view] [--map FILE]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

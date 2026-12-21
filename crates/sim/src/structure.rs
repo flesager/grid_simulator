@@ -9,9 +9,13 @@
 //! - **Fixed or mobile.** A mobile structure patrols back and forth; that
 //!   changes nothing else.
 //!
-//! Positions in map cells. The structure only keeps its own state; the
-//! arena applies it to the wave field (see `Arena::step`).
+//! A structure has any shape (see `Footprint`); a rectangle is the
+//! simplest. Positions in map cells. The structure only keeps its own
+//! state; the arena applies it to the wave field (see `Arena::step`).
 
+use std::sync::Arc;
+
+use crate::footprint::Footprint;
 use crate::tuning::{
     ABSORPTION_BAND, DAMAGE_PER_ENERGY, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
 };
@@ -26,6 +30,9 @@ pub type Rect = (usize, usize, usize, usize);
 const STRESS_DECAY: f32 = 0.95;
 /// Recent absorption shown as full stress.
 const FULL_STRESS: f32 = 0.02;
+/// Fastest patrol, in cells per tick: one cell at a time, so that a
+/// structure never jumps a wall.
+pub const MAX_PATROL_SPEED: f32 = 1.0;
 /// Ticks a blocked patrol waits before turning back (2 seconds).
 const PATROL_PATIENCE: u32 = 360;
 
@@ -59,12 +66,17 @@ pub enum Motion {
 }
 
 /// A structure on the map.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Structure {
-    /// Where it starts.
-    home: Rect,
+    /// Its shape, shared between copies.
+    shape: Arc<Footprint>,
+    /// Its skin's cells relative to its shape's box, with their share of
+    /// the skin's absorption (see `skin`): worked out once.
+    skin: Arc<[(i64, i64, f32)]>,
+    /// Where its shape's box starts, at first.
+    home: (usize, usize),
     /// Where it is now.
-    rect: Rect,
+    at: (usize, usize),
     kind: Kind,
     motion: Motion,
     damage: f32,
@@ -75,33 +87,58 @@ pub struct Structure {
     travel: f32,
     heading: f32,
     /// A patrol step to other cells, waiting for the arena to allow it:
-    /// the cells, and the travel and heading it leads to.
-    pending: Option<(Rect, f32, f32)>,
+    /// where it goes, and the travel and heading it leads to.
+    pending: Option<((usize, usize), f32, f32)>,
     /// Ticks its patrol has been blocked in a row.
     blocked_for: u32,
 }
 
+/// Splits a rectangle into where it starts and its shape.
+fn placed(rect: Rect) -> ((usize, usize), Footprint) {
+    let (x0, y0, x1, y1) = rect;
+    assert!(x0 < x1 && y0 < y1, "rectangle {rect:?} has no cells");
+    ((x0, y0), Footprint::rect(x1 - x0, y1 - y0))
+}
+
 impl Structure {
-    /// Scenery: reflects, never breaks.
+    /// Rectangular scenery: reflects, never breaks.
     pub fn scenery(rect: Rect) -> Self {
-        Self::new(rect, Kind::Scenery)
+        let (at, shape) = placed(rect);
+        Self::scenery_shaped(at, shape)
     }
 
-    /// A breakable structure of this color (the wavelength it absorbs best,
-    /// in cells, within the weapon's range) and the default strength.
+    /// Scenery of any shape, its box starting at `at`.
+    pub fn scenery_shaped(at: (usize, usize), shape: Footprint) -> Self {
+        Self::new(at, shape, Kind::Scenery)
+    }
+
+    /// A rectangular breakable structure of this color (the wavelength it
+    /// absorbs best, in cells, within the weapon's range) and the default
+    /// strength.
     pub fn breakable(rect: Rect, color: f32) -> Self {
+        let (at, shape) = placed(rect);
+        Self::breakable_shaped(at, shape, color)
+    }
+
+    /// A breakable structure of any shape, its box starting at `at` (see
+    /// `breakable`).
+    pub fn breakable_shaped(at: (usize, usize), shape: Footprint, color: f32) -> Self {
         assert!(
             (MIN_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
             "color {color} is outside the weapon's range: no shot could match it"
         );
-        Self::new(rect, Kind::Breakable { color, strength: STRUCTURE_STRENGTH })
+        Self::new(at, shape, Kind::Breakable { color, strength: STRUCTURE_STRENGTH })
     }
 
-    fn new(rect: Rect, kind: Kind) -> Self {
+    fn new(at: (usize, usize), shape: Footprint, kind: Kind) -> Self {
         let motion = Motion::Fixed;
         let (damage, recent, travel, heading) = (0.0, 0.0, 0.0, 1.0);
         let (pending, blocked_for) = (None, 0);
-        Self { home: rect, rect, kind, motion, damage, broken: false, recent, travel, heading, pending, blocked_for }
+        let depth = skin_depth(kind);
+        let skin = shape.rings(depth).into_iter().map(|(x, y, ring)| (x, y, (depth + 1 - ring) as f32 / depth as f32));
+        let (shape, skin) = (Arc::new(shape), skin.collect());
+        let broken = false;
+        Self { shape, skin, home: at, at, kind, motion, damage, broken, recent, travel, heading, pending, blocked_for }
     }
 
     /// The same structure with this strength (positive), if it is breakable.
@@ -123,7 +160,7 @@ impl Structure {
     /// most 1, so that it moves one cell at a time and never jumps a wall.
     /// Call it after `patrolling`.
     pub fn with_speed(self, speed: f32) -> Self {
-        assert!(speed > 0.0 && speed <= 1.0, "speed {speed} must be above 0 and at most 1 cell per tick");
+        assert!(speed > 0.0 && speed <= MAX_PATROL_SPEED, "speed {speed} must be above 0 and at most 1 cell per tick");
         match self.motion {
             Motion::Patrol { offset, .. } => Self { motion: Motion::Patrol { offset, speed }, ..self },
             Motion::Fixed => panic!("only a patrolling structure has a speed: call `patrolling` first"),
@@ -153,9 +190,59 @@ impl Structure {
         }
     }
 
-    /// Cells it covers now.
-    pub fn rect(&self) -> Rect {
-        self.rect
+    /// Its shape.
+    pub fn shape(&self) -> &Footprint {
+        &self.shape
+    }
+
+    /// Where its shape's box starts now, in map cells.
+    pub fn position(&self) -> (usize, usize) {
+        self.at
+    }
+
+    /// The box around the cells it covers now.
+    pub fn bounds(&self) -> Rect {
+        let (w, h) = self.shape.size();
+        (self.at.0, self.at.1, self.at.0 + w, self.at.1 + h)
+    }
+
+    /// The map cells it covers now.
+    pub fn cells(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.cells_at(self.at)
+    }
+
+    /// The map cells it would cover with its box at `at`.
+    pub(crate) fn cells_at(&self, at: (usize, usize)) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.shape.cells().map(move |(x, y)| (x + at.0, y + at.1))
+    }
+
+    /// Whether, with its box at `at`, it would share a cell with `other`
+    /// where that one is now.
+    pub(crate) fn overlaps_at(&self, at: (usize, usize), other: &Structure) -> bool {
+        let (w, h) = self.shape.size();
+        if !rects_overlap((at.0, at.1, at.0 + w, at.1 + h), other.bounds()) {
+            return false;
+        }
+        let (ox, oy) = other.at;
+        self.cells_at(at).any(|(x, y)| other.shape.covers(x as i64 - ox as i64, y as i64 - oy as i64))
+    }
+
+    /// Whether it shares a cell with `other`.
+    pub fn overlaps(&self, other: &Structure) -> bool {
+        self.overlaps_at(self.at, other)
+    }
+
+    /// Whether, with its box at `at`, it would cover a cell of `rect`.
+    pub(crate) fn covers_any_at(&self, at: (usize, usize), rect: Rect) -> bool {
+        let (x0, y0, x1, y1) = rect;
+        let (w, h) = self.shape.size();
+        rects_overlap((at.0, at.1, at.0 + w, at.1 + h), rect)
+            && self.cells_at(at).any(|(x, y)| (x0..x1).contains(&x) && (y0..y1).contains(&y))
+    }
+
+    /// Whether it covers a cell of `rect`.
+    pub fn covers_any(&self, rect: Rect) -> bool {
+        self.covers_any_at(self.at, rect)
     }
 
     /// Whether it broke (it then covers no cell and absorbs nothing).
@@ -193,24 +280,27 @@ impl Structure {
     /// whatever that color is (a skin thin next to the wavelength reflects
     /// much of the wave, a thick one swallows it).
     pub(crate) fn skin_depth(&self) -> usize {
-        let color = self.color().unwrap_or(MIN_WAVELENGTH);
-        ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
+        skin_depth(self.kind)
     }
 
     /// Cells of its skin within `area` (left, top, right, bottom,
     /// exclusive; map cells): the rings around it, each with its share of
     /// the skin's absorption: 1 against the structure, fading outward.
-    pub(crate) fn skin(&self, area: (usize, usize, usize, usize)) -> impl Iterator<Item = (usize, usize, f32)> {
-        let (x0, y0, x1, y1) = self.rect;
+    pub(crate) fn skin(&self, area: (usize, usize, usize, usize)) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
+        let (left, top, right, bottom) = area;
+        let (x0, y0) = (self.at.0 as i64, self.at.1 as i64);
+        let (w, h) = self.shape.size();
         let d = self.skin_depth();
-        let (left, top) = (x0.saturating_sub(d).max(area.0), y0.saturating_sub(d).max(area.1));
-        let (right, bottom) = ((x1 + d).min(area.2), (y1 + d).min(area.3));
-        (top..bottom).flat_map(move |y| (left..right).map(move |x| (x, y))).filter_map(move |(x, y)| {
-            // Distance to the structure, in rings (0 inside).
-            let dx = if x < x0 { x0 - x } else { (x + 1).saturating_sub(x1) };
-            let dy = if y < y0 { y0 - y } else { (y + 1).saturating_sub(y1) };
-            let ring = dx.max(dy);
-            (ring >= 1).then(|| (x, y, (d + 1 - ring) as f32 / d as f32))
+        // Nothing to walk when the skin's box misses the area.
+        let near = rects_overlap(
+            (self.at.0.saturating_sub(d), self.at.1.saturating_sub(d), self.at.0 + w + d, self.at.1 + h + d),
+            area,
+        );
+        let skin: &[_] = if near { &self.skin } else { &[] };
+        skin.iter().filter_map(move |&(dx, dy, share)| {
+            let (x, y) = (x0 + dx, y0 + dy);
+            let inside = x >= left as i64 && y >= top as i64 && x < right as i64 && y < bottom as i64;
+            inside.then_some((x as usize, y as usize, share))
         })
     }
 
@@ -232,7 +322,7 @@ impl Structure {
     /// Advances its patrol by one tick. If that takes it to other cells,
     /// returns them without going there: the arena then calls `move_on` if
     /// the way is clear, or `blocked` if it is not.
-    pub(crate) fn advance_patrol(&mut self) -> Option<Rect> {
+    pub(crate) fn advance_patrol(&mut self) -> Option<(usize, usize)> {
         let Motion::Patrol { offset, speed } = self.motion else { return None };
         let length = offset.0.abs().max(offset.1.abs()) as f32;
         if self.broken || length == 0.0 {
@@ -243,10 +333,8 @@ impl Structure {
         let heading = if travel == 0.0 || travel == length { -self.heading } else { self.heading };
         let t = travel / length;
         let shift = |home: usize, by: i32| (home as f32 + by as f32 * t).round().max(0.0) as usize;
-        let (x0, y0, x1, y1) = self.home;
-        let (nx, ny) = (shift(x0, offset.0), shift(y0, offset.1));
-        let next = (nx, ny, nx + (x1 - x0), ny + (y1 - y0));
-        if next == self.rect {
+        let next = (shift(self.home.0, offset.0), shift(self.home.1, offset.1));
+        if next == self.at {
             (self.travel, self.heading) = (travel, heading);
             None
         } else {
@@ -257,8 +345,8 @@ impl Structure {
 
     /// Goes to the cells `advance_patrol` proposed.
     pub(crate) fn move_on(&mut self) {
-        if let Some((rect, travel, heading)) = self.pending.take() {
-            (self.rect, self.travel, self.heading) = (rect, travel, heading);
+        if let Some((at, travel, heading)) = self.pending.take() {
+            (self.at, self.travel, self.heading) = (at, travel, heading);
             self.blocked_for = 0;
         }
     }
@@ -275,6 +363,20 @@ impl Structure {
             self.blocked_for = 0;
         }
     }
+}
+
+/// Thickness of a structure's skin, in cells (see `Structure::skin_depth`).
+fn skin_depth(kind: Kind) -> usize {
+    let color = match kind {
+        Kind::Breakable { color, .. } => color,
+        Kind::Scenery => MIN_WAVELENGTH,
+    };
+    ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
+}
+
+/// Whether two rectangles share a cell.
+pub(crate) fn rects_overlap((x0, y0, x1, y1): Rect, (a0, b0, a1, b1): Rect) -> bool {
+    x0 < a1 && a0 < x1 && y0 < b1 && b0 < y1
 }
 
 /// How strongly a structure of this color absorbs this wavelength, from 1
@@ -381,7 +483,7 @@ mod tests {
             if s.advance_patrol().is_some() {
                 s.move_on();
             }
-            xs.push(s.rect().0);
+            xs.push(s.bounds().0);
         }
         assert!(xs.windows(2).all(|w| w[0].abs_diff(w[1]) <= 1), "one cell at a time");
         let far = xs.iter().position(|&x| x == 16).expect("reaches the far end");
@@ -397,7 +499,7 @@ mod tests {
             if let Some((x, ..)) = s.advance_patrol() {
                 if x > 12 { s.blocked() } else { s.move_on() }
             }
-            xs.push(s.rect().0);
+            xs.push(s.bounds().0);
         }
         assert!(xs.contains(&12) && !xs.contains(&13), "it stops at the obstacle");
         // Once there, it stays put while it waits: no shuttling.

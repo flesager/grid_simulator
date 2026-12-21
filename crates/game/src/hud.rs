@@ -2,6 +2,7 @@
 //! The look of what is drawn over the map (aim guide, reload arc) and the
 //! HUD's wording, shared by the game window and the `snapshot` tool.
 
+use sim::footprint::Footprint;
 use sim::structure::Structure;
 use sim::tuning::SHOT_LEVELS;
 use sim::weapon::{beam_angle_deg, frequency_hz};
@@ -31,9 +32,12 @@ pub const STRENGTH_BAR_HEIGHT: f32 = 1.5;
 pub const STRENGTH_BAR_GAP: f32 = 1.5;
 
 /// A structure as drawn, in map cells: what every renderer paints.
-pub struct StructureLook {
-    /// Its body (left, top, width, height), shaken while hit.
-    pub body: (f32, f32, f32, f32),
+pub struct StructureLook<'a> {
+    /// Its shape (its rows for the body, its outline in
+    /// `STRUCTURE_OUTLINE`), drawn with its box starting at `origin`.
+    pub shape: &'a Footprint,
+    /// Where its shape's box is drawn: shaken while hit.
+    pub origin: (f32, f32),
     /// Fill color (see `colors::structure_color`); the outline is
     /// `STRUCTURE_OUTLINE`.
     pub fill: [u8; 4],
@@ -43,18 +47,19 @@ pub struct StructureLook {
 }
 
 /// How a structure looks at `tick`, or `None` once it broke.
-pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook> {
+/// Its strength bar spans its box's width, above it.
+pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
     if s.is_broken() {
         return None;
     }
-    let (x0, y0, x1, y1) = s.rect();
+    let (x0, y0, x1, _) = s.bounds();
     let (dx, dy) = structure_shake(s, tick);
-    let body = (x0 as f32 + dx, y0 as f32 + dy, (x1 - x0) as f32, (y1 - y0) as f32);
+    let origin = (x0 as f32 + dx, y0 as f32 + dy);
     let bar = s.is_breakable().then(|| {
-        let top = body.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
-        ((body.0, top, body.2, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
+        let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
+        ((origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
     });
-    Some(StructureLook { body, fill: crate::colors::structure_color(s), bar })
+    Some(StructureLook { shape: s.shape(), origin, fill: crate::colors::structure_color(s), bar })
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.

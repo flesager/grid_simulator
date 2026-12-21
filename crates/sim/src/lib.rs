@@ -2,7 +2,9 @@
 //! Simulation core. Deterministic, headless, no graphics dependencies.
 
 pub mod arena;
+pub mod footprint;
 pub mod map;
+pub mod map_text;
 mod sources;
 mod spectrum;
 pub mod structure;

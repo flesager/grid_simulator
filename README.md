@@ -7,10 +7,11 @@ break.
 ## Run
 
 ```sh
-cargo run --release
+cargo run --release                     # the game's map, maps/first.map
+cargo run --release -- maps/my_map.map  # any map drawn as text
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
-cargo run --release --bin snapshot -- shot.png --ticks 300 --wavelength 24 [--view]
+cargo run --release --bin snapshot -- shot.png --ticks 300 --wavelength 24 [--view] [--map FILE]
 ```
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -45,6 +46,19 @@ wavelengths (low frequencies) fire more slowly.
   what is left, it shakes while hit, and breaks (with a flash) when its
   strength is gone. The HUD counts the targets left.
 - Some breakable structures patrol back and forth.
+- Structures can have any shape (an L, a U, a ring...), not only
+  rectangles.
+
+### Maps
+
+A map is a text file, one character per block of 8 by 8 cells: `.` open
+ground, `#` scenery, `b` `g` `r` breakable structures (blue, green, red),
+`P` the player's start. Touching characters of the same kind make one
+structure, of any shape. A line `patrol COL ROW DX DY` makes the structure
+at that character patrol DX, DY characters away and back. See
+[maps/first.map](maps/first.map), the game's map, and the doc of
+`crates/sim/src/map_text.rs` for the details. A mistake in a map is
+reported with its line.
 
 Match a structure's color with your shot's (the HUD scale shows the three
 levels and frames the selected one). Every balance value is in
@@ -96,8 +110,11 @@ number.
   - `weapon.rs`: weapon rules: wavelength range, beam width, game rate, hertz.
   - `structure.rs`: structures: scenery or breakable, fixed or patrolling,
     absorbing skin and damage.
+  - `footprint.rs`: shapes of structures (any set of cells), their outline
+    and skin rings.
   - `tuning.rs`: every gameplay balance value, to tune by playing.
   - `map.rs`: maps as data (size, start, structures), the view rule.
+  - `map_text.rs`: maps drawn as text (see `maps/`).
   - `arena.rs`: the game: map, structures, the player unit, a tick of play.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.

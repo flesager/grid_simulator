@@ -34,9 +34,10 @@ pub const WAVE_REACH: f32 = 0.5;
 /// Velocity damping per tick at the far edge of that ramp.
 pub const WAVE_REACH_DAMPING: f32 = 0.08;
 
-/// Unit speed in cells per tick: well below the wave speed, so a burst
-/// always outruns its shooter.
-pub const UNIT_SPEED: f32 = 0.15;
+/// Unit speed in cells per tick (0.35: about 63 cells a second, 5 s to
+/// cross a screen): below the wave speed (0.5), so a burst always outruns
+/// its shooter.
+pub const UNIT_SPEED: f32 = 0.35;
 
 /// How much of a wave a breakable structure's surface absorbs at its own
 /// color's wavelength: velocity damping per tick of its skin, at the

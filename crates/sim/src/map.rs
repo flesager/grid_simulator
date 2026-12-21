@@ -6,8 +6,7 @@
 use std::fmt;
 
 use crate::arena::UNIT_RADIUS;
-use crate::structure::{Motion, Rect, Structure};
-use crate::tuning::SHOT_LEVELS;
+use crate::structure::{Motion, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
 pub const SCREEN_WIDTH: usize = 320;
@@ -15,6 +14,10 @@ pub const SCREEN_WIDTH: usize = 320;
 pub const SCREEN_HEIGHT: usize = 200;
 /// Smallest map side, in cells.
 const MIN_SIDE: usize = 8;
+/// Largest map, in screens on each side: 8 by 8 screens. The wave field
+/// covers the whole map in memory (about 140 MB at this size), even if
+/// waves only live around the view.
+pub const MAX_SCREENS: usize = 8;
 
 /// The view the player sees: one screen of a `map`-sized map (less if the
 /// map is smaller), centered on `focus` (map cells) as far as the map's
@@ -46,12 +49,17 @@ pub struct Map {
 pub enum MapError {
     /// Smaller than `MIN_SIDE` cells on a side.
     TooSmall { width: usize, height: usize },
-    /// A structure that does not lie on the map, or has no cells.
-    StructureOffMap(Rect),
-    /// Two structures sharing cells.
-    Overlap(Rect, Rect),
-    /// A patrol that would take a structure off the map.
-    PatrolOffMap(Rect),
+    /// More than `MAX_SCREENS` screens on a side.
+    TooLarge { width: usize, height: usize },
+    /// A structure (by its number) that does not lie on the map.
+    StructureOffMap(usize),
+    /// Two structures (by number) sharing cells.
+    Overlap(usize, usize),
+    /// A patrol that would take a structure (by its number) off the map.
+    PatrolOffMap(usize),
+    /// A scenery structure (by its number) set to patrol: scenery never
+    /// moves.
+    SceneryMoves(usize),
     /// A start that is not a position on the map, or where the player's
     /// body would be in a structure.
     BadStart((f32, f32)),
@@ -61,9 +69,17 @@ impl fmt::Display for MapError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             MapError::TooSmall { width, height } => write!(f, "a {width}x{height} map is too small"),
-            MapError::StructureOffMap(r) => write!(f, "structure {r:?} is off the map"),
-            MapError::Overlap(a, b) => write!(f, "structures {a:?} and {b:?} overlap"),
-            MapError::PatrolOffMap(r) => write!(f, "the patrol of structure {r:?} leaves the map"),
+            MapError::TooLarge { width, height } => {
+                let (most_w, most_h) = (MAX_SCREENS * SCREEN_WIDTH, MAX_SCREENS * SCREEN_HEIGHT);
+                write!(
+                    f,
+                    "a {width}x{height} map is too large (at most {most_w}x{most_h} cells, {MAX_SCREENS} screens a side)"
+                )
+            }
+            MapError::StructureOffMap(i) => write!(f, "structure #{i} is off the map"),
+            MapError::Overlap(a, b) => write!(f, "structures #{a} and #{b} overlap"),
+            MapError::PatrolOffMap(i) => write!(f, "the patrol of structure #{i} leaves the map"),
+            MapError::SceneryMoves(i) => write!(f, "structure #{i} is scenery: scenery never patrols"),
             MapError::BadStart(p) => write!(f, "the player cannot start at {p:?}"),
         }
     }
@@ -71,32 +87,39 @@ impl fmt::Display for MapError {
 
 impl std::error::Error for MapError {}
 
-/// Whether two rectangles share a cell.
-pub(crate) fn overlap((x0, y0, x1, y1): Rect, (a0, b0, a1, b1): Rect) -> bool {
-    x0 < a1 && a0 < x1 && y0 < b1 && b0 < y1
+/// Whether a map of `width` × `height` cells is neither too small nor too
+/// large: see `MapError`.
+pub(crate) fn check_size(width: usize, height: usize) -> Result<(), MapError> {
+    if width < MIN_SIDE || height < MIN_SIDE {
+        return Err(MapError::TooSmall { width, height });
+    }
+    if width > MAX_SCREENS * SCREEN_WIDTH || height > MAX_SCREENS * SCREEN_HEIGHT {
+        return Err(MapError::TooLarge { width, height });
+    }
+    Ok(())
 }
 
 impl Map {
     /// Checks that the map can be played: see `MapError`.
     pub fn check(&self) -> Result<(), MapError> {
         let (w, h) = (self.width, self.height);
-        if w < MIN_SIDE || h < MIN_SIDE {
-            return Err(MapError::TooSmall { width: w, height: h });
-        }
+        check_size(w, h)?;
         for (i, s) in self.structures.iter().enumerate() {
-            let rect = s.rect();
-            let (x0, y0, x1, y1) = rect;
-            if !(x0 < x1 && y0 < y1 && x1 <= w && y1 <= h) {
-                return Err(MapError::StructureOffMap(rect));
+            let (x0, y0, x1, y1) = s.bounds();
+            if !(x1 <= w && y1 <= h) {
+                return Err(MapError::StructureOffMap(i));
             }
-            if let Some(other) = self.structures[..i].iter().find(|o| overlap(rect, o.rect())) {
-                return Err(MapError::Overlap(other.rect(), rect));
+            if let Some(j) = self.structures[..i].iter().position(|o| s.overlaps(o)) {
+                return Err(MapError::Overlap(j, i));
             }
             if let Motion::Patrol { offset: (dx, dy), .. } = s.motion() {
+                if !s.is_breakable() {
+                    return Err(MapError::SceneryMoves(i));
+                }
                 let (left, top) = (x0 as i64 + dx as i64, y0 as i64 + dy as i64);
                 let (right, bottom) = (x1 as i64 + dx as i64, y1 as i64 + dy as i64);
                 if left < 0 || top < 0 || right > w as i64 || bottom > h as i64 {
-                    return Err(MapError::PatrolOffMap(rect));
+                    return Err(MapError::PatrolOffMap(i));
                 }
             }
         }
@@ -107,7 +130,7 @@ impl Map {
         let on_map = x.is_finite() && y.is_finite() && x - r >= 0.0 && y - r >= 0.0;
         let on_map = on_map && x + r < w as f32 && y + r < h as f32;
         let body = ((x - r).max(0.0) as usize, (y - r).max(0.0) as usize, (x + r) as usize + 1, (y + r) as usize + 1);
-        if !on_map || self.structures.iter().any(|s| overlap(body, s.rect())) {
+        if !on_map || self.structures.iter().any(|s| s.covers_any(body)) {
             return Err(MapError::BadStart(self.start));
         }
         Ok(())
@@ -118,59 +141,15 @@ impl Map {
         Self { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, start, structures }
     }
 
-    /// The map the game starts on.
+    /// The map the game starts on: maps/first.map, drawn by hand (see
+    /// `map_text`).
     pub fn game() -> Self {
-        Self::two_by_two()
-    }
-
-    /// A map two screens wide and two tall, to scroll around: scenery as
-    /// cover (a wall, two bars, rocks), two breakable structures of each
-    /// level's color, and two patrolling ones.
-    pub fn two_by_two() -> Self {
-        let [blue, green, red] = SHOT_LEVELS;
-        Self {
-            width: 2 * SCREEN_WIDTH,
-            height: 2 * SCREEN_HEIGHT,
-            start: (60.0, 200.0),
-            structures: vec![
-                // Scenery.
-                Structure::scenery((180, 150, 190, 250)),
-                Structure::scenery((300, 60, 360, 70)),
-                Structure::scenery((300, 330, 360, 340)),
-                Structure::scenery((450, 180, 460, 220)),
-                Structure::scenery((120, 60, 132, 72)),
-                Structure::scenery((120, 328, 132, 340)),
-                // Breakable, fixed.
-                Structure::breakable((250, 40, 262, 70), blue),
-                Structure::breakable((560, 300, 572, 330), blue),
-                Structure::breakable((400, 188, 412, 212), green),
-                Structure::breakable((580, 60, 592, 90), green),
-                Structure::breakable((250, 330, 262, 360), red),
-                Structure::breakable((520, 170, 532, 230), red),
-                // Breakable, patrolling.
-                Structure::breakable((340, 120, 348, 140), green).patrolling((120, 0)),
-                Structure::breakable((480, 260, 488, 280), red).patrolling((0, 80)),
-            ],
-        }
-    }
-
-    /// The version 2 map, one screen: scenery as cover in the middle,
-    /// breakable structures of the three levels' colors on the right, and
-    /// a mobile one patrolling in between.
-    pub fn v2() -> Self {
-        Self::one_screen(
-            (48.0, 100.0),
-            vec![
-                Structure::scenery((140, 60, 148, 85)),
-                Structure::scenery((140, 115, 148, 140)),
-                Structure::breakable((240, 30, 252, 60), SHOT_LEVELS[0]),
-                Structure::breakable((262, 88, 274, 112), SHOT_LEVELS[1]),
-                Structure::breakable((240, 140, 252, 170), SHOT_LEVELS[2]),
-                Structure::breakable((200, 40, 208, 60), SHOT_LEVELS[1]).patrolling((0, 100)),
-            ],
-        )
+        Self::from_text(GAME_MAP).unwrap_or_else(|e| panic!("maps/first.map: {e}"))
     }
 }
+
+/// The game's map, as text.
+const GAME_MAP: &str = include_str!("../../../maps/first.map");
 
 #[cfg(test)]
 mod tests {
@@ -196,9 +175,10 @@ mod tests {
 
     #[test]
     fn the_game_maps_are_valid() {
-        for map in [Map::v2(), Map::two_by_two()] {
-            assert_eq!(map.check(), Ok(()));
-        }
+        let map = Map::game();
+        assert_eq!(map.check(), Ok(()));
+        assert_eq!((map.width, map.height), (2 * SCREEN_WIDTH, 2 * SCREEN_HEIGHT));
+        assert!(map.structures.iter().any(|s| s.is_breakable()), "nothing to break");
     }
 
     #[test]
@@ -207,13 +187,14 @@ mod tests {
         let with = |structures| Map { width: 100, height: 60, start, structures };
         let block = |r| Structure::scenery(r);
         assert_eq!(Map { width: 4, ..with(vec![]) }.check(), Err(MapError::TooSmall { width: 4, height: 60 }));
-        assert_eq!(with(vec![block((90, 0, 110, 10))]).check(), Err(MapError::StructureOffMap((90, 0, 110, 10))));
-        assert_eq!(
-            with(vec![block((40, 0, 50, 10)), block((45, 5, 55, 15))]).check(),
-            Err(MapError::Overlap((40, 0, 50, 10), (45, 5, 55, 15)))
-        );
+        assert_eq!(with(vec![block((90, 0, 110, 10))]).check(), Err(MapError::StructureOffMap(0)));
+        assert_eq!(with(vec![block((40, 0, 50, 10)), block((45, 5, 55, 15))]).check(), Err(MapError::Overlap(0, 1)));
         let patrol = Structure::breakable((40, 0, 50, 10), 24.0).patrolling((0, 60));
-        assert_eq!(with(vec![patrol]).check(), Err(MapError::PatrolOffMap((40, 0, 50, 10))));
+        assert_eq!(with(vec![patrol]).check(), Err(MapError::PatrolOffMap(0)));
+        let moving_rock = block((40, 0, 50, 10)).patrolling((10, 0));
+        assert_eq!(with(vec![moving_rock]).check(), Err(MapError::SceneryMoves(0)));
+        let huge = Map { width: 100_000, height: 100_000, ..with(vec![]) };
+        assert_eq!(huge.check(), Err(MapError::TooLarge { width: 100_000, height: 100_000 }));
         assert_eq!(with(vec![block((15, 15, 25, 25))]).check(), Err(MapError::BadStart(start)));
         assert!(matches!(Map { start: (f32::NAN, 1.0), ..with(vec![]) }.check(), Err(MapError::BadStart(_))));
     }

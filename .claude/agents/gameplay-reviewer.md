@@ -39,7 +39,7 @@ not what the developer says it does.
    extreme wavelengths, holding fire, several shots).
 3. **Play scripted scenarios** with the snapshot tool:
    `cargo run --release --bin snapshot -- target/review/NAME.png [--ticks N]
-   [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY] [--aim DX,DY] [--view]`
+   [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY] [--aim DX,DY] [--view] [--map FILE]`
    (180 ticks = 1 second). Cover at least: short and long wavelengths,
    early and late moments of a shot, a moving player. Open each PNG with
    Read and look at it.

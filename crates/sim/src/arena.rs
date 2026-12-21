@@ -21,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, overlap, view};
+use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::structure::{self, Rect, Structure};
 use crate::tuning::{BURST_AMPLITUDE, BURST_CYCLES, UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING};
 use crate::wave::Window;
@@ -183,8 +183,8 @@ impl Arena {
             window: None,
             skin_cells: Vec::new(),
         };
-        for &structure in &map.structures {
-            arena.add_structure(structure);
+        for structure in &map.structures {
+            arena.add_structure(structure.clone());
         }
         Ok(arena)
     }
@@ -335,7 +335,7 @@ impl Arena {
         self.spectrum.step(&self.field);
         for (i, energy) in absorbed.into_iter().enumerate() {
             if self.structures[i].absorb(energy) {
-                self.clear_cells(self.structures[i].rect());
+                self.clear_cells(i);
                 events.broken.push(i);
             }
         }
@@ -377,15 +377,16 @@ impl Arena {
     fn move_structures(&mut self) {
         for i in 0..self.structures.len() {
             let Some(next) = self.structures[i].advance_patrol() else { continue };
+            let s = &self.structures[i];
             let others_clear =
-                self.structures.iter().enumerate().all(|(j, s)| j == i || s.is_broken() || !overlap(next, s.rect()));
-            if !others_clear || overlap(next, self.player_cells()) {
+                self.structures.iter().enumerate().all(|(j, o)| j == i || o.is_broken() || !s.overlaps_at(next, o));
+            if !others_clear || s.covers_any_at(next, self.player_cells()) {
                 self.structures[i].blocked();
                 continue;
             }
-            self.clear_cells(self.structures[i].rect());
-            self.fill_cells(next);
+            self.clear_cells(i);
             self.structures[i].move_on();
+            self.fill_cells(i);
         }
     }
 
@@ -481,25 +482,26 @@ impl Arena {
 
     /// Puts a structure on the map (checked by `Map::check`).
     fn add_structure(&mut self, structure: Structure) {
-        let rect = structure.rect();
-        debug_assert!(!self.structures.iter().any(|s| overlap(rect, s.rect())), "unchecked map");
-        self.fill_cells(rect);
+        debug_assert!(!self.structures.iter().any(|s| s.overlaps(&structure)), "unchecked map");
         self.structures.push(structure);
+        self.fill_cells(self.structures.len() - 1);
     }
 
-    fn fill_cells(&mut self, (x0, y0, x1, y1): Rect) {
-        for y in y0..y1 {
-            for x in x0..x1 {
-                self.set_wall(x, y, true);
-            }
-        }
+    /// Makes structure `i`'s cells walls, where it is now.
+    fn fill_cells(&mut self, i: usize) {
+        self.set_walls(i, true);
     }
 
-    fn clear_cells(&mut self, (x0, y0, x1, y1): Rect) {
-        for y in y0..y1 {
-            for x in x0..x1 {
-                self.set_wall(x, y, false);
-            }
+    /// Frees structure `i`'s cells, where it is now.
+    fn clear_cells(&mut self, i: usize) {
+        self.set_walls(i, false);
+    }
+
+    fn set_walls(&mut self, i: usize, wall: bool) {
+        let structure = &self.structures[i];
+        let cells: Vec<_> = structure.cells().collect();
+        for (x, y) in cells {
+            self.set_wall(x, y, wall);
         }
     }
 
@@ -541,6 +543,58 @@ mod tests {
 
     fn v1_arena() -> Arena {
         Arena::with_layout(V1_START, &v1())
+    }
+
+    /// Whether the walls in `area` are exactly the cells of the standing
+    /// structures.
+    fn walls_match_structures(a: &Arena, area: Rect) -> bool {
+        let covered: std::collections::BTreeSet<_> =
+            a.structures().iter().filter(|s| !s.is_broken()).flat_map(|s| s.cells()).collect();
+        let (x0, y0, x1, y1) = area;
+        (y0..y1).all(|y| (x0..x1).all(|x| a.is_wall(x, y) == covered.contains(&(x, y))))
+    }
+
+    #[test]
+    fn shapes_move_into_hollows_and_break_cell_for_cell() {
+        use crate::footprint::Footprint;
+        // A U, open at the top, 30 by 30 with arms 6 thick.
+        let u_cells =
+            (0..30).flat_map(|y| (0..30).map(move |x| (x, y))).filter(|&(x, y)| !(6..24).contains(&x) || y >= 24);
+        let (u, _) = Footprint::from_cells(u_cells).unwrap();
+        // A block above it, patrolling down into its hollow, farther than
+        // the hollow goes.
+        let block =
+            Structure::breakable((110, 20, 120, 30), 24.0).with_strength(1e9).patrolling((0, 70)).with_speed(1.0);
+        // An L to break, in the line of fire.
+        let l = Footprint::from_rows(&["#.....", "#.....", "######"]).unwrap();
+        let l = Structure::breakable_shaped((200, 140), l, 10.0).with_strength(1e-6);
+        // A rock in the L's corner, inside its box: breaking the L must not
+        // free it.
+        let rock = Structure::scenery((203, 140, 205, 142));
+        let mut a = Arena::with_layout((40.0, 150.0), &[Structure::scenery_shaped((100, 60), u), block, l, rock]);
+        assert!(walls_match_structures(&a, (190, 130, 215, 150)));
+        let mut deepest = 0;
+        for _ in 0..120 {
+            a.step(Input::default());
+            deepest = deepest.max(a.structures()[1].bounds().1);
+            assert!(
+                walls_match_structures(&a, (90, 10, 140, 100)),
+                "walls differ from the shapes at tick {}",
+                a.tick()
+            );
+        }
+        // Down the hollow (y 60 to 84) to the U's bottom arm.
+        assert_eq!(deepest, 74, "the block stops on the U's bottom arm");
+        // Fire at the L until it breaks: only its own cells are freed.
+        let mut broken = false;
+        for _ in 0..600 {
+            let fire = Some(10.0);
+            broken |= a.step(Input { fire, aim: (1.0, -0.05), ..Input::default() }).broken.contains(&2);
+        }
+        assert!(broken, "the L should break");
+        assert!(walls_match_structures(&a, (190, 130, 215, 150)));
+        assert!(a.is_wall(203, 140), "the rock in the L's corner stays");
+        assert!(walls_match_structures(&a, (90, 10, 140, 100)));
     }
 
     fn scenery(rects: &[Rect]) -> Vec<Structure> {
@@ -763,13 +817,13 @@ mod tests {
     const TARGET: Rect = (180, 85, 192, 115);
     const TARGET_COLOR: f32 = 24.0;
 
-    fn target_arena(kind: Structure) -> Arena {
-        Arena::with_layout((60.0, 100.0), &[kind])
+    fn target_arena(kind: &Structure) -> Arena {
+        Arena::with_layout((60.0, 100.0), std::slice::from_ref(kind))
     }
 
     /// Damage one shot does to the target, and field energy left on the
     /// shooter's side (x < 120) once the shot has bounced back.
-    fn hit(target: Structure, wavelength: f32) -> (f32, f32) {
+    fn hit(target: &Structure, wavelength: f32) -> (f32, f32) {
         let mut a = target_arena(target);
         a.step(Input { fire: Some(wavelength), aim: (1.0, 0.0), ..Input::default() });
         for _ in 0..(6.0 * wavelength) as usize + 520 {
@@ -787,7 +841,7 @@ mod tests {
         let target = Structure::breakable(TARGET, TARGET_COLOR).with_strength(strength);
         let damage: Vec<(f32, f32)> = [8.0, 16.0, 20.0, 24.0, 28.0, 32.0, 40.0, 48.0]
             .into_iter()
-            .map(|w| (w, hit(target, w).0 * strength))
+            .map(|w| (w, hit(&target, w).0 * strength))
             .collect();
         let best = damage.iter().copied().fold((0.0, 0.0), |b, d| if d.1 > b.1 { d } else { b });
         assert!(
@@ -815,7 +869,7 @@ mod tests {
 
     #[test]
     fn scenery_never_takes_damage() {
-        let (damage, _) = hit(Structure::scenery(TARGET), TARGET_COLOR);
+        let (damage, _) = hit(&Structure::scenery(TARGET), TARGET_COLOR);
         assert_eq!(damage, 0.0);
     }
 
@@ -824,14 +878,14 @@ mod tests {
         // A tall wall that catches the whole beam. At its own color, a
         // structure absorbs a good part of a wave and reflects the rest.
         let wall = (180, 20, 192, 180);
-        let (_, absorbed) = hit(Structure::breakable(wall, TARGET_COLOR).with_strength(1e9), TARGET_COLOR);
-        let (_, reflected) = hit(Structure::scenery(wall), TARGET_COLOR);
+        let (_, absorbed) = hit(&Structure::breakable(wall, TARGET_COLOR).with_strength(1e9), TARGET_COLOR);
+        let (_, reflected) = hit(&Structure::scenery(wall), TARGET_COLOR);
         assert!(absorbed < 0.6 * reflected, "echo {absorbed} with absorption vs {reflected} off scenery");
     }
 
     #[test]
     fn enough_hits_break_a_structure_and_free_its_cells() {
-        let mut a = target_arena(Structure::breakable(TARGET, TARGET_COLOR));
+        let mut a = target_arena(&Structure::breakable(TARGET, TARGET_COLOR));
         let mut broken_at = None;
         for t in 0..6000 {
             let events = a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
@@ -842,7 +896,7 @@ mod tests {
             }
         }
         assert!(broken_at.is_some(), "never broke");
-        let s = a.structures()[0];
+        let s = &a.structures()[0];
         assert!(s.is_broken() && s.damage() == 1.0);
         let (x0, y0, x1, y1) = TARGET;
         assert!((y0..y1).all(|y| (x0..x1).all(|x| !a.is_wall(x, y))), "its cells are free");
@@ -856,7 +910,7 @@ mod tests {
     #[test]
     fn colors_stay_exact_on_absorbing_skins() {
         // The skin damps the real field and its spectrum alike.
-        let mut a = target_arena(Structure::breakable(TARGET, TARGET_COLOR));
+        let mut a = target_arena(&Structure::breakable(TARGET, TARGET_COLOR));
         a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
         for _ in 0..400 {
             a.step(Input::default());
@@ -882,7 +936,7 @@ mod tests {
         let mut lowest = 0;
         for _ in 0..4000 {
             a.step(Input::default());
-            let (x0, y0, x1, y1) = a.structures()[0].rect();
+            let (x0, y0, x1, y1) = a.structures()[0].bounds();
             lowest = lowest.max(y1);
             assert!((y0..y1).all(|y| (x0..x1).all(|x| a.is_wall(x, y))), "its walls follow it");
             let p = *a.player();
@@ -899,11 +953,11 @@ mod tests {
         let mover = Structure::breakable((100, 20, 110, 30), 16.0).patrolling((0, 100));
         let mut a = Arena::with_layout((105.0, 33.0), &[mover]);
         let mut moves = 0;
-        let mut last = a.structures()[0].rect();
+        let mut last = a.structures()[0].bounds();
         // A little over two waits.
         for _ in 0..1000 {
             a.step(Input::default());
-            let now = a.structures()[0].rect();
+            let now = a.structures()[0].bounds();
             moves += (now != last) as usize;
             last = now;
         }
@@ -963,9 +1017,9 @@ mod tests {
     fn absorbed_share(color: f32) -> f32 {
         let wall = (180, 20, 192, 180);
         // A tiny structure far off: what reaches that area with no wall.
-        let (_, base) = hit(Structure::breakable((300, 0, 301, 1), color), color);
-        let (_, kept) = hit(Structure::breakable(wall, color).with_strength(1e9), color);
-        let (_, bounced) = hit(Structure::scenery(wall), color);
+        let (_, base) = hit(&Structure::breakable((300, 0, 301, 1), color), color);
+        let (_, kept) = hit(&Structure::breakable(wall, color).with_strength(1e9), color);
+        let (_, bounced) = hit(&Structure::scenery(wall), color);
         1.0 - (kept - base) / (bounced - base)
     }
 
@@ -1024,9 +1078,9 @@ mod tests {
         // wave together hurt a structure of a color in between, which
         // neither hurts alone.
         let target = Structure::breakable(TARGET, 26.0).with_strength(1000.0);
-        let alone = |w: f32| hit(target, w).0;
+        let alone = |w: f32| hit(&target, w).0;
         let both = {
-            let mut a = target_arena(target);
+            let mut a = target_arena(&target);
             a.player.aim = (1.0, 0.0);
             a.step(Input { fire: Some(10.0), aim: (1.0, 0.0), ..Input::default() });
             // A second shooter's beam at λ 44, fired at the same moment.
@@ -1141,7 +1195,7 @@ mod tests {
         let area: usize = V1_RECTS.iter().map(|&(x0, y0, x1, y1)| (x1 - x0) * (y1 - y0)).sum();
         assert_eq!(walls.filter(|&(x, y)| a.is_wall(x, y)).count(), area);
         for s in a.structures() {
-            let (x0, y0, x1, y1) = s.rect();
+            let (x0, y0, x1, y1) = s.bounds();
             assert!(a.is_wall(x0, y0) && a.is_wall(x1 - 1, y1 - 1) && !a.is_wall(x1, y1));
         }
         let p = *a.player();

@@ -7,7 +7,8 @@ use game::hud::{self, AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input, UNIT_RADIUS};
-use sim::structure::Rect;
+use sim::footprint::{Footprint, Side};
+use sim::map::Map;
 use sim::tuning::SHOT_LEVELS;
 
 use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, Layout};
@@ -25,6 +26,8 @@ const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
 const SCALE_WIDTH: f32 = 170.0;
 
 pub struct ArenaView {
+    /// The map played, kept to restart on it.
+    map: Map,
     arena: Arena,
     grid: GridImage,
     /// The selected frequency level: an index into `SHOT_LEVELS`.
@@ -40,7 +43,9 @@ pub struct ArenaView {
 
 /// A structure that just broke.
 struct Debris {
-    rect: Rect,
+    /// Its shape, and where its box was.
+    shape: Footprint,
+    at_cell: (usize, usize),
     color: [u8; 4],
     /// Tick it broke at.
     at: u64,
@@ -52,9 +57,11 @@ const DEBRIS_TICKS: u64 = 60;
 const DEBRIS_SPREAD: f32 = 4.0;
 
 impl ArenaView {
-    pub fn new() -> Self {
-        let arena = Arena::new();
+    /// A game on `map` (checked: see `Map::check`).
+    pub fn new(map: Map) -> Self {
+        let arena = Arena::from_map(&map);
         Self {
+            map,
             grid: {
                 let (_, (w, h)) = sim::map::view((arena.width(), arena.height()), (0.0, 0.0));
                 GridImage::new(w, h)
@@ -89,7 +96,7 @@ impl ArenaView {
         }
         if is_key_pressed(KeyCode::R) {
             // A new game: nothing of the old one carries over.
-            self.arena = Arena::new();
+            self.arena = Arena::from_map(&self.map);
             self.debris.clear();
         }
         // Frequency level: the wheel or +/- step to the next level (wheel up
@@ -146,7 +153,8 @@ impl ArenaView {
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for i in events.broken {
                 let s = &self.arena.structures()[i];
-                self.debris.push(Debris { rect: s.rect(), color: colors::structure_color(s), at: self.arena.tick() });
+                let (shape, at_cell, at) = (s.shape().clone(), s.position(), self.arena.tick());
+                self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at });
             }
         }
     }
@@ -223,9 +231,12 @@ impl ArenaView {
         };
         for s in self.arena.structures() {
             let Some(look) = hud::structure_look(s, self.arena.tick()) else { continue };
-            let (x, y, w, h) = rect(look.body);
-            draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
-            draw_rectangle_lines(x, y, w, h, 2.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
+            let (ox, oy) = look.origin;
+            for &(y, x0, x1) in look.shape.spans() {
+                let (x, y, w, h) = rect((ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0));
+                draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
+            }
+            draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
             if let Some((bar, filled)) = look.bar {
                 let (x, y, w, h) = rect(bar);
                 draw_rectangle(x, y, w, h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
@@ -239,12 +250,14 @@ impl ArenaView {
         let now = self.arena.tick();
         for d in &self.debris {
             let t = now.saturating_sub(d.at) as f32 / DEBRIS_TICKS as f32;
-            let (x0, y0, x1, y1) = d.rect;
-            let grow = DEBRIS_SPREAD * t;
-            let corner = layout.grid_to_screen((x0 as f32 - grow, y0 as f32 - grow));
-            let size = vec2((x1 - x0) as f32 + 2.0 * grow, (y1 - y0) as f32 + 2.0 * grow) * layout.cell;
-            draw_rectangle(corner.x, corner.y, size.x, size.y, rgba([255, 255, 255, 255], 0.5 * (1.0 - t)));
-            draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 3.0, rgba(d.color, 1.0 - t));
+            let origin = (d.at_cell.0 as f32, d.at_cell.1 as f32);
+            for &(y, x0, x1) in d.shape.spans() {
+                let corner = layout.grid_to_screen((origin.0 + x0 as f32, origin.1 + y as f32));
+                let size = vec2((x1 - x0) as f32, 1.0) * layout.cell;
+                draw_rectangle(corner.x, corner.y, size.x, size.y, rgba([255, 255, 255, 255], 0.5 * (1.0 - t)));
+            }
+            // Its outline spreads outward as it fades.
+            draw_outline(layout, &d.shape, origin, DEBRIS_SPREAD * t, rgba(d.color, 1.0 - t));
         }
     }
 
@@ -261,5 +274,34 @@ impl ArenaView {
         }
         draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
         draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);
+    }
+}
+
+/// Width of a structure's outline, in pixels.
+const OUTLINE_WIDTH: f32 = 2.0;
+
+/// Draws a shape's outline, its box starting at `origin` (map cells), just
+/// inside the shape; or grown about its box's center so that the box is
+/// `out` cells larger on every side (the outline stays closed).
+fn draw_outline(layout: &Layout, shape: &Footprint, origin: (f32, f32), out: f32, color: Color) {
+    let half = OUTLINE_WIDTH / 2.0;
+    let (w, h) = shape.size();
+    let (hw, hh) = (w as f32 / 2.0, h as f32 / 2.0);
+    let grow = |v: f32, half_size: f32| half_size + (v - half_size) * (half_size + out) / half_size;
+    for edge in shape.outline() {
+        // Toward the inside of the shape: the line runs half its width
+        // inside the edge.
+        let (nx, ny) = match edge.side {
+            Side::Top => (0.0, 1.0),
+            Side::Bottom => (0.0, -1.0),
+            Side::Left => (1.0, 0.0),
+            Side::Right => (-1.0, 0.0),
+        };
+        let point = |(x, y): (usize, usize)| {
+            let p = layout.grid_to_screen((origin.0 + grow(x as f32, hw), origin.1 + grow(y as f32, hh)));
+            vec2(p.x + nx * half, p.y + ny * half)
+        };
+        let (a, b) = (point(edge.from), point(edge.to));
+        draw_line(a.x, a.y, b.x, b.y, OUTLINE_WIDTH, color);
     }
 }

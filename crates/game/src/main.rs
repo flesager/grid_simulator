@@ -6,7 +6,10 @@ mod arena;
 mod view;
 
 use arena::ArenaView;
+use std::process::ExitCode;
+
 use macroquad::prelude::*;
+use sim::map::Map;
 use view::{BACKGROUND, HUD_HEIGHT};
 
 fn window_conf() -> Conf {
@@ -19,9 +22,37 @@ fn window_conf() -> Conf {
     }
 }
 
-#[macroquad::main(window_conf)]
-async fn main() {
-    let mut game = ArenaView::new();
+const USAGE: &str = "usage: game [MAP_FILE]   (a map drawn as text, see maps/first.map; default: that map)";
+
+/// Reads the map before opening the window, so that a bad file is
+/// reported in the terminal, not by a flashing window.
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let path = match &args[..] {
+        [] => None,
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        [path] => Some(path.as_str()),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let map = match game::load_map(path) {
+        Ok(map) => map,
+        Err(e) => {
+            eprintln!("game: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    macroquad::Window::from_config(window_conf(), play(map));
+    ExitCode::SUCCESS
+}
+
+async fn play(map: Map) {
+    let mut game = ArenaView::new(map);
     while !is_key_pressed(KeyCode::Escape) {
         clear_background(BACKGROUND);
         game.frame();

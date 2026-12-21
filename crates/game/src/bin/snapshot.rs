@@ -18,6 +18,8 @@
 //!   --scale S           pixels per cell in the PNG, 1 to 8 (default 3)
 //!   --view              only the player's view (one screen following the
 //!                       player), as in the game; default: the whole map
+//!   --map FILE          play this map, drawn as text (see `sim::map_text`);
+//!                       default: the game's map, maps/first.map
 
 use std::process::ExitCode;
 
@@ -25,13 +27,14 @@ use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE, OUTLINE_ALPHA, PLAYER, RELOAD, R
 use game::{colors, hud};
 use macroquad::texture::Image;
 use sim::arena::{Arena, Input, UNIT_RADIUS};
+use sim::footprint::Side;
 use sim::structure::Kind;
 use sim::tuning::SHOT_LEVELS;
 use sim::weapon::shot_wavelength;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view]";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE]";
 
 struct Options {
     out: String,
@@ -43,6 +46,8 @@ struct Options {
     scale: usize,
     /// Only the player's view, not the whole map.
     view: bool,
+    /// A map file drawn as text, instead of the game's map.
+    map: Option<String>,
 }
 
 /// A scripted press of the trigger.
@@ -92,6 +97,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         aim: (1.0, 0.0),
         scale: 3,
         view: false,
+        map: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -102,6 +108,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--wavelength" => opts.wavelength = value("--wavelength")?.parse().map_err(|_| bad("--wavelength"))?,
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
+            "--map" => opts.map = Some(value("--map")?),
             "--no-fire" => opts.fire_at.clear(),
             "--fire-at" => {
                 let list = value("--fire-at")?;
@@ -184,11 +191,26 @@ fn render(arena: &Arena, s: usize, wavelength: f32, origin: (usize, usize), size
         };
     for st in arena.structures() {
         let Some(look) = hud::structure_look(st, arena.tick()) else { continue };
-        let fill = look.fill;
-        fill_rect(&mut canvas, look.body, &|x, y, w, h| {
-            let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-            if edge { hud::STRUCTURE_OUTLINE } else { fill }
-        });
+        let (ox, oy) = look.origin;
+        for &(y, x0, x1) in look.shape.spans() {
+            let row = (ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0);
+            fill_rect(&mut canvas, row, &|_, _, _, _| look.fill);
+        }
+        // The outline: one pixel inside each side the shape shows.
+        for edge in look.shape.outline() {
+            let (from, to) =
+                ((ox + edge.from.0 as f32, oy + edge.from.1 as f32), (ox + edge.to.0 as f32, oy + edge.to.1 as f32));
+            let (x0, y0, x1, y1) = (px(from.0), py(from.1), px(to.0), py(to.1));
+            let pixels: Vec<(i64, i64)> = match edge.side {
+                Side::Top => (x0..x1).map(|x| (x, y0)).collect(),
+                Side::Bottom => (x0..x1).map(|x| (x, y0 - 1)).collect(),
+                Side::Left => (y0..y1).map(|y| (x0, y)).collect(),
+                Side::Right => (y0..y1).map(|y| (x0 - 1, y)).collect(),
+            };
+            for (x, y) in pixels {
+                canvas.put(x, y, hud::STRUCTURE_OUTLINE);
+            }
+        }
         if let Some((bar, filled)) = look.bar {
             fill_rect(&mut canvas, bar, &|x, _, w, _| {
                 if (x as f32) < w as f32 * filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK }
@@ -264,7 +286,14 @@ fn main() -> ExitCode {
 
     // The game clamps the wavelength; report what is actually fired.
     let mut wavelength = shot_wavelength(opts.wavelength);
-    let mut arena = Arena::new();
+    let map = match game::load_map(opts.map.as_deref()) {
+        Ok(map) => map,
+        Err(e) => {
+            eprintln!("snapshot: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut arena = Arena::from_map(&map);
     let mut shots = 0;
     let mut aim = opts.aim;
     for tick in 0..opts.ticks {
