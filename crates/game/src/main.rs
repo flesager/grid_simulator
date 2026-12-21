@@ -9,8 +9,8 @@ mod view;
 use arena::ArenaView;
 use std::process::ExitCode;
 
+use game::MapSource;
 use macroquad::prelude::*;
-use sim::map::Map;
 use view::{BACKGROUND, HUD_HEIGHT};
 
 fn window_conf() -> Conf {
@@ -23,7 +23,8 @@ fn window_conf() -> Conf {
     }
 }
 
-const USAGE: &str = "usage: game [MAP_FILE]   (a map drawn as text, see maps/first.map; default: that map)";
+const USAGE: &str =
+    "usage: game [MAP_FILE]   (a map drawn as text, see maps/first.map; default: a new random map each game)";
 
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
@@ -41,19 +42,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let map = match game::load_map(path) {
-        Ok(map) => map,
-        Err(e) => {
-            eprintln!("game: {e}");
-            return ExitCode::FAILURE;
-        }
+    let source = match path {
+        None => MapSource::random(),
+        Some(path) => match game::load_map(Some(path)) {
+            Ok(map) => MapSource::fixed(map),
+            Err(e) => {
+                eprintln!("game: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
     };
-    macroquad::Window::from_config(window_conf(), play(map));
+    macroquad::Window::from_config(window_conf(), play(source));
     ExitCode::SUCCESS
 }
 
-async fn play(map: Map) {
-    let mut game = ArenaView::new(map);
+async fn play(source: MapSource) {
+    let mut game = ArenaView::new(source);
     loop {
         clear_background(BACKGROUND);
         if !game.frame() {

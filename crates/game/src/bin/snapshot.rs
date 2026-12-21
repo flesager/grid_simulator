@@ -23,11 +23,16 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
+//!   --generate SEED     play the game the window plays with seed SEED
+//!                       (shown on its game-over screen): that random map,
+//!                       in the same waves of enemies
+//!   --waves SEED        play in waves of enemies drawn from SEED (on
+//!                       another map, or other waves on a random one)
 
 use std::process::ExitCode;
 
 use game::hud::{AIM_ALPHA, AIM_LENGTH, BARREL, BARREL_WIDTH, OUTLINE, OUTLINE_ALPHA, PLAYER};
-use game::{colors, hud};
+use game::{MapSource, colors, hud};
 use macroquad::texture::Image;
 use sim::arena::{Arena, Input};
 use sim::footprint::Side;
@@ -35,7 +40,7 @@ use sim::structure::Kind;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--waves SEED]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -50,6 +55,10 @@ struct Options {
     view: bool,
     /// A map file drawn as text, instead of the game's map.
     map: Option<String>,
+    /// A random map from this seed, instead of the game's map.
+    generate: Option<u64>,
+    /// Play in waves of enemies drawn from this seed.
+    waves: Option<u64>,
 }
 
 /// A scripted press of triggers.
@@ -110,6 +119,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         scale: 3,
         view: false,
         map: None,
+        generate: None,
+        waves: None,
     };
     let (mut fire_at, mut no_fire) = (None, false);
     let mut it = args.iter();
@@ -122,6 +133,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
+            "--generate" => opts.generate = Some(value("--generate")?.parse().map_err(|_| bad("--generate"))?),
+            "--waves" => opts.waves = Some(value("--waves")?.parse().map_err(|_| bad("--waves"))?),
             "--no-fire" => no_fire = true,
             "--fire-at" => {
                 let list = value("--fire-at")?;
@@ -260,6 +273,17 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize),
                 canvas.put(x, y, hud::STRUCTURE_OUTLINE);
             }
         }
+        // A generator's core and a shield's ring, as in the game.
+        if let Some(core) = look.core {
+            fill_rect(&mut canvas, core, &|_, _, _, _| hud::BARREL);
+        }
+        if let Some(((cx, cy), radius)) = look.ring {
+            let points = (radius * s as f32 * std::f32::consts::TAU).ceil() as usize * 2;
+            for k in 0..points {
+                let angle = std::f32::consts::TAU * k as f32 / points as f32;
+                canvas.put(px(cx + radius * angle.cos()), py(cy + radius * angle.sin()), hud::SHIELD);
+            }
+        }
         if let Some((bar, filled)) = look.bar {
             fill_rect(&mut canvas, bar, &|x, _, w, _| {
                 if (x as f32) < w as f32 * filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK }
@@ -330,7 +354,12 @@ fn main() -> ExitCode {
         }
     };
 
-    let map = match game::load_map(opts.map.as_deref()) {
+    let random = opts.generate.map(MapSource::Random);
+    let map = match &random {
+        Some(source) => Ok(source.map()),
+        None => game::load_map(opts.map.as_deref()),
+    };
+    let map = match map {
         Ok(map) => map,
         Err(e) => {
             eprintln!("snapshot: {e}");
@@ -338,6 +367,9 @@ fn main() -> ExitCode {
         }
     };
     let mut arena = Arena::from_map(&map);
+    if let Some(seed) = opts.waves.or(random.map(|source| source.wave_seed())) {
+        arena.start_waves(seed);
+    }
     let mut shots = [0; 2];
     let mut aim = opts.aim;
     for tick in 0..opts.ticks {
@@ -389,17 +421,28 @@ fn main() -> ExitCode {
         field.bursts().count()
     );
     println!("peak |u| on the map {peak:.3}  field energy {:.3}", field.energy());
+    // Scenery is counted; breakable structures are listed one by one.
+    let scenery = arena.structures().iter().filter(|st| !st.is_breakable()).count();
+    let mirrors = arena.structures().iter().filter(|st| st.is_mirror()).count();
     let states: Vec<String> = arena
         .structures()
         .iter()
         .enumerate()
-        .map(|(i, st)| match st.kind() {
-            Kind::Scenery => format!("#{i} scenery"),
-            Kind::Breakable { color, .. } if st.is_broken() => format!("#{i} λ{color:.0} broken"),
-            Kind::Breakable { color, .. } => format!("#{i} λ{color:.0} {:.0}%", 100.0 * st.damage()),
+        .filter_map(|(i, st)| {
+            let Kind::Breakable { color, .. } = st.kind() else { return None };
+            let what = match (st.spawner(), st.shield()) {
+                (Some(_), _) => " generator",
+                (_, Some(_)) => " shielded",
+                _ if st.is_enemy() => " ship",
+                _ => "",
+            };
+            let state = if st.is_broken() { "broken".to_owned() } else { format!("{:.0}%", 100.0 * st.damage()) };
+            Some(format!("#{i}{what} λ{color:.0} {state}"))
         })
         .collect();
     let (left, total) = arena.targets_left();
-    println!("targets {left}/{total}  structures: {}", states.join("  "));
+    let wave = arena.waves().map_or("no waves".to_owned(), |w| format!("wave {}", w.number()));
+    println!("{wave}  hull {}{}", p.hull(), if arena.is_over() { "  GAME OVER" } else { "" });
+    println!("scenery {scenery} (mirrors {mirrors})  targets {left}/{total}: {}", states.join("  "));
     ExitCode::SUCCESS
 }

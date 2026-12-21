@@ -21,6 +21,13 @@ pub const BARREL: [u8; 4] = [40, 40, 50, 255];
 pub const OUTLINE: [u8; 4] = [0, 0, 0, 255];
 pub const OUTLINE_ALPHA: f32 = 0.7;
 
+/// A shielded enemy's ring while its shield is up: its color, and its
+/// radius as a share of the enemy's size.
+pub const SHIELD: [u8; 4] = [240, 240, 255, 255];
+pub const SHIELD_RADIUS: f32 = 0.85;
+/// The dark core of a generator, its side in cells.
+pub const GENERATOR_CORE: f32 = 6.0;
+
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
 /// Strength bar over breakable structures: what is left, light on dark,
@@ -44,6 +51,12 @@ pub struct StructureLook<'a> {
     /// For a breakable structure, its strength bar (left, top, width,
     /// height) and the share of it still filled.
     pub bar: Option<((f32, f32, f32, f32), f32)>,
+    /// For a generator, its dark core (left, top, width, height), in
+    /// `BARREL`.
+    pub core: Option<(f32, f32, f32, f32)>,
+    /// For a shielded enemy whose shield is up, the ring around it: its
+    /// center and radius, in `SHIELD`.
+    pub ring: Option<((f32, f32), f32)>,
 }
 
 /// How a structure looks at `tick`, or `None` once it broke.
@@ -59,7 +72,14 @@ pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         ((origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
     });
-    Some(StructureLook { shape: s.shape(), origin, fill: crate::colors::structure_color(s), bar })
+    let (w, h) = s.shape().size();
+    let center = (origin.0 + w as f32 / 2.0, origin.1 + h as f32 / 2.0);
+    let core = s.spawner().map(|_| {
+        let side = GENERATOR_CORE;
+        (center.0 - side / 2.0, center.1 - side / 2.0, side, side)
+    });
+    let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
+    Some(StructureLook { shape: s.shape(), origin, fill: crate::colors::structure_color(s), bar, core, ring })
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.

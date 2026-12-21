@@ -4,12 +4,15 @@
 pub mod arena;
 pub mod footprint;
 pub mod map;
+pub mod map_gen;
 pub mod map_text;
+pub mod rng;
 mod sources;
 mod spectrum;
 pub mod structure;
 pub mod tuning;
 mod wave;
+pub mod waves;
 pub mod weapon;
 
 pub use sources::{Burst, Shape};

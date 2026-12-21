@@ -193,6 +193,62 @@ change color); a single place where waves are emitted.
 - The chord window, the middle level as a shot of its own, and the level
   "fired last" are gone.
 
+### Since V2: a first version of the game in waves (user's decisions)
+
+A first draft of everything at once, for the user to play and test before
+tuning. All values are in `tuning.rs`.
+
+- Red fires faster: a cannon reloads in whole periods of its wave
+  (`CANNON_RELOAD_PERIODS`: blue 3, red 2), so red fires 1.5 times as
+  often; its bursts then overlap in phase. Red blocks are weaker
+  (`LEVEL_STRENGTH`: half). Holding both on a red target still ruins it:
+  left for the player to learn (user's decision).
+- The ship has inertia (`UNIT_INERTIA`, a sixth of a second) and a higher
+  top speed, 0.6 cells per tick, now faster than the waves (0.5): flying
+  on, it can overtake its own shots.
+- Random maps (`map_gen.rs`), 4 by 4 screens, a new one each game: rocks
+  of random shapes on an 8-cell grid, walls, and mirrors (thin plates at
+  any angle, pale cyan: scenery that bounces shots around). No enemies on
+  the map: they come in waves. Text maps can have mirrors too (`m`).
+- The game in waves (`waves.rs`): the goal is the highest wave. Wave n
+  brings 2 + n small ships, n/2 shielded ships and, from wave 2, (n+1)/3
+  generators, at random places about 260 cells from the ship, of random
+  colors; tougher (+15% per wave) and faster (+0.02 per wave) as the
+  waves go on. The next wave comes 3 s after the last enemy breaks.
+- Enemies:
+  - small ships (7 cells across) head for the ship, going round what is in
+    their way (they follow a wall until the way is clear); ramming the
+    ship, they break and take a point off its hull (5 points; at 0, game
+    over, R plays a new map);
+  - shielded ships move 150 ticks, then stop 150 ticks behind a shield: no
+    damage while it is up;
+  - generators (fixed, 16 cells) send out a small ship of their color every
+    5 s, at most 3 alive.
+- A breaking enemy sends out a wave all around, of its own color
+  (`DEATH_BURST_AMPLITUDE`, weaker for long waves). Damage it does to a
+  small ship of its color, by distance (15, 25, 40, 60, 80 cells): blue
+  13, 9, 6, 4, 3%; green 29, 20, 13, 9, 7%; red 55, 36, 25, 17, 13%. At
+  first (3 times stronger) a red one broke every red ship within 80
+  cells.
+- Enemies find their way to the ship with a distance field on a 4-cell
+  grid, grown from the ship round the scenery (`arena/flow.rs`): they go
+  round rocks, out of hollows and past mirrors. Over 30 random maps, no
+  enemy of the first wave stays stuck (7 games out of 30 had one before).
+  Enemies appear at three quarters of `SPAWN_DISTANCE` at least, even
+  with the ship in a corner.
+  The field is grown again at most every 20 ticks (or when obstacles
+  change), up to 110 blocks from the ship; a growth costs about 1.5 ms,
+  and a tick 0.26 ms on average with the ship moving among enemies (4x4
+  and 8x8 maps, 4 threads). On a map too small to appear that far,
+  enemies appear anywhere at least 100 cells away.
+- Each game prints its seed (terminal, game-over screen); the snapshot
+  tool replays it with `--generate SEED`.
+- Performance: a wave game on a 4x4 map costs about 0.3 ms per tick on 4
+  threads (6% of the time available).
+- To look at when playing: whether the ship is too fast to aim, whether
+  enemies are too fragile (one shot breaks a small ship), the spawn
+  distance, the hull, and the inertia.
+
 ### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.
@@ -275,7 +331,7 @@ designer proposes ideas for the next one, and the user picks.
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
-  [--aim DX,DY] [--view] [--map FILE]` plays a scripted
+  [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

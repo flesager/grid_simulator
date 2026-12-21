@@ -2,13 +2,14 @@
 //! Game mode: the player's ship moves on the map and fires wave bursts
 //! from its two cannons.
 
+use game::MapSource;
 use game::colors;
 use game::hud::{self, AIM_ALPHA, AIM_LENGTH, BARREL_WIDTH, OUTLINE_ALPHA};
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::map::Map;
+use sim::tuning::PLAYER_HULL;
 use sim::tuning::SHOT_LEVELS;
 
 use crate::controls::{Aim, Commands, Controls};
@@ -22,13 +23,25 @@ const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
     Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, alpha)
 }
 
+/// How long the view flashes red when the ship is rammed, and how long a
+/// new wave's banner stays, in ticks.
+const HIT_FLASH_TICKS: u64 = 30;
+const WAVE_BANNER_TICKS: u64 = 360;
+
 /// HUD wavelength bar: width in pixels.
 const SCALE_WIDTH: f32 = 170.0;
 
 pub struct ArenaView {
-    /// The map played, kept to restart on it.
-    map: Map,
+    /// Where the map comes from: a restart draws a new random one, or
+    /// plays the same file again.
+    source: MapSource,
     arena: Arena,
+    /// The highest wave reached since the game window opened.
+    best_wave: u32,
+    /// The tick the ship was last rammed at, for a red flash.
+    hit_at: Option<u64>,
+    /// The wave that came last and when, for its banner.
+    wave_came: Option<(u32, u64)>,
     grid: GridImage,
     controls: Controls,
     /// The cannons' triggers held this frame (left, right): the HUD shows
@@ -59,11 +72,15 @@ const DEBRIS_TICKS: u64 = 60;
 const DEBRIS_SPREAD: f32 = 4.0;
 
 impl ArenaView {
-    /// A game on `map` (checked: see `Map::check`).
-    pub fn new(map: Map) -> Self {
-        let arena = Arena::from_map(&map);
+    /// A game in waves on the map `source` gives (checked: see
+    /// `Map::check`).
+    pub fn new(source: MapSource) -> Self {
+        let arena = Self::start(&source);
         Self {
-            map,
+            source,
+            best_wave: 0,
+            hit_at: None,
+            wave_came: None,
             grid: GridImage::default(),
             arena,
             controls: Controls,
@@ -91,6 +108,15 @@ impl ArenaView {
         true
     }
 
+    /// A new game on `source`'s map, in waves of enemies.
+    fn start(source: &MapSource) -> Arena {
+        // To play the same game again (see the snapshot tool's --generate).
+        eprintln!("game: seed {}", source.seed());
+        let mut arena = Arena::from_map(&source.map());
+        arena.start_waves(source.wave_seed());
+        arena
+    }
+
     /// The view: one screen of the map, following the player.
     fn layout(&self) -> Layout {
         let p = self.arena.player();
@@ -106,8 +132,12 @@ impl ArenaView {
             self.pressed = [false; 2];
         }
         if commands.restart {
-            // A new game: nothing of the old one carries over.
-            self.arena = Arena::from_map(&self.map);
+            // A new game: nothing of the old one carries over, but the
+            // best wave.
+            self.source = self.source.next();
+            self.hit_at = None;
+            self.wave_came = None;
+            self.arena = Self::start(&self.source);
             self.debris.clear();
             self.pressed = [false; 2];
             self.paused = false;
@@ -123,6 +153,13 @@ impl ArenaView {
             let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
             self.pressed = [false; 2];
             let events = self.arena.step(Input { move_dir, fire, aim });
+            if let Some(n) = events.wave {
+                self.best_wave = self.best_wave.max(n);
+                self.wave_came = Some((n, self.arena.tick()));
+            }
+            if events.hit {
+                self.hit_at = Some(self.arena.tick());
+            }
             let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for i in events.broken {
@@ -176,13 +213,19 @@ impl ArenaView {
         layout.mask_outside(BACKGROUND);
         self.draw_target_arrows(layout);
 
-        let (left, total) = self.arena.targets_left();
+        self.draw_wave_banner(layout);
+        let left = self.arena.enemies_left();
+        let wave = self.arena.waves().map_or(0, |w| w.number());
+        let hull = self.arena.player().hull();
         let [left_cannon, right_cannon] =
             self.arena.player().cannons().map(|c| hud::cannon_status(&c, self.arena.tick()));
         // Kept short enough to end before the level scale on the right.
         let status = format!(
-            "{}left cannon {left_cannon}  |  right cannon {right_cannon}  |  targets {left}/{total}  |  {} fps",
+            "{}wave {wave} (best {})  |  enemies {left}  |  hull {}{}  |  {left_cannon}  |  {right_cannon}  |  {} fps",
             if self.paused { "PAUSED  |  " } else { "" },
+            self.best_wave,
+            "#".repeat(hull as usize),
+            ".".repeat(PLAYER_HULL.saturating_sub(hull) as usize),
             get_fps(),
         );
         let help = "ZQSD/WASD/arrows move  mouse aim  hold buttons to fire (see right, or keys 1-3)  \
@@ -190,6 +233,37 @@ impl ArenaView {
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
+    }
+
+    /// In the middle of the view: the countdown to the next wave, or the
+    /// end of the game.
+    fn draw_wave_banner(&self, layout: &Layout) {
+        let tick = self.arena.tick();
+        // Rammed: the view flashes red for a moment.
+        if let Some(at) = self.hit_at.filter(|&at| tick < at + HIT_FLASH_TICKS) {
+            let fade = 1.0 - (tick - at) as f32 / HIT_FLASH_TICKS as f32;
+            let size = vec2(layout.view.0 as f32, layout.view.1 as f32) * layout.cell;
+            draw_rectangle(layout.origin.x, layout.origin.y, size.x, size.y, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
+        }
+        let text = if self.arena.is_over() {
+            let wave = self.arena.waves().map_or(0, |w| w.number());
+            let seed = self.source.seed();
+            format!("GAME OVER  -  wave {wave}  -  best {}  -  seed {seed}  -  R to play again", self.best_wave)
+        } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
+            format!("WAVE {n}")
+        } else if let Some(at) = self.arena.waves().and_then(|w| w.next_at()) {
+            let n = self.arena.waves().map_or(1, |w| w.number() + 1);
+            let seconds = at.saturating_sub(self.arena.tick()) as f64 / TICKS_PER_SECOND;
+            format!("wave {n} in {:.0}", seconds.ceil())
+        } else {
+            return;
+        };
+        let size = 32.0;
+        let width = measure_text(&text, None, size as u16, 1.0).width;
+        let view = vec2(layout.view.0 as f32, layout.view.1 as f32) * layout.cell;
+        let (x, y) = (layout.origin.x + (view.x - width) / 2.0, layout.origin.y + view.y * 0.3);
+        draw_text(&text, x + 2.0, y + 2.0, size, BLACK);
+        draw_text(&text, x, y, size, WHITE);
     }
 
     /// The player's ship: its hull, and a cannon on each side whose barrel
@@ -224,6 +298,13 @@ impl ArenaView {
                 draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
             }
             draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
+            if let Some((x, y, w, h)) = look.core.map(rect) {
+                draw_rectangle(x, y, w, h, rgba(hud::BARREL, 1.0));
+            }
+            if let Some((center, radius)) = look.ring {
+                let center = layout.grid_to_screen(center);
+                draw_circle_lines(center.x, center.y, radius * layout.cell, 3.0, rgba(hud::SHIELD, 0.9));
+            }
             if let Some((bar, filled)) = look.bar {
                 let (x, y, w, h) = rect(bar);
                 draw_rectangle(x, y, w, h, rgba(hud::STRENGTH_BAR_BACK, 1.0));

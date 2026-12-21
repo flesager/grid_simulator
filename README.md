@@ -7,11 +7,12 @@ break.
 ## Run
 
 ```sh
-cargo run --release                     # the game's map, maps/first.map
-cargo run --release -- maps/my_map.map  # any map drawn as text
+cargo run --release                     # a new random map each game, in waves of enemies
+cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
-cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE]
+cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE] \
+    [--generate SEED] [--waves SEED]
 ```
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -20,14 +21,14 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | Input | Action |
 |---|---|
-| ZQSD / WASD / arrows | Move |
+| ZQSD / WASD / arrows | Move (the ship has some inertia) |
 | Mouse | Aim (the lines show the beam's width) |
 | Left mouse button (hold) | The left cannon fires the high level (blue, wavelength 10 cells), continuously |
 | Right mouse button (hold) | The right cannon fires the low level (red, 44), continuously |
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
-| R | Restart |
+| R | Restart (a new random map; the last one's seed is on the game-over screen and in the terminal) |
 | Esc | Quit |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
@@ -35,12 +36,32 @@ the mouse. Low frequencies fan out wide (about 110° for the red level),
 high frequencies go nearly straight (about 27° for the blue level, 61° for
 the green one): that is diffraction,
 the same source spreads long waves more. Low frequencies are also weaker
-(a gameplay choice). The weapon reloads while it emits, so long
-wavelengths (low frequencies) fire more slowly.
+(a gameplay choice). A cannon reloads in a few periods of its wave, so
+long wavelengths (low frequencies) fire more slowly; red reloads in two
+periods, blue in three.
+
+### Waves of enemies
+
+The game is played in waves: survive as many as you can. The HUD shows
+the wave, the best wave reached, the enemies left and the ship's hull.
+
+- **Enemy ships** (small, colored) head for your ship and find their way
+  round what is in the way. One that reaches it breaks and takes one point off your
+  hull; at zero, the game is over (R plays again).
+- **Shielded ships** (larger) move, then stop behind a shield (a white
+  ring): they can only be broken while they move.
+- **Generators** (fixed, with a dark core) send out small ships of their
+  color every few seconds.
+- A breaking enemy sends out a wave all around, of its own color: it
+  damages its neighbors of the same color (a red one most).
+- Each wave brings more enemies, tougher and faster; the next comes a few
+  seconds after the last enemy breaks.
 
 ### Structures
 
 - **Scenery** (near-white): reflects waves, never breaks.
+- **Mirrors** (thin, pale cyan): scenery too, plates at any angle to bounce
+  shots around corners.
 - **Breakable** (colored, with a strength bar above): its color is the
   wavelength it absorbs best. Its skin absorbs part of each wave, much more
   near its color, and what it absorbs damages it; its strength bar shows
@@ -52,8 +73,11 @@ wavelengths (low frequencies) fire more slowly.
 
 ### Maps
 
-A map is a text file, one character per block of 8 by 8 cells: `.` open
-ground, `#` scenery, `b` `g` `r` breakable structures (blue, green, red),
+By default each game draws a random map of 4 by 4 screens: rocks of
+random shapes, walls and mirrors, no enemies (they come in waves). A map
+can also be a text file, one character per block of 8 by 8 cells: `.`
+open ground, `#` scenery, `m` mirror, `b` `g` `r` breakable structures
+(blue, green, red),
 `P` the player's start. Touching characters of the same kind make one
 structure, of any shape. A line `patrol COL ROW DX DY` makes the structure
 at that character patrol DX, DY characters away and back. See
@@ -116,18 +140,22 @@ number.
   - `wave.rs`: the solver (`WaveField`), borders and absorbing layer.
   - `sources.rs`: what drives the field: emitters, point and beam bursts.
   - `spectrum.rs`: which frequency passes where, by superposition.
-  - `weapon.rs`: weapon rules: wavelength range, beam width, game rate, hertz.
-  - `structure.rs`: structures: scenery or breakable, fixed or patrolling,
-    absorbing skin and damage.
+  - `weapon.rs`: weapon rules: wavelength range, beam width and strength.
+  - `structure.rs`: structures: scenery, mirrors or breakable; fixed,
+    patrolling or heading for the ship; shields, generators; absorbing
+    skin and damage.
   - `footprint.rs`: shapes of structures (any set of cells), their outline
     and skin rings.
   - `tuning.rs`: every gameplay balance value, to tune by playing.
   - `map.rs`: maps as data (size, start, structures), the view rule.
   - `map_text.rs`: maps drawn as text (see `maps/`).
+  - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
+  - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.
   - `main.rs`: window and main loop; `arena.rs`: the game view;
+    `controls.rs`: mouse and keyboard to commands (gamepads later);
     `view.rs`: layout, grid drawing, fixed timestep.
   - `bin/snapshot.rs`: headless snapshots of scripted game scenarios.
 

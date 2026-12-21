@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The way to the player's ship from anywhere on the map, for the enemies
+//! that head for it: a distance field on a coarse grid, grown from the
+//! ship's block round the obstacles (breadth-first). An enemy steps toward
+//! the neighboring block nearest the ship, so it goes round rocks, into
+//! and out of hollows, and along mirrors, instead of pushing straight at
+//! them.
+
+use std::collections::VecDeque;
+
+use crate::structure::Structure;
+
+/// Side of a block of the grid, in cells.
+const BLOCK: usize = 4;
+/// Ticks after which the field is grown again even if the ship stayed in
+/// its block.
+const REFRESH: u64 = 90;
+/// Fewest ticks between two growths when the ship changes blocks: at full
+/// speed it does every 7 ticks, and a growth costs about a millisecond.
+const MIN_INTERVAL: u64 = 20;
+/// How far the field grows from the ship, in blocks (beyond, enemies head
+/// straight for the ship): past where enemies appear.
+const REACH: u32 = 110;
+/// A block that cannot be reached.
+const FAR: u32 = u32::MAX;
+
+/// Distances to the ship, in blocks, on a grid of `BLOCK`-cell blocks.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct FlowField {
+    cols: usize,
+    rows: usize,
+    dist: Vec<u32>,
+    /// The blocks enemies cannot pass, and the arena's obstacle count
+    /// they were worked out for (see `update`).
+    blocked: Vec<bool>,
+    obstacles_seen: Option<u64>,
+    /// The blocks the last growth reached, to reset before the next.
+    reached: Vec<usize>,
+    /// The ship's block when the field was grown, and the tick.
+    from: Option<(usize, usize)>,
+    made_at: u64,
+}
+
+impl FlowField {
+    /// An empty field for a `map`-sized map (grown on first use).
+    pub(super) fn new(map: (usize, usize)) -> Self {
+        let (cols, rows) = (map.0.div_ceil(BLOCK), map.1.div_ceil(BLOCK));
+        let (dist, blocked) = (vec![FAR; cols * rows], vec![false; cols * rows]);
+        Self { cols, rows, dist, blocked, obstacles_seen: None, reached: Vec::new(), from: None, made_at: 0 }
+    }
+
+    /// Grows the field again from the ship at `target` (map cells) when
+    /// the obstacles changed, or the ship changed blocks (at most every
+    /// `MIN_INTERVAL` ticks), or the field is `REFRESH` ticks old.
+    /// `obstacles` counts the changes to the obstacles' cells (see
+    /// `is_obstacle`): the blocked blocks are only worked out again when it
+    /// changes.
+    pub(super) fn update(&mut self, target: (f32, f32), tick: u64, structures: &[Structure], obstacles: u64) {
+        let block = self.block_of(target);
+        let moved = self.obstacles_seen != Some(obstacles);
+        let due = tick >= self.made_at + REFRESH || (self.from != Some(block) && tick >= self.made_at + MIN_INTERVAL);
+        if !moved && !due && self.from.is_some() {
+            return;
+        }
+        if moved {
+            self.blocked = self.find_blocked(structures);
+            self.obstacles_seen = Some(obstacles);
+        }
+        self.from = Some(block);
+        self.made_at = tick;
+        for k in self.reached.drain(..) {
+            self.dist[k] = FAR;
+        }
+        let (blocked, size) = (&self.blocked, (self.cols, self.rows));
+        let start = block.1 * self.cols + block.0;
+        self.dist[start] = 0;
+        self.reached.push(start);
+        let mut queue = VecDeque::from([block]);
+        while let Some((x, y)) = queue.pop_front() {
+            let d = self.dist[y * self.cols + x] + 1;
+            if d > REACH {
+                continue;
+            }
+            for (nx, ny) in neighbors(size, (x, y), blocked) {
+                let k = ny * self.cols + nx;
+                if self.dist[k] == FAR {
+                    self.dist[k] = d;
+                    self.reached.push(k);
+                    queue.push_back((nx, ny));
+                }
+            }
+        }
+    }
+
+    /// Where to head from `from` (map cells): the middle of the
+    /// neighboring block nearest the ship, or `None` if no neighbor leads
+    /// there (the ship is out of reach, or this is its own block).
+    pub(super) fn next_toward(&self, from: (f32, f32)) -> Option<(f32, f32)> {
+        let here = self.block_of(from);
+        let own = self.dist[here.1 * self.cols + here.0];
+        let best = neighbors((self.cols, self.rows), here, &self.blocked)
+            .filter(|&(x, y)| self.dist[y * self.cols + x] != FAR)
+            .min_by_key(|&(x, y)| self.dist[y * self.cols + x])?;
+        let next = self.dist[best.1 * self.cols + best.0];
+        // Only a step that brings it nearer (or, from a blocked block
+        // hugging a wall, back onto the field).
+        if own != FAR && next >= own {
+            return None;
+        }
+        let half = BLOCK as f32 / 2.0;
+        Some(((best.0 * BLOCK) as f32 + half, (best.1 * BLOCK) as f32 + half))
+    }
+
+    /// The block a map point falls in.
+    fn block_of(&self, (x, y): (f32, f32)) -> (usize, usize) {
+        let at = |v: f32, n: usize| ((v.max(0.0) as usize) / BLOCK).min(n - 1);
+        (at(x, self.cols), at(y, self.rows))
+    }
+
+    /// Which blocks enemies cannot pass: those with a cell of an obstacle,
+    /// and those around them (an enemy is several cells wide).
+    fn find_blocked(&self, structures: &[Structure]) -> Vec<bool> {
+        let (cols, rows) = (self.cols, self.rows);
+        let mut solid = vec![false; cols * rows];
+        for s in structures.iter().filter(|s| is_obstacle(s)) {
+            for (x, y) in s.cells() {
+                solid[(y / BLOCK) * cols + x / BLOCK] = true;
+            }
+        }
+        let mut blocked = solid.clone();
+        for y in 0..rows {
+            for x in 0..cols {
+                if solid[y * cols + x] {
+                    for ny in y.saturating_sub(1)..(y + 2).min(rows) {
+                        for nx in x.saturating_sub(1)..(x + 2).min(cols) {
+                            blocked[ny * cols + nx] = true;
+                        }
+                    }
+                }
+            }
+        }
+        blocked
+    }
+}
+
+/// The open blocks next to `(x, y)` on a grid of `size` blocks, sides first, then corners; a corner
+/// only if both sides next to it are open (no cutting through a wall's
+/// corner).
+fn neighbors(
+    size: (usize, usize),
+    (x, y): (usize, usize),
+    blocked: &[bool],
+) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let (cols, rows) = (size.0 as i64, size.1 as i64);
+    let open = move |x: i64, y: i64| x >= 0 && y >= 0 && x < cols && y < rows && !blocked[(y * cols + x) as usize];
+    let (x, y) = (x as i64, y as i64);
+    const STEPS: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+    STEPS
+        .into_iter()
+        .filter(move |&(dx, dy)| open(x + dx, y + dy) && (dx == 0 || dy == 0 || (open(x + dx, y) && open(x, y + dy))))
+        .map(move |(dx, dy)| ((x + dx) as usize, (y + dy) as usize))
+}
+
+/// Whether enemies go round this structure while it stands: if it is not
+/// an enemy heading somewhere (scenery, targets, generators).
+pub(super) fn blocks_enemies(s: &Structure) -> bool {
+    !s.is_enemy() || s.spawner().is_some()
+}
+
+/// Whether enemies go round this structure now.
+fn is_obstacle(s: &Structure) -> bool {
+    !s.is_broken() && blocks_enemies(s)
+}

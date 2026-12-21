@@ -62,6 +62,8 @@ const FULL_BRIGHTNESS: f32 = 0.5;
 const TROUGH: f32 = 0.45;
 /// Scenery: much lighter than any wave, so it is never mistaken for one.
 pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
+/// Mirrors: scenery too, a pale cyan to tell them apart.
+pub const MIRROR: [u8; 4] = [150, 215, 235, 255];
 
 /// Hue of a wavelength (cells) in the palette in use.
 fn hue(wavelength: f32) -> [f32; 3] {
@@ -100,7 +102,11 @@ pub fn shot_color(wavelength: f32) -> [u8; 4] {
 /// it). Damage shows on its strength bar, not in its color, so the color
 /// stays readable.
 pub fn structure_color(s: &Structure) -> [u8; 4] {
-    s.color().map_or(SCENERY, shot_color)
+    match s.color() {
+        Some(color) => shot_color(color),
+        None if s.is_mirror() => MIRROR,
+        None => SCENERY,
+    }
 }
 
 /// Brightness of a wave value, 0 to 1. The square root lifts faint waves

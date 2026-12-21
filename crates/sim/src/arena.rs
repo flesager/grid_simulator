@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The game: seen from above, a unit moves around a battlefield and fires
-//! wave bursts at a chosen frequency.
+//! The game: seen from above, the player's ship flies around a map and
+//! fires wave bursts from its two cannons (blue on the left, red on the
+//! right; both together blend into green).
 //!
-//! Version 2: one unit (the player), scenery, and breakable structures
-//! (some patrolling) that absorb the shots near their color and break (see
-//! `structure`). The wavelength of each shot is a choice: matching a
-//! structure's color is what breaks it.
+//! On the map: scenery and mirrors, which reflect; breakable structures,
+//! which absorb the shots near their color and break (see `structure`);
+//! and, played in waves, enemies that head for the ship and ram it (see
+//! `enemies` and `waves`). Matching a structure's color is what breaks it.
 //!
 //! Shots are beams aimed by the player: low frequencies fan out wide (about
 //! 120° at the longest wavelength), high frequencies go nearly straight
@@ -22,15 +23,22 @@
 use std::collections::BTreeMap;
 
 use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, view};
-use crate::structure::{self, Rect, Structure};
+use crate::structure::{self, Motion, Rect, Structure};
 use crate::tuning::{
-    BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_WAVELENGTHS, UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING,
+    BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS, PLAYER_HULL, UNIT_INERTIA,
+    UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING,
 };
 use crate::wave::Window;
+use crate::waves::Waves;
+
+mod enemies;
+mod flow;
+
 use crate::weapon::{
     MAX_SHOT_WAVELENGTH, beam_angle_deg, beam_aperture, near_field_spread, shot_strength, shot_wavelength,
 };
-use crate::{Burst, MIN_WAVELENGTH, Spectrum, WaveField};
+use crate::{Burst, MIN_PERIOD, MIN_WAVELENGTH, SPEED, Spectrum, WaveField};
+use flow::FlowField;
 
 /// Hidden absorbing layer around the map, in cells. Thick and gentle so even
 /// the longest wavelength leaves with little echo (about 10% at λ = 48).
@@ -67,6 +75,12 @@ pub struct Events {
     pub fired: Vec<Shot>,
     /// Structures that broke this tick, by index in `Arena::structures`.
     pub broken: Vec<usize>,
+    /// The player's ship was rammed this tick.
+    pub hit: bool,
+    /// A wave of enemies came this tick: its number.
+    pub wave: Option<u32>,
+    /// The game ended this tick: the ship's hull is gone.
+    pub game_over: bool,
 }
 
 /// A shot, as fired.
@@ -88,6 +102,8 @@ pub struct Shot {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cannon {
     wavelength: f32,
+    /// Its reload, in periods of its wave.
+    reload_periods: u32,
     /// How far left of the unit's axis it sits, in cells (negative: right).
     mount: f32,
     /// Tick at which it can fire again, and the length of its current
@@ -98,9 +114,10 @@ pub struct Cannon {
 
 impl Cannon {
     /// A cannon firing `wavelength` (clamped to the weapon's range),
-    /// `mount` cells left of the axis.
-    fn new(wavelength: f32, mount: f32) -> Self {
-        Self { wavelength: shot_wavelength(wavelength), mount, ready_at: 0, reload: 0 }
+    /// `mount` cells left of the axis, reloading in `reload_periods`
+    /// periods of its wave.
+    fn new(wavelength: f32, mount: f32, reload_periods: u32) -> Self {
+        Self { wavelength: shot_wavelength(wavelength), reload_periods, mount, ready_at: 0, reload: 0 }
     }
 
     /// The wavelength it fires, in cells.
@@ -129,14 +146,19 @@ pub struct Unit {
     pub y: f32,
     /// Unit vector it aims at.
     aim: (f32, f32),
+    /// Velocity, in cells per tick: it changes gradually (inertia).
+    velocity: (f32, f32),
     cannons: [Cannon; 2],
+    /// Hits it can still take.
+    hull: u32,
 }
 
 impl Unit {
     /// A unit at (x, y), aiming right, ready to fire.
     fn new((x, y): (f32, f32)) -> Self {
-        let cannons = std::array::from_fn(|k| Cannon::new(CANNON_WAVELENGTHS[k], CANNON_MOUNTS[k]));
-        Self { x, y, aim: (1.0, 0.0), cannons }
+        let cannons =
+            std::array::from_fn(|k| Cannon::new(CANNON_WAVELENGTHS[k], CANNON_MOUNTS[k], CANNON_RELOAD_PERIODS[k]));
+        Self { x, y, aim: (1.0, 0.0), velocity: (0.0, 0.0), cannons, hull: PLAYER_HULL }
     }
 
     /// A point on the line of `cannon`, `forward` cells ahead of the
@@ -156,6 +178,16 @@ impl Unit {
     /// Unit vector it aims at.
     pub fn aim(&self) -> (f32, f32) {
         self.aim
+    }
+
+    /// Hits it can still take; 0: the game is over.
+    pub fn hull(&self) -> u32 {
+        self.hull
+    }
+
+    /// Its velocity, in cells per tick.
+    pub fn velocity(&self) -> (f32, f32) {
+        self.velocity
     }
 
     /// Its cannons: left, right.
@@ -190,6 +222,12 @@ pub struct Arena {
     /// Map cells whose damping a structure's skin set this tick, to reset
     /// before the next.
     skin_cells: Vec<(usize, usize)>,
+    /// Waves of enemies, if the game is played in waves (see `start_waves`).
+    waves: Option<Waves>,
+    /// The way to the player's ship, for the enemies heading for it, and
+    /// how many times obstacles' cells changed (for it to follow).
+    flow: FlowField,
+    obstacle_changes: u64,
 }
 
 impl Arena {
@@ -229,6 +267,9 @@ impl Arena {
             player,
             window: None,
             skin_cells: Vec::new(),
+            waves: None,
+            flow: FlowField::new((width, height)),
+            obstacle_changes: 0,
         };
         for structure in &map.structures {
             arena.add_structure(structure.clone());
@@ -350,28 +391,55 @@ impl Arena {
         x >= 0.0 && y >= 0.0 && x < self.width as f32 && y < self.height as f32 && !self.is_wall(x as usize, y as usize)
     }
 
+    /// Plays in waves of enemies drawn from `seed` (see `Waves`): the
+    /// first comes after a short pause.
+    pub fn start_waves(&mut self, seed: u64) {
+        self.waves = Some(Waves::new(seed, self.tick()));
+    }
+
+    /// The waves of enemies, if the game is played in waves.
+    pub fn waves(&self) -> Option<&Waves> {
+        self.waves.as_ref()
+    }
+
+    /// Whether the game is over: the ship's hull is gone. Nothing moves or
+    /// fires any more; the waves under way still travel, fade, and may
+    /// still break what they reach.
+    pub fn is_over(&self) -> bool {
+        self.player.hull == 0
+    }
+
     /// Advances the game by one tick.
     pub fn step(&mut self, input: Input) -> Events {
         let mut events = Events::default();
-        self.move_player(input.move_dir);
-        if let Some(aim) = unit(input.aim) {
-            self.player.aim = aim;
-        }
         let tick = self.tick();
-        for cannon in 0..self.player.cannons.len() {
-            if input.fire[cannon] && self.player.cannons[cannon].ready(tick) {
-                events.fired.push(self.fire(cannon, tick));
+        if !self.is_over() {
+            self.move_player(input.move_dir);
+            if let Some(aim) = unit(input.aim) {
+                self.player.aim = aim;
+            }
+            for cannon in 0..self.player.cannons.len() {
+                if input.fire[cannon] && self.player.cannons[cannon].ready(tick) {
+                    events.fired.push(self.fire(cannon, tick));
+                }
+            }
+            for s in &mut self.structures {
+                s.update_shield();
+            }
+            self.move_structures(tick, &mut events);
+            // Rammed to the end just now: no more ships nor waves.
+            if !self.is_over() {
+                self.run_generators();
+                self.run_waves(tick, &mut events);
             }
         }
-        self.move_structures();
         self.follow_player();
         let absorbed = self.apply_skins();
         self.field.step();
         self.spectrum.step(&self.field);
         for (i, energy) in absorbed.into_iter().enumerate() {
             if self.structures[i].absorb(energy) {
-                self.clear_cells(i);
-                events.broken.push(i);
+                self.break_structure(i, &mut events);
             }
         }
         events
@@ -406,11 +474,23 @@ impl Arena {
         }
     }
 
-    /// Moves the mobile structures one tick along their patrol. A structure
-    /// whose way is blocked (by another structure or the player) waits,
-    /// then turns back (see `Structure::blocked`).
-    fn move_structures(&mut self) {
+    /// Moves the mobile structures one tick: patrols along their way, and
+    /// seekers toward the player's ship (see `seek`). A patrol whose way is
+    /// blocked (by another structure or the player) waits, then turns back
+    /// (see `Structure::blocked`).
+    fn move_structures(&mut self, tick: u64, events: &mut Events) {
+        if self.structures.iter().any(|s| matches!(s.motion(), Motion::Seek { .. }) && !s.is_broken()) {
+            self.flow.update((self.player.x, self.player.y), tick, &self.structures, self.obstacle_changes);
+        }
         for i in 0..self.structures.len() {
+            // Rammed to the end: nothing moves any more.
+            if self.is_over() {
+                break;
+            }
+            if self.structures[i].seek_step_due() {
+                self.seek(i, events);
+                continue;
+            }
             let Some(next) = self.structures[i].advance_patrol() else { continue };
             let s = &self.structures[i];
             let others_clear =
@@ -475,19 +555,22 @@ impl Arena {
         absorbed
     }
 
-    /// Moves one tick's worth along `dir`. Each axis is tried on its own,
-    /// so pushing diagonally into a wall slides along it.
+    /// Moves the ship one tick: its velocity eases toward full speed along
+    /// `dir` (toward rest with no direction), then it moves by it. Each
+    /// axis is tried on its own, so pushing diagonally into a wall slides
+    /// along it; an axis blocked by a wall loses its speed.
     fn move_player(&mut self, dir: (f32, f32)) {
-        let Some((dx, dy)) = unit(dir) else { return };
-        let (dx, dy) = (dx * UNIT_SPEED, dy * UNIT_SPEED);
+        let (tx, ty) = unit(dir).map_or((0.0, 0.0), |(x, y)| (x * UNIT_SPEED, y * UNIT_SPEED));
+        let ease = 1.0 / UNIT_INERTIA;
+        let (vx, vy) = self.player.velocity;
+        let (dx, dy) = (vx + (tx - vx) * ease, vy + (ty - vy) * ease);
         let Unit { x, y, .. } = self.player;
-        if self.fits(x + dx, y) {
-            self.player.x += dx;
-        }
+        let dx = if self.fits(x + dx, y) { dx } else { 0.0 };
+        self.player.x += dx;
         let x = self.player.x;
-        if self.fits(x, y + dy) {
-            self.player.y += dy;
-        }
+        let dy = if self.fits(x, y + dy) { dy } else { 0.0 };
+        self.player.y += dy;
+        self.player.velocity = (dx, dy);
     }
 
     /// Whether a unit's body fits at (x, y): on the map, off the walls.
@@ -521,9 +604,9 @@ impl Arena {
             cycles: BURST_CYCLES,
             ..Burst::beam(x + MARGIN, y + MARGIN, wavelength, aim, beam_aperture(wavelength))
         };
-        // One burst at a time per cannon: it is busy while it emits.
+        // Ready again after its reload, in whole periods of its wave.
         let c = &mut self.player.cannons[cannon];
-        c.reload = burst.duration();
+        c.reload = ((wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
         c.ready_at = tick + c.reload;
         self.emit(burst);
         Shot { cannon, at: (x, y), wavelength, aim, duration: burst.duration() }
@@ -538,7 +621,7 @@ impl Arena {
 
     /// Puts a structure on the map (checked by `Map::check`).
     fn add_structure(&mut self, structure: Structure) {
-        debug_assert!(!self.structures.iter().any(|s| s.overlaps(&structure)), "unchecked map");
+        debug_assert!(!self.structures.iter().any(|s| !s.is_broken() && s.overlaps(&structure)), "unchecked map");
         self.structures.push(structure);
         self.fill_cells(self.structures.len() - 1);
     }
@@ -555,6 +638,11 @@ impl Arena {
 
     fn set_walls(&mut self, i: usize, wall: bool) {
         let structure = &self.structures[i];
+        // The flow field follows the obstacles: a change to their cells
+        // (appearing, moving, breaking) has it work them out again.
+        if flow::blocks_enemies(structure) {
+            self.obstacle_changes += 1;
+        }
         let cells: Vec<_> = structure.cells().collect();
         for (x, y) in cells {
             self.set_wall(x, y, wall);
@@ -585,8 +673,9 @@ impl Default for Arena {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structure::Motion;
-    use crate::tuning::SHOT_LEVELS;
+    use crate::footprint::Footprint;
+    use crate::tuning::{SHOT_LEVELS, WAVE_PAUSE};
+    use crate::waves::{self, EnemyKind};
 
     /// The version 1 map, as scenery: tests of movement and shots that do
     /// not depend on the game's current map.
@@ -604,7 +693,7 @@ mod tests {
     /// Sets the left cannon to `wavelength` (tests fire any wavelength,
     /// not only the cannons' own) and holds its trigger for one tick.
     fn fire_with(a: &mut Arena, wavelength: f32, aim: (f32, f32)) -> Events {
-        a.player.cannons[0].wavelength = Cannon::new(wavelength, 0.0).wavelength;
+        a.player.cannons[0].wavelength = Cannon::new(wavelength, 0.0, 3).wavelength;
         a.step(Input { fire: [true, false], aim, ..Input::default() })
     }
 
@@ -1132,9 +1221,11 @@ mod tests {
 
     #[test]
     fn the_game_is_deterministic() {
+        // A random map, in waves of enemies, the ship moving and firing.
         let play = || {
-            let mut a = Arena::new();
-            for t in 0..400u64 {
+            let mut a = Arena::from_map(&Map::generate(3, (2, 2)));
+            a.start_waves(5);
+            for t in 0..1200u64 {
                 let fire = [t % 100 < 50, t % 150 < 20];
                 a.step(Input { move_dir: (1.0, 0.3), fire, aim: (1.0, (t as f32 * 0.01).sin()) });
             }
@@ -1164,9 +1255,241 @@ mod tests {
         };
         let (both, shots) = hold([true, true]);
         let ((left, _), (right, _)) = (hold([true, false]), hold([false, true]));
-        // Reloads: 60 ticks (λ 10) and 264 (λ 44), so 15 and 4 shots.
-        assert_eq!(shots, [15, 4]);
+        // Reloads: 3 periods for λ 10 (60 ticks), 2 for λ 44 (176), so 15
+        // and 6 shots in 900 ticks.
+        assert_eq!(shots, [15, 6]);
         assert!(both > 5.0 * (left + right), "both {both}, left {left}, right {right}");
+    }
+
+    /// An enemy ship of `kind` at `at`, color green, first wave.
+    fn enemy(kind: EnemyKind, at: (usize, usize)) -> Structure {
+        waves::enemy(kind, at, SHOT_LEVELS[1], 1, 0)
+    }
+
+    #[test]
+    fn an_enemy_ship_heads_for_the_ship_and_rams_it() {
+        let mut a = Arena::with_layout((60.0, 100.0), &[enemy(EnemyKind::Ship, (200, 60))]);
+        let mut hit = None;
+        for t in 0..3000 {
+            let events = a.step(Input::default());
+            if events.hit {
+                hit = Some(t);
+                assert_eq!(events.broken, [0], "the rammer breaks");
+                break;
+            }
+        }
+        assert!(hit.is_some(), "never arrived: at {:?}", a.structures()[0].bounds());
+        assert_eq!(a.player().hull(), PLAYER_HULL - 1);
+        // Breaking, it sent out a wave all around.
+        assert!(a.field().bursts().count() >= 1);
+    }
+
+    #[test]
+    fn an_enemy_goes_round_a_wall_in_its_way() {
+        // A wall between the enemy and the ship, open below.
+        let wall = Structure::scenery((130, 40, 140, 150));
+        let mut a = Arena::with_layout((60.0, 100.0), &[wall, enemy(EnemyKind::Ship, (200, 96))]);
+        let arrived = (0..6000).any(|_| a.step(Input::default()).hit);
+        assert!(arrived, "stuck at {:?}", a.structures()[1].bounds());
+    }
+
+    /// Whether an enemy starting at `at` among `scenery` reaches the ship
+    /// at `ship` within `ticks`.
+    fn reaches(ship: (f32, f32), scenery: Vec<Structure>, at: (usize, usize), ticks: usize) -> bool {
+        let mut structures = scenery;
+        structures.push(enemy(EnemyKind::Ship, at));
+        let mut a = Arena::with_layout(ship, &structures);
+        (0..ticks).any(|_| a.step(Input::default()).hit)
+    }
+
+    #[test]
+    fn an_enemy_gets_past_a_diagonal_mirror() {
+        // A long mirror across the way, at 45°, between the enemy and the
+        // ship (the jitter the review found: |dx| ≈ |dy|).
+        let cells = (0..80).flat_map(|k| [(k, k), (k + 1, k)]);
+        let (plate, _) = Footprint::from_cells(cells).unwrap();
+        let mirror = Structure::mirror_shaped((120, 40), plate);
+        assert!(reaches((60.0, 160.0), vec![mirror], (240, 40), 6000));
+    }
+
+    #[test]
+    fn an_enemy_gets_out_of_a_hollow() {
+        // A U open away from the ship, the enemy inside it.
+        let rows = ["##########", "#........#", "#........#", "#........#", "#........#", "#........."];
+        let cells = rows.iter().enumerate().flat_map(|(y, r)| {
+            r.chars()
+                .enumerate()
+                .filter(|&(_, c)| c == '#')
+                .flat_map(move |(x, _)| (0..4).flat_map(move |dy| (0..4).map(move |dx| (x * 4 + dx, y * 4 + dy))))
+        });
+        let (u, _) = Footprint::from_cells(cells).unwrap();
+        // The U's mouth faces down and to the right of the ship's side; the
+        // ship sits above it.
+        let hollow = Structure::scenery_shaped((150, 90), u);
+        assert!(reaches((170.0, 30.0), vec![hollow], (160, 100), 8000));
+    }
+
+    #[test]
+    fn enemies_appear_far_from_the_ship_even_in_a_corner() {
+        let mut map = Map::generate(2, (2, 2));
+        map.structures.retain(|s| s.bounds().0 > 40 || s.bounds().1 > 40);
+        map.start = (12.0, 12.0);
+        for seed in 0..8 {
+            let mut a = Arena::from_map(&map);
+            a.start_waves(seed);
+            while a.step(Input::default()).wave.is_none() {}
+            for s in a.structures().iter().filter(|s| s.is_enemy()) {
+                let (x, y) = s.center();
+                let d = (x - 12.0).hypot(y - 12.0);
+                assert!(d > 0.7 * crate::tuning::SPAWN_DISTANCE, "seed {seed}: an enemy at {d:.0} cells");
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_map_gets_its_enemies_too() {
+        let mut a = Arena::with_layout((40.0, 40.0), &[]);
+        a.start_waves(1);
+        while a.step(Input::default()).wave.is_none() {}
+        assert_eq!(a.enemies_left(), Waves::enemies(1).len());
+    }
+
+    #[test]
+    fn a_breaking_enemy_sends_a_wave_of_its_color_and_a_target_none() {
+        for (s, waves) in [(enemy(EnemyKind::Ship, (150, 96)), 1), (Structure::breakable(TARGET, 24.0), 0)] {
+            let mut a = Arena::with_layout((40.0, 20.0), &[s]);
+            let mut events = Events::default();
+            a.structures[0].wreck();
+            a.break_structure(0, &mut events);
+            assert_eq!(a.field().bursts().count(), waves);
+            if waves == 1 {
+                // Its color: green, read where its wave passes.
+                for _ in 0..60 {
+                    a.step(Input::default());
+                }
+                let seen = a.local_wavelength(170, 100).expect("its wave");
+                assert!((seen - SHOT_LEVELS[1]).abs() < 1.0, "read {seen}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_generator_sends_no_more_ships() {
+        let g = enemy(EnemyKind::Generator, (200, 90));
+        let every = g.spawner().unwrap().every;
+        let mut a = Arena::with_layout((40.0, 20.0), &[g]);
+        for _ in 0..every + 1 {
+            a.step(Input::default());
+        }
+        let sent = a.structures().len();
+        assert!(sent > 1, "it should have sent a ship");
+        let mut events = Events::default();
+        a.structures[0].wreck();
+        a.break_structure(0, &mut events);
+        for _ in 0..3 * every {
+            a.step(Input::default());
+        }
+        assert_eq!(a.structures().len(), sent);
+    }
+
+    #[test]
+    #[should_panic(expected = "only a breakable structure can be an enemy")]
+    fn scenery_cannot_be_an_enemy() {
+        let _ = Structure::scenery((0, 0, 8, 8)).seeking(0.3);
+    }
+
+    #[test]
+    fn walls_follow_the_structures_through_a_game_in_waves() {
+        let mut a = Arena::from_map(&Map::generate(11, (2, 2)));
+        a.start_waves(3);
+        let whole = (0, 0, a.width(), a.height());
+        for t in 0..3000 {
+            a.step(Input {
+                fire: [t % 200 < 100, t % 300 < 50],
+                aim: (1.0, (t as f32 * 0.01).sin()),
+                ..Input::default()
+            });
+            if t % 250 == 0 {
+                assert!(walls_match_structures(&a, whole), "at tick {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shielded_enemy_only_takes_damage_while_it_moves() {
+        let shielded = enemy(EnemyKind::Shielded, (150, 95));
+        let Some(shield) = shielded.shield() else { panic!("no shield") };
+        let mut a = Arena::with_layout((60.0, 100.0), &[shielded.with_strength(1e9)]);
+        let (mut moving, mut resting) = (0.0, 0.0);
+        let mut ticks = [0; 2];
+        for _ in 0..2 * (shield.moving + shield.resting) {
+            let before = a.structures()[0].damage();
+            a.step(Input { fire: [true, true], ..Input::default() });
+            // The shield as it was during the tick.
+            let up = a.structures()[0].is_shielded();
+            let taken = a.structures()[0].damage() - before;
+            ticks[up as usize] += 1;
+            if up { resting += taken } else { moving += taken }
+        }
+        assert!(ticks[0] > 0 && ticks[1] > 0, "both phases: {ticks:?}");
+        assert!(moving > 0.0, "no damage while moving");
+        assert_eq!(resting, 0.0, "damage while shielded");
+    }
+
+    #[test]
+    fn a_generator_sends_out_ships_up_to_its_limit() {
+        let g = enemy(EnemyKind::Generator, (200, 90));
+        let spawner = g.spawner().expect("a generator");
+        let mut a = Arena::with_layout((40.0, 20.0), &[g]);
+        let mut most_alive = 0;
+        for _ in 0..(spawner.every * (spawner.max_alive as u64 + 2)) {
+            a.step(Input::default());
+            let alive = a.structures().iter().filter(|s| s.parent() == Some(0) && !s.is_broken()).count();
+            most_alive = most_alive.max(alive);
+        }
+        let ships: Vec<_> = a.structures().iter().filter(|s| s.parent() == Some(0)).collect();
+        assert!(ships.len() >= 2, "{} ships sent", ships.len());
+        assert!(most_alive <= spawner.max_alive, "{most_alive} alive at once");
+        assert!(ships.iter().all(|s| s.is_enemy() && s.color() == Some(SHOT_LEVELS[1])));
+    }
+
+    #[test]
+    fn waves_come_one_after_the_other() {
+        let mut a = Arena::from_map(&Map::generate(5, (2, 2)));
+        a.start_waves(9);
+        let first = (0..2 * WAVE_PAUSE).find_map(|_| a.step(Input::default()).wave);
+        assert_eq!(first, Some(1));
+        let enemies = a.structures().iter().filter(|s| s.is_enemy()).count();
+        assert_eq!(enemies, Waves::enemies(1).len(), "every enemy found a place");
+        // Break them all: the next wave comes after the pause.
+        let mut events = Events::default();
+        for i in 0..a.structures().len() {
+            if a.structures()[i].is_enemy() {
+                a.structures[i].wreck();
+                a.break_structure(i, &mut events);
+            }
+        }
+        let second = (0..3 * WAVE_PAUSE).find_map(|_| a.step(Input::default()).wave);
+        assert_eq!(second, Some(2));
+    }
+
+    #[test]
+    fn the_game_ends_when_the_hull_is_gone() {
+        let mut a = v1_arena();
+        a.player.hull = 1;
+        a.add_structure(enemy(EnemyKind::Ship, (70, 97)));
+        a.add_structure(enemy(EnemyKind::Ship, (200, 30)));
+        let over = (0..500).any(|_| a.step(Input::default()).game_over);
+        assert!(over && a.is_over());
+        // Nothing moves any more, waves aside: neither the ship nor the
+        // enemies left.
+        let at = (a.player().x, a.player().y);
+        let enemy_at = a.structures().last().unwrap().position();
+        for _ in 0..100 {
+            a.step(Input { move_dir: (1.0, 0.0), fire: [true, true], ..Input::default() });
+        }
+        assert_eq!((a.player().x, a.player().y), at);
+        assert_eq!(a.structures().last().unwrap().position(), enemy_at);
     }
 
     #[test]
@@ -1236,14 +1559,36 @@ mod tests {
     fn player_moves_at_the_same_speed_in_every_direction() {
         for dir in [(1.0, 0.0), (0.0, -3.0), (1.0, 1.0)] {
             let mut a = v1_arena();
-            let start = *a.player();
-            for _ in 0..100 {
+            // Five inertia times: within 1% of top speed, short of the
+            // map's edges.
+            for _ in 0..(5.0 * UNIT_INERTIA) as usize {
                 a.step(moving(dir));
             }
-            let end = *a.player();
-            let dist = (end.x - start.x).hypot(end.y - start.y);
-            assert!((dist - 100.0 * UNIT_SPEED).abs() < 1e-3, "{dir:?}: {dist}");
+            let (vx, vy) = a.player().velocity();
+            assert!((vx.hypot(vy) - UNIT_SPEED).abs() < 0.01 * UNIT_SPEED, "{dir:?}: top speed {}", vx.hypot(vy));
         }
+    }
+
+    #[test]
+    fn the_ship_speeds_up_and_slows_down_gradually() {
+        let mut a = v1_arena();
+        let start = a.player().x;
+        a.step(moving((1.0, 0.0)));
+        let first = a.player().x - start;
+        assert!(first > 0.0 && first < 0.1 * UNIT_SPEED, "first tick: {first}");
+        for _ in 0..UNIT_INERTIA as usize {
+            a.step(moving((1.0, 0.0)));
+        }
+        let speed = a.player().velocity().0;
+        assert!(speed > 0.6 * UNIT_SPEED && speed < 0.7 * UNIT_SPEED, "after its inertia time: {speed}");
+        // Let go: it glides on, slowing down, then stops.
+        let released = a.player().x;
+        for _ in 0..400 {
+            a.step(Input::default());
+        }
+        let glide = a.player().x - released;
+        assert!(glide > 10.0 * UNIT_SPEED, "glided {glide}");
+        assert!(a.player().velocity().0 < 1e-3, "still moving at {}", a.player().velocity().0);
     }
 
     #[test]

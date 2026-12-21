@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Waves of enemies (user's decision: the game is played wave after wave,
+//! the goal being to reach the highest wave).
+//!
+//! A wave sends small enemy ships that head for the player's ship, some
+//! of them shielded (they can only be broken while they move), and, from
+//! the second wave on, generators: fixed blocks that send out more small
+//! ships. Once every enemy of a wave is broken, the next comes after a
+//! short pause. The enemies' kinds, places and colors come from a seed:
+//! the same seed gives the same waves.
+
+use crate::footprint::Footprint;
+use crate::rng::Rng;
+use crate::structure::{Shield, Spawner, Structure};
+use crate::tuning::{
+    ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED,
+    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE,
+};
+
+/// The wave counter and when the next wave comes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waves {
+    rng: Rng,
+    /// The wave under way (0 before the first).
+    number: u32,
+    /// The tick the next wave comes at, while waiting for it.
+    next_at: Option<u64>,
+}
+
+/// What the enemies of a wave are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnemyKind {
+    /// A small ship heading for the player.
+    Ship,
+    /// A larger ship heading for the player, shielded while it stops.
+    Shielded,
+    /// A fixed block sending out small ships.
+    Generator,
+}
+
+impl Waves {
+    /// Waves from `seed`, the first coming `WAVE_PAUSE` ticks after `tick`.
+    pub fn new(seed: u64, tick: u64) -> Self {
+        Self { rng: Rng::new(seed), number: 0, next_at: Some(tick + WAVE_PAUSE) }
+    }
+
+    /// The wave under way, from 1 (0 before the first).
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+
+    /// The tick the next wave comes at, while waiting for it.
+    pub fn next_at(&self) -> Option<u64> {
+        self.next_at
+    }
+
+    /// Whether the next wave is due at `tick`; if so, it is now under way.
+    pub(crate) fn start_due(&mut self, tick: u64) -> bool {
+        if self.next_at.is_some_and(|at| tick >= at) {
+            self.next_at = None;
+            self.number += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The wave under way is over (its enemies are broken): the next comes
+    /// after a pause.
+    pub(crate) fn cleared(&mut self, tick: u64) {
+        if self.next_at.is_none() {
+            self.next_at = Some(tick + WAVE_PAUSE);
+        }
+    }
+
+    /// The enemies of wave `n`, in the order they are placed.
+    pub fn enemies(n: u32) -> Vec<EnemyKind> {
+        let ships = 2 + n as usize;
+        let shielded = n as usize / 2;
+        let generators = if n >= 2 { (n as usize + 1) / 3 } else { 0 };
+        let mut kinds = vec![EnemyKind::Generator; generators];
+        kinds.extend(vec![EnemyKind::Shielded; shielded]);
+        kinds.extend(vec![EnemyKind::Ship; ships]);
+        kinds
+    }
+
+    /// The random numbers waves are drawn from.
+    pub(crate) fn rng(&mut self) -> &mut Rng {
+        &mut self.rng
+    }
+}
+
+/// A small ship's shape: a diamond, 7 cells across.
+fn ship_shape() -> Footprint {
+    Footprint::from_rows(&["...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#..."])
+        .expect("a ship has cells")
+}
+
+/// A shielded ship's shape: an octagon, 10 cells across.
+fn shielded_shape() -> Footprint {
+    let rows = [
+        "...####...",
+        "..######..",
+        ".########.",
+        "##########",
+        "##########",
+        "##########",
+        "##########",
+        ".########.",
+        "..######..",
+        "...####...",
+    ];
+    Footprint::from_rows(&rows).expect("a ship has cells")
+}
+
+/// A generator's shape: a square with notched corners, 16 cells across.
+fn generator_shape() -> Footprint {
+    let cells = (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
+        let corner = |v: usize| !(3..13).contains(&v);
+        !(corner(x) && corner(y))
+    });
+    Footprint::from_cells(cells).expect("a generator has cells").0
+}
+
+/// The shape of an enemy of this kind.
+pub fn shape(kind: EnemyKind) -> Footprint {
+    match kind {
+        EnemyKind::Ship => ship_shape(),
+        EnemyKind::Shielded => shielded_shape(),
+        EnemyKind::Generator => generator_shape(),
+    }
+}
+
+/// An enemy of `kind` and `color`, for wave `n`, its box at `at`. Tougher
+/// and faster as the waves go on. `phase` starts a shield's cycle.
+pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32) -> Structure {
+    let s = Structure::breakable_shaped(at, shape(kind), color).as_enemy();
+    let strength = s.strength().expect("an enemy is breakable");
+    let s = s.with_strength(strength * (1.0 + ENEMY_STRENGTH_PER_WAVE * (n.max(1) - 1) as f32));
+    let speed = (ENEMY_SPEED + ENEMY_SPEED_PER_WAVE * (n.max(1) - 1) as f32).min(MAX_ENEMY_SPEED);
+    match kind {
+        EnemyKind::Ship => s.seeking(speed),
+        EnemyKind::Shielded => {
+            s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
+        }
+        EnemyKind::Generator => s.spawning(Spawner { every: GENERATOR_EVERY, max_alive: GENERATOR_MAX_ALIVE }),
+    }
+}
+
+/// A random place anywhere on a `map`-sized map for a box of `size`, at
+/// least `min_distance` cells from `from`: for maps too small to draw at
+/// `SPAWN_DISTANCE`. `None` if the place drawn is too close.
+pub(crate) fn any_place(
+    rng: &mut Rng,
+    from: (f32, f32),
+    size: (usize, usize),
+    map: (usize, usize),
+    min_distance: f32,
+) -> Option<(usize, usize)> {
+    if size.0 + 2 >= map.0 || size.1 + 2 >= map.1 {
+        return None;
+    }
+    let (x, y) = (rng.range(1, map.0 - size.0 - 1), rng.range(1, map.1 - size.1 - 1));
+    let center = (x as f32 + size.0 as f32 / 2.0, y as f32 + size.1 as f32 / 2.0);
+    ((center.0 - from.0).hypot(center.1 - from.1) >= min_distance).then_some((x, y))
+}
+
+/// A random color among the three levels.
+pub(crate) fn random_color(rng: &mut Rng) -> f32 {
+    SHOT_LEVELS[rng.below(SHOT_LEVELS.len())]
+}
+
+/// A random place for an enemy's box of `size`, about `SPAWN_DISTANCE`
+/// from `from` (the player), on a `map`-sized map: its top-left corner, or
+/// `None` if the place drawn is off the map (draw again: an enemy never
+/// appears closer than three quarters of that distance).
+pub(crate) fn random_place(
+    rng: &mut Rng,
+    from: (f32, f32),
+    size: (usize, usize),
+    map: (usize, usize),
+) -> Option<(usize, usize)> {
+    let angle = rng.unit() * std::f32::consts::TAU;
+    let distance = SPAWN_DISTANCE * (0.75 + 0.5 * rng.unit());
+    let x = from.0 + distance * angle.cos() - size.0 as f32 / 2.0;
+    let y = from.1 + distance * angle.sin() - size.1 as f32 / 2.0;
+    let on_map = |v: f32, size: usize, side: usize| v >= 1.0 && v + size as f32 + 1.0 <= side as f32;
+    (on_map(x, size.0, map.0) && on_map(y, size.1, map.1)).then_some((x as usize, y as usize))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waves_grow() {
+        let count = |n, kind| Waves::enemies(n).into_iter().filter(|&k| k == kind).count();
+        assert_eq!(Waves::enemies(1), vec![EnemyKind::Ship; 3]);
+        assert!(count(5, EnemyKind::Ship) > count(1, EnemyKind::Ship));
+        assert!(count(4, EnemyKind::Shielded) >= 1 && count(4, EnemyKind::Generator) >= 1);
+    }
+
+    #[test]
+    fn a_wave_comes_after_a_pause_and_the_next_once_it_is_cleared() {
+        let mut w = Waves::new(1, 100);
+        assert!(!w.start_due(100 + WAVE_PAUSE - 1));
+        assert!(w.start_due(100 + WAVE_PAUSE));
+        assert_eq!((w.number(), w.next_at()), (1, None));
+        w.cleared(2000);
+        assert_eq!(w.next_at(), Some(2000 + WAVE_PAUSE));
+        assert!(w.start_due(2000 + WAVE_PAUSE));
+        assert_eq!(w.number(), 2);
+    }
+
+    #[test]
+    fn enemies_get_tougher() {
+        let strength = |n| enemy(EnemyKind::Ship, (0, 0), SHOT_LEVELS[0], n, 0).strength();
+        assert!(strength(5) > strength(1));
+    }
+}

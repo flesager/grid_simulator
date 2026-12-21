@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use crate::footprint::Footprint;
 use crate::tuning::{
-    ABSORPTION_BAND, DAMAGE_PER_ENERGY, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED,
-    STRUCTURE_STRENGTH,
+    ABSORPTION_BAND, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH,
+    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
 };
 use crate::weapon::MAX_SHOT_WAVELENGTH;
 use crate::{MIN_WAVELENGTH, SPEED};
@@ -64,6 +64,53 @@ pub enum Motion {
         /// Cells per tick.
         speed: f32,
     },
+    /// Heads for the player's ship, a cell at a time, going round what is
+    /// in the way as it can, at `speed` cells per tick.
+    Seek {
+        /// Cells per tick.
+        speed: f32,
+    },
+}
+
+/// A shield that comes and goes: the structure moves for `moving` ticks,
+/// then stops, shielded, for `resting` ticks. Shielded, it absorbs nothing
+/// and so takes no damage: it can only be broken while it moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shield {
+    /// Ticks it moves, unshielded.
+    pub moving: u32,
+    /// Ticks it then rests, shielded.
+    pub resting: u32,
+}
+
+/// A generator of small ships: every `every` ticks it sends out one, as
+/// long as fewer than `max_alive` of its ships are still standing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spawner {
+    /// Ticks between two ships.
+    pub every: u64,
+    /// Most of its ships standing at once.
+    pub max_alive: usize,
+}
+
+/// What makes a breakable structure an enemy of a wave, and its state as
+/// one.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Enemy {
+    /// Its shield, if it has one, the tick of its cycle, and whether it is
+    /// up now.
+    shield: Option<Shield>,
+    shield_tick: u32,
+    shielded: bool,
+    /// What it generates, if it is a generator, and the ticks since its
+    /// last ship.
+    spawner: Option<Spawner>,
+    since_spawn: u64,
+    /// The generator that sent it out, if any (an index in the arena).
+    parent: Option<usize>,
+    /// For a seeker going round something in its way: the way it slides
+    /// (one cell), kept until its way ahead is clear.
+    detour: Option<(i64, i64)>,
 }
 
 /// A structure on the map.
@@ -92,6 +139,10 @@ pub struct Structure {
     pending: Option<((usize, usize), f32, f32)>,
     /// Ticks its patrol has been blocked in a row.
     blocked_for: u32,
+    /// A mirror: scenery, shown as such (it reflects like any wall).
+    mirror: bool,
+    /// If it is an enemy of a wave (always breakable): its state as one.
+    enemy: Option<Enemy>,
 }
 
 /// Splits a rectangle into where it starts and its shape.
@@ -128,7 +179,8 @@ impl Structure {
             (MIN_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
             "color {color} is outside the weapon's range: no shot could match it"
         );
-        let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA;
+        let level = SHOT_LEVELS.iter().position(|&l| l == color).map_or(1.0, |k| LEVEL_STRENGTH[k]);
+        let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA * level;
         Self::new(at, shape, Kind::Breakable { color, strength })
     }
 
@@ -139,8 +191,182 @@ impl Structure {
         let depth = skin_depth(kind);
         let skin = shape.rings(depth).into_iter().map(|(x, y, ring)| (x, y, (depth + 1 - ring) as f32 / depth as f32));
         let (shape, skin) = (Arc::new(shape), skin.collect());
-        let broken = false;
-        Self { shape, skin, home: at, at, kind, motion, damage, broken, recent, travel, heading, pending, blocked_for }
+        Self {
+            shape,
+            skin,
+            home: at,
+            at,
+            kind,
+            motion,
+            damage,
+            broken: false,
+            recent,
+            travel,
+            heading,
+            pending,
+            blocked_for,
+            mirror: false,
+            enemy: None,
+        }
+    }
+
+    /// A mirror of any shape, its box starting at `at`: scenery that the
+    /// game shows as a reflecting element.
+    pub fn mirror_shaped(at: (usize, usize), shape: Footprint) -> Self {
+        Self { mirror: true, ..Self::scenery_shaped(at, shape) }
+    }
+
+    /// The same breakable structure, heading for the player's ship at
+    /// `speed` cells per tick (at most 1).
+    pub fn seeking(self, speed: f32) -> Self {
+        assert!(self.is_breakable(), "only a breakable structure can be an enemy");
+        assert!(speed > 0.0 && speed <= MAX_PATROL_SPEED, "speed {speed} must be above 0 and at most 1 cell per tick");
+        Self { motion: Motion::Seek { speed }, ..self }
+    }
+
+    /// The same breakable structure, as an enemy of a wave.
+    pub fn as_enemy(self) -> Self {
+        assert!(self.is_breakable(), "only a breakable structure can be an enemy");
+        let enemy = Some(self.enemy.clone().unwrap_or_default());
+        Self { enemy, ..self }
+    }
+
+    /// The same enemy, with a shield that comes and goes (see `Shield`),
+    /// starting its cycle `phase` ticks in.
+    pub fn with_shield(self, shield: Shield, phase: u32) -> Self {
+        assert!(shield.moving > 0 && shield.resting > 0, "a shield cycle needs both phases");
+        let mut s = self.as_enemy();
+        let e = s.enemy.as_mut().expect("an enemy");
+        e.shield = Some(shield);
+        e.shield_tick = phase % (shield.moving + shield.resting);
+        e.shielded = e.shield_tick >= shield.moving;
+        s
+    }
+
+    /// The same enemy, generating small ships (see `Spawner`).
+    pub fn spawning(self, spawner: Spawner) -> Self {
+        assert!(spawner.every > 0, "a generator needs time between ships");
+        let mut s = self.as_enemy();
+        s.enemy.as_mut().expect("an enemy").spawner = Some(spawner);
+        s
+    }
+
+    /// The same enemy, sent out by generator `parent`.
+    pub(crate) fn sent_by(self, parent: usize) -> Self {
+        let mut s = self.as_enemy();
+        s.enemy.as_mut().expect("an enemy").parent = Some(parent);
+        s
+    }
+
+    /// Whether it is a mirror.
+    pub fn is_mirror(&self) -> bool {
+        self.mirror
+    }
+
+    /// Whether it is an enemy of a wave.
+    pub fn is_enemy(&self) -> bool {
+        self.enemy.is_some()
+    }
+
+    /// Its shield, if it has one.
+    pub fn shield(&self) -> Option<Shield> {
+        self.enemy.as_ref().and_then(|e| e.shield)
+    }
+
+    /// Whether its shield is up now: it neither moves nor absorbs.
+    pub fn is_shielded(&self) -> bool {
+        self.enemy.as_ref().is_some_and(|e| e.shielded)
+    }
+
+    /// What it generates, if it is a generator.
+    pub fn spawner(&self) -> Option<Spawner> {
+        self.enemy.as_ref().and_then(|e| e.spawner)
+    }
+
+    /// The generator that sent it out, if any.
+    pub fn parent(&self) -> Option<usize> {
+        self.enemy.as_ref().and_then(|e| e.parent)
+    }
+
+    /// The way a seeker slides round what is in its way, if it does.
+    pub(crate) fn detour(&self) -> Option<(i64, i64)> {
+        self.enemy.as_ref().and_then(|e| e.detour)
+    }
+
+    pub(crate) fn set_detour(&mut self, detour: Option<(i64, i64)>) {
+        if let Some(e) = self.enemy.as_mut() {
+            e.detour = detour;
+        }
+    }
+
+    /// Advances its shield's cycle by one tick.
+    pub(crate) fn update_shield(&mut self) {
+        let Some(e) = self.enemy.as_mut() else { return };
+        if let Some(shield) = e.shield {
+            e.shield_tick = (e.shield_tick + 1) % (shield.moving + shield.resting);
+            e.shielded = e.shield_tick >= shield.moving;
+        }
+    }
+
+    /// For a standing generator: counts a tick, and says whether a ship is
+    /// due now (every `Spawner::every` ticks, its own clock).
+    pub(crate) fn spawn_due(&mut self) -> bool {
+        let broken = self.broken;
+        let Some(e) = self.enemy.as_mut() else { return false };
+        let Some(spawner) = e.spawner else { return false };
+        if broken {
+            return false;
+        }
+        e.since_spawn += 1;
+        if e.since_spawn < spawner.every {
+            return false;
+        }
+        e.since_spawn = 0;
+        true
+    }
+
+    /// Its strength, if it is breakable: the damage it takes before
+    /// breaking.
+    pub fn strength(&self) -> Option<f32> {
+        match self.kind {
+            Kind::Breakable { strength, .. } => Some(strength),
+            Kind::Scenery => None,
+        }
+    }
+
+    /// For a seeking structure that may move this tick: whether a step of
+    /// one cell is due now (its speed builds up over the ticks).
+    pub(crate) fn seek_step_due(&mut self) -> bool {
+        let Motion::Seek { speed } = self.motion else { return false };
+        if self.broken || self.is_shielded() {
+            return false;
+        }
+        self.travel += speed;
+        if self.travel < 1.0 {
+            return false;
+        }
+        self.travel -= 1.0;
+        true
+    }
+
+    /// The middle of its box, in map cells.
+    pub fn center(&self) -> (f32, f32) {
+        let (x0, y0, x1, y1) = self.bounds();
+        ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
+    }
+
+    /// Goes there (its box's top-left corner, in map cells): the arena
+    /// checked the way is clear.
+    pub(crate) fn move_to(&mut self, at: (usize, usize)) {
+        self.at = at;
+    }
+
+    /// Breaks it at once (it rammed the player's ship).
+    pub(crate) fn wreck(&mut self) {
+        if let Kind::Breakable { strength, .. } = self.kind {
+            self.damage = strength;
+            self.broken = true;
+        }
     }
 
     /// The same structure with this strength (positive), if it is breakable.
@@ -165,6 +391,7 @@ impl Structure {
         assert!(speed > 0.0 && speed <= MAX_PATROL_SPEED, "speed {speed} must be above 0 and at most 1 cell per tick");
         match self.motion {
             Motion::Patrol { offset, .. } => Self { motion: Motion::Patrol { offset, speed }, ..self },
+            Motion::Seek { .. } => Self { motion: Motion::Seek { speed }, ..self },
             Motion::Fixed => panic!("only a patrolling structure has a speed: call `patrolling` first"),
         }
     }
@@ -268,11 +495,13 @@ impl Structure {
     }
 
     /// Velocity damping of its skin, at its edge, for a wave of this
-    /// wavelength: how much it absorbs. Zero for scenery and broken
-    /// structures.
+    /// wavelength: how much it absorbs. Zero for scenery, broken
+    /// structures and shielded ones.
     pub(crate) fn absorption(&self, wavelength: f32) -> f32 {
         match self.kind {
-            Kind::Breakable { color, .. } if !self.broken => SKIN_ABSORPTION * sensitivity(color, wavelength),
+            Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() => {
+                SKIN_ABSORPTION * sensitivity(color, wavelength)
+            }
             _ => 0.0,
         }
     }
@@ -327,7 +556,7 @@ impl Structure {
     pub(crate) fn advance_patrol(&mut self) -> Option<(usize, usize)> {
         let Motion::Patrol { offset, speed } = self.motion else { return None };
         let length = offset.0.abs().max(offset.1.abs()) as f32;
-        if self.broken || length == 0.0 {
+        if self.broken || self.is_shielded() || length == 0.0 {
             return None;
         }
         let travel = (self.travel + self.heading * speed).clamp(0.0, length);
@@ -455,6 +684,9 @@ mod tests {
         // 192 cells: the reference strength; twice the area, twice as strong.
         assert_eq!(strength(Structure::breakable((0, 0, 8, 24), 24.0)), STRUCTURE_STRENGTH);
         assert_eq!(strength(Structure::breakable((0, 0, 16, 24), 24.0)), 2.0 * STRUCTURE_STRENGTH);
+        // Red blocks are weaker (user's decision).
+        let red = strength(Structure::breakable((0, 0, 8, 24), SHOT_LEVELS[2]));
+        assert_eq!(red, LEVEL_STRENGTH[2] * STRUCTURE_STRENGTH);
         let l = Footprint::from_rows(&["#.", "##"]).unwrap();
         assert_eq!(strength(Structure::breakable_shaped((0, 0), l, 24.0)), 3.0 * STRUCTURE_STRENGTH / STRENGTH_AREA);
     }

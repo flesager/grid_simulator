@@ -11,7 +11,8 @@
 //! patrol 3 3 4 0
 //! ```
 //!
-//! - `.` is open ground, `#` scenery, `b`, `g` and `r` breakable
+//! - `.` is open ground, `#` scenery, `m` a mirror (scenery shown as
+//!   such), `b`, `g` and `r` breakable
 //!   structures of the three levels' colors (blue, green, red), `P` where
 //!   the player starts. Touching characters of the same kind (side by
 //!   side, not only by a corner) make one structure, of any shape.
@@ -69,6 +70,7 @@ impl std::error::Error for MapTextError {}
 enum Block {
     Open,
     Scenery,
+    Mirror,
     /// A breakable structure of one of the three levels' colors.
     Breakable(usize),
 }
@@ -77,6 +79,7 @@ fn block(c: char) -> Option<Block> {
     match c {
         '.' | 'P' => Some(Block::Open),
         '#' => Some(Block::Scenery),
+        'm' => Some(Block::Mirror),
         'b' => Some(Block::Breakable(0)),
         'g' => Some(Block::Breakable(1)),
         'r' => Some(Block::Breakable(2)),
@@ -166,6 +169,7 @@ impl Map {
                 let (shape, at) = Footprint::from_cells(cells).expect("a structure has at least one character");
                 match *kind {
                     Block::Breakable(level) => Structure::breakable_shaped(at, shape, SHOT_LEVELS[level]),
+                    Block::Mirror => Structure::mirror_shaped(at, shape),
                     _ => Structure::scenery_shaped(at, shape),
                 }
             })
@@ -295,6 +299,10 @@ patrol 7 4 -3 0 0.5
     #[test]
     fn characters_touching_by_a_corner_are_two_structures() {
         let map = Map::from_text("P...\n.#..\n..#.\n").unwrap();
+        assert_eq!(map.structures.len(), 2);
+        // Mirrors too, apart from rocks they touch.
+        let map = Map::from_text("P...\n.#m.\n").unwrap();
+        assert_eq!(map.structures.iter().filter(|s| s.is_mirror()).count(), 1);
         assert_eq!(map.structures.len(), 2);
     }
 
