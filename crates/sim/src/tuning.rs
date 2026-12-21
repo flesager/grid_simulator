@@ -15,9 +15,24 @@ pub const LOW_FREQUENCY_STRENGTH: f32 = 0.5;
 /// shot takes `BURST_CYCLES` periods: low frequencies fire more slowly.
 pub const BURST_CYCLES: f32 = 3.0;
 
-/// Quick-select wavelengths (keys 1 to 4), from high to low frequency: the
-/// colors of the structures on the map, so each key matches a color.
-pub const SHOT_PRESETS: [f32; 4] = [10.0, 16.0, 26.0, 44.0];
+/// The three frequency levels a unit can fire, from high to low frequency
+/// (short to long wavelength, in cells): blue, green, red on screen. They
+/// are also the colors of the structures on the map, so each level matches
+/// a color.
+pub const SHOT_LEVELS: [f32; 3] = [10.0, 24.0, 44.0];
+
+/// Threads the wave solver uses, unless the GAME_THREADS environment
+/// variable says otherwise. The result is the same, bit for bit, whatever
+/// the number: only the speed changes.
+pub const SOLVER_THREADS: usize = 4;
+
+/// How far waves live beyond the view, in screens: past the view's edges, a
+/// ramp this thick damps them out, so they never travel much more than
+/// about two screens across. Where the view reaches the map's edge, the
+/// map's own absorbing margin does that job instead.
+pub const WAVE_REACH: f32 = 0.5;
+/// Velocity damping per tick at the far edge of that ramp.
+pub const WAVE_REACH_DAMPING: f32 = 0.08;
 
 /// Unit speed in cells per tick: well below the wave speed, so a burst
 /// always outruns its shooter.

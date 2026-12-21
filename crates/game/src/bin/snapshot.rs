@@ -6,7 +6,8 @@
 //! cargo run --release --bin snapshot -- OUT.png [options]
 //!
 //!   --ticks N           ticks to simulate (default 300; 180 ticks = 1 s)
-//!   --wavelength L      wavelength of the shots, in cells (default 16)
+//!   --wavelength L      wavelength of the shots, in cells (default 24, the
+//!                       middle level)
 //!   --fire-at SHOT[,SHOT...]  when the trigger is pressed (default 0). A
 //!                       shot is T (tick), T:L (and its wavelength) or
 //!                       T:L:DX:DY (and its aim, kept afterwards);
@@ -15,19 +16,22 @@
 //!   --move DX,DY        hold this movement direction the whole time
 //!   --aim DX,DY         aim in this direction (default 1,0: to the right)
 //!   --scale S           pixels per cell in the PNG, 1 to 8 (default 3)
+//!   --view              only the player's view (one screen following the
+//!                       player), as in the game; default: the whole map
 
 use std::process::ExitCode;
 
 use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE, OUTLINE_ALPHA, PLAYER, RELOAD, RELOAD_RADIUS, shot_summary};
 use game::{colors, hud};
 use macroquad::texture::Image;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
+use sim::arena::{Arena, Input, UNIT_RADIUS};
 use sim::structure::Kind;
+use sim::tuning::SHOT_LEVELS;
 use sim::weapon::shot_wavelength;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S]";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view]";
 
 struct Options {
     out: String,
@@ -37,6 +41,8 @@ struct Options {
     move_dir: (f32, f32),
     aim: (f32, f32),
     scale: usize,
+    /// Only the player's view, not the whole map.
+    view: bool,
 }
 
 /// A scripted press of the trigger.
@@ -80,11 +86,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let mut opts = Options {
         out: String::new(),
         ticks: 300,
-        wavelength: 16.0,
+        wavelength: SHOT_LEVELS[1],
         fire_at: vec![Shot { tick: 0, wavelength: None, aim: None }],
         move_dir: (0.0, 0.0),
         aim: (1.0, 0.0),
         scale: 3,
+        view: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -94,6 +101,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--ticks" => opts.ticks = value("--ticks")?.parse().map_err(|_| bad("--ticks"))?,
             "--wavelength" => opts.wavelength = value("--wavelength")?.parse().map_err(|_| bad("--wavelength"))?,
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
+            "--view" => opts.view = true,
             "--no-fire" => opts.fire_at.clear(),
             "--fire-at" => {
                 let list = value("--fire-at")?;
@@ -145,52 +153,57 @@ impl Canvas {
     }
 }
 
-fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
-    let (w, h) = (MAP_WIDTH * s, MAP_HEIGHT * s);
+/// Draws the part of the map that starts at map cell `origin` and is
+/// `size` cells large, `s` pixels per cell.
+fn render(arena: &Arena, s: usize, wavelength: f32, origin: (usize, usize), size: (usize, usize)) -> Canvas {
+    let (w, h) = (size.0 * s, size.1 * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
-    for cy in 0..MAP_HEIGHT {
-        for cx in 0..MAP_WIDTH {
+    // Map cells (continuous) to canvas pixels.
+    let px = |x: f32| ((x - origin.0 as f32) * s as f32) as i64;
+    let py = |y: f32| ((y - origin.1 as f32) * s as f32) as i64;
+    for vy in 0..size.1 {
+        for vx in 0..size.0 {
+            let (cx, cy) = (vx + origin.0, vy + origin.1);
             let c = colors::cell_color(arena.value(cx, cy), arena.local_wavelength(cx, cy), arena.is_wall(cx, cy));
             for dy in 0..s {
                 for dx in 0..s {
-                    canvas.put((cx * s + dx) as i64, (cy * s + dy) as i64, c);
+                    canvas.put((vx * s + dx) as i64, (vy * s + dy) as i64, c);
                 }
             }
         }
     }
-    // Structures over the grid, as in the game: color, damage, shake.
-    for st in arena.structures().iter().filter(|st| !st.is_broken()) {
-        let (x0, y0, x1, y1) = st.rect();
-        let (dx, dy) = hud::structure_shake(st, arena.tick());
-        let (left, top) = (((x0 as f32 + dx) * s as f32) as i64, ((y0 as f32 + dy) * s as f32) as i64);
-        let (right, bottom) = (left + ((x1 - x0) * s) as i64, top + ((y1 - y0) * s) as i64);
-        let fill = colors::structure_color(st);
-        for y in top..bottom {
-            for x in left..right {
-                let edge = x == left || x == right - 1 || y == top || y == bottom - 1;
-                canvas.put(x, y, if edge { hud::STRUCTURE_OUTLINE } else { fill });
-            }
-        }
-        if st.is_breakable() {
-            let px = |cells: f32| (cells * s as f32).round() as i64;
-            let bar_top = top - px(hud::STRENGTH_BAR_GAP + hud::STRENGTH_BAR_HEIGHT);
-            let filled = left + ((right - left) as f32 * (1.0 - st.damage())).round() as i64;
-            for y in bar_top..bar_top + px(hud::STRENGTH_BAR_HEIGHT) {
-                for x in left..right {
-                    canvas.put(x, y, if x < filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK });
+    // Structures over the grid, as in the game (see `hud::structure_look`).
+    let fill_rect =
+        |canvas: &mut Canvas, (x, y, w, h): (f32, f32, f32, f32), paint: &dyn Fn(i64, i64, i64, i64) -> [u8; 4]| {
+            let (left, top, right, bottom) = (px(x), py(y), px(x + w), py(y + h));
+            for yy in top..bottom {
+                for xx in left..right {
+                    canvas.put(xx, yy, paint(xx - left, yy - top, right - left, bottom - top));
                 }
             }
+        };
+    for st in arena.structures() {
+        let Some(look) = hud::structure_look(st, arena.tick()) else { continue };
+        let fill = look.fill;
+        fill_rect(&mut canvas, look.body, &|x, y, w, h| {
+            let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            if edge { hud::STRUCTURE_OUTLINE } else { fill }
+        });
+        if let Some((bar, filled)) = look.bar {
+            fill_rect(&mut canvas, bar, &|x, _, w, _| {
+                if (x as f32) < w as f32 * filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK }
+            });
         }
     }
     // The player's cross, as in the game: it fills the player's body.
     let p = arena.player();
-    let (px, py) = (p.x * s as f32, p.y * s as f32);
+    let (cross_x, cross_y) = (px(p.x), py(p.y));
     let arm = UNIT_RADIUS * s as f32;
     let thickness = (s as i64 / 2).max(1);
     for d in -(arm as i64)..=arm as i64 {
         for t in 0..thickness {
-            canvas.put(px as i64 + d + t, py as i64 + d, PLAYER);
-            canvas.put(px as i64 + d + t, py as i64 - d, PLAYER);
+            canvas.put(cross_x + d + t, cross_y + d, PLAYER);
+            canvas.put(cross_x + d + t, cross_y - d, PLAYER);
         }
     }
     // Aim guide: the edges of the beam, as in the game.
@@ -204,7 +217,7 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
         for k in 0..=steps {
             let t = k as f32 / steps as f32;
             let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
-            guide.insert(((x * s as f32) as i64, (y * s as f32) as i64));
+            guide.insert((px(x), py(y)));
         }
     }
     // A dark outline first, then the line itself.
@@ -214,7 +227,7 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
         canvas.blend(x, y, OUTLINE, OUTLINE_ALPHA);
     }
     for (x, y) in guide {
-        canvas.blend(x, y, colors::shot_color(wavelength), AIM_ALPHA);
+        canvas.blend(x, y, hud::aim_color(wavelength), AIM_ALPHA);
     }
     // Reload arc, clockwise from the top, as in the game.
     let reload = arena.player().reload_left(arena.tick());
@@ -223,7 +236,8 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
         let points = (radius * std::f32::consts::TAU * reload).ceil() as usize * 2;
         for k in 0..=points {
             let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * reload * k as f32 / points.max(1) as f32;
-            let (ax, ay) = ((px + radius * angle.cos()) as i64, (py + radius * angle.sin()) as i64);
+            let ax = cross_x + (radius * angle.cos()) as i64;
+            let ay = cross_y + (radius * angle.sin()) as i64;
             // A dark outline around the arc, then the arc itself.
             for (ox, oy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 canvas.blend(ax + ox, ay + oy, OUTLINE, OUTLINE_ALPHA);
@@ -236,6 +250,10 @@ fn render(arena: &Arena, s: usize, wavelength: f32) -> Canvas {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     let opts = match parse(&args) {
         Ok(o) => o,
         Err(e) => {
@@ -263,7 +281,14 @@ fn main() -> ExitCode {
         }
     }
 
-    let canvas = render(&arena, opts.scale, wavelength);
+    let map = (arena.width(), arena.height());
+    let (origin, size) = if opts.view {
+        let p = arena.player();
+        sim::map::view(map, (p.x, p.y))
+    } else {
+        ((0, 0), map)
+    };
+    let canvas = render(&arena, opts.scale, wavelength, origin, size);
     let mut image = Image::gen_image_color(canvas.w as u16, canvas.h as u16, macroquad::color::BLACK);
     // export_png flips rows (it expects GPU order), so hand it bottom-up rows.
     for (y, row) in canvas.pixels.chunks(canvas.w).enumerate() {
@@ -275,8 +300,8 @@ fn main() -> ExitCode {
     let field = arena.field();
     let p = *arena.player();
     let ready = p.ready(arena.tick());
-    let peak = (0..MAP_HEIGHT)
-        .flat_map(|y| (0..MAP_WIDTH).map(move |x| (x, y)))
+    let peak = (0..arena.height())
+        .flat_map(|y| (0..arena.width()).map(move |x| (x, y)))
         .fold(0.0f32, |m, (x, y)| m.max(arena.value(x, y).abs()));
     println!("wrote {} ({}x{})", opts.out, canvas.w, canvas.h);
     println!(

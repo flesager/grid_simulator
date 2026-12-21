@@ -3,6 +3,7 @@
 //! HUD's wording, shared by the game window and the `snapshot` tool.
 
 use sim::structure::Structure;
+use sim::tuning::SHOT_LEVELS;
 use sim::weapon::{beam_angle_deg, frequency_hz};
 
 /// Length of the aim guide, in cells.
@@ -29,6 +30,33 @@ pub const STRENGTH_BAR_BACK: [u8; 4] = [20, 20, 28, 255];
 pub const STRENGTH_BAR_HEIGHT: f32 = 1.5;
 pub const STRENGTH_BAR_GAP: f32 = 1.5;
 
+/// A structure as drawn, in map cells: what every renderer paints.
+pub struct StructureLook {
+    /// Its body (left, top, width, height), shaken while hit.
+    pub body: (f32, f32, f32, f32),
+    /// Fill color (see `colors::structure_color`); the outline is
+    /// `STRUCTURE_OUTLINE`.
+    pub fill: [u8; 4],
+    /// For a breakable structure, its strength bar (left, top, width,
+    /// height) and the share of it still filled.
+    pub bar: Option<((f32, f32, f32, f32), f32)>,
+}
+
+/// How a structure looks at `tick`, or `None` once it broke.
+pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook> {
+    if s.is_broken() {
+        return None;
+    }
+    let (x0, y0, x1, y1) = s.rect();
+    let (dx, dy) = structure_shake(s, tick);
+    let body = (x0 as f32 + dx, y0 as f32 + dy, (x1 - x0) as f32, (y1 - y0) as f32);
+    let bar = s.is_breakable().then(|| {
+        let top = body.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
+        ((body.0, top, body.2, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
+    });
+    Some(StructureLook { body, fill: crate::colors::structure_color(s), bar })
+}
+
 /// How far a structure under fire shakes, in cells, at full stress.
 const SHAKE: f32 = 0.6;
 
@@ -40,12 +68,28 @@ pub fn structure_shake(s: &Structure, tick: u64) -> (f32, f32) {
     (amount * (t * 1.7).sin(), amount * (t * 2.3).cos())
 }
 
-/// The selected shot as the HUD describes it: wavelength, frequency, beam.
+/// The selected shot as the HUD describes it: its level (high, middle or
+/// low frequency, if it is one of the three), wavelength, frequency, beam.
 pub fn shot_summary(wavelength: f32) -> String {
+    let level = SHOT_LEVELS
+        .iter()
+        .position(|&l| l == wavelength)
+        .map_or("", |k| ["high frequency (blue): ", "middle frequency (green): ", "low frequency (red): "][k]);
     format!(
-        "wavelength {:.0} cells ({:.1} Hz)  beam {:.0} deg",
+        "{level}wavelength {:.0} cells ({:.1} Hz)  beam {:.0} deg",
         wavelength,
         frequency_hz(wavelength),
         beam_angle_deg(wavelength)
     )
 }
+
+/// Color of the aim lines for a wavelength: the shot's color, lightened so
+/// that the lines stand out over waves of their own color.
+pub fn aim_color(wavelength: f32) -> [u8; 4] {
+    let [r, g, b, a] = crate::colors::shot_color(wavelength);
+    let lighten = |c: u8| (c as f32 + (255.0 - c as f32) * AIM_LIGHTEN) as u8;
+    [lighten(r), lighten(g), lighten(b), a]
+}
+
+/// How far aim lines are lightened toward white.
+const AIM_LIGHTEN: f32 = 0.45;

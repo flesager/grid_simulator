@@ -2,26 +2,47 @@
 //! Colors, shared by the game window and the `snapshot` tool so both show
 //! exactly the same picture.
 //!
-//! Waves are colored by frequency: the hue says which
-//! wavelength passes there, the brightness how strong the wave is (crests
-//! bright, troughs dimmer, so the wave's shape stays visible). The hues run
-//! from blue (short waves, high frequency) through gray to red-orange (long
-//! waves, low frequency), the way light goes from blue to red as its
-//! frequency falls. They all have the same lightness, so brightness only
-//! ever means strength, and the blue-to-orange axis is the one that stays
-//! readable with every common kind of color blindness: hues 8 cells of
-//! wavelength apart remain clearly distinct for protanopes, deuteranopes and
-//! tritanopes alike (checked by the tests below).
+//! Waves are colored by frequency: the hue says which wavelength passes
+//! there, the brightness how strong the wave is (crests bright, troughs
+//! dimmer, so the wave's shape stays visible). By default the palette is
+//! classic: blue, green and red at the three shot levels (high, middle and
+//! low frequency, as in light), blended in between where waves overlap.
+//!
+//! A color-blind palette is kept for an option to come: it runs from blue
+//! through gray to red-orange at a constant lightness, and stays readable
+//! for protanopes, deuteranopes and tritanopes alike (checked by the tests
+//! below).
 
 use sim::MIN_WAVELENGTH;
 use sim::structure::Structure;
+use sim::tuning::SHOT_LEVELS;
 use sim::weapon::MAX_SHOT_WAVELENGTH;
 
-/// Hues every 4 cells of wavelength, from `MIN_WAVELENGTH` to
-/// `MAX_SHOT_WAVELENGTH`: a path in CIELAB at constant lightness L* = 62,
-/// from blue (hue angle 280°) through neutral to red-orange (40°), the
-/// angles chosen to keep the palette distinct for color-blind viewers.
-const HUES: [[f32; 3]; 11] = [
+/// Which colors waves and structures use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    /// Blue, green, red at the three shot levels.
+    Classic,
+    /// Blue to red-orange through gray, readable with color blindness.
+    ColorBlind,
+}
+
+/// The palette in use. The color-blind one is meant to become an option.
+pub const PALETTE: Palette = Palette::Classic;
+
+/// Classic colors of the three shot levels, from high to low frequency.
+const CLASSIC: [[f32; 3]; 3] = [
+    [40.0, 110.0, 255.0], // blue
+    [40.0, 200.0, 70.0],  // green
+    [235.0, 50.0, 40.0],  // red
+];
+
+/// Color-blind palette: hues every 4 cells of wavelength, from
+/// `MIN_WAVELENGTH` to `MAX_SHOT_WAVELENGTH`, a path in CIELAB at constant
+/// lightness L* = 62, from blue (hue angle 280°) through neutral to
+/// red-orange (40°), the angles chosen to keep it distinct for color-blind
+/// viewers.
+const COLOR_BLIND: [[f32; 3]; 11] = [
     [81.0, 150.0, 250.0],
     [106.0, 149.0, 230.0],
     [123.0, 149.0, 209.0],
@@ -39,17 +60,33 @@ const ZERO: [f32; 3] = [10.0, 10.0, 16.0];
 const FULL_BRIGHTNESS: f32 = 0.5;
 /// Troughs are drawn at this fraction of a crest's brightness.
 const TROUGH: f32 = 0.45;
-/// Scenery: much lighter than any wave, so the gray middle of the palette is
-/// never mistaken for it.
+/// Scenery: much lighter than any wave, so it is never mistaken for one.
 pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
 
-/// Hue of a wavelength (cells), clamped to the weapon's range.
+/// Hue of a wavelength (cells) in the palette in use.
 fn hue(wavelength: f32) -> [f32; 3] {
+    match PALETTE {
+        Palette::Classic => classic_hue(wavelength),
+        Palette::ColorBlind => color_blind_hue(wavelength),
+    }
+}
+
+/// Blue, green or red at the three levels; in between (overlapping waves
+/// of different levels), a blend of the two neighbors.
+fn classic_hue(wavelength: f32) -> [f32; 3] {
+    let w = wavelength.clamp(SHOT_LEVELS[0], SHOT_LEVELS[2]);
+    let k = if w <= SHOT_LEVELS[1] { 0 } else { 1 };
+    let f = (w - SHOT_LEVELS[k]) / (SHOT_LEVELS[k + 1] - SHOT_LEVELS[k]);
+    [0, 1, 2].map(|j| CLASSIC[k][j] + (CLASSIC[k + 1][j] - CLASSIC[k][j]) * f)
+}
+
+/// The color-blind palette, clamped to the weapon's range.
+fn color_blind_hue(wavelength: f32) -> [f32; 3] {
     let span = MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH;
-    let t = ((wavelength - MIN_WAVELENGTH) / span).clamp(0.0, 1.0) * (HUES.len() - 1) as f32;
-    let k = (t as usize).min(HUES.len() - 2);
+    let t = ((wavelength - MIN_WAVELENGTH) / span).clamp(0.0, 1.0) * (COLOR_BLIND.len() - 1) as f32;
+    let k = (t as usize).min(COLOR_BLIND.len() - 2);
     let f = t - k as f32;
-    [0, 1, 2].map(|j| HUES[k][j] + (HUES[k + 1][j] - HUES[k][j]) * f)
+    [0, 1, 2].map(|j| COLOR_BLIND[k][j] + (COLOR_BLIND[k + 1][j] - COLOR_BLIND[k][j]) * f)
 }
 
 /// Color of the shots at a wavelength: for the aim lines and the HUD.
@@ -82,7 +119,8 @@ pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
         let [r, g, b] = ZERO.map(|c| c as u8);
         return [r, g, b, 255];
     }
-    let target = wavelength.map_or(HUES[HUES.len() / 2], hue);
+    // No wavelength means no wave to speak of: any hue would do, gray it is.
+    let target = wavelength.map_or([150.0; 3], hue);
     let s = brightness(v);
     let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
     [mix(0), mix(1), mix(2), 255]
@@ -144,11 +182,11 @@ mod tests {
     ];
 
     #[test]
-    fn wavelengths_8_cells_apart_look_different_to_everyone() {
+    fn color_blind_palette_keeps_wavelengths_8_cells_apart_distinct() {
         // ΔE 10 and more: an obvious difference at a glance.
         for (name, vision) in VISIONS {
             for w in 8..=40 {
-                let (a, b) = (hue(w as f32), hue(w as f32 + 8.0));
+                let (a, b) = (color_blind_hue(w as f32), color_blind_hue(w as f32 + 8.0));
                 let delta = delta_e(seen_with(a, vision), seen_with(b, vision));
                 assert!(delta > 10.0, "{name}: λ {w} and λ {} look alike (ΔE {delta})", w + 8);
             }
@@ -156,13 +194,13 @@ mod tests {
     }
 
     #[test]
-    fn wavelength_presets_look_different_to_everyone() {
+    fn color_blind_palette_keeps_the_levels_distinct() {
         // The structures' colors, which the player must tell apart.
-        let presets = sim::tuning::SHOT_PRESETS;
+        let presets = sim::tuning::SHOT_LEVELS;
         for (name, vision) in VISIONS {
             for (i, &a) in presets.iter().enumerate() {
                 for &b in &presets[i + 1..] {
-                    let delta = delta_e(seen_with(hue(a), vision), seen_with(hue(b), vision));
+                    let delta = delta_e(seen_with(color_blind_hue(a), vision), seen_with(color_blind_hue(b), vision));
                     assert!(delta > 10.0, "{name}: presets λ {a} and λ {b} look alike (ΔE {delta})");
                 }
             }
@@ -170,10 +208,10 @@ mod tests {
     }
 
     #[test]
-    fn hues_share_one_lightness() {
+    fn color_blind_hues_share_one_lightness() {
         // So that brightness only ever means wave strength.
         for w in 8..=48 {
-            let l = lab(hue(w as f32))[0];
+            let l = lab(color_blind_hue(w as f32))[0];
             assert!((l - 62.0).abs() < 3.0, "λ {w}: L* {l}");
         }
     }
@@ -188,10 +226,26 @@ mod tests {
     }
 
     #[test]
-    fn hue_runs_from_blue_to_red_orange() {
-        assert_eq!(shot_color(MIN_WAVELENGTH), [81, 150, 250, 255]);
-        assert_eq!(shot_color(MAX_SHOT_WAVELENGTH), [251, 102, 70, 255]);
-        assert_eq!(shot_color(1.0), shot_color(MIN_WAVELENGTH));
+    fn the_three_levels_are_blue_green_red() {
+        assert_eq!(PALETTE, Palette::Classic, "classic by default");
+        assert_eq!(shot_color(SHOT_LEVELS[0]), [40, 110, 255, 255]);
+        assert_eq!(shot_color(SHOT_LEVELS[1]), [40, 200, 70, 255]);
+        assert_eq!(shot_color(SHOT_LEVELS[2]), [235, 50, 40, 255]);
+        assert_eq!(shot_color(1.0), shot_color(SHOT_LEVELS[0]), "clamped");
+        // Between two levels, a blend of both.
+        let between = shot_color((SHOT_LEVELS[0] + SHOT_LEVELS[1]) / 2.0);
+        assert_eq!(between, [40, 155, 163, 255]);
+    }
+
+    #[test]
+    fn the_three_levels_look_different() {
+        let normal = VISIONS[0].1;
+        for (i, &a) in SHOT_LEVELS.iter().enumerate() {
+            for &b in &SHOT_LEVELS[i + 1..] {
+                let delta = delta_e(seen_with(hue(a), normal), seen_with(hue(b), normal));
+                assert!(delta > 40.0, "levels {a} and {b}: ΔE {delta}");
+            }
+        }
     }
 
     #[test]

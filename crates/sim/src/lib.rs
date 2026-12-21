@@ -2,6 +2,7 @@
 //! Simulation core. Deterministic, headless, no graphics dependencies.
 
 pub mod arena;
+pub mod map;
 mod sources;
 mod spectrum;
 pub mod structure;
@@ -11,7 +12,7 @@ pub mod weapon;
 
 pub use sources::{Burst, Shape};
 use spectrum::Spectrum;
-pub use wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField};
+pub use wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField, solver_threads};
 
 /// Rate the game runs at, in ticks per second. Times and frequencies the
 /// player sees (reloads, hertz, structure frequencies) follow from it.

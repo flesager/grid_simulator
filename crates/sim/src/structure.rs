@@ -197,14 +197,14 @@ impl Structure {
         ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
     }
 
-    /// Cells of its skin: the rings around it, within a map of `width` ×
-    /// `height` cells, each with its share of the skin's absorption: 1
-    /// against the structure, fading outward.
-    pub(crate) fn skin(&self, width: usize, height: usize) -> impl Iterator<Item = (usize, usize, f32)> {
+    /// Cells of its skin within `area` (left, top, right, bottom,
+    /// exclusive; map cells): the rings around it, each with its share of
+    /// the skin's absorption: 1 against the structure, fading outward.
+    pub(crate) fn skin(&self, area: (usize, usize, usize, usize)) -> impl Iterator<Item = (usize, usize, f32)> {
         let (x0, y0, x1, y1) = self.rect;
         let d = self.skin_depth();
-        let (left, top) = (x0.saturating_sub(d), y0.saturating_sub(d));
-        let (right, bottom) = ((x1 + d).min(width), (y1 + d).min(height));
+        let (left, top) = (x0.saturating_sub(d).max(area.0), y0.saturating_sub(d).max(area.1));
+        let (right, bottom) = ((x1 + d).min(area.2), (y1 + d).min(area.3));
         (top..bottom).flat_map(move |y| (left..right).map(move |x| (x, y))).filter_map(move |(x, y)| {
             // Distance to the structure, in rings (0 inside).
             let dx = if x < x0 { x0 - x } else { (x + 1).saturating_sub(x1) };
@@ -326,7 +326,7 @@ mod tests {
     fn skin_is_rings_around_it_as_deep_as_its_color_asks() {
         let s = Structure::breakable((10, 10, 13, 12), 26.0);
         let d = s.skin_depth();
-        let skin: Vec<_> = s.skin(100, 100).collect();
+        let skin: Vec<_> = s.skin((0, 0, 100, 100)).collect();
         assert_eq!(skin.len(), (3 + 2 * d) * (2 + 2 * d) - 3 * 2);
         // Full share against the structure, fading outward.
         let at = |x, y| skin.iter().find(|c| (c.0, c.1) == (x, y)).unwrap().2;
@@ -339,7 +339,7 @@ mod tests {
         );
         // In a corner, the rings are cut by the map's edges.
         let corner = Structure::breakable((0, 0, 2, 2), 26.0);
-        assert_eq!(corner.skin(100, 100).count(), (2 + d) * (2 + d) - 4);
+        assert_eq!(corner.skin((0, 0, 100, 100)).count(), (2 + d) * (2 + d) - 4);
     }
 
     #[test]

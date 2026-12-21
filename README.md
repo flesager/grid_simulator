@@ -10,7 +10,7 @@ break.
 cargo run --release
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
-cargo run --release --bin snapshot -- shot.png --ticks 300 --wavelength 16
+cargo run --release --bin snapshot -- shot.png --ticks 300 --wavelength 24 [--view]
 ```
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -22,15 +22,16 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 | ZQSD / WASD / arrows | Move |
 | Mouse | Aim (the lines show the beam's width) |
 | Space / left mouse | Fire a wave burst |
-| Mouse wheel, + / - | Wavelength (frequency), 2 cells a step |
-| 1 – 4 | Wavelength presets: 10, 16, 26, 44 cells (the structures' colors) |
+| Mouse wheel, + / - | Frequency level: next or previous of three |
+| 1 – 3 | Frequency level: high (blue, 10 cells), middle (green, 24), low (red, 44) |
 | P | Pause |
 | R | Restart |
 | Esc | Quit |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
-the mouse. Low frequencies fan out wide (about 120° at 48 cells), high
-frequencies go nearly straight (about 22° at 8 cells): that is diffraction,
+the mouse. Low frequencies fan out wide (about 110° for the red level),
+high frequencies go nearly straight (about 27° for the blue level, 61° for
+the green one): that is diffraction,
 the same source spreads long waves more. Low frequencies are also weaker
 (a gameplay choice). The weapon reloads while it emits, so long
 wavelengths (low frequencies) fire more slowly.
@@ -45,15 +46,15 @@ wavelengths (low frequencies) fire more slowly.
   strength is gone. The HUD counts the targets left.
 - Some breakable structures patrol back and forth.
 
-Match a structure's color with your shot's (the HUD scale shows the color
-of the selected wavelength). Every balance value is in
+Match a structure's color with your shot's (the HUD scale shows the three
+levels and frames the selected one). Every balance value is in
 `crates/sim/src/tuning.rs`.
 
-Waves are colored by frequency, from blue (high) through gray to
-red-orange (low), all at the same lightness so brightness only means
-strength. That blue-to-orange axis stays readable with the common kinds of
-color blindness (the color tests simulate them). The aim lines and the HUD
-scale show the color of the selected wavelength.
+Waves are colored by frequency: blue, green or red at the three levels,
+blended where waves of different levels overlap; brightness shows their
+strength. The aim lines show the color of the selected level. A palette
+readable with color blindness is kept in `crates/game/src/colors.rs`, to
+become an option.
 
 The frequency at each cell is exact, by superposition: the wave equation is
 linear, so a second field receives only a wavelength-dependent share of
@@ -76,6 +77,16 @@ line one cell behind that plays the same signal inverted and delayed by the
 time the wave takes to cross that cell. Behind the shooter the two lines
 cancel, ahead they add up.
 
+The map can be larger than the screen: the view follows the player (one
+screen), and waves only live around it. Past the view's edges a damping
+ramp half a screen thick fades them out, so they never travel much more
+than about two screens across, and cells beyond it are not computed: the
+cost depends on the view, not on the map's size (`WAVE_REACH` in
+`tuning.rs`). The solver spreads each tick's rows over several threads (4
+by default, `SOLVER_THREADS` in `tuning.rs` or the `GAME_THREADS`
+environment variable); the result is the same, bit for bit, whatever the
+number.
+
 ## Layout
 
 - `crates/sim`: simulation core. Pure logic, deterministic, no graphics dependencies.
@@ -86,6 +97,7 @@ cancel, ahead they add up.
   - `structure.rs`: structures: scenery or breakable, fixed or patrolling,
     absorbing skin and damage.
   - `tuning.rs`: every gameplay balance value, to tune by playing.
+  - `map.rs`: maps as data (size, start, structures), the view rule.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.

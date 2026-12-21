@@ -16,9 +16,7 @@ decoration.
 - Shots are beams aimed with the mouse: about 120° wide at the lowest
   frequency (λ = 48), narrowing to about 22° at the highest (λ = 8). Lines
   from the player show the beam's width.
-- Waves are colored by their local frequency (blue high, red-orange low),
-  exact by superposition, with a palette that stays readable for
-  color-blind players.
+- Waves are colored by their local frequency, exact by superposition.
 - Three static structures on the right, not destructible yet.
 - The map is surrounded by a hidden absorbing margin, so waves leave it as
   if it were open ground (echo under ~10% at every wavelength) and the whole
@@ -63,16 +61,50 @@ stays in the list with a state (stable indices); no overlapping structures;
 events in map coordinates; structures drawn over the grid (to shake and
 change color); a single place where waves are emitted.
 
+### Since V2: three levels, classic colors (user's decisions)
+
+- Three frequency levels instead of a continuous range: high (λ 10, blue),
+  middle (λ 24, green), low (λ 44, red). The wheel steps between them, keys
+  1 to 3 pick one. Structures use the same three colors.
+- Classic colors by default. The color-blind palette is kept for an option
+  in the settings, later.
+- Later: small variations on the lights, maybe assembling lights.
+
+### Since V2: a scrolling map (user's decisions)
+
+- The map is data (size, start, structures) and can be larger than the
+  screen; the game map is now two screens by two. The view follows the
+  player.
+- Waves do not go everywhere: they only live around the view, fading out
+  in a ramp past its edges, so they never travel much more than two
+  screens across; cells beyond are not computed, so the cost does not
+  grow with the map. A structure far off is only hit once you get closer.
+- The wave solver runs on several threads: 4 by default, or the number
+  given by the GAME_THREADS environment variable. Results are the same
+  whatever the number of threads. With the window, a tick of the game map
+  costs about 0.2 ms on 4 threads (0.4 ms on one), about 4% of the time
+  available at 180 ticks a second, and no more on a map of 8 by 8 screens.
+  Memory still grows with the map (about 140 MB for 8 by 8 screens); very
+  large maps would need a field split into tiles.
+- Maps are checked: an invalid one is refused with a readable error
+  (`Map::check`), ready for hand-drawn or generated maps.
+- Noted by the reviews, to do later:
+  - arrows at the screen edge pointing to targets out of view;
+  - a smoother camera (today it moves by whole cells);
+  - the three levels as a rule of the simulation (today only the game's
+    controls enforce them; needed when units and enemies fire);
+  - green looks brighter than blue and red at the same strength;
+  - structure errors (color, strength out of range) reported by
+    `Map::check` instead of a panic, and naming the structure by its
+    number.
+
 ### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.
 - Several unit types (user's decision; which ones is still open).
-- A map larger than the screen: the view follows the player and the map
-  scrolls around them (user's decision). The wave field covers the whole
-  map, so its cost grows with the map's area: a map four screens large
-  costs about four times as much (today 10% of a core for one screen).
-  Options when it gets heavy: spread the solver over several cores, or
-  simulate only a region around the player.
+- A map larger than the screen, the view following the player: done
+  (see "Since V2"). With a squad, the window where waves live will have to
+  follow the camera or the selected unit rather than the player alone.
 - Shots from several units interfere: firing together can focus energy or
   steer a beam (phased array: delayed sources in a row tilt the wavefront;
   the beam shots already rely on the same principle).
@@ -90,7 +122,8 @@ Raised by the V1 review; to settle before or during V2.
    frequencies are stronger, low frequencies wider, and each structure's
    color sets which frequencies hurt it.
 2. **Point-blank shots dominate.** Near the source the beam is much
-   stronger than far away, and it arrives at once. On the V2 map, from
+   stronger than far away, and it arrives at once. (Numbers measured on the
+   one-screen V2 map, before the three levels.) On the V2 map, from
    10 cells, one or two matching shots break a structure; from the middle
    of the map, 2 to 6; from the start, 10 to 70 (cover and the patrol get
    in the way). Walking to the middle takes about 7 s, so the map is
@@ -100,7 +133,7 @@ Raised by the V1 review; to settle before or during V2.
 3. **The burst stays where it was fired** while the player moves on. Keep
    it (a dropped charge) or make it follow the player?
 4. **Beam shape, kept as is for now (user's decision).** The narrowest beam
-   is about 22° (25 cells wide at the muzzle, 47 at 120 cells), not a
+   is about 27° (the blue level; 22° at 8 cells, below the levels), not a
    straight line: narrower would need a finer grid. On screen, a 120° shot
    reads wider than its guide lines because faint waves are brightened.
    To revisit when more mechanics are in.
@@ -108,13 +141,15 @@ Raised by the V1 review; to settle before or during V2.
 5. ~~Overlapping shots of different frequencies.~~ Settled (user's
    decision): accepted as a mechanic. A structure absorbs according to the
    blend of the waves reaching it, so a short and a long wave together can
-   hurt a structure of a color in between that neither hurts alone.
+   hurt a structure of a color in between that neither hurts alone. Since
+   the three levels, every structure has one of the three colors, so this
+   matters less.
 
 6. **Balance points to settle by playing** (from the V2 review):
-   - Firing 2 to 6 cells shorter than a structure's color does a little
+   - Firing 2 to 6 cells shorter than a structure's color did a little
      more damage than its exact color (short waves are stronger and
-     narrower; the absorption band is ±6 cells around the color). Shift
-     the band, or accept it.
+     narrower; the absorption band is ±6 cells around the color). With
+     three levels 14 to 20 cells apart, this can no longer happen.
    - Per second, color 10 breaks about 10 times faster than color 44 in
      the open (low frequencies are weaker and reload slower). Give
      low-frequency structures less strength (`with_strength`), or accept
@@ -146,7 +181,7 @@ designer proposes ideas for the next one, and the user picks.
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY]
-  [--aim DX,DY]` plays a scripted
+  [--aim DX,DY] [--view]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

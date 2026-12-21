@@ -6,3 +6,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# A pool of worker threads for the solver: the rows of a tick are computed
+# in parallel (see `wave::WaveField::step`).
+rayon = "1"

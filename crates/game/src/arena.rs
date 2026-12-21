@@ -5,17 +5,12 @@
 use game::colors;
 use game::hud::{self, AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
 use macroquad::prelude::*;
-use sim::MIN_WAVELENGTH;
 use sim::TICKS_PER_SECOND;
-use sim::arena::{Arena, Input, MAP_HEIGHT, MAP_WIDTH, UNIT_RADIUS};
+use sim::arena::{Arena, Input, UNIT_RADIUS};
 use sim::structure::Rect;
-use sim::tuning::SHOT_PRESETS;
-use sim::weapon::{MAX_SHOT_WAVELENGTH, shot_wavelength};
+use sim::tuning::SHOT_LEVELS;
 
-use crate::view::{FixedStep, GridImage, HUD_HEIGHT, Layout};
-
-/// Wavelength change per wheel notch or +/- press, in cells.
-const WAVELENGTH_STEP: f32 = 2.0;
+use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const RELOAD: Color = rgba(hud::RELOAD, 1.0);
@@ -32,7 +27,8 @@ const SCALE_WIDTH: f32 = 170.0;
 pub struct ArenaView {
     arena: Arena,
     grid: GridImage,
-    wavelength: f32,
+    /// The selected frequency level: an index into `SHOT_LEVELS`.
+    level: usize,
     paused: bool,
     clock: FixedStep,
     /// A shot requested this frame, kept until a tick consumes it so a
@@ -57,10 +53,14 @@ const DEBRIS_SPREAD: f32 = 4.0;
 
 impl ArenaView {
     pub fn new() -> Self {
+        let arena = Arena::new();
         Self {
-            arena: Arena::new(),
-            grid: GridImage::new(MAP_WIDTH, MAP_HEIGHT),
-            wavelength: SHOT_PRESETS[1],
+            grid: {
+                let (_, (w, h)) = sim::map::view((arena.width(), arena.height()), (0.0, 0.0));
+                GridImage::new(w, h)
+            },
+            arena,
+            level: 1,
             paused: false,
             clock: FixedStep::default(),
             fire_requested: false,
@@ -68,11 +68,19 @@ impl ArenaView {
         }
     }
 
-    /// Runs one frame: input, simulation, drawing.
+    /// Runs one frame: input, simulation, drawing. The view is placed once,
+    /// at the start of the frame, so that aiming and drawing agree.
     pub fn frame(&mut self) {
         self.input();
-        self.update();
-        self.draw();
+        let layout = self.layout();
+        self.update(&layout);
+        self.draw(&layout);
+    }
+
+    /// The view: one screen of the map, following the player.
+    fn layout(&self) -> Layout {
+        let p = self.arena.player();
+        Layout::following((self.arena.width(), self.arena.height()), (p.x, p.y))
     }
 
     fn input(&mut self) {
@@ -84,30 +92,37 @@ impl ArenaView {
             self.arena = Arena::new();
             self.debris.clear();
         }
-        // Wavelength: wheel or +/- for fine steps, presets for quick swaps.
+        // Frequency level: the wheel or +/- step to the next level (wheel up
+        // toward low frequency), keys 1 to 3 pick one.
         let wheel = mouse_wheel().1;
-        let mut delta = wheel.signum() * (wheel != 0.0) as i32 as f32 * WAVELENGTH_STEP;
+        let mut step = if wheel > 0.0 {
+            1
+        } else if wheel < 0.0 {
+            -1
+        } else {
+            0
+        };
         if is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd) {
-            delta += WAVELENGTH_STEP;
+            step += 1;
         }
         if is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract) {
-            delta -= WAVELENGTH_STEP;
+            step -= 1;
         }
-        self.wavelength = shot_wavelength(self.wavelength + delta);
-        let preset_keys = [
-            [KeyCode::Key1, KeyCode::Kp1],
-            [KeyCode::Key2, KeyCode::Kp2],
-            [KeyCode::Key3, KeyCode::Kp3],
-            [KeyCode::Key4, KeyCode::Kp4],
-        ];
-        for (keys, wavelength) in preset_keys.into_iter().zip(SHOT_PRESETS) {
+        self.level = self.level.saturating_add_signed(step).min(SHOT_LEVELS.len() - 1);
+        let level_keys = [[KeyCode::Key1, KeyCode::Kp1], [KeyCode::Key2, KeyCode::Kp2], [KeyCode::Key3, KeyCode::Kp3]];
+        for (level, keys) in level_keys.into_iter().enumerate() {
             if keys.into_iter().any(is_key_pressed) {
-                self.wavelength = wavelength;
+                self.level = level;
             }
         }
         if is_key_pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left) {
             self.fire_requested = true;
         }
+    }
+
+    /// Wavelength of the selected level, in cells.
+    fn wavelength(&self) -> f32 {
+        SHOT_LEVELS[self.level]
     }
 
     /// Movement direction from the keyboard. Both WASD and ZQSD work, so
@@ -119,13 +134,13 @@ impl ArenaView {
         (right, south)
     }
 
-    fn update(&mut self) {
+    fn update(&mut self, layout: &Layout) {
         if self.paused {
             self.fire_requested = false;
         }
-        let (move_dir, aim) = (Self::move_dir(), self.mouse_aim());
+        let (move_dir, aim) = (Self::move_dir(), self.mouse_aim(layout));
         for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
-            let fire = std::mem::take(&mut self.fire_requested).then_some(self.wavelength);
+            let fire = std::mem::take(&mut self.fire_requested).then_some(self.wavelength());
             let events = self.arena.step(Input { move_dir, fire, aim });
             let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
@@ -138,23 +153,22 @@ impl ArenaView {
 
     /// Direction from the player to the mouse, in map cells. (0, 0) when
     /// the mouse is on the player: the arena then keeps its previous aim.
-    fn mouse_aim(&self) -> (f32, f32) {
-        let layout = Layout::fit(MAP_WIDTH, MAP_HEIGHT);
+    fn mouse_aim(&self, layout: &Layout) -> (f32, f32) {
         let mouse = layout.screen_to_grid(mouse_position().into());
         let p = self.arena.player();
         let d = mouse - vec2(p.x, p.y);
         if d.length() < 0.5 { (0.0, 0.0) } else { (d.x, d.y) }
     }
 
-    fn draw(&mut self) {
-        // Only the map is shown: the absorbing margin around it stays hidden.
-        let layout = Layout::fit(MAP_WIDTH, MAP_HEIGHT);
+    fn draw(&mut self, layout: &Layout) {
+        // Only the view is shown: the rest of the map, and the absorbing
+        // margin around it, stay hidden.
         let arena = &self.arena;
-        self.grid.draw(&layout, |x, y| {
+        self.grid.draw(layout, |x, y| {
             colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
         });
-        self.draw_structures(&layout);
-        self.draw_debris(&layout);
+        self.draw_structures(layout);
+        self.draw_debris(layout);
 
         // The player: a cross filling its body, with an arc around it while
         // reloading.
@@ -166,9 +180,9 @@ impl ArenaView {
         draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);
         // Aim guide: the edges of the beam the current wavelength would fire,
         // following the mouse even while paused.
-        let shot = colors::shot_color(self.wavelength);
+        let shot = hud::aim_color(self.wavelength());
         let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
-        for edge in self.arena.beam_guide(self.mouse_aim(), self.wavelength, AIM_LENGTH) {
+        for edge in self.arena.beam_guide(self.mouse_aim(layout), self.wavelength(), AIM_LENGTH) {
             for pair in edge.windows(2) {
                 let (start, end) = (layout.grid_to_screen(pair[0]), layout.grid_to_screen(pair[1]));
                 draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
@@ -182,15 +196,18 @@ impl ArenaView {
             draw_arc(c.x, c.y, 48, radius, -90.0, 2.0, 360.0 * reload, RELOAD);
         }
 
+        // Whatever was drawn past the view's edges goes under the frame.
+        layout.mask_outside(BACKGROUND);
+
         let (left, total) = self.arena.targets_left();
         let status = format!(
             "GAME  |  {}  |  {}  |  {}  |  targets {left}/{total}  |  {} fps",
             if self.paused { "PAUSED" } else { "RUNNING" },
-            shot_summary(self.wavelength),
+            shot_summary(self.wavelength()),
             if p.ready(self.arena.tick()) { "ready to fire" } else { "reloading" },
             get_fps(),
         );
-        let help = "ZQSD/WASD/arrows move  mouse aim  Space/click fire  wheel +/- 1-4 wavelength  \
+        let help = "ZQSD/WASD/arrows move  mouse aim  Space/click fire  wheel +/- 1-3 level  \
                     P pause  R restart  Esc quit";
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 20.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
@@ -200,20 +217,19 @@ impl ArenaView {
     /// Structures over the grid: their color, its strength bar showing damage, and a
     /// shake while they are being hit. Broken ones are gone.
     fn draw_structures(&self, layout: &Layout) {
-        let outline = rgba(hud::STRUCTURE_OUTLINE, 1.0);
-        for s in self.arena.structures().iter().filter(|s| !s.is_broken()) {
-            let (x0, y0, x1, y1) = s.rect();
-            let (dx, dy) = hud::structure_shake(s, self.arena.tick());
-            let corner = layout.grid_to_screen((x0 as f32 + dx, y0 as f32 + dy));
-            let size = vec2((x1 - x0) as f32, (y1 - y0) as f32) * layout.cell;
-            draw_rectangle(corner.x, corner.y, size.x, size.y, rgba(colors::structure_color(s), 1.0));
-            draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 2.0, outline);
-            if s.is_breakable() {
-                let bar_h = hud::STRENGTH_BAR_HEIGHT * layout.cell;
-                let bar_y = corner.y - (hud::STRENGTH_BAR_GAP + hud::STRENGTH_BAR_HEIGHT) * layout.cell;
-                draw_rectangle(corner.x, bar_y, size.x, bar_h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
-                let left = size.x * (1.0 - s.damage());
-                draw_rectangle(corner.x, bar_y, left, bar_h, rgba(hud::STRENGTH_BAR, 1.0));
+        let rect = |(x, y, w, h): (f32, f32, f32, f32)| {
+            let corner = layout.grid_to_screen((x, y));
+            (corner.x, corner.y, w * layout.cell, h * layout.cell)
+        };
+        for s in self.arena.structures() {
+            let Some(look) = hud::structure_look(s, self.arena.tick()) else { continue };
+            let (x, y, w, h) = rect(look.body);
+            draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
+            draw_rectangle_lines(x, y, w, h, 2.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
+            if let Some((bar, filled)) = look.bar {
+                let (x, y, w, h) = rect(bar);
+                draw_rectangle(x, y, w, h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
+                draw_rectangle(x, y, w * filled, h, rgba(hud::STRENGTH_BAR, 1.0));
             }
         }
     }
@@ -232,20 +248,17 @@ impl ArenaView {
         }
     }
 
-    /// The colors of the whole weapon range, high frequency on the left,
-    /// with a mark on the selected wavelength: the key to the waves' colors.
+    /// The three levels' colors, high frequency on the left, with a frame
+    /// around the selected one: the key to the waves' colors.
     fn draw_wavelength_scale(&self, x: f32, y: f32) {
-        let steps = 40;
-        let span = MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH;
-        for k in 0..steps {
-            let w = MIN_WAVELENGTH + span * (k as f32 + 0.5) / steps as f32;
-            let [r, g, b, _] = colors::shot_color(w);
-            let step = SCALE_WIDTH / steps as f32;
-            draw_rectangle(x + k as f32 * step, y, step + 0.5, 12.0, Color::from_rgba(r, g, b, 255));
+        let width = SCALE_WIDTH / SHOT_LEVELS.len() as f32;
+        for (k, &w) in SHOT_LEVELS.iter().enumerate() {
+            let left = x + k as f32 * width;
+            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(w), 1.0));
+            if k == self.level {
+                draw_rectangle_lines(left - 2.0, y - 3.0, width + 2.0, 18.0, 2.0, WHITE);
+            }
         }
-        let mark = x + SCALE_WIDTH * (self.wavelength - MIN_WAVELENGTH) / span;
-        draw_rectangle(mark - 2.0, y - 3.0, 4.0, 18.0, OUTLINE);
-        draw_rectangle(mark - 1.0, y - 2.0, 2.0, 16.0, WHITE);
         draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
         draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);
     }

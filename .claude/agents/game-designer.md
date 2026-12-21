@@ -37,7 +37,7 @@ more interesting to play, grounded in what the simulation can do.
 
 To see what the game looks like now, use the snapshot tool:
 `cargo run --release --bin snapshot -- target/design/NAME.png [--ticks N]
-[--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY] [--aim DX,DY]` (180 ticks = 1 second), then
+[--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY] [--aim DX,DY] [--view]` (180 ticks = 1 second), then
 open the PNG with Read.
 
 ## What to deliver

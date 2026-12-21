@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Window plumbing: where the grid sits on screen, how it gets there, and
-//! the fixed-timestep clock.
+//! Window plumbing: where the map sits on screen (a view that follows the
+//! player), how it gets there, and the fixed-timestep clock.
 
 use macroquad::prelude::*;
 
@@ -11,33 +11,53 @@ pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
 /// into an ever-growing backlog ("spiral of death").
 const MAX_STEPS_PER_FRAME: u32 = 16;
 
-/// Where the grid sits on screen. Recomputed each frame so window
-/// resizing just works.
+/// Where the map sits on screen: a view of `view` cells, its top-left at
+/// map cell `camera`, scaled to fit below the HUD. Recomputed each frame,
+/// so window resizing just works.
 pub struct Layout {
+    /// Screen position of the view's top-left corner.
     pub origin: Vec2,
     /// Size of a cell, in pixels.
     pub cell: f32,
+    /// Map cell at the view's top-left corner.
+    pub camera: (usize, usize),
+    /// Size of the view, in cells.
+    pub view: (usize, usize),
 }
 
 impl Layout {
-    /// The largest grid of `grid_w` × `grid_h` cells that fits below the HUD,
-    /// centered.
-    pub fn fit(grid_w: usize, grid_h: usize) -> Self {
+    /// The player's view of a `map`-sized map, around `focus` (map cells):
+    /// see `sim::map::view`.
+    pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
+        let (camera, view) = sim::map::view(map, focus);
         let avail = vec2(screen_width(), screen_height() - HUD_HEIGHT);
-        let cell = (avail.x / grid_w as f32).min(avail.y / grid_h as f32);
-        let size = vec2(grid_w as f32, grid_h as f32) * cell;
+        let cell = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
+        let size = vec2(view.0 as f32, view.1 as f32) * cell;
         let origin = vec2((avail.x - size.x) / 2.0, HUD_HEIGHT + (avail.y - size.y) / 2.0);
-        Self { origin, cell }
+        Self { origin, cell, camera, view }
     }
 
-    /// Continuous grid coordinates of a screen point (may be out of bounds).
+    /// Continuous map coordinates of a screen point (may be off the map).
     pub fn screen_to_grid(&self, pos: Vec2) -> Vec2 {
-        (pos - self.origin) / self.cell
+        (pos - self.origin) / self.cell + vec2(self.camera.0 as f32, self.camera.1 as f32)
     }
 
-    /// Screen position of a point in continuous grid coordinates.
+    /// Screen position of a point in continuous map coordinates.
     pub fn grid_to_screen(&self, (x, y): (f32, f32)) -> Vec2 {
-        self.origin + vec2(x, y) * self.cell
+        self.origin + (vec2(x, y) - vec2(self.camera.0 as f32, self.camera.1 as f32)) * self.cell
+    }
+
+    /// Covers everything around the view with `color`: what is drawn in
+    /// map coordinates past the view's edges disappears. Call before
+    /// drawing the HUD.
+    pub fn mask_outside(&self, color: Color) {
+        let size = vec2(self.view.0 as f32, self.view.1 as f32) * self.cell;
+        let (left, top) = (self.origin.x, self.origin.y);
+        let (right, bottom) = (left + size.x, top + size.y);
+        draw_rectangle(0.0, 0.0, screen_width(), top, color);
+        draw_rectangle(0.0, bottom, screen_width(), screen_height() - bottom, color);
+        draw_rectangle(0.0, top, left, size.y, color);
+        draw_rectangle(right, top, screen_width() - right, size.y, color);
     }
 }
 
@@ -56,13 +76,16 @@ impl GridImage {
         Self { image, texture }
     }
 
-    /// Recolors every cell with `color(x, y)` and draws the grid at `layout`.
+    /// Recolors every cell of the view with `color(x, y)`, in map cells,
+    /// and draws it at `layout`. The image must be the view's size.
     pub fn draw(&mut self, layout: &Layout, color: impl Fn(usize, usize) -> [u8; 4]) {
         let (w, h) = (self.image.width(), self.image.height());
+        debug_assert_eq!((w, h), layout.view, "the grid image and the view differ in size");
+        let (cx, cy) = layout.camera;
         let pixels = self.image.get_image_data_mut();
         for y in 0..h {
             for x in 0..w {
-                pixels[y * w + x] = color(x, y);
+                pixels[y * w + x] = color(x + cx, y + cy);
             }
         }
         self.texture.update(&self.image);

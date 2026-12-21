@@ -19,6 +19,9 @@
 //! a structure of a color in between that neither hurts alone. The user
 //! accepted that as a mechanic (docs/ROADMAP.md, open question 5).
 
+use rayon::prelude::*;
+
+use crate::wave::ROWS_PER_TASK;
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per tick. They hold each
@@ -87,6 +90,32 @@ impl Spectrum {
         self.high.set_wall(x, y, wall);
     }
 
+    /// Mirrors the real field's window: same damping, same cells computed.
+    /// Where the window leaves, the envelopes are set to rest too.
+    pub(crate) fn set_window(&mut self, window: Option<crate::wave::Window>) {
+        let old = self.active_area();
+        self.high.set_window(window);
+        let new = self.active_area();
+        let (w, h) = (self.width, self.height);
+        let (high, low) = (&mut self.envelope_high, &mut self.envelope_low);
+        crate::wave::left_behind(old, new, |x, y| {
+            if x < w && y < h {
+                high[y * w + x] = 0.0;
+                low[y * w + x] = 0.0;
+            }
+        });
+    }
+
+    /// The part of the tracked rectangle where waves live (see
+    /// `WaveField::live_cells`), in its own cells (left, top, right,
+    /// bottom, exclusive). Nothing outside it has a wavelength.
+    pub(crate) fn active_area(&self) -> (usize, usize, usize, usize) {
+        let (ox, oy) = self.origin;
+        let (x0, y0, x1, y1) = self.high.live_cells();
+        let clip = |v: usize, o: usize, len: usize| v.saturating_sub(o).min(len);
+        (clip(x0, ox, self.width), clip(y0, oy, self.height), clip(x1, ox, self.width), clip(y1, oy, self.height))
+    }
+
     /// Mirrors a damping change made to the real field: same coefficients,
     /// so the channels stay proportional (the field stays linear).
     pub(crate) fn set_damping(&mut self, x: usize, y: usize, damping: f32) {
@@ -104,19 +133,39 @@ impl Spectrum {
     pub(crate) fn step(&mut self, field: &WaveField) {
         self.high.step();
         debug_assert_eq!(self.high.tick(), field.tick(), "spectrum out of step with its field");
+        // Only where waves are computed: elsewhere they are at rest, and so
+        // are the envelopes (see `set_window`).
         let (ox, oy) = self.origin;
         let w = field.width();
-        for row in 0..self.height {
+        let width = self.width;
+        let (left, top, right, bottom) = self.active_area();
+        let (real, high) = (field.values(), self.high.values());
+        let update_row = |row: usize, eh: &mut [f32], el: &mut [f32]| {
             let start = (oy + row) * w + ox;
-            let real = &field.values()[start..start + self.width];
-            let high = &self.high.values()[start..start + self.width];
-            let first = row * self.width;
-            for k in 0..self.width {
-                let (h, l) = (high[k].abs(), (real[k] - high[k]).abs());
-                let (eh, el) = (&mut self.envelope_high[first + k], &mut self.envelope_low[first + k]);
-                *eh = (*eh * ENVELOPE_DECAY).max(h);
-                *el = (*el * ENVELOPE_DECAY).max(l);
+            let waves = real[start + left..start + right].iter().zip(&high[start + left..start + right]);
+            let envelopes = eh[left..right].iter_mut().zip(&mut el[left..right]);
+            for ((eh, el), (&r, &h)) in envelopes.zip(waves) {
+                *eh = (*eh * ENVELOPE_DECAY).max(h.abs());
+                *el = (*el * ENVELOPE_DECAY).max((r - h).abs());
             }
+        };
+        let rows_high = &mut self.envelope_high[top * width..bottom * width];
+        let rows_low = &mut self.envelope_low[top * width..bottom * width];
+        // Each cell on its own: the same result on any number of threads.
+        match crate::wave::solver_pool() {
+            Some(pool) => pool.install(|| {
+                rows_high
+                    .par_chunks_mut(width)
+                    .zip(rows_low.par_chunks_mut(width))
+                    .with_min_len(ROWS_PER_TASK)
+                    .enumerate()
+                    .for_each(|(k, (eh, el))| update_row(k + top, eh, el))
+            }),
+            None => rows_high
+                .chunks_mut(width)
+                .zip(rows_low.chunks_mut(width))
+                .enumerate()
+                .for_each(|(k, (eh, el))| update_row(k + top, eh, el)),
         }
     }
 

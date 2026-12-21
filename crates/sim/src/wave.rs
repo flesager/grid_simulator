@@ -7,7 +7,40 @@
 //! layer damps outgoing waves, and the border cells themselves let what is
 //! left pass out (Mur boundary), so the domain behaves as if it were open.
 
+use std::sync::OnceLock;
+
+use rayon::prelude::*;
+use rayon::{ThreadPool, ThreadPoolBuilder};
+
 use crate::sources::{Burst, Shape};
+use crate::tuning::SOLVER_THREADS;
+
+/// Rows a solver thread takes at a time: enough to outweigh the cost of
+/// handing work out.
+pub(crate) const ROWS_PER_TASK: usize = 8;
+
+/// Threads the solver runs on: GAME_THREADS if set to a number of at least
+/// 1, else `SOLVER_THREADS`.
+pub fn solver_threads() -> usize {
+    std::env::var("GAME_THREADS").ok().and_then(|v| v.parse().ok()).filter(|&n| n >= 1).unwrap_or(SOLVER_THREADS)
+}
+
+/// The solver's worker threads, started once; none for a single thread,
+/// which then works alone, without the pool's overhead (or if threads
+/// cannot start).
+pub(crate) fn solver_pool() -> Option<&'static ThreadPool> {
+    static POOL: OnceLock<Option<ThreadPool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let threads = solver_threads();
+        // Where threads cannot start, the solver works alone.
+        (threads > 1)
+            .then(|| {
+                ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("wave-solver-{i}")).build().ok()
+            })
+            .flatten()
+    })
+    .as_ref()
+}
 
 /// Wave speed in cells per tick. The scheme is stable (CFL condition) for
 /// speeds up to 1/√2 in 2D; staying well below keeps dispersion low.
@@ -29,6 +62,76 @@ const DEFAULT_SPONGE_DAMPING: f32 = 0.12;
 /// for waves leaving straight out, whatever their wavelength.
 const MUR: f32 = (SPEED - 1.0) / (SPEED + 1.0);
 
+/// A region of attention: only there do waves live. Inside `inner`,
+/// nothing changes. Around it, a ramp damps the waves more and more, up to
+/// `edge_damping` at its outer edge, so they fade out before reaching it.
+/// Beyond the ramp, cells are not computed at all: the cost of a tick
+/// depends on the window, not on the field. A side with no ramp (0)
+/// extends `inner` to the field's border.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Window {
+    /// Field cells left undamped: (left, top, right, bottom), exclusive.
+    pub(crate) inner: (usize, usize, usize, usize),
+    /// Thickness of the ramp on each side, in cells: left, top, right,
+    /// bottom.
+    pub(crate) ramp: [usize; 4],
+    /// Velocity damping per tick at the ramp's outer edge, 0 to 1.
+    pub(crate) edge_damping: f32,
+}
+
+impl Window {
+    /// Cells computed: `inner` and its ramp, within the field's interior
+    /// (left, top, right, bottom), exclusive.
+    fn active(&self, width: usize, height: usize) -> (usize, usize, usize, usize) {
+        let (x0, y0, x1, y1) = self.inner;
+        let [rl, rt, rr, rb] = self.ramp;
+        let left = if rl == 0 { 1 } else { x0.saturating_sub(rl).max(1) };
+        let top = if rt == 0 { 1 } else { y0.saturating_sub(rt).max(1) };
+        let right = if rr == 0 { width - 1 } else { (x1 + rr).min(width - 1) };
+        let bottom = if rb == 0 { height - 1 } else { (y1 + rb).min(height - 1) };
+        (left, top, right, bottom)
+    }
+
+    /// Damping the ramp adds along one axis, for each position `0..len`:
+    /// 0 inside `lo..hi`, rising as the square of the depth into the ramp
+    /// (`before` cells thick below `lo`, `after` above `hi`). A cell's
+    /// damping is the larger of its column's and its row's.
+    fn ramp_along(&self, len: usize, (lo, hi): (usize, usize), (before, after): (usize, usize)) -> Vec<f32> {
+        (0..len)
+            .map(|v| {
+                let depth = if v < lo && before > 0 {
+                    (lo - v) as f32 / before as f32
+                } else if v >= hi && after > 0 {
+                    (v + 1 - hi) as f32 / after as f32
+                } else {
+                    0.0
+                };
+                let t = depth.min(1.0);
+                self.edge_damping * t * t
+            })
+            .collect()
+    }
+}
+
+/// Calls `f` for each cell of rectangle `old` that is not in `new` (both
+/// (left, top, right, bottom), exclusive).
+pub(crate) fn left_behind(
+    old: (usize, usize, usize, usize),
+    new: (usize, usize, usize, usize),
+    mut f: impl FnMut(usize, usize),
+) {
+    let (x0, y0, x1, y1) = old;
+    let (nx0, ny0, nx1, ny1) = new;
+    for y in y0..y1 {
+        if y >= ny0 && y < ny1 {
+            // A row both cover: only the strips on either side of `new`.
+            (x0..x1.min(nx0)).chain(x0.max(nx1)..x1).for_each(|x| f(x, y));
+        } else {
+            (x0..x1).for_each(|x| f(x, y));
+        }
+    }
+}
+
 pub struct WaveField {
     width: usize,
     height: usize,
@@ -43,6 +146,11 @@ pub struct WaveField {
     sponge_damping: f32,
     /// Bursts in flight, with the tick they were fired at.
     bursts: Vec<(u64, Burst)>,
+    /// Where waves live, if not everywhere, and the ramp's damping per
+    /// column and per row (see `Window::ramp_along`).
+    window: Option<Window>,
+    ramp_columns: Vec<f32>,
+    ramp_rows: Vec<f32>,
     absorbing_edges: bool,
     tick: u64,
 }
@@ -61,6 +169,9 @@ impl WaveField {
             sponge_width: DEFAULT_SPONGE_WIDTH,
             sponge_damping: DEFAULT_SPONGE_DAMPING,
             bursts: Vec::new(),
+            window: None,
+            ramp_columns: Vec::new(),
+            ramp_rows: Vec::new(),
             absorbing_edges: true,
             tick: 0,
         };
@@ -136,6 +247,51 @@ impl WaveField {
         self.wall[self.index(x, y)]
     }
 
+    /// Limits waves to a window (see `Window`), or lifts the limit. Cells
+    /// the window leaves are set to rest, so nothing lingers there.
+    pub(crate) fn set_window(&mut self, window: Option<Window>) {
+        let (w, h) = (self.width, self.height);
+        if let Some(win) = window {
+            let (x0, y0, x1, y1) = win.inner;
+            assert!(x0 < x1 && y0 < y1 && x1 <= w && y1 <= h, "window {:?} does not fit the field", win.inner);
+            assert!((0.0..=1.0).contains(&win.edge_damping), "edge damping {} must be 0 to 1", win.edge_damping);
+        }
+        let old = self.live_cells();
+        self.window = window;
+        let new = self.live_cells();
+        let (u, prev) = (&mut self.u, &mut self.prev);
+        left_behind(old, new, |x, y| {
+            u[y * w + x] = 0.0;
+            prev[y * w + x] = 0.0;
+        });
+        if let Some(win) = window {
+            let [rl, rt, rr, rb] = win.ramp;
+            let (x0, y0, x1, y1) = win.inner;
+            self.ramp_columns = win.ramp_along(w, (x0, x1), (rl, rr));
+            self.ramp_rows = win.ramp_along(h, (y0, y1), (rt, rb));
+        }
+    }
+
+    /// Cells a tick computes: the window's, or the whole interior (left,
+    /// top, right, bottom), exclusive.
+    pub(crate) fn active_cells(&self) -> (usize, usize, usize, usize) {
+        let (w, h) = (self.width, self.height);
+        self.window.map_or((1, 1, w - 1, h - 1), |win| win.active(w, h))
+    }
+
+    /// Cells that can carry waves: the active cells, plus the field's
+    /// border where they reach it (the boundary condition sets those).
+    pub(crate) fn live_cells(&self) -> (usize, usize, usize, usize) {
+        let (w, h) = (self.width, self.height);
+        let (x0, y0, x1, y1) = self.active_cells();
+        (
+            if x0 <= 1 { 0 } else { x0 },
+            if y0 <= 1 { 0 } else { y0 },
+            if x1 + 1 >= w { w } else { x1 },
+            if y1 + 1 >= h { h } else { y1 },
+        )
+    }
+
     /// Velocity damping per tick at a cell: the share of its motion it
     /// loses each tick, turning wave energy into nothing (absorption). For
     /// surfaces that absorb, such as a structure's skin. It replaces the
@@ -188,20 +344,59 @@ impl WaveField {
 
     /// Advances the simulation by one tick.
     pub fn step(&mut self) {
+        self.step_with(solver_pool());
+    }
+
+    /// One tick, its rows computed on `pool`'s threads, or all on this
+    /// thread without one. Each cell's next value depends only on the
+    /// current and previous ticks, so the rows are independent and the
+    /// result is the same, bit for bit, either way.
+    fn step_with(&mut self, pool: Option<&ThreadPool>) {
         let w = self.width;
-        // Border cells are not updated here: they stay 0 (reflective edge)
-        // unless the absorbing boundary below sets them.
-        for y in 1..self.height - 1 {
-            for x in 1..w - 1 {
-                let i = y * w + x;
-                if self.wall[i] {
-                    continue;
+        let (u, wall, damping) = (&self.u, &self.wall, &self.damping);
+        let (ramp_columns, ramp_rows, windowed) = (&self.ramp_columns, &self.ramp_rows, self.window.is_some());
+        // Border rows and columns are not updated here: they stay 0
+        // (reflective edge) unless the absorbing boundary below sets them.
+        // Outside the window, if any, nothing is computed.
+        let (left, top, right, bottom) = self.active_cells();
+        // Next tick of cells `left..right` of row `y`, written over their
+        // previous tick in `row`. The hot loop: it walks the row and its
+        // neighbors side by side, so the compiler drops bounds checks and
+        // can vectorize; a wall cell keeps its value (always 0). In a
+        // window, a cell's damping is the larger of its own and the ramp's.
+        let next_row = |y: usize, row: &mut [f32]| {
+            let at = |dy: usize, dx: usize| &u[(y + dy - 1) * w + left + dx - 1..(y + dy - 1) * w + right + dx - 1];
+            let (up, down, west, east, here) = (at(0, 1), at(2, 1), at(1, 0), at(1, 2), at(1, 1));
+            let (walls, damp) = (&wall[y * w + left..y * w + right], &damping[y * w + left..y * w + right]);
+            let cells = row[left..right].iter_mut().zip(here).zip(up.iter().zip(down)).zip(west.iter().zip(east));
+            let cells = cells.zip(walls.iter().zip(damp));
+            if windowed {
+                let row_ramp = ramp_rows[y];
+                for (((((cell, &h), (&n, &s)), (&wst, &e)), (&is_wall, &d)), &column_ramp) in
+                    cells.zip(&ramp_columns[left..right])
+                {
+                    let d = d.max(column_ramp.max(row_ramp));
+                    let laplacian = wst + e + n + s - 4.0 * h;
+                    let next = h + (h - *cell) * (1.0 - d) + C2 * laplacian;
+                    *cell = if is_wall { *cell } else { next };
                 }
-                let u = self.u[i];
-                let laplacian = self.u[i - 1] + self.u[i + 1] + self.u[i - w] + self.u[i + w] - 4.0 * u;
-                let velocity = (u - self.prev[i]) * (1.0 - self.damping[i]);
-                self.prev[i] = u + velocity + C2 * laplacian;
+            } else {
+                for ((((cell, &h), (&n, &s)), (&wst, &e)), (&is_wall, &d)) in cells {
+                    let laplacian = wst + e + n + s - 4.0 * h;
+                    let next = h + (h - *cell) * (1.0 - d) + C2 * laplacian;
+                    *cell = if is_wall { *cell } else { next };
+                }
             }
+        };
+        let rows = &mut self.prev[top * w..bottom * w];
+        match pool {
+            Some(pool) => pool.install(|| {
+                rows.par_chunks_mut(w)
+                    .with_min_len(ROWS_PER_TASK)
+                    .enumerate()
+                    .for_each(|(k, row)| next_row(k + top, row))
+            }),
+            None => rows.chunks_mut(w).enumerate().for_each(|(k, row)| next_row(k + top, row)),
         }
         if self.absorbing_edges {
             self.absorb_at_border();
@@ -210,12 +405,17 @@ impl WaveField {
         self.tick += 1;
 
         let tick = self.tick;
+        // Sources drive only computed cells: outside the window, a value
+        // would neither move nor be cleared.
+        let area = self.active_cells();
+        let (left, top, right, bottom) = area;
         let (u, wall) = (&mut self.u, &self.wall);
         self.bursts.retain(|&(start, b)| {
             let age = tick - start;
+            let inside = (left..right).contains(&b.x) && (top..bottom).contains(&b.y);
             match b.shape {
-                Shape::Beam { .. } => b.drive_beam(u, wall, w, age),
-                Shape::Point if !wall[b.y * w + b.x] => u[b.y * w + b.x] = b.signal(age), // hard source
+                Shape::Beam { .. } => b.drive_beam(u, wall, w, area, age),
+                Shape::Point if inside && !wall[b.y * w + b.x] => u[b.y * w + b.x] = b.signal(age), // hard source
                 Shape::Point => {}
             }
             age < b.lifetime()
@@ -245,19 +445,32 @@ impl WaveField {
     /// Mur's condition. Corners stay 0.
     fn absorb_at_border(&mut self) {
         let (w, h) = (self.width, self.height);
+        // Only where waves live: the border next to the window's cells.
+        let (lx0, ly0, lx1, ly1) = self.live_cells();
         let (u, next, wall) = (&self.u, &mut self.prev, &self.wall);
         let mut absorb = |border: usize, inner: usize| {
             if !wall[border] {
                 next[border] = u[inner] + MUR * (next[inner] - u[border]);
             }
         };
-        for x in 1..w - 1 {
-            absorb(x, w + x);
-            absorb((h - 1) * w + x, (h - 2) * w + x);
+        // Top and bottom rows, then left and right columns, each only if
+        // the live cells reach that side.
+        let (xs, ys) = (lx0.max(1)..lx1.min(w - 1), ly0.max(1)..ly1.min(h - 1));
+        for x in xs.clone() {
+            if ly0 == 0 {
+                absorb(x, w + x);
+            }
+            if ly1 == h {
+                absorb((h - 1) * w + x, (h - 2) * w + x);
+            }
         }
-        for y in 1..h - 1 {
-            absorb(y * w, y * w + 1);
-            absorb(y * w + w - 1, y * w + w - 2);
+        for y in ys {
+            if lx0 == 0 {
+                absorb(y * w, y * w + 1);
+            }
+            if lx1 == w {
+                absorb(y * w + w - 1, y * w + w - 2);
+            }
         }
     }
 
@@ -297,6 +510,125 @@ impl WaveField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threads_change_nothing_but_speed() {
+        // The same shots on the same walls, stepped on one thread and on a
+        // pool of several: identical, bit for bit.
+        let setup = || {
+            let mut f = WaveField::new(150, 120);
+            for y in 30..90 {
+                f.set_wall(80, y, true);
+            }
+            f.fire(Burst::beam(40, 60, 16.0, (1.0, 0.3), 8.0));
+            f.fire(Burst::point(100, 30, 24.0));
+            f
+        };
+        let pool = ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+        // Without a window, then with one (ramps on three sides).
+        let window = Window { inner: (20, 15, 120, 100), ramp: [15, 10, 0, 12], edge_damping: 0.08 };
+        for window in [None, Some(window)] {
+            let (mut one, mut many) = (setup(), setup());
+            one.set_window(window);
+            many.set_window(window);
+            for _ in 0..300 {
+                one.step_with(None);
+                many.step_with(Some(&pool));
+            }
+            assert!(one.values().iter().zip(many.values()).all(|(a, b)| a.to_bits() == b.to_bits()), "{window:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_ramp_fades_waves_out() {
+        // Waves live left of x = 150; a ramp 150 cells wide beyond (the
+        // game's is 160 across, 100 down).
+        let mut f = WaveField::new(400, 120);
+        f.set_window(Some(Window { inner: (0, 0, 150, 120), ramp: [0, 0, 150, 0], edge_damping: 0.08 }));
+        f.add_pulse(100.0, 60.0, 1.0, 2.0);
+        let (mut inside, mut edge) = (0.0f32, 0.0f32);
+        for _ in 0..900 {
+            f.step();
+            inside = inside.max(f.values()[60 * 400 + 145].abs());
+            edge = edge.max(f.values()[60 * 400 + 290].abs());
+        }
+        assert!(inside > 0.01, "the pulse should reach the ramp: {inside}");
+        assert!(edge < 0.05 * inside, "at the ramp's edge {edge}, against {inside} before it");
+        assert!(f.values().iter().enumerate().all(|(i, &v)| i % 400 < 301 || v == 0.0), "nothing beyond");
+    }
+
+    #[test]
+    fn cells_a_window_leaves_are_set_to_rest() {
+        let mut f = WaveField::new(200, 120);
+        f.add_pulse(100.0, 60.0, 1.0, 3.0);
+        for _ in 0..100 {
+            f.step(); // waves everywhere around the middle
+        }
+        let window = Window { inner: (80, 40, 120, 80), ramp: [10, 10, 10, 10], edge_damping: 0.08 };
+        f.set_window(Some(window));
+        let (x0, y0, x1, y1) = window.active(200, 120);
+        for y in 0..120 {
+            for x in 0..200 {
+                if !(x0..x1).contains(&x) || !(y0..y1).contains(&y) {
+                    assert_eq!(f.values()[y * 200 + x], 0.0, "({x}, {y}) kept a wave");
+                    assert_eq!(f.velocity(x, y), 0.0, "({x}, {y}) kept moving");
+                }
+            }
+        }
+    }
+
+    /// Whether every cell outside `area` (left, top, right, bottom) is at
+    /// rest. With a window, `area` is its live cells: the computed ones,
+    /// plus the border where they reach it.
+    fn at_rest_outside(f: &WaveField, area: (usize, usize, usize, usize)) -> Result<(), (usize, usize)> {
+        let (x0, y0, x1, y1) = area;
+        let (w, h) = (f.width(), f.height());
+        let outside = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+        let mut outside = outside.filter(|&(x, y)| !(x0..x1).contains(&x) || !(y0..y1).contains(&y));
+        outside.find(|&(x, y)| f.values()[y * w + x] != 0.0 || f.velocity(x, y) != 0.0).map_or(Ok(()), Err)
+    }
+
+    #[test]
+    fn a_window_that_slides_leaves_nothing_behind() {
+        let mut f = WaveField::new(300, 160);
+        let mut window = Window { inner: (60, 50, 160, 110), ramp: [20, 20, 20, 20], edge_damping: 0.08 };
+        f.set_window(Some(window));
+        f.add_pulse(110.0, 80.0, 1.0, 3.0);
+        for step in 0..120 {
+            for _ in 0..5 {
+                f.step();
+            }
+            // One cell right and, every other time, one down, as when
+            // following a player; then back left and up.
+            let (x0, y0, x1, y1) = window.inner;
+            let d = |v: usize, by: usize| if step < 60 { v + by } else { v - by };
+            let dy = step % 2;
+            window.inner = (d(x0, 1), d(y0, dy), d(x1, 1), d(y1, dy));
+            f.set_window(Some(window));
+            assert_eq!(at_rest_outside(&f, f.live_cells()), Ok(()), "after {step} moves");
+        }
+    }
+
+    #[test]
+    fn bursts_outside_the_window_leave_nothing() {
+        let mut f = WaveField::new(300, 160);
+        let window = Window { inner: (20, 20, 100, 140), ramp: [10, 10, 10, 10], edge_damping: 0.08 };
+        f.set_window(Some(window));
+        f.fire(Burst::point(250, 80, 16.0));
+        f.fire(Burst::beam(200, 80, 16.0, (1.0, 0.0), 6.0));
+        // One just inside the ramp, writing partly past it.
+        f.fire(Burst::beam(108, 80, 24.0, (0.0, 1.0), 12.0));
+        for _ in 0..200 {
+            f.step();
+            assert_eq!(at_rest_outside(&f, f.live_cells()), Ok(()), "at tick {}", f.tick());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "does not fit the field")]
+    fn a_window_must_fit_the_field() {
+        WaveField::new(50, 50).set_window(Some(Window { inner: (10, 10, 60, 40), ramp: [0; 4], edge_damping: 0.1 }));
+    }
 
     #[test]
     fn quiet_field_stays_quiet() {

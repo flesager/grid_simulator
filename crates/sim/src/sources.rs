@@ -98,8 +98,18 @@ impl Burst {
     /// ticks late: behind the burst the two cancel, ahead they add up.
     ///
     /// Each half of the lines grows from the center and stops at the first
-    /// wall, so a beam never starts on the far side of a wall.
-    pub(crate) fn drive_beam(&self, u: &mut [f32], wall: &[bool], width: usize, age: u64) {
+    /// wall, so a beam never starts on the far side of a wall. It only
+    /// writes into `area`, the cells the solver computes (left, top, right,
+    /// bottom, exclusive): a value written elsewhere would never move nor
+    /// be cleared.
+    pub(crate) fn drive_beam(
+        &self,
+        u: &mut [f32],
+        wall: &[bool],
+        width: usize,
+        area: (usize, usize, usize, usize),
+        age: u64,
+    ) {
         let Shape::Beam { aim: (ax, ay), aperture } = self.shape else { return };
         let len = ax.hypot(ay);
         if !(len > 1e-6 && len.is_finite()) {
@@ -138,8 +148,8 @@ impl Burst {
                     break;
                 }
                 let taper = (-(t / aperture).powi(2)).exp() * 0.5 * gain;
-                splat(u, wall, width, height, px, py, taper * front);
-                splat(u, wall, width, height, bx, by, taper * back);
+                splat(u, wall, width, area, px, py, taper * front);
+                splat(u, wall, width, area, bx, by, taper * back);
             }
         }
     }
@@ -174,7 +184,8 @@ const BEAM_LONG_WAVE_EXP: f32 = 0.57;
 
 /// Adds `value` at a continuous position, shared between the 4 nearest
 /// cells (bilinear), so a line at any angle is smooth.
-fn splat(u: &mut [f32], wall: &[bool], width: usize, height: usize, x: f32, y: f32, value: f32) {
+fn splat(u: &mut [f32], wall: &[bool], width: usize, area: (usize, usize, usize, usize), x: f32, y: f32, value: f32) {
+    let (left, top, right, bottom) = area;
     let (x, y) = (x - 0.5, y - 0.5); // cell centers at integer coordinates
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
@@ -182,8 +193,9 @@ fn splat(u: &mut [f32], wall: &[bool], width: usize, height: usize, x: f32, y: f
         [(0, 0, (1.0 - fx) * (1.0 - fy)), (1, 0, fx * (1.0 - fy)), (0, 1, (1.0 - fx) * fy), (1, 1, fx * fy)]
     {
         let (cx, cy) = (x0 as i64 + ox, y0 as i64 + oy);
-        // Border cells belong to the boundary condition: leave them alone.
-        if cx >= 1 && cy >= 1 && (cx as usize) < width - 1 && (cy as usize) < height - 1 {
+        // Only cells the solver computes: border cells belong to the
+        // boundary condition, and cells outside the window stay at rest.
+        if cx >= left as i64 && cy >= top as i64 && (cx as usize) < right && (cy as usize) < bottom {
             let i = cy as usize * width + cx as usize;
             if !wall[i] {
                 u[i] += weight * value;
