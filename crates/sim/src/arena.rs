@@ -23,7 +23,9 @@ use std::collections::BTreeMap;
 
 use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::structure::{self, Rect, Structure};
-use crate::tuning::{BURST_AMPLITUDE, BURST_CYCLES, UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING};
+use crate::tuning::{
+    BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_WAVELENGTHS, UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING,
+};
 use crate::wave::Window;
 use crate::weapon::{
     MAX_SHOT_WAVELENGTH, beam_angle_deg, beam_aperture, near_field_spread, shot_strength, shot_wavelength,
@@ -35,11 +37,10 @@ use crate::{Burst, MIN_WAVELENGTH, Spectrum, WaveField};
 pub(crate) const MARGIN: usize = 48;
 const MARGIN_DAMPING: f32 = 0.06;
 
-/// Half-size of a unit's body, in cells: the cross drawn on screen fits in
-/// it, and walls keep it at that distance.
+/// Half-size of a unit's body, in cells: walls keep it at that distance.
 pub const UNIT_RADIUS: f32 = 2.0;
-/// How far ahead of a unit's center its beam starts, in cells: at the tip
-/// of the cross.
+/// How far ahead of a unit's center its beams start, in cells: at the
+/// ship's nose.
 const MUZZLE: f32 = UNIT_RADIUS + 1.0;
 /// Step used to pull the muzzle back from a wall, in cells.
 const MUZZLE_STEP: f32 = 0.25;
@@ -49,9 +50,10 @@ const MUZZLE_STEP: f32 = 0.25;
 pub struct Input {
     /// Movement direction, any length (normalized here). (0, 0) stands still.
     pub move_dir: (f32, f32),
-    /// Fire a burst at this wavelength (cells), clamped to the weapon's
-    /// range. Ignored while reloading.
-    pub fire: Option<f32>,
+    /// The triggers held, one per cannon (left, right): a cannon fires
+    /// whenever its trigger is held and it is not reloading, so holding a
+    /// trigger fires continuously.
+    pub fire: [bool; 2],
     /// Where the player aims, as a direction from the player (any length,
     /// for example toward the mouse). (0, 0) keeps the previous aim.
     pub aim: (f32, f32),
@@ -61,8 +63,8 @@ pub struct Input {
 /// in map cells, like the rest of `Arena`'s interface.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Events {
-    /// The shot fired this tick, if any.
-    pub fired: Option<Shot>,
+    /// The shots fired this tick: none, one, or one per cannon.
+    pub fired: Vec<Shot>,
     /// Structures that broke this tick, by index in `Arena::structures`.
     pub broken: Vec<usize>,
 }
@@ -70,6 +72,8 @@ pub struct Events {
 /// A shot, as fired.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
+    /// The cannon that fired it: 0 left, 1 right.
+    pub cannon: usize,
     /// Center of its source, in map cells (the cell it was fired from).
     pub at: (usize, usize),
     /// Wavelength in cells, within the weapon's range.
@@ -80,30 +84,28 @@ pub struct Shot {
     pub duration: u64,
 }
 
-/// A unit on the map: the player for now.
+/// One of a unit's cannons: the wavelength it fires and its reload.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Unit {
-    /// Column, from the map's left edge (continuous).
-    pub x: f32,
-    /// Row, from the map's top edge (continuous).
-    pub y: f32,
-    /// Unit vector it aims at.
-    aim: (f32, f32),
+pub struct Cannon {
+    wavelength: f32,
+    /// How far left of the unit's axis it sits, in cells (negative: right).
+    mount: f32,
     /// Tick at which it can fire again, and the length of its current
     /// reload (for the HUD gauge).
     ready_at: u64,
     reload: u64,
 }
 
-impl Unit {
-    /// A unit at (x, y), aiming right, ready to fire.
-    fn new((x, y): (f32, f32)) -> Self {
-        Self { x, y, aim: (1.0, 0.0), ready_at: 0, reload: 0 }
+impl Cannon {
+    /// A cannon firing `wavelength` (clamped to the weapon's range),
+    /// `mount` cells left of the axis.
+    fn new(wavelength: f32, mount: f32) -> Self {
+        Self { wavelength: shot_wavelength(wavelength), mount, ready_at: 0, reload: 0 }
     }
 
-    /// Unit vector it aims at.
-    pub fn aim(&self) -> (f32, f32) {
-        self.aim
+    /// The wavelength it fires, in cells.
+    pub fn wavelength(&self) -> f32 {
+        self.wavelength
     }
 
     /// Whether it can fire at `tick`.
@@ -114,6 +116,51 @@ impl Unit {
     /// Reload left at `tick`, from 1 (just fired) to 0 (ready).
     pub fn reload_left(&self, tick: u64) -> f32 {
         if self.ready(tick) { 0.0 } else { (self.ready_at - tick) as f32 / self.reload as f32 }
+    }
+}
+
+/// A unit on the map: the player's ship for now, with two cannons, left
+/// and right of its aim (see `CANNON_WAVELENGTHS`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Unit {
+    /// Column, from the map's left edge (continuous).
+    pub x: f32,
+    /// Row, from the map's top edge (continuous).
+    pub y: f32,
+    /// Unit vector it aims at.
+    aim: (f32, f32),
+    cannons: [Cannon; 2],
+}
+
+impl Unit {
+    /// A unit at (x, y), aiming right, ready to fire.
+    fn new((x, y): (f32, f32)) -> Self {
+        let cannons = std::array::from_fn(|k| Cannon::new(CANNON_WAVELENGTHS[k], CANNON_MOUNTS[k]));
+        Self { x, y, aim: (1.0, 0.0), cannons }
+    }
+
+    /// A point on the line of `cannon`, `forward` cells ahead of the
+    /// unit's center along its aim (behind it if negative), in map cells.
+    /// Left of the aim (dx, dy) is (dy, -dx), y pointing down.
+    pub fn along_cannon(&self, cannon: usize, forward: f32) -> (f32, f32) {
+        self.along(forward, self.cannons[cannon].mount)
+    }
+
+    /// The point `forward` cells ahead of the unit's center along its aim
+    /// and `left` cells to its left, in map cells.
+    pub fn along(&self, forward: f32, left: f32) -> (f32, f32) {
+        let (dx, dy) = self.aim;
+        (self.x + forward * dx + left * dy, self.y + forward * dy - left * dx)
+    }
+
+    /// Unit vector it aims at.
+    pub fn aim(&self) -> (f32, f32) {
+        self.aim
+    }
+
+    /// Its cannons: left, right.
+    pub fn cannons(&self) -> &[Cannon; 2] {
+        &self.cannons
     }
 }
 
@@ -245,14 +292,17 @@ impl Arena {
         &self.player
     }
 
-    /// Where a shot toward `aim` would start: the center of its source
-    /// line, at the tip of the cross, or closer to the player when a wall
-    /// is in the way (so a point-blank shot still fires). Map cells.
-    pub fn muzzle(&self, aim: (f32, f32)) -> (f32, f32) {
+    /// Where a shot of `cannon` (0 left, 1 right) toward `aim` would
+    /// start: the center of its source line, ahead of the cannon at the
+    /// ship's nose, or closer to the ship when a wall is in the way (so a
+    /// point-blank shot still fires). Map cells.
+    pub fn muzzle(&self, cannon: usize, aim: (f32, f32)) -> (f32, f32) {
         let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
-        let Unit { x, y, .. } = self.player;
+        // The cannon, beside the axis, within the ship's body: always free.
+        let ship = Unit { aim: (dx, dy), ..self.player };
+        let (x, y) = ship.along_cannon(cannon, 0.0);
         // The source's back line, one cell behind its center, then lies
-        // within the player's body, which is always free (it fits).
+        // within the ship's body too.
         let steps = (MUZZLE / MUZZLE_STEP) as usize;
         (0..=steps)
             .map(|k| k as f32 * MUZZLE_STEP)
@@ -268,9 +318,10 @@ impl Arena {
     /// d, with w₀ the source's half-width and θ the beam's angle. Near the
     /// player they show the source, far away the beam's angle. They stop at
     /// the first wall and at the map's edge.
-    pub fn beam_guide(&self, aim: (f32, f32), wavelength: f32, length: f32) -> [Vec<(f32, f32)>; 2] {
+    pub fn beam_guide(&self, cannon: usize, aim: (f32, f32), length: f32) -> [Vec<(f32, f32)>; 2] {
+        let wavelength = self.player.cannons[cannon].wavelength;
         let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
-        let (mx, my) = self.muzzle((dx, dy));
+        let (mx, my) = self.muzzle(cannon, (dx, dy));
         let (nx, ny) = (-dy, dx); // across the aim
         // Gaussian taper exp(-(t/a)²) is at half strength at t = a·√ln 2.
         let source_half_width = beam_aperture(wavelength) * std::f32::consts::LN_2.sqrt();
@@ -307,26 +358,10 @@ impl Arena {
             self.player.aim = aim;
         }
         let tick = self.tick();
-        if let Some(wavelength) = input.fire
-            && self.player.ready(tick)
-        {
-            // The burst stays where it was fired while the player moves on
-            // (see the open questions in docs/ROADMAP.md).
-            let wavelength = shot_wavelength(wavelength);
-            let muzzle = self.muzzle(self.player.aim);
-            let x = (muzzle.0.max(0.0) as usize).min(self.width - 1);
-            let y = (muzzle.1.max(0.0) as usize).min(self.height - 1);
-            let burst = Burst {
-                amplitude: BURST_AMPLITUDE * shot_strength(wavelength),
-                cycles: BURST_CYCLES,
-                ..Burst::beam(x + MARGIN, y + MARGIN, wavelength, self.player.aim, beam_aperture(wavelength))
-            };
-            // One burst at a time: the weapon is busy while it emits.
-            self.player.reload = burst.duration();
-            self.player.ready_at = tick + self.player.reload;
-            self.emit(burst);
-            let aim = self.player.aim;
-            events.fired = Some(Shot { at: (x, y), wavelength, aim, duration: burst.duration() });
+        for cannon in 0..self.player.cannons.len() {
+            if input.fire[cannon] && self.player.cannons[cannon].ready(tick) {
+                events.fired.push(self.fire(cannon, tick));
+            }
         }
         self.move_structures();
         self.follow_player();
@@ -473,6 +508,27 @@ impl Arena {
         })
     }
 
+    /// Fires `cannon` at `tick`. The burst stays where it was fired while
+    /// the ship moves on (see the open questions in docs/ROADMAP.md).
+    fn fire(&mut self, cannon: usize, tick: u64) -> Shot {
+        let aim = self.player.aim;
+        let wavelength = self.player.cannons[cannon].wavelength;
+        let muzzle = self.muzzle(cannon, aim);
+        let x = (muzzle.0.max(0.0) as usize).min(self.width - 1);
+        let y = (muzzle.1.max(0.0) as usize).min(self.height - 1);
+        let burst = Burst {
+            amplitude: BURST_AMPLITUDE * shot_strength(wavelength),
+            cycles: BURST_CYCLES,
+            ..Burst::beam(x + MARGIN, y + MARGIN, wavelength, aim, beam_aperture(wavelength))
+        };
+        // One burst at a time per cannon: it is busy while it emits.
+        let c = &mut self.player.cannons[cannon];
+        c.reload = burst.duration();
+        c.ready_at = tick + c.reload;
+        self.emit(burst);
+        Shot { cannon, at: (x, y), wavelength, aim, duration: burst.duration() }
+    }
+
     /// Sends a burst into the field and its spectrum alike: the only way
     /// waves enter the game, so colors stay exact.
     fn emit(&mut self, burst: Burst) {
@@ -545,6 +601,13 @@ mod tests {
         Arena::with_layout(V1_START, &v1())
     }
 
+    /// Sets the left cannon to `wavelength` (tests fire any wavelength,
+    /// not only the cannons' own) and holds its trigger for one tick.
+    fn fire_with(a: &mut Arena, wavelength: f32, aim: (f32, f32)) -> Events {
+        a.player.cannons[0].wavelength = Cannon::new(wavelength, 0.0).wavelength;
+        a.step(Input { fire: [true, false], aim, ..Input::default() })
+    }
+
     /// Whether the walls in `area` are exactly the cells of the standing
     /// structures.
     fn walls_match_structures(a: &Arena, area: Rect) -> bool {
@@ -588,8 +651,7 @@ mod tests {
         // Fire at the L until it breaks: only its own cells are freed.
         let mut broken = false;
         for _ in 0..600 {
-            let fire = Some(10.0);
-            broken |= a.step(Input { fire, aim: (1.0, -0.05), ..Input::default() }).broken.contains(&2);
+            broken |= fire_with(&mut a, 10.0, (1.0, -0.05)).broken.contains(&2);
         }
         assert!(broken, "the L should break");
         assert!(walls_match_structures(&a, (190, 130, 215, 150)));
@@ -605,15 +667,11 @@ mod tests {
         Input { move_dir: dir, ..Input::default() }
     }
 
-    fn firing(wavelength: f32) -> Input {
-        Input { fire: Some(wavelength), ..Input::default() }
-    }
-
     #[test]
     fn shots_go_where_the_player_aims() {
         // Aim up: strong wave above the player, almost nothing below.
         let mut a = Arena::with_layout((160.0, 100.0), &v1());
-        a.step(Input { fire: Some(16.0), aim: (0.0, -1.0), ..Input::default() });
+        fire_with(&mut a, 16.0, (0.0, -1.0));
         let (mut above, mut below) = (0.0f32, 0.0f32);
         for _ in 0..300 {
             a.step(Input::default());
@@ -637,7 +695,7 @@ mod tests {
     /// `player`, aiming `aim`.
     fn shot_energy(player: (f32, f32), aim: (f32, f32), wavelength: f32, ticks: usize) -> f32 {
         let mut a = Arena::with_layout(player, &v1());
-        a.step(Input { fire: Some(wavelength), aim, ..Input::default() });
+        fire_with(&mut a, wavelength, aim);
         for _ in 0..ticks {
             a.step(Input::default());
         }
@@ -664,23 +722,31 @@ mod tests {
     #[test]
     fn muzzle_stays_out_of_walls_and_at_the_tip_in_the_open() {
         let a = v1_arena();
-        let open = a.muzzle((0.0, -1.0));
         let p = *a.player();
-        assert!((open.0 - p.x).abs() < 1e-4 && (p.y - open.1 - MUZZLE).abs() < 1e-4, "{open:?}");
+        // Aiming up, the left cannon is on the left, the right one on the
+        // right, both at the nose.
+        for (cannon, side) in [(0, -CANNON_MOUNTS[0]), (1, -CANNON_MOUNTS[1])] {
+            let open = a.muzzle(cannon, (0.0, -1.0));
+            let at_tip = (open.0 - p.x - side).abs() < 1e-4 && (p.y - open.1 - MUZZLE).abs() < 1e-4;
+            assert!(at_tip, "cannon {cannon}: {open:?}");
+        }
         let a = Arena::with_layout((240.0 - UNIT_RADIUS - 0.05, 55.0), &v1());
         for k in 0..16 {
             let t = k as f32 * std::f32::consts::TAU / 16.0;
-            let (mx, my) = a.muzzle((t.cos(), t.sin()));
-            assert!(!a.is_wall(mx as usize, my as usize), "aim {t}: muzzle ({mx}, {my}) in a wall");
+            for cannon in 0..2 {
+                let (mx, my) = a.muzzle(cannon, (t.cos(), t.sin()));
+                assert!(!a.is_wall(mx as usize, my as usize), "aim {t}: muzzle ({mx}, {my}) in a wall");
+            }
         }
     }
 
     #[test]
     fn beam_guide_follows_the_beam_and_stops_at_walls() {
-        let a = v1_arena();
+        let mut a = v1_arena();
         for wavelength in [8.0, 24.0, 48.0] {
-            let guide = a.beam_guide((1.0, 0.0), wavelength, 30.0);
-            let m = a.muzzle((1.0, 0.0));
+            a.player.cannons[0].wavelength = wavelength;
+            let guide = a.beam_guide(0, (1.0, 0.0), 30.0);
+            let m = a.muzzle(0, (1.0, 0.0));
             let half_width = beam_aperture(wavelength) * std::f32::consts::LN_2.sqrt();
             let spread = (beam_angle_deg(wavelength).to_radians() / 2.0).tan() * near_field_spread(wavelength);
             for (side, edge) in [1.0f32, -1.0].iter().zip(&guide) {
@@ -702,8 +768,8 @@ mod tests {
         // never enters a wall nor leaves the map.
         let a = Arena::with_layout((240.0 - UNIT_RADIUS - 0.05, 55.0), &v1());
         for aim in [(1.0, 0.0), (1.0, 1.0), (0.0, -1.0), (-1.0, -1.0)] {
-            for edge in a.beam_guide(aim, 48.0, 60.0) {
-                for (x, y) in edge {
+            for cannon in 0..2 {
+                for (x, y) in a.beam_guide(cannon, aim, 60.0).into_iter().flatten() {
                     assert!(a.is_open(x, y), "aim {aim:?}: ({x}, {y})");
                 }
             }
@@ -730,9 +796,10 @@ mod tests {
             }
             let axis = peak[150];
             let measured = (0..150).take_while(|&k| peak[150 - k] >= axis / 2.0).count() as f32;
-            let a = v1_arena();
-            let guide = a.beam_guide((1.0, 0.0), wavelength, 30.0);
-            let m = a.muzzle((1.0, 0.0));
+            let mut a = v1_arena();
+            a.player.cannons[0].wavelength = wavelength;
+            let guide = a.beam_guide(0, (1.0, 0.0), 30.0);
+            let m = a.muzzle(0, (1.0, 0.0));
             let shown = (guide[0].last().unwrap().1 - m.1).abs();
             assert!((shown / measured - 1.0).abs() < 0.25, "λ {wavelength}: guide {shown}, measured {measured}");
         }
@@ -743,10 +810,13 @@ mod tests {
         // λ 48 aimed down-right, then λ 8 aimed up-right 300 ticks later.
         let mut a = v1_arena();
         assert_eq!(a.local_wavelength(60, 100), None, "no wave yet");
-        a.step(Input { fire: Some(48.0), aim: (1.0, 0.6), ..Input::default() });
+        fire_with(&mut a, 48.0, (1.0, 0.6));
         for t in 1..420 {
-            let fire = (t == 300).then_some(8.0);
-            a.step(Input { fire, aim: (1.0, -0.6), ..Input::default() });
+            if t == 300 {
+                fire_with(&mut a, 8.0, (1.0, -0.6));
+            } else {
+                a.step(Input { aim: (1.0, -0.6), ..Input::default() });
+            }
         }
         // Lower half: the long wave only, still λ 48.
         let mut checked = 0;
@@ -778,7 +848,7 @@ mod tests {
         // reads its exact wavelength everywhere, echoes off structures
         // included.
         let mut a = v1_arena();
-        a.step(Input { fire: Some(16.0), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, 16.0, (1.0, 0.0));
         for _ in 0..600 {
             a.step(Input::default());
         }
@@ -798,12 +868,16 @@ mod tests {
     #[test]
     fn step_reports_the_shot_it_fires() {
         let mut a = v1_arena();
-        let first = a.step(Input { fire: Some(16.0), ..Input::default() });
-        let fired = first.fired.expect("ready: the shot should fire");
-        assert_eq!((fired.wavelength, fired.duration), (16.0, 96));
-        assert_eq!(fired.at, (51, 100), "from the tip of the cross, in map cells");
-        let held = a.step(Input { fire: Some(16.0), ..Input::default() });
-        assert_eq!(held.fired, None, "reloading: no second shot");
+        let first = fire_with(&mut a, 16.0, (0.0, 0.0));
+        let [fired] = first.fired[..] else { panic!("ready: one shot should fire, not {:?}", first.fired) };
+        assert_eq!((fired.cannon, fired.wavelength, fired.duration), (0, 16.0, 96));
+        assert_eq!(fired.at, (51, 98), "from the ship's nose, left of its axis (aiming right), in map cells");
+        let held = fire_with(&mut a, 16.0, (0.0, 0.0));
+        assert!(held.fired.is_empty(), "reloading: no second shot");
+        // Both at once: one shot per cannon, left first, on either side.
+        let both = v1_arena().step(Input { fire: [true, true], ..Input::default() }).fired;
+        let at: Vec<_> = both.iter().map(|s| (s.cannon, s.at)).collect();
+        assert_eq!(at, [(0, (51, 98)), (1, (51, 101))]);
     }
 
     #[test]
@@ -825,7 +899,7 @@ mod tests {
     /// shooter's side (x < 120) once the shot has bounced back.
     fn hit(target: &Structure, wavelength: f32) -> (f32, f32) {
         let mut a = target_arena(target);
-        a.step(Input { fire: Some(wavelength), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, wavelength, (1.0, 0.0));
         for _ in 0..(6.0 * wavelength) as usize + 520 {
             a.step(Input::default());
         }
@@ -859,7 +933,7 @@ mod tests {
         let strength = crate::tuning::STRUCTURE_STRENGTH;
         let target = Structure::breakable((262, 88, 274, 112), TARGET_COLOR).with_strength(strength);
         let mut a = Arena::with_layout((48.0, 100.0), &[target]);
-        a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
         for _ in 0..900 {
             a.step(Input::default());
         }
@@ -888,7 +962,7 @@ mod tests {
         let mut a = target_arena(&Structure::breakable(TARGET, TARGET_COLOR));
         let mut broken_at = None;
         for t in 0..6000 {
-            let events = a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
+            let events = fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
             if !events.broken.is_empty() {
                 assert_eq!(events.broken, vec![0]);
                 broken_at = Some(t);
@@ -902,7 +976,7 @@ mod tests {
         assert!((y0..y1).all(|y| (x0..x1).all(|x| !a.is_wall(x, y))), "its cells are free");
         // Waves now pass where it stood.
         for _ in 0..400 {
-            a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
+            fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
         }
         assert!((0..SCREEN_HEIGHT).any(|y| a.value(230, y).abs() > 0.01), "waves pass through");
     }
@@ -911,7 +985,7 @@ mod tests {
     fn colors_stay_exact_on_absorbing_skins() {
         // The skin damps the real field and its spectrum alike.
         let mut a = target_arena(&Structure::breakable(TARGET, TARGET_COLOR));
-        a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
         for _ in 0..400 {
             a.step(Input::default());
         }
@@ -1000,7 +1074,7 @@ mod tests {
         let b_rect = (194, 85, 206, 115);
         let pair = [Structure::breakable(a_rect, TARGET_COLOR), Structure::breakable(b_rect, TARGET_COLOR)];
         let mut a = Arena::with_layout((60.0, 100.0), &pair);
-        a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
         for _ in 0..300 {
             a.step(Input::default());
             let mut cells = a.skin_cells.clone();
@@ -1046,7 +1120,7 @@ mod tests {
         let damage = |color: f32| {
             let target = Structure::breakable((250, 85, 262, 115), color).with_strength(1000.0);
             let mut a = Arena::with_layout((48.0, 100.0), &[target]);
-            a.step(Input { fire: Some(color), aim: (1.0, 0.0), ..Input::default() });
+            fire_with(&mut a, color, (1.0, 0.0));
             for _ in 0..1000 {
                 a.step(Input::default());
             }
@@ -1061,7 +1135,7 @@ mod tests {
         let play = || {
             let mut a = Arena::new();
             for t in 0..400u64 {
-                let fire = (t % 100 == 0).then_some(SHOT_LEVELS[(t / 100) as usize % 3]);
+                let fire = [t % 100 < 50, t % 150 < 20];
                 a.step(Input { move_dir: (1.0, 0.3), fire, aim: (1.0, (t as f32 * 0.01).sin()) });
             }
             let damage: Vec<f32> = a.structures().iter().map(|s| s.damage()).collect();
@@ -1073,6 +1147,29 @@ mod tests {
     }
 
     #[test]
+    fn both_cannons_held_break_a_green_structure() {
+        // The user's rule: the left cannon fires blue, the right one red,
+        // and both together blend into green. Held, each fires again as
+        // soon as it has reloaded.
+        let target = Structure::breakable(TARGET, SHOT_LEVELS[1]).with_strength(1000.0);
+        let hold = |fire: [bool; 2]| {
+            let mut a = target_arena(&target);
+            let mut shots = [0; 2];
+            for _ in 0..900 {
+                for shot in a.step(Input { fire, aim: (1.0, 0.0), ..Input::default() }).fired {
+                    shots[shot.cannon] += 1;
+                }
+            }
+            (a.structures()[0].damage(), shots)
+        };
+        let (both, shots) = hold([true, true]);
+        let ((left, _), (right, _)) = (hold([true, false]), hold([false, true]));
+        // Reloads: 60 ticks (λ 10) and 264 (λ 44), so 15 and 4 shots.
+        assert_eq!(shots, [15, 4]);
+        assert!(both > 5.0 * (left + right), "both {both}, left {left}, right {right}");
+    }
+
+    #[test]
     fn overlapping_shots_act_as_their_blend() {
         // The user's rule (ROADMAP, open question 5): a short and a long
         // wave together hurt a structure of a color in between, which
@@ -1080,12 +1177,9 @@ mod tests {
         let target = Structure::breakable(TARGET, 26.0).with_strength(1000.0);
         let alone = |w: f32| hit(&target, w).0;
         let both = {
+            // One shot of each cannon, λ 10 and λ 44, at the same moment.
             let mut a = target_arena(&target);
-            a.player.aim = (1.0, 0.0);
-            a.step(Input { fire: Some(10.0), aim: (1.0, 0.0), ..Input::default() });
-            // A second shooter's beam at λ 44, fired at the same moment.
-            let burst = Burst::beam(63 + MARGIN, 100 + MARGIN, 44.0, (1.0, 0.0), beam_aperture(44.0));
-            a.emit(Burst { amplitude: BURST_AMPLITUDE * shot_strength(44.0), cycles: BURST_CYCLES, ..burst });
+            a.step(Input { fire: [true, true], aim: (1.0, 0.0), ..Input::default() });
             for _ in 0..800 {
                 a.step(Input::default());
             }
@@ -1102,7 +1196,7 @@ mod tests {
         // structure comes first in the list.
         let pair = [Structure::breakable((180, 70, 192, 99), 44.0), Structure::breakable((180, 100, 192, 130), 26.0)];
         let mut a = Arena::with_layout((60.0, 100.0), &pair);
-        a.step(Input { fire: Some(26.0), aim: (1.0, 0.0), ..Input::default() });
+        fire_with(&mut a, 26.0, (1.0, 0.0));
         // Until the wave is there (a wavelength is read at that cell).
         for _ in 0..800 {
             a.step(Input::default());
@@ -1122,7 +1216,7 @@ mod tests {
         let mut a = Arena::with_layout((60.0, 100.0), &layout);
         assert_eq!(a.targets_left(), (1, 1));
         for _ in 0..6000 {
-            if !a.step(Input { fire: Some(TARGET_COLOR), aim: (1.0, 0.0), ..Input::default() }).broken.is_empty() {
+            if !fire_with(&mut a, TARGET_COLOR, (1.0, 0.0)).broken.is_empty() {
                 break;
             }
         }
@@ -1205,23 +1299,33 @@ mod tests {
     #[test]
     fn firing_waits_for_the_reload() {
         let mut a = v1_arena();
-        let reload = a.step(firing(16.0)).fired.unwrap().duration;
+        let reload = fire_with(&mut a, 16.0, (0.0, 0.0)).fired[0].duration;
         assert_eq!(reload, 96);
-        assert!(!a.player().ready(a.tick()));
+        let ready = |a: &Arena| a.player().cannons()[0].ready(a.tick());
+        assert!(!ready(&a));
         for _ in 1..reload {
-            a.step(firing(16.0)); // held trigger: ignored until reloaded
+            fire_with(&mut a, 16.0, (0.0, 0.0)); // held trigger: waits for the reload
             assert!(a.field().bursts().count() <= 1);
         }
-        assert!(a.player().ready(a.tick()));
-        a.step(firing(16.0));
-        assert!(!a.player().ready(a.tick()), "should have fired again");
+        assert!(ready(&a));
+        fire_with(&mut a, 16.0, (0.0, 0.0));
+        assert!(!ready(&a), "held, it fires again as soon as it can");
+    }
+
+    #[test]
+    fn the_cannons_fire_the_outer_levels() {
+        // Left blue, right red: green is their blend, not a cannon.
+        assert_eq!(CANNON_WAVELENGTHS, [SHOT_LEVELS[0], SHOT_LEVELS[2]]);
+        let ship = Unit::new((0.0, 0.0));
+        let fired: Vec<f32> = ship.cannons().iter().map(Cannon::wavelength).collect();
+        assert_eq!(fired, CANNON_WAVELENGTHS, "within the weapon's range, as set");
     }
 
     #[test]
     fn reload_lasts_the_shot_and_wavelength_is_clamped() {
         // Reload = BURST_CYCLES periods = 3 · (λ / speed) = 6λ ticks.
         for (asked, fired) in [(1.0, MIN_WAVELENGTH), (16.0, 16.0), (1000.0, MAX_SHOT_WAVELENGTH)] {
-            let shot = v1_arena().step(firing(asked)).fired.unwrap();
+            let shot = fire_with(&mut v1_arena(), asked, (0.0, 0.0)).fired[0];
             assert_eq!(shot.wavelength, fired, "asked {asked}");
             assert_eq!(shot.duration, (6.0 * fired) as u64, "asked {asked}");
         }
@@ -1262,7 +1366,7 @@ mod tests {
     #[test]
     fn a_shot_reaches_the_structures() {
         let mut a = v1_arena();
-        a.step(firing(16.0));
+        fire_with(&mut a, 16.0, (0.0, 0.0));
         // In front of the middle structure, ~ 207 cells away: at 0.5 cells
         // per tick the front gets there in ~ 420 ticks.
         let mut peak: f32 = 0.0;

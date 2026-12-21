@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The look of what is drawn over the map (aim guide, reload arc) and the
-//! HUD's wording, shared by the game window and the `snapshot` tool.
+//! The look of what is drawn over the map (the ship, aim guides, arrows to
+//! targets) and the HUD's wording, shared by the game window and the
+//! `snapshot` tool.
 
+use sim::arena::{Cannon, UNIT_RADIUS, Unit};
 use sim::footprint::Footprint;
 use sim::structure::Structure;
 use sim::tuning::SHOT_LEVELS;
-use sim::weapon::{beam_angle_deg, frequency_hz};
 
 /// Length of the aim guide, in cells.
 pub const AIM_LENGTH: f32 = 30.0;
-/// Opacity of the aim guide, drawn in the selected shot's color.
+/// Opacity of the aim guides, each drawn in its cannon's color.
 pub const AIM_ALPHA: f32 = 0.6;
-/// The player's cross and the reload arc: white.
-pub const PLAYER: [u8; 4] = [255, 255, 255, 255];
-pub const RELOAD: [u8; 4] = [255, 255, 255, 255];
-/// Dark outline under the aim guide and the reload arc, at this opacity:
+/// The player's ship: its hull, near-white.
+pub const PLAYER: [u8; 4] = [235, 235, 240, 255];
+/// A cannon's barrel while it reloads: dark, filling up with its color.
+pub const BARREL: [u8; 4] = [40, 40, 50, 255];
+/// Dark outline under the aim guides and around the ship, at this opacity:
 /// readable over any wave.
 pub const OUTLINE: [u8; 4] = [0, 0, 0, 255];
 pub const OUTLINE_ALPHA: f32 = 0.7;
-/// Radius of the reload arc around the player, in player radii.
-pub const RELOAD_RADIUS: f32 = 1.6;
 
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
@@ -73,19 +73,77 @@ pub fn structure_shake(s: &Structure, tick: u64) -> (f32, f32) {
     (amount * (t * 1.7).sin(), amount * (t * 2.3).cos())
 }
 
-/// The selected shot as the HUD describes it: its level (high, middle or
-/// low frequency, if it is one of the three), wavelength, frequency, beam.
-pub fn shot_summary(wavelength: f32) -> String {
-    let level = SHOT_LEVELS
+/// The ship as drawn, in map cells: a hull pointing where it aims, and a
+/// cannon on each side.
+pub struct ShipLook {
+    /// The hull: nose, then the two rear corners.
+    pub hull: [(f32, f32); 3],
+    /// Left, right.
+    pub cannons: [CannonLook; 2],
+}
+
+/// A cannon as drawn: a barrel along the aim, filled with its color as it
+/// reloads (full when ready).
+pub struct CannonLook {
+    /// The barrel's back end.
+    pub from: (f32, f32),
+    /// Its front end.
+    pub to: (f32, f32),
+    /// The color of the waves it fires.
+    pub color: [u8; 4],
+    /// Share of the barrel filled with its color: 1 when ready.
+    pub loaded: f32,
+}
+
+/// Width of a barrel, in cells.
+pub const BARREL_WIDTH: f32 = 0.8;
+
+/// How the player's ship looks at `tick`.
+pub fn ship_look(p: &Unit, tick: u64) -> ShipLook {
+    let r = UNIT_RADIUS;
+    // The nose reaches past the barrels, so the way it points shows.
+    let hull = [p.along(1.9 * r, 0.0), p.along(-r, 1.1 * r), p.along(-r, -1.1 * r)];
+    // Each barrel on its cannon's line: where its shots start from.
+    let cannons = std::array::from_fn(|k| {
+        let cannon = &p.cannons()[k];
+        CannonLook {
+            from: p.along_cannon(k, -0.5 * r),
+            to: p.along_cannon(k, r),
+            color: crate::colors::shot_color(cannon.wavelength()),
+            loaded: 1.0 - cannon.reload_left(tick),
+        }
+    });
+    ShipLook { hull, cannons }
+}
+
+/// A cannon's state as the HUD says it: its color, and ready or
+/// reloading (its barrel shows how far along).
+pub fn cannon_status(cannon: &Cannon, tick: u64) -> String {
+    let name = color_name(cannon.wavelength());
+    format!("{name} {}", if cannon.ready(tick) { "ready" } else { "reloading" })
+}
+
+/// The level a set of held triggers fires, as an index into
+/// `SHOT_LEVELS`: one cannon, its own; both, the blend of their two levels
+/// (the one in between); none, `None`.
+pub fn level_fired(cannons: &[Cannon], held: &[bool]) -> Option<usize> {
+    let levels: Vec<usize> = cannons
         .iter()
-        .position(|&l| l == wavelength)
-        .map_or("", |k| ["high freq (blue): ", "middle freq (green): ", "low freq (red): "][k]);
-    format!(
-        "{level}wavelength {:.0} cells, {:.1} Hz, beam {:.0} deg",
-        wavelength,
-        frequency_hz(wavelength),
-        beam_angle_deg(wavelength)
-    )
+        .zip(held)
+        .filter(|(_, h)| **h)
+        .filter_map(|(c, _)| SHOT_LEVELS.iter().position(|&l| l == c.wavelength()))
+        .collect();
+    match levels[..] {
+        [] => None,
+        [one] => Some(one),
+        _ => Some(levels.iter().sum::<usize>() / levels.len()),
+    }
+}
+
+/// The color a shot of this wavelength shows, by name, if it is one of the
+/// three levels.
+fn color_name(wavelength: f32) -> &'static str {
+    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| ["blue", "green", "red"][k])
 }
 
 /// Color of the aim lines for a wavelength: the shot's color, lightened so
@@ -169,6 +227,16 @@ pub fn target_arrow(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim::arena::Arena;
+
+    #[test]
+    fn held_triggers_fire_their_level_or_the_one_between() {
+        let cannons = *Arena::new().player().cannons();
+        assert_eq!(level_fired(&cannons, &[false, false]), None);
+        assert_eq!(level_fired(&cannons, &[true, false]), Some(0), "left: blue");
+        assert_eq!(level_fired(&cannons, &[false, true]), Some(2), "right: red");
+        assert_eq!(level_fired(&cannons, &[true, true]), Some(1), "both: green");
+    }
 
     #[test]
     fn arrows_point_from_the_player_to_targets_out_of_view() {

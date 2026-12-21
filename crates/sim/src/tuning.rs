@@ -34,6 +34,15 @@ pub const WAVE_REACH: f32 = 0.5;
 /// Velocity damping per tick at the far edge of that ramp.
 pub const WAVE_REACH_DAMPING: f32 = 0.08;
 
+/// The ship's two cannons, left and right of its aim: the wavelength each
+/// fires, in cells. The left one fires the high level (blue), the right
+/// one the low level (red); both together blend into the middle (green),
+/// by superposition (see `Spectrum`).
+pub const CANNON_WAVELENGTHS: [f32; 2] = [SHOT_LEVELS[0], SHOT_LEVELS[2]];
+/// Where each cannon sits: how far left of the ship's axis, in cells
+/// (negative: to the right).
+pub const CANNON_MOUNTS: [f32; 2] = [1.5, -1.5];
+
 /// Unit speed in cells per tick (0.45: about 81 cells a second, 4 s to
 /// cross a screen): still below the wave speed (0.5), so a burst always
 /// outruns its shooter, if only just. Inertia will come later.

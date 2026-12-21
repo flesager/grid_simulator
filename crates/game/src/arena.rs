@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Game mode: a player, drawn as a cross, moves on the map and fires wave
-//! bursts at the selected wavelength.
+//! Game mode: the player's ship moves on the map and fires wave bursts
+//! from its two cannons.
 
 use game::colors;
-use game::hud::{self, AIM_ALPHA, AIM_LENGTH, OUTLINE_ALPHA, RELOAD_RADIUS, shot_summary};
+use game::hud::{self, AIM_ALPHA, AIM_LENGTH, BARREL_WIDTH, OUTLINE_ALPHA};
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
-use sim::arena::{Arena, Input, UNIT_RADIUS};
+use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
 use sim::map::Map;
+use sim::tuning::SHOT_LEVELS;
 
-use crate::controls::{Aim, Commands, Controls, Level};
+use crate::controls::{Aim, Commands, Controls};
 use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
-const RELOAD: Color = rgba(hud::RELOAD, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
 
 /// A shared color, at an opacity.
@@ -31,15 +31,14 @@ pub struct ArenaView {
     arena: Arena,
     grid: GridImage,
     controls: Controls,
-    /// The level fired last (middle before any shot): the aim guide and
-    /// the HUD show it.
-    level: Level,
+    /// The cannons' triggers held this frame (left, right): the HUD shows
+    /// them.
+    triggers: [bool; 2],
+    /// Triggers pressed since the last tick, kept until a tick sees them
+    /// so that a click is never lost on a frame that runs no tick.
+    pressed: [bool; 2],
     paused: bool,
     clock: FixedStep,
-    /// A level to fire, requested this frame, kept until a tick consumes
-    /// it so a click is never lost on a frame that runs no tick. Ignored
-    /// while the weapon reloads.
-    fire_requested: Option<Level>,
     /// Structures that just broke, shown as a fading flash for a moment.
     debris: Vec<Debris>,
 }
@@ -67,11 +66,11 @@ impl ArenaView {
             map,
             grid: GridImage::default(),
             arena,
-            controls: Controls::default(),
-            level: Level::Middle,
+            controls: Controls,
+            triggers: [false; 2],
+            pressed: [false; 2],
             paused: false,
             clock: FixedStep::default(),
-            fire_requested: None,
             debris: Vec::new(),
         }
     }
@@ -87,7 +86,7 @@ impl ArenaView {
         self.apply(&commands);
         let layout = self.layout();
         let aim = self.aim(&layout, commands.aim);
-        self.update(commands.move_dir, aim);
+        self.update(commands.move_dir, aim, commands.fire);
         self.draw(&layout, aim);
         true
     }
@@ -98,41 +97,32 @@ impl ArenaView {
         Layout::following((self.arena.width(), self.arena.height()), (p.x, p.y))
     }
 
-    /// Pause, restart and fire requests.
+    /// Pause, restart and the triggers.
     fn apply(&mut self, commands: &Commands) {
         if commands.pause {
             self.paused = !self.paused;
-            // A shot asked for just before the pause is dropped, not kept
-            // for the resume.
-            self.fire_requested = None;
+            // A press just before the pause is dropped, not kept for the
+            // resume.
+            self.pressed = [false; 2];
         }
         if commands.restart {
             // A new game: nothing of the old one carries over.
             self.arena = Arena::from_map(&self.map);
             self.debris.clear();
-            self.level = Level::Middle;
-            self.fire_requested = None;
+            self.pressed = [false; 2];
             self.paused = false;
         }
-        if let Some(level) = commands.fire
-            && !self.paused
-        {
-            self.fire_requested = Some(level);
+        if !self.paused {
+            self.triggers = commands.fire;
+            self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
         }
     }
 
-    /// Wavelength of the level fired last, in cells.
-    fn wavelength(&self) -> f32 {
-        self.level.wavelength()
-    }
-
-    fn update(&mut self, move_dir: (f32, f32), aim: (f32, f32)) {
+    fn update(&mut self, move_dir: (f32, f32), aim: (f32, f32), held: [bool; 2]) {
         for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
-            let fire = self.fire_requested.take().map(Level::wavelength);
+            let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
+            self.pressed = [false; 2];
             let events = self.arena.step(Input { move_dir, fire, aim });
-            if let Some(level) = events.fired.and_then(|shot| Level::of(shot.wavelength)) {
-                self.level = level;
-            }
             let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for i in events.broken {
@@ -166,50 +156,57 @@ impl ArenaView {
         self.draw_structures(layout);
         self.draw_debris(layout);
 
-        // The player: a cross filling its body, with an arc around it while
-        // reloading.
-        let p = self.arena.player();
-        let c = layout.grid_to_screen((p.x, p.y));
-        let arm = layout.cell * UNIT_RADIUS;
-        let thickness = (layout.cell * 0.6).max(2.0);
-        draw_line(c.x - arm, c.y - arm, c.x + arm, c.y + arm, thickness, PLAYER);
-        draw_line(c.x - arm, c.y + arm, c.x + arm, c.y - arm, thickness, PLAYER);
-        // Aim guide: the edges of the beam of the level fired last,
-        // following the mouse even while paused.
-        let shot = hud::aim_color(self.wavelength());
-        let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
-        for edge in self.arena.beam_guide(aim, self.wavelength(), AIM_LENGTH) {
-            for pair in edge.windows(2) {
-                let (start, end) = (layout.grid_to_screen(pair[0]), layout.grid_to_screen(pair[1]));
-                draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
-                draw_line(start.x, start.y, end.x, end.y, 1.5, shot_color);
+        // The ship, and the edges of the beams of the cannons firing (of
+        // both while none fires), following the mouse even while paused.
+        let shown = if self.triggers.contains(&true) { self.triggers } else { [true; 2] };
+        for cannon in (0..shown.len()).filter(|&k| shown[k]) {
+            let shot = hud::aim_color(self.arena.player().cannons()[cannon].wavelength());
+            let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
+            for edge in self.arena.beam_guide(cannon, aim, AIM_LENGTH) {
+                for pair in edge.windows(2) {
+                    let (start, end) = (layout.grid_to_screen(pair[0]), layout.grid_to_screen(pair[1]));
+                    draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
+                    draw_line(start.x, start.y, end.x, end.y, 1.5, shot_color);
+                }
             }
         }
-        let reload = p.reload_left(self.arena.tick());
-        if reload > 0.0 {
-            let radius = arm * RELOAD_RADIUS;
-            draw_arc(c.x, c.y, 48, radius - 1.0, -90.0, 4.0, 360.0 * reload, OUTLINE);
-            draw_arc(c.x, c.y, 48, radius, -90.0, 2.0, 360.0 * reload, RELOAD);
-        }
+        self.draw_ship(layout);
 
         // Whatever was drawn past the view's edges goes under the frame.
         layout.mask_outside(BACKGROUND);
         self.draw_target_arrows(layout);
 
         let (left, total) = self.arena.targets_left();
+        let [left_cannon, right_cannon] =
+            self.arena.player().cannons().map(|c| hud::cannon_status(&c, self.arena.tick()));
         // Kept short enough to end before the level scale on the right.
         let status = format!(
-            "{}{}  |  {}  |  targets {left}/{total}  |  {} fps",
+            "{}left cannon {left_cannon}  |  right cannon {right_cannon}  |  targets {left}/{total}  |  {} fps",
             if self.paused { "PAUSED  |  " } else { "" },
-            shot_summary(self.wavelength()),
-            if p.ready(self.arena.tick()) { "ready" } else { "reloading" },
             get_fps(),
         );
-        let help = "ZQSD/WASD/arrows move  mouse aim  buttons fire (see right, or keys 1-3)  \
+        let help = "ZQSD/WASD/arrows move  mouse aim  hold buttons to fire (see right, or keys 1-3)  \
                     P pause  R restart  Esc quit";
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
+    }
+
+    /// The player's ship: its hull, and a cannon on each side whose barrel
+    /// fills with its color as it reloads.
+    fn draw_ship(&self, layout: &Layout) {
+        let look = hud::ship_look(self.arena.player(), self.arena.tick());
+        let [nose, rear_left, rear_right] = look.hull.map(|p| layout.grid_to_screen(p));
+        draw_triangle(nose, rear_left, rear_right, PLAYER);
+        draw_triangle_lines(nose, rear_left, rear_right, 2.0, OUTLINE);
+        let width = (BARREL_WIDTH * layout.cell).max(3.0);
+        for cannon in &look.cannons {
+            let (from, to) = (layout.grid_to_screen(cannon.from), layout.grid_to_screen(cannon.to));
+            draw_line(from.x, from.y, to.x, to.y, width + 2.0, OUTLINE);
+            draw_line(from.x, from.y, to.x, to.y, width, rgba(hud::BARREL, 1.0));
+            let filled = from + (to - from) * cannon.loaded;
+            draw_line(from.x, from.y, filled.x, filled.y, width, rgba(cannon.color, 1.0));
+        }
     }
 
     /// Structures over the grid: their color, its strength bar showing damage, and a
@@ -262,18 +259,21 @@ impl ArenaView {
         }
     }
 
-    /// The three levels' colors, high frequency on the left, with a frame
-    /// around the selected one: the key to the waves' colors.
+    /// The three levels' colors, high frequency on the left, with what
+    /// fires each and a frame around the one firing: the key to the waves'
+    /// colors.
     fn draw_wavelength_scale(&self, x: f32, y: f32) {
-        let width = SCALE_WIDTH / Level::ALL.len() as f32;
-        // The button that fires each level, under its color.
-        for (k, level) in Level::ALL.into_iter().enumerate() {
+        let width = SCALE_WIDTH / SHOT_LEVELS.len() as f32;
+        // What fires each level, under its color; framed while it fires.
+        let inputs = ["left", "both/mid", "right"];
+        let firing = hud::level_fired(self.arena.player().cannons(), &self.triggers);
+        for (k, &wavelength) in SHOT_LEVELS.iter().enumerate() {
             let left = x + k as f32 * width;
-            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(level.wavelength()), 1.0));
-            if level == self.level {
+            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(wavelength), 1.0));
+            if firing == Some(k) {
                 draw_rectangle_lines(left - 2.0, y - 3.0, width + 2.0, 18.0, 2.0, WHITE);
             }
-            draw_text(level.button(), left, y + 30.0, 14.0, GRAY);
+            draw_text(inputs[k], left, y + 30.0, 14.0, GRAY);
         }
         draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
         draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);

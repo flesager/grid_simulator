@@ -11,7 +11,7 @@ cargo run --release                     # the game's map, maps/first.map
 cargo run --release -- maps/my_map.map  # any map drawn as text
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
-cargo run --release --bin snapshot -- shot.png --ticks 300 --wavelength 24 [--view] [--map FILE]
+cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE]
 ```
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -22,10 +22,10 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 |---|---|
 | ZQSD / WASD / arrows | Move |
 | Mouse | Aim (the lines show the beam's width) |
-| Left mouse button | Fire the high level (blue, wavelength 10 cells) |
-| Middle button (wheel click), or left + right together | Fire the middle level (green, 24) |
-| Right mouse button | Fire the low level (red, 44) |
-| 1 – 3 | Fire the high, middle or low level from the keyboard |
+| Left mouse button (hold) | The left cannon fires the high level (blue, wavelength 10 cells), continuously |
+| Right mouse button (hold) | The right cannon fires the low level (red, 44), continuously |
+| Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
+| 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
 | R | Restart |
 | Esc | Quit |
@@ -61,15 +61,21 @@ at that character patrol DX, DY characters away and back. See
 `crates/sim/src/map_text.rs` for the details. A mistake in a map is
 reported with its line.
 
+The player flies a ship with two cannons, one on each side of its aim:
+blue on the left, red on the right. Each reloads on its own (its barrel
+fills with its color), and a held button fires again as soon as it can.
+There is no green cannon: green comes from both together, where the two
+waves overlap (see "superposition" below).
+
 Match a structure's color with your shot's (the HUD scale shows the three
-levels, the button for each, and frames the one fired last). A larger
+levels, what fires each, and frames the one firing). A larger
 structure is stronger: its strength grows with its area. Arrows at the
 edge of the view point to the targets out of view, in their color. Every
 balance value is in `crates/sim/src/tuning.rs`.
 
 Waves are colored by frequency: blue, green or red at the three levels,
 blended where waves of different levels overlap; brightness shows their
-strength. The aim lines show the beam of the level fired last. A palette
+strength. The aim lines show each cannon's beam, in its color. A palette
 readable with color blindness is kept in `crates/game/src/colors.rs`, to
 become an option.
 

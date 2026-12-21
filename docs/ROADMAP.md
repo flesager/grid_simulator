@@ -112,8 +112,9 @@ change color); a single place where waves are emitted.
   - `apply_skins` is serial; with many breakable structures on screen
     (V4) a dense scratch grid would halve its cost.
 - Noted by the reviews, to do later:
-  - the three levels as a rule of the simulation (today only the game's
-    controls enforce them; needed when units and enemies fire);
+  - the three levels as a rule of the simulation: the ship's two cannons
+    are now fixed in it (blue and red, green their blend); other units
+    (V3) and enemies (V4) will need their own cannon sets;
   - green looks brighter than blue and red at the same strength;
   - structure errors (color, strength out of range) reported by
     `Map::check` instead of a panic (map errors now name structures by
@@ -150,6 +151,47 @@ change color); a single place where waves are emitted.
   one place on the edge (their arrows overlap).
 - The view glides: it follows the player continuously, not cell by cell
   (`map::camera`; the waves still live around the view rounded to cells).
+
+### Since V2: a ship with two cannons (user's decisions)
+
+- The player is a ship with two cannons, left and right of its aim
+  (`CANNON_MOUNTS`): the left one fires blue (λ 10), the right one red
+  (λ 44) (`CANNON_WAVELENGTHS`). Each reloads on its own. A button fires
+  its cannon at once (no more 60 ms wait), and a held button fires again
+  as soon as the cannon has reloaded: continuous fire.
+- Green is the sum of the two: both buttons (or the middle one, or key 2)
+  hold both triggers, and where the blue and red waves overlap, a
+  structure absorbs their blend (`Spectrum`). Measured from about 120
+  cells, holding for 10 s, damage per unit of strength:
+
+  | Target | Its own cannon | Both cannons |
+  |---|---|---|
+  | blue | 13.9 | 14.7 |
+  | green | (no green cannon; one old green shot every reload: 6.0) | 11.9 |
+  | red | 1.7 | 0.1 |
+
+  So both cannons break green targets well; they do not hurt blue ones
+  more than blue alone, and they ruin red (the blue waves pull the blend
+  away from red). Red is weak: 8 times slower than blue on its own color
+  (its reload is 4 times longer, its waves weaker). To tune by playing.
+- The ship is drawn as a hull pointing where it aims, each barrel filling
+  with its color as it reloads; the beam edges of the cannons firing are
+  shown (of both while none fires). Where each cannon sits is set once,
+  in the simulation (`CANNON_MOUNTS`), and the drawing follows it.
+- Balance questions from the review, for the user (to settle by
+  playing):
+  - Holding both is never worse than the left button alone, even on blue
+    targets (1 to 6% better), so the only rule left is "red: right button
+    only, anything else: both". Should firing both cost something (for
+    example a longer reload, or weaker shots, while both fire)?
+  - Red is the weak color: 3 times slower than blue on the map, 8 times in
+    the open. Stronger red shots would also make green (both) stronger,
+    since the blend counts both cannons' energy; giving red structures
+    less strength would not. Green, with both, is now the fastest color.
+  - Holding both on a red target ruins it (the ring never breaks), and the
+    screen does not say why. A hint, or accept it as something to learn?
+- The chord window, the middle level as a shot of its own, and the level
+  "fired last" are gone.
 
 ### V3: a squad on a larger map
 
@@ -195,8 +237,8 @@ Raised by the V1 review; to settle before or during V2.
    decision): accepted as a mechanic. A structure absorbs according to the
    blend of the waves reaching it, so a short and a long wave together can
    hurt a structure of a color in between that neither hurts alone. Since
-   the three levels, every structure has one of the three colors, so this
-   matters less.
+   the two-cannon ship, this is how green is made: it is the core of the
+   firing rule.
 
 6. **Balance points to settle by playing** (from the V2 review):
    - Firing 2 to 6 cells shorter than a structure's color did a little
@@ -207,9 +249,8 @@ Raised by the V1 review; to settle before or during V2.
      the open (low frequencies are weaker and reload slower). Give
      low-frequency structures less strength (`with_strength`), or accept
      it.
-   - With a single player, overlapping frequencies (question 5) never
-     happen: the weapon is busy while a shot lasts. They will with
-     several units (V3).
+   - Overlapping frequencies (question 5) now happen all the time: the
+     ship's two cannons fire together (see "a ship with two cannons").
 
 ## How we work
 
@@ -233,7 +274,7 @@ designer proposes ideas for the next one, and the user picks.
 - **Rules and physics**: unit tests in `crates/sim` (`cargo test`). The
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
-  [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] [--move DX,DY]
+  [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
   [--aim DX,DY] [--view] [--map FILE]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from

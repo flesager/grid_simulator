@@ -3,8 +3,8 @@
 //! the beam is at each, and what a frequency is in hertz. Game rules,
 //! shared by the simulation and every display.
 
+use crate::MIN_WAVELENGTH;
 use crate::tuning::LOW_FREQUENCY_STRENGTH;
-use crate::{MIN_WAVELENGTH, SPEED, TICKS_PER_SECOND};
 
 /// Longest wavelength the weapon can fire, in cells. The shortest is
 /// `MIN_WAVELENGTH`, the finest the grid resolves.
@@ -26,12 +26,6 @@ const BEAM_RATIOS: [(f32, f32); 5] = [(8.0, 0.534), (16.0, 1.347), (24.0, 1.988)
 /// the weapon's range.
 pub fn shot_wavelength(wavelength: f32) -> f32 {
     wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH)
-}
-
-/// Frequency of a wavelength (cells) as the player experiences it, in
-/// oscillations per second.
-pub fn frequency_hz(wavelength: f32) -> f32 {
-    TICKS_PER_SECOND as f32 * SPEED / wavelength
 }
 
 /// Where along the weapon's range a wavelength is: 0 at `MIN_WAVELENGTH`,
@@ -96,9 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn frequencies_follow_the_game_rate() {
-        // λ 16 cells at 0.5 cells per tick: a 32-tick period, 180/32 Hz.
-        assert_eq!(frequency_hz(16.0), 5.625);
+    fn shots_stay_within_the_weapons_range() {
         assert_eq!(shot_wavelength(1.0), MIN_WAVELENGTH);
         assert_eq!(shot_wavelength(1000.0), MAX_SHOT_WAVELENGTH);
     }

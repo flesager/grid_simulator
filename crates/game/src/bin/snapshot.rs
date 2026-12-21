@@ -6,13 +6,16 @@
 //! cargo run --release --bin snapshot -- OUT.png [options]
 //!
 //!   --ticks N           ticks to simulate (default 300; 180 ticks = 1 s)
-//!   --wavelength L      wavelength of the shots, in cells (default 24, the
-//!                       middle level)
-//!   --fire-at SHOT[,SHOT...]  when the trigger is pressed (default 0). A
-//!                       shot is T (tick), T:L (and its wavelength) or
-//!                       T:L:DX:DY (and its aim, kept afterwards);
-//!                       a press during a reload is lost, as in the game
-//!   --no-fire           do not fire at all
+//!   --fire-at SHOT[,SHOT...]  when triggers are pressed (default, without
+//!                       --hold: both cannons at tick 0). A shot is T
+//!                       (tick: both cannons), T:C (C = left, right or
+//!                       both) or T:C:DX:DY (and its aim, kept
+//!                       afterwards); shots at the same tick add up; a
+//!                       press on a reloading cannon is lost, as in the game
+//!   --hold C            hold C's triggers (left, right or both) the whole
+//!                       time: continuous fire
+//!   --no-fire           do not press any trigger (not with --fire-at or
+//!                       --hold)
 //!   --move DX,DY        hold this movement direction the whole time
 //!   --aim DX,DY         aim in this direction (default 1,0: to the right)
 //!   --scale S           pixels per cell in the PNG, 1 to 8 (default 3)
@@ -23,24 +26,23 @@
 
 use std::process::ExitCode;
 
-use game::hud::{AIM_ALPHA, AIM_LENGTH, OUTLINE, OUTLINE_ALPHA, PLAYER, RELOAD, RELOAD_RADIUS, shot_summary};
+use game::hud::{AIM_ALPHA, AIM_LENGTH, BARREL, BARREL_WIDTH, OUTLINE, OUTLINE_ALPHA, PLAYER};
 use game::{colors, hud};
 use macroquad::texture::Image;
-use sim::arena::{Arena, Input, UNIT_RADIUS};
+use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
-use sim::tuning::SHOT_LEVELS;
-use sim::weapon::shot_wavelength;
 
 const MAX_SCALE: usize = 8;
-const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--wavelength L] [--fire-at T[:L[:DX:DY]],...] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE]";
+const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE]   (C: left, right or both)";
 
 struct Options {
     out: String,
     ticks: u64,
-    wavelength: f32,
     fire_at: Vec<Shot>,
+    /// Triggers held the whole time (left, right).
+    hold: [bool; 2],
     move_dir: (f32, f32),
     aim: (f32, f32),
     scale: usize,
@@ -50,24 +52,34 @@ struct Options {
     map: Option<String>,
 }
 
-/// A scripted press of the trigger.
+/// A scripted press of triggers.
 #[derive(Clone, Copy)]
 struct Shot {
     tick: u64,
-    /// Overrides `--wavelength` for this shot.
-    wavelength: Option<f32>,
+    /// The cannons' triggers pressed (left, right).
+    cannons: [bool; 2],
     /// Aim from this shot on.
     aim: Option<(f32, f32)>,
 }
 
-/// Parses "T", "T:L" or "T:L:DX:DY".
+/// Parses "left", "right" or "both" into the triggers they press.
+fn cannons(v: &str) -> Option<[bool; 2]> {
+    match v.trim() {
+        "left" => Some([true, false]),
+        "right" => Some([false, true]),
+        "both" => Some([true, true]),
+        _ => None,
+    }
+}
+
+/// Parses "T", "T:C" or "T:C:DX:DY".
 fn shot(v: &str) -> Option<Shot> {
     let parts: Vec<&str> = v.split(':').collect();
     let number = |s: &str| s.trim().parse::<f32>().ok().filter(|x| x.is_finite());
     let tick = parts.first()?.trim().parse().ok()?;
-    let wavelength = match parts.get(1) {
-        Some(l) => Some(number(l).filter(|&l| l > 0.0)?),
-        None => None,
+    let which = match parts.get(1) {
+        Some(c) => cannons(c)?,
+        None => [true, true],
     };
     let aim = match parts.len() {
         1 | 2 => None,
@@ -77,7 +89,7 @@ fn shot(v: &str) -> Option<Shot> {
     if parts.len() == 4 && aim.is_none() {
         return None;
     }
-    Some(Shot { tick, wavelength, aim })
+    Some(Shot { tick, cannons: which, aim })
 }
 
 /// Parses "DX,DY" into two finite numbers.
@@ -91,30 +103,31 @@ fn parse(args: &[String]) -> Result<Options, String> {
     let mut opts = Options {
         out: String::new(),
         ticks: 300,
-        wavelength: SHOT_LEVELS[1],
-        fire_at: vec![Shot { tick: 0, wavelength: None, aim: None }],
+        fire_at: Vec::new(),
+        hold: [false; 2],
         move_dir: (0.0, 0.0),
         aim: (1.0, 0.0),
         scale: 3,
         view: false,
         map: None,
     };
+    let (mut fire_at, mut no_fire) = (None, false);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
         let bad = |name: &str| format!("bad value for {name}");
         match arg.as_str() {
             "--ticks" => opts.ticks = value("--ticks")?.parse().map_err(|_| bad("--ticks"))?,
-            "--wavelength" => opts.wavelength = value("--wavelength")?.parse().map_err(|_| bad("--wavelength"))?,
+            "--hold" => opts.hold = cannons(&value("--hold")?).ok_or(bad("--hold"))?,
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
-            "--no-fire" => opts.fire_at.clear(),
+            "--no-fire" => no_fire = true,
             "--fire-at" => {
                 let list = value("--fire-at")?;
-                opts.fire_at = list.split(',').map(|t| shot(t).ok_or(bad("--fire-at"))).collect::<Result<_, _>>()?;
-                opts.fire_at.sort_by_key(|s| s.tick);
-                opts.fire_at.dedup_by_key(|s| s.tick);
+                let shots: Vec<Shot> =
+                    list.split(',').map(|t| shot(t).ok_or(bad("--fire-at"))).collect::<Result<_, _>>()?;
+                fire_at = Some(shots);
             }
             "--move" => opts.move_dir = pair(&value("--move")?).ok_or(bad("--move"))?,
             "--aim" => opts.aim = pair(&value("--aim")?).filter(|&(x, y)| x != 0.0 || y != 0.0).ok_or(bad("--aim"))?,
@@ -126,11 +139,16 @@ fn parse(args: &[String]) -> Result<Options, String> {
     if opts.out.is_empty() {
         return Err("missing output path".into());
     }
+    let held = opts.hold.contains(&true);
+    if no_fire && (held || fire_at.is_some()) {
+        return Err("--no-fire goes with neither --fire-at nor --hold".into());
+    }
+    // Without a script, one shot of both cannons at the start, unless a
+    // trigger is held or no fire is asked for.
+    let default = (!no_fire && !held).then_some(Shot { tick: 0, cannons: [true, true], aim: None });
+    opts.fire_at = fire_at.unwrap_or_else(|| default.into_iter().collect());
     if !(1..=MAX_SCALE).contains(&opts.scale) {
         return Err(format!("--scale must be between 1 and {MAX_SCALE}"));
-    }
-    if !opts.wavelength.is_finite() || opts.wavelength <= 0.0 {
-        return Err("--wavelength must be a positive number".into());
     }
     Ok(opts)
 }
@@ -168,20 +186,24 @@ fn draw_target_arrows(canvas: &mut Canvas, arena: &Arena, s: usize, origin: (usi
     for st in arena.structures().iter().filter(|st| st.is_breakable() && !st.is_broken()) {
         let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), st.bounds()) else { continue };
         let corners = arrow.corners().map(|(x, y)| ((x - corner.0) * s as f32, (y - corner.1) * s as f32));
-        // Inside the triangle: on the same side of its three edges.
-        let edge = |a: (f32, f32), b: (f32, f32), p: (f32, f32)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
-        let color = colors::structure_color(st);
-        let (xs, ys) = (corners.map(|c| c.0), corners.map(|c| c.1));
-        let (left, right) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
-        let (top, bottom) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
-        for y in top.floor() as i64..=bottom.ceil() as i64 {
-            for x in left.floor() as i64..=right.ceil() as i64 {
-                let p = (x as f32 + 0.5, y as f32 + 0.5);
-                let sides =
-                    [edge(corners[0], corners[1], p), edge(corners[1], corners[2], p), edge(corners[2], corners[0], p)];
-                if sides.iter().all(|&v| v >= 0.0) || sides.iter().all(|&v| v <= 0.0) {
-                    canvas.put(x, y, color);
-                }
+        fill_triangle(canvas, corners, colors::structure_color(st));
+    }
+}
+
+/// Fills a triangle given in canvas pixels.
+fn fill_triangle(canvas: &mut Canvas, corners: [(f32, f32); 3], color: [u8; 4]) {
+    // Inside the triangle: on the same side of its three edges.
+    let edge = |a: (f32, f32), b: (f32, f32), p: (f32, f32)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+    let (xs, ys) = (corners.map(|c| c.0), corners.map(|c| c.1));
+    let (left, right) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
+    let (top, bottom) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
+    for y in top.floor() as i64..=bottom.ceil() as i64 {
+        for x in left.floor() as i64..=right.ceil() as i64 {
+            let p = (x as f32 + 0.5, y as f32 + 0.5);
+            let sides =
+                [edge(corners[0], corners[1], p), edge(corners[1], corners[2], p), edge(corners[2], corners[0], p)];
+            if sides.iter().all(|&v| v >= 0.0) || sides.iter().all(|&v| v <= 0.0) {
+                canvas.put(x, y, color);
             }
         }
     }
@@ -189,7 +211,7 @@ fn draw_target_arrows(canvas: &mut Canvas, arena: &Arena, s: usize, origin: (usi
 
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
-fn render(arena: &Arena, s: usize, wavelength: f32, origin: (usize, usize), size: (usize, usize)) -> Canvas {
+fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize), guides: [bool; 2]) -> Canvas {
     let (w, h) = (size.0 * s, size.1 * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
     // Map cells (continuous) to canvas pixels.
@@ -244,54 +266,51 @@ fn render(arena: &Arena, s: usize, wavelength: f32, origin: (usize, usize), size
             });
         }
     }
-    // The player's cross, as in the game: it fills the player's body.
-    let p = arena.player();
-    let (cross_x, cross_y) = (px(p.x), py(p.y));
-    let arm = UNIT_RADIUS * s as f32;
-    let thickness = (s as i64 / 2).max(1);
-    for d in -(arm as i64)..=arm as i64 {
-        for t in 0..thickness {
-            canvas.put(cross_x + d + t, cross_y + d, PLAYER);
-            canvas.put(cross_x + d + t, cross_y - d, PLAYER);
+    // Aim guides: the edges of the beams of the cannons in `guides`, as in
+    // the game. Each pixel is blended once, however many samples land on
+    // it.
+    for cannon in (0..guides.len()).filter(|&k| guides[k]) {
+        let mut guide = std::collections::BTreeSet::new();
+        let segments = arena
+            .beam_guide(cannon, arena.player().aim(), AIM_LENGTH)
+            .map(|edge| edge.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>());
+        for ((x0, y0), (x1, y1)) in segments.into_iter().flatten() {
+            let steps = ((x1 - x0).hypot(y1 - y0) * s as f32 * 2.0).ceil().max(1.0) as usize;
+            for k in 0..=steps {
+                let t = k as f32 / steps as f32;
+                let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                guide.insert((px(x), py(y)));
+            }
+        }
+        // A dark outline first, then the line itself.
+        let outline: std::collections::BTreeSet<(i64, i64)> =
+            guide.iter().flat_map(|&(x, y)| [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]).collect();
+        for &(x, y) in outline.difference(&guide) {
+            canvas.blend(x, y, OUTLINE, OUTLINE_ALPHA);
+        }
+        let color = hud::aim_color(arena.player().cannons()[cannon].wavelength());
+        for (x, y) in guide {
+            canvas.blend(x, y, color, AIM_ALPHA);
         }
     }
-    // Aim guide: the edges of the beam, as in the game.
-    // Each pixel is blended once, however many samples land on it.
-    let mut guide = std::collections::BTreeSet::new();
-    let segments = arena
-        .beam_guide(arena.player().aim(), wavelength, AIM_LENGTH)
-        .map(|edge| edge.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>());
-    for ((x0, y0), (x1, y1)) in segments.into_iter().flatten() {
-        let steps = ((x1 - x0).hypot(y1 - y0) * s as f32 * 2.0).ceil().max(1.0) as usize;
+    // The ship, as in the game: its hull, and its barrels filling with
+    // their color as they reload.
+    let look = hud::ship_look(arena.player(), arena.tick());
+    let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
+    fill_triangle(&mut canvas, look.hull.map(to_pixels), PLAYER);
+    let half = (BARREL_WIDTH * s as f32 / 2.0).max(1.0);
+    for cannon in &look.cannons {
+        let (from, to) = (to_pixels(cannon.from), to_pixels(cannon.to));
+        let steps = ((to.0 - from.0).hypot(to.1 - from.1) * 2.0).ceil().max(1.0) as usize;
         for k in 0..=steps {
             let t = k as f32 / steps as f32;
-            let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
-            guide.insert((px(x), py(y)));
-        }
-    }
-    // A dark outline first, then the line itself.
-    let outline: std::collections::BTreeSet<(i64, i64)> =
-        guide.iter().flat_map(|&(x, y)| [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]).collect();
-    for &(x, y) in outline.difference(&guide) {
-        canvas.blend(x, y, OUTLINE, OUTLINE_ALPHA);
-    }
-    for (x, y) in guide {
-        canvas.blend(x, y, hud::aim_color(wavelength), AIM_ALPHA);
-    }
-    // Reload arc, clockwise from the top, as in the game.
-    let reload = arena.player().reload_left(arena.tick());
-    if reload > 0.0 {
-        let radius = arm * RELOAD_RADIUS;
-        let points = (radius * std::f32::consts::TAU * reload).ceil() as usize * 2;
-        for k in 0..=points {
-            let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * reload * k as f32 / points.max(1) as f32;
-            let ax = cross_x + (radius * angle.cos()) as i64;
-            let ay = cross_y + (radius * angle.sin()) as i64;
-            // A dark outline around the arc, then the arc itself.
-            for (ox, oy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                canvas.blend(ax + ox, ay + oy, OUTLINE, OUTLINE_ALPHA);
+            let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+            let color = if t <= cannon.loaded { cannon.color } else { BARREL };
+            for dy in -(half as i64)..=(half as i64) {
+                for dx in -(half as i64)..=(half as i64) {
+                    canvas.put(x as i64 + dx, y as i64 + dy, color);
+                }
             }
-            canvas.put(ax, ay, RELOAD);
         }
     }
     canvas
@@ -311,8 +330,6 @@ fn main() -> ExitCode {
         }
     };
 
-    // The game clamps the wavelength; report what is actually fired.
-    let mut wavelength = shot_wavelength(opts.wavelength);
     let map = match game::load_map(opts.map.as_deref()) {
         Ok(map) => map,
         Err(e) => {
@@ -321,19 +338,18 @@ fn main() -> ExitCode {
         }
     };
     let mut arena = Arena::from_map(&map);
-    let mut shots = 0;
+    let mut shots = [0; 2];
     let mut aim = opts.aim;
     for tick in 0..opts.ticks {
-        let pressed = opts.fire_at.iter().find(|s| s.tick == tick);
-        if let Some(a) = pressed.and_then(|s| s.aim) {
+        // Every press at this tick: their triggers add up, the last aim
+        // given wins.
+        let pressed: Vec<&Shot> = opts.fire_at.iter().filter(|s| s.tick == tick).collect();
+        if let Some(a) = pressed.iter().rev().find_map(|s| s.aim) {
             aim = a;
         }
-        let fire = pressed.map(|s| s.wavelength.unwrap_or(wavelength));
-        let events = arena.step(Input { move_dir: opts.move_dir, fire, aim });
-        if let Some(shot) = events.fired {
-            shots += 1;
-            // Like the game, show the wavelength last fired.
-            wavelength = shot.wavelength;
+        let fire = [0, 1].map(|k| opts.hold[k] || pressed.iter().any(|s| s.cannons[k]));
+        for shot in arena.step(Input { move_dir: opts.move_dir, fire, aim }).fired {
+            shots[shot.cannon] += 1;
         }
     }
 
@@ -344,7 +360,9 @@ fn main() -> ExitCode {
     } else {
         ((0, 0), map)
     };
-    let mut canvas = render(&arena, opts.scale, wavelength, origin, size);
+    // The guides of the cannons held, as in the game (of both if none).
+    let shown = if opts.hold.contains(&true) { opts.hold } else { [true; 2] };
+    let mut canvas = render(&arena, opts.scale, origin, size, shown);
     if opts.view {
         draw_target_arrows(&mut canvas, &arena, opts.scale, origin, size);
     }
@@ -358,28 +376,16 @@ fn main() -> ExitCode {
 
     let field = arena.field();
     let p = *arena.player();
-    let ready = p.ready(arena.tick());
     let peak = (0..arena.height())
         .flat_map(|y| (0..arena.width()).map(move |x| (x, y)))
         .fold(0.0f32, |m, (x, y)| m.max(arena.value(x, y).abs()));
     println!("wrote {} ({}x{})", opts.out, canvas.w, canvas.h);
+    println!("tick {}  player ({:.1}, {:.1})  aim ({:.2}, {:.2})", arena.tick(), p.x, p.y, p.aim().0, p.aim().1);
+    let [left, right] = p.cannons().map(|c| hud::cannon_status(&c, arena.tick()));
     println!(
-        "tick {}  player ({:.1}, {:.1})  aim ({:.2}, {:.2})  {}",
-        arena.tick(),
-        p.x,
-        p.y,
-        p.aim().0,
-        p.aim().1,
-        shot_summary(wavelength)
-    );
-    println!(
-        "shots fired {shots} of {} presses  {}  bursts in flight {}",
-        opts.fire_at.iter().filter(|s| s.tick < opts.ticks).count(),
-        if ready {
-            "ready to fire".to_owned()
-        } else {
-            format!("reloading ({:.0}% left)", 100.0 * p.reload_left(arena.tick()))
-        },
+        "shots fired: left cannon {} ({left}), right cannon {} ({right})  bursts in flight {}",
+        shots[0],
+        shots[1],
         field.bursts().count()
     );
     println!("peak |u| on the map {peak:.3}  field energy {:.3}", field.energy());
