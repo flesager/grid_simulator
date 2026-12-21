@@ -19,17 +19,23 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Game controls
 
+The game opens on a welcome menu: Play, Settings (window size, full
+screen, color-blind friendly colors; saved in
+`~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back
+to it, the game waiting, paused (Continue).
+
 | Input | Action |
 |---|---|
 | ZQSD / WASD / arrows | Move (the ship has some inertia) |
-| Mouse | Aim (the lines show the beam's width) |
+| Mouse | Aim (a light dashed trace shows where) |
 | Left mouse button (hold) | The left cannon fires the high level (blue, wavelength 10 cells), continuously |
 | Right mouse button (hold) | The right cannon fires the low level (red, 44), continuously |
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
 | R | Restart (a new random map; the last one's seed is on the game-over screen and in the terminal) |
-| Esc | Quit |
+| Esc | Back to the menu |
+| ↑ ↑ ↓ ↓ ← → ← → B A | The Konami code: 5 more hull points, once per game (P first, so that the arrows do not move the ship) |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
 the mouse. Low frequencies fan out wide (about 110° for the red level),
@@ -99,9 +105,8 @@ balance value is in `crates/sim/src/tuning.rs`.
 
 Waves are colored by frequency: blue, green or red at the three levels,
 blended where waves of different levels overlap; brightness shows their
-strength. The aim lines show each cannon's beam, in its color. A palette
-readable with color blindness is kept in `crates/game/src/colors.rs`, to
-become an option.
+strength. A palette readable with color blindness (blue, gray, orange)
+is in the settings.
 
 The frequency at each cell is exact, by superposition: the wave equation is
 linear, so a second field receives only a wavelength-dependent share of

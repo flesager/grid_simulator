@@ -4,20 +4,28 @@
 
 mod arena;
 mod controls;
+mod menu;
 mod view;
 
 use arena::ArenaView;
 use std::process::ExitCode;
 
+use controls::Controls;
 use game::MapSource;
+use game::colors;
+use game::settings::Settings;
 use macroquad::prelude::*;
-use view::{BACKGROUND, HUD_HEIGHT};
+use menu::{Menu, MenuChoice, SettingsScreen};
+use view::BACKGROUND;
 
-fn window_conf() -> Conf {
+/// The window, as the settings want it.
+fn window_conf(settings: &Settings) -> Conf {
+    let (w, h) = settings.resolution;
     Conf {
         window_title: "Grid simulator".to_owned(),
-        window_width: 1280,
-        window_height: 800 + HUD_HEIGHT as i32,
+        window_width: w as i32,
+        window_height: h as i32,
+        fullscreen: settings.fullscreen,
         high_dpi: true,
         ..Default::default()
     }
@@ -52,16 +60,69 @@ fn main() -> ExitCode {
             }
         },
     };
-    macroquad::Window::from_config(window_conf(), play(source));
+    let settings = Settings::load();
+    colors::set_palette(settings.palette);
+    macroquad::Window::from_config(window_conf(&settings), play(source, settings));
     ExitCode::SUCCESS
 }
 
-async fn play(source: MapSource) {
-    let mut game = ArenaView::new(source);
+/// What the window shows.
+enum Screen {
+    Menu,
+    Settings,
+    Game,
+}
+
+/// The welcome menu first; then games, the settings, back to the menu with
+/// Esc (the game waits, paused), until the player quits.
+async fn play(source: MapSource, mut settings: Settings) {
+    let (mut menu, mut settings_screen) = (Menu::default(), SettingsScreen::default());
+    let mut controls = Controls::default();
+    let mut screen = Screen::Menu;
+    let mut game: Option<ArenaView> = None;
+    let mut best_wave = 0;
     loop {
         clear_background(BACKGROUND);
-        if !game.frame() {
-            break;
+        match screen {
+            Screen::Menu => {
+                let input = controls.read_menu();
+                let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
+                match menu.frame(&input, can_continue, best_wave) {
+                    Some(MenuChoice::Play) => {
+                        // A new map each time, after the last game's.
+                        let source = game.as_ref().map_or_else(|| source.clone(), ArenaView::next_source);
+                        game = Some(ArenaView::new(source, best_wave));
+                        screen = Screen::Game;
+                    }
+                    Some(MenuChoice::Continue) => {
+                        if let Some(g) = game.as_mut() {
+                            g.resume_from_menu();
+                        }
+                        screen = Screen::Game;
+                    }
+                    Some(MenuChoice::Settings) => screen = Screen::Settings,
+                    Some(MenuChoice::Quit) => break,
+                    None => {}
+                }
+            }
+            Screen::Settings => {
+                let input = controls.read_menu();
+                if settings_screen.frame(&input, &mut settings) {
+                    menu.open();
+                    controls.open_menu();
+                    screen = Screen::Menu;
+                }
+            }
+            Screen::Game => {
+                let g = game.as_mut().expect("a game under way");
+                if !g.frame() {
+                    g.pause_for_menu();
+                    best_wave = best_wave.max(g.best_wave());
+                    menu.open();
+                    controls.open_menu();
+                    screen = Screen::Menu;
+                }
+            }
         }
         next_frame().await;
     }

@@ -4,6 +4,7 @@
 
 pub mod colors;
 pub mod hud;
+pub mod settings;
 
 use sim::map::Map;
 use sim::rng::Rng;

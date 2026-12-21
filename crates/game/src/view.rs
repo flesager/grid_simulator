@@ -4,8 +4,10 @@
 
 use macroquad::prelude::*;
 
-/// Height of the text area above the grid, in pixels.
+/// Height of the HUD's band, over the top of the window, in pixels.
 pub const HUD_HEIGHT: f32 = 48.0;
+/// How dark the HUD's band is over the map.
+pub const HUD_SHADE: f32 = 0.7;
 pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
 /// Upper bound on sim steps per frame, so a slow frame can't snowball
 /// into an ever-growing backlog ("spiral of death").
@@ -33,10 +35,14 @@ impl Layout {
     /// see `sim::map::camera`.
     pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
         let (camera, view) = sim::map::camera(map, focus);
-        let avail = vec2(screen_width(), screen_height() - HUD_HEIGHT);
-        let cell = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
+        // The whole window (the HUD's band lies over the top of the map),
+        // at a whole number of pixels per cell when there is room for one,
+        // so that cells keep one size as the view glides.
+        let avail = vec2(screen_width(), screen_height());
+        let fit = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
+        let cell = if fit >= 1.0 { fit.floor() } else { fit };
         let size = vec2(view.0 as f32, view.1 as f32) * cell;
-        let origin = vec2((avail.x - size.x) / 2.0, HUD_HEIGHT + (avail.y - size.y) / 2.0);
+        let origin = vec2((avail.x - size.x) / 2.0, (avail.y - size.y) / 2.0);
         Self { origin, cell, camera, view, map }
     }
 

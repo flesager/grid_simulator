@@ -249,6 +249,47 @@ tuning. All values are in `tuning.rs`.
   enemies are too fragile (one shot breaks a small ship), the spawn
   distance, the hull, and the inertia.
 
+### Since V2: a welcome menu, settings, a lighter aim (user's decisions)
+
+- A welcome menu (Play, Settings, Quit; with a game under way, Continue
+  and New game); Esc in a game goes back to it, the game paused (a pause
+  set with P is kept).
+- The map's cells are a whole number of pixels (4 at 1280x800), and the
+  HUD is a dark band over the top of the window. At the map's top edge
+  the ship can be under it (12 cells): to watch when playing.
+- Settings: window size (1280x800 to 2560x1440), full screen, and the
+  colors (classic, or the color-blind friendly palette kept since V1),
+  saved in `~/.config/grid_simulator/settings.txt`.
+- The aim cones are gone: a light dashed trace from the ship's nose shows
+  where it fires.
+- The Konami code (up, up, down, down, left, right, left, right, B, A;
+  Q for A on AZERTY) adds 5 hull points, once per game.
+- Asked: shots taking the ship's speed (the slowest being today's, fired
+  backward). Not done, for a reason of physics: the waves' speed belongs
+  to the medium, 0.5 cells per tick for every wave; a shot cannot have
+  its own (like sound: a plane's engine noise does not go faster because
+  the plane does). A source carried along by the ship was tried and
+  dropped:
+  - its wave front still leaves at 0.5, so the ship (0.6) catches up
+    with it within about 30 ticks anyway; at 0.6 the ship outruns even
+    the source's own waves (a sonic boom, not a shot ahead);
+  - a moving source changes the pitch of its waves (an ambulance's
+    siren): a red shot (λ 44) fired forward at 0.3 cells per tick
+    arrives at about λ 18, between blue and green, which breaks the
+    color rule; blue would drop to λ 4, below what the grid can carry.
+
+  The ways out, for the user to choose:
+  1. faster waves for all: two solver steps a tick, waves at 1 cell per
+     tick (to be measured: about 0.1 ms more per tick). The ship never
+     outruns its shots, but reloads and bursts, counted in ticks, would
+     halve, and the damage done per second double: all to retune;
+  2. one step at a higher wave speed, about 0.65 to 0.7 cells per tick
+     (the solver's limit is 0.707): just faster than the ship, at no
+     cost, with more distortion of the waves and an absorbing edge to
+     retune, to be measured;
+  3. a top speed for the ship below the waves' (0.45), with its inertia,
+     which goes against the user's wish for a faster ship.
+
 ### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.
@@ -285,8 +326,8 @@ Raised by the V1 review; to settle before or during V2.
    it (a dropped charge) or make it follow the player?
 4. **Beam shape, kept as is for now (user's decision).** The narrowest beam
    is about 27° (the blue level; 22° at 8 cells, below the levels), not a
-   straight line: narrower would need a finer grid. On screen, a 120° shot
-   reads wider than its guide lines because faint waves are brightened.
+   straight line: narrower would need a finer grid. (The guide lines that
+   showed the beam's width are gone, for a light trace of the aim.)
    To revisit when more mechanics are in.
 
 5. ~~Overlapping shots of different frequencies.~~ Settled (user's

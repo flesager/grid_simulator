@@ -13,6 +13,8 @@
 //! for protanopes, deuteranopes and tritanopes alike (checked by the tests
 //! below).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use sim::MIN_WAVELENGTH;
 use sim::structure::Structure;
 use sim::tuning::SHOT_LEVELS;
@@ -27,8 +29,19 @@ pub enum Palette {
     ColorBlind,
 }
 
-/// The palette in use. The color-blind one is meant to become an option.
-pub const PALETTE: Palette = Palette::Classic;
+/// Whether the color-blind palette is in use (a setting): classic colors
+/// otherwise.
+static COLOR_BLIND_ON: AtomicBool = AtomicBool::new(false);
+
+/// The palette in use.
+pub fn palette() -> Palette {
+    if COLOR_BLIND_ON.load(Ordering::Relaxed) { Palette::ColorBlind } else { Palette::Classic }
+}
+
+/// Uses this palette from now on.
+pub fn set_palette(palette: Palette) {
+    COLOR_BLIND_ON.store(palette == Palette::ColorBlind, Ordering::Relaxed);
+}
 
 /// Classic colors of the three shot levels, from high to low frequency.
 const CLASSIC: [[f32; 3]; 3] = [
@@ -67,7 +80,7 @@ pub const MIRROR: [u8; 4] = [150, 215, 235, 255];
 
 /// Hue of a wavelength (cells) in the palette in use.
 fn hue(wavelength: f32) -> [f32; 3] {
-    match PALETTE {
+    match palette() {
         Palette::Classic => classic_hue(wavelength),
         Palette::ColorBlind => color_blind_hue(wavelength),
     }
@@ -91,7 +104,7 @@ fn color_blind_hue(wavelength: f32) -> [f32; 3] {
     [0, 1, 2].map(|j| COLOR_BLIND[k][j] + (COLOR_BLIND[k + 1][j] - COLOR_BLIND[k][j]) * f)
 }
 
-/// Color of the shots at a wavelength: for the aim lines and the HUD.
+/// Color of the shots at a wavelength: for the HUD, structures and arrows.
 pub fn shot_color(wavelength: f32) -> [u8; 4] {
     let [r, g, b] = hue(wavelength).map(|c| c.round() as u8);
     [r, g, b, 255]
@@ -233,7 +246,7 @@ mod tests {
 
     #[test]
     fn the_three_levels_are_blue_green_red() {
-        assert_eq!(PALETTE, Palette::Classic, "classic by default");
+        assert_eq!(palette(), Palette::Classic, "classic by default");
         assert_eq!(shot_color(SHOT_LEVELS[0]), [40, 110, 255, 255]);
         assert_eq!(shot_color(SHOT_LEVELS[1]), [40, 200, 70, 255]);
         assert_eq!(shot_color(SHOT_LEVELS[2]), [235, 50, 40, 255]);

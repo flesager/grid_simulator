@@ -4,16 +4,16 @@
 
 use game::MapSource;
 use game::colors;
-use game::hud::{self, AIM_ALPHA, AIM_LENGTH, BARREL_WIDTH, OUTLINE_ALPHA};
+use game::hud::{self, BARREL_WIDTH, OUTLINE_ALPHA};
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::tuning::PLAYER_HULL;
 use sim::tuning::SHOT_LEVELS;
+use sim::tuning::{KONAMI_HULL, PLAYER_HULL};
 
 use crate::controls::{Aim, Commands, Controls};
-use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, Layout};
+use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, HUD_SHADE, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
@@ -42,6 +42,9 @@ pub struct ArenaView {
     hit_at: Option<u64>,
     /// The wave that came last and when, for its banner.
     wave_came: Option<(u32, u64)>,
+    /// When the Konami code was typed this game, for its banner (once per
+    /// game).
+    konami_at: Option<u64>,
     grid: GridImage,
     controls: Controls,
     /// The cannons' triggers held this frame (left, right): the HUD shows
@@ -51,6 +54,8 @@ pub struct ArenaView {
     /// so that a click is never lost on a frame that runs no tick.
     pressed: [bool; 2],
     paused: bool,
+    /// Whether it was paused when the menu opened.
+    paused_before_menu: bool,
     clock: FixedStep,
     /// Structures that just broke, shown as a fading flash for a moment.
     debris: Vec<Debris>,
@@ -74,35 +79,73 @@ const DEBRIS_SPREAD: f32 = 4.0;
 impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
     /// `Map::check`).
-    pub fn new(source: MapSource) -> Self {
+    pub fn new(source: MapSource, best_wave: u32) -> Self {
         let arena = Self::start(&source);
         Self {
             source,
-            best_wave: 0,
+            best_wave,
             hit_at: None,
             wave_came: None,
+            konami_at: None,
             grid: GridImage::default(),
             arena,
-            controls: Controls,
+            controls: {
+                // The click on Play does not fire.
+                let mut controls = Controls::default();
+                controls.ignore_held_fire();
+                controls
+            },
             triggers: [false; 2],
             pressed: [false; 2],
             paused: false,
+            paused_before_menu: false,
             clock: FixedStep::default(),
             debris: Vec::new(),
         }
     }
 
+    /// The highest wave reached so far.
+    pub fn best_wave(&self) -> u32 {
+        self.best_wave
+    }
+
+    /// Pauses the game for the menu, minding whether it was paused already.
+    pub fn pause_for_menu(&mut self) {
+        self.paused_before_menu = self.paused;
+        self.paused = true;
+        self.pressed = [false; 2];
+    }
+
+    /// Takes the game up again after the menu, paused if it was. The
+    /// triggers held (the click on Continue) are ignored until let go.
+    pub fn resume_from_menu(&mut self) {
+        self.paused = self.paused_before_menu;
+        self.controls.ignore_held_fire();
+    }
+
+    /// Whether the game is over (the ship's hull is gone).
+    pub fn is_over(&self) -> bool {
+        self.arena.is_over()
+    }
+
+    /// Where the next game's map comes from (see `MapSource::next`).
+    pub fn next_source(&self) -> MapSource {
+        self.source.next()
+    }
+
     /// Runs one frame: input, simulation, drawing. The view is placed once,
     /// at the start of the frame, so that aiming and drawing agree. Returns
-    /// false when the player quits.
+    /// false when the player asks for the menu (Esc): the frame is drawn
+    /// still, without a tick.
     pub fn frame(&mut self) -> bool {
         let commands = self.controls.read();
-        if commands.quit {
+        let layout = self.layout();
+        let aim = self.aim(&layout, commands.aim);
+        if commands.menu {
+            self.draw(&layout, aim);
             return false;
         }
         self.apply(&commands);
-        let layout = self.layout();
-        let aim = self.aim(&layout, commands.aim);
         self.update(commands.move_dir, aim, commands.fire);
         self.draw(&layout, aim);
         true
@@ -137,10 +180,15 @@ impl ArenaView {
             self.source = self.source.next();
             self.hit_at = None;
             self.wave_came = None;
+            self.konami_at = None;
             self.arena = Self::start(&self.source);
             self.debris.clear();
             self.pressed = [false; 2];
             self.paused = false;
+        }
+        if commands.konami && self.konami_at.is_none() && !self.arena.is_over() {
+            self.arena.add_hull(KONAMI_HULL);
+            self.konami_at = Some(self.arena.tick());
         }
         if !self.paused {
             self.triggers = commands.fire;
@@ -193,19 +241,12 @@ impl ArenaView {
         self.draw_structures(layout);
         self.draw_debris(layout);
 
-        // The ship, and the edges of the beams of the cannons firing (of
-        // both while none fires), following the mouse even while paused.
-        let shown = if self.triggers.contains(&true) { self.triggers } else { [true; 2] };
-        for cannon in (0..shown.len()).filter(|&k| shown[k]) {
-            let shot = hud::aim_color(self.arena.player().cannons()[cannon].wavelength());
-            let shot_color = Color::from_rgba(shot[0], shot[1], shot[2], (AIM_ALPHA * 255.0) as u8);
-            for edge in self.arena.beam_guide(cannon, aim, AIM_LENGTH) {
-                for pair in edge.windows(2) {
-                    let (start, end) = (layout.grid_to_screen(pair[0]), layout.grid_to_screen(pair[1]));
-                    draw_line(start.x, start.y, end.x, end.y, 3.5, OUTLINE);
-                    draw_line(start.x, start.y, end.x, end.y, 1.5, shot_color);
-                }
-            }
+        // A light trace where the ship fires, following the mouse even
+        // while paused, then the ship.
+        for (from, to, alpha) in hud::aim_trace(&self.arena, aim) {
+            let (from, to) = (layout.grid_to_screen(from), layout.grid_to_screen(to));
+            draw_line(from.x, from.y, to.x, to.y, 3.5, rgba(hud::OUTLINE, OUTLINE_ALPHA * alpha));
+            draw_line(from.x, from.y, to.x, to.y, 1.5, rgba(hud::TRACE, alpha));
         }
         self.draw_ship(layout);
 
@@ -229,7 +270,8 @@ impl ArenaView {
             get_fps(),
         );
         let help = "ZQSD/WASD/arrows move  mouse aim  hold buttons to fire (see right, or keys 1-3)  \
-                    P pause  R restart  Esc quit";
+                    P pause  R restart  Esc menu";
+        draw_rectangle(0.0, 0.0, screen_width(), HUD_HEIGHT, Color::new(0.0, 0.0, 0.0, HUD_SHADE));
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
         self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
@@ -249,6 +291,8 @@ impl ArenaView {
             let wave = self.arena.waves().map_or(0, |w| w.number());
             let seed = self.source.seed();
             format!("GAME OVER  -  wave {wave}  -  best {}  -  seed {seed}  -  R to play again", self.best_wave)
+        } else if self.konami_at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS) {
+            format!("KONAMI!  +{KONAMI_HULL} hull")
         } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
             format!("WAVE {n}")
         } else if let Some(at) = self.arena.waves().and_then(|w| w.next_at()) {
@@ -316,8 +360,12 @@ impl ArenaView {
     /// Arrows at the view's edge toward targets out of view, in their color.
     fn draw_target_arrows(&self, layout: &Layout) {
         let p = self.arena.player();
+        // The view below the HUD's band, where arrows show.
+        let hidden = ((HUD_HEIGHT - layout.origin.y).max(0.0) / layout.cell).ceil();
+        let corner = (layout.camera.0, layout.camera.1 + hidden);
+        let size = (layout.view.0, layout.view.1.saturating_sub(hidden as usize));
         for s in self.arena.structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
-            let Some(arrow) = hud::target_arrow(layout.camera, layout.view, (p.x, p.y), s.bounds()) else { continue };
+            let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), s.bounds()) else { continue };
             let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
             draw_triangle(tip, left, right, rgba(colors::structure_color(s), 1.0));
             draw_triangle_lines(tip, left, right, 2.0, OUTLINE);

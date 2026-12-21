@@ -98,6 +98,8 @@ pub const STRUCTURE_SPEED: f32 = 0.15;
 /// Hits the player's ship takes before the game is over: an enemy that
 /// rams it breaks, and takes one.
 pub const PLAYER_HULL: u32 = 5;
+/// Hull points the Konami code adds, once per game (user's decision).
+pub const KONAMI_HULL: u32 = 5;
 /// A breaking enemy sends out a wave all around (user's decision): its
 /// height, as a source (weaker for long waves, like the cannons' shots).
 /// At 3, a red enemy breaking broke every red one within 80 cells.

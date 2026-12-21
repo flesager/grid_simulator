@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The look of what is drawn over the map (the ship, aim guides, arrows to
-//! targets) and the HUD's wording, shared by the game window and the
+//! The look of what is drawn over the map (the ship, its aim trace, arrows
+//! to targets) and the HUD's wording, shared by the game window and the
 //! `snapshot` tool.
 
-use sim::arena::{Cannon, UNIT_RADIUS, Unit};
+use sim::arena::{Arena, Cannon, UNIT_RADIUS, Unit};
 use sim::footprint::Footprint;
 use sim::structure::Structure;
 use sim::tuning::SHOT_LEVELS;
 
-/// Length of the aim guide, in cells.
-pub const AIM_LENGTH: f32 = 30.0;
-/// Opacity of the aim guides, each drawn in its cannon's color.
-pub const AIM_ALPHA: f32 = 0.6;
+/// The aim trace: a light dashed line from the ship's nose along its aim,
+/// fading out. Its length, dashes and gaps in cells, and its opacity at
+/// the nose.
+const TRACE_LENGTH: f32 = 60.0;
+const TRACE_DASH: f32 = 3.0;
+const TRACE_GAP: f32 = 3.0;
+const TRACE_ALPHA: f32 = 0.5;
+/// Its opacity at its far end: still seen over bright waves.
+const TRACE_MIN_ALPHA: f32 = 0.2;
+/// The aim trace's color: white.
+pub const TRACE: [u8; 4] = [255, 255, 255, 255];
 /// The player's ship: its hull, near-white.
 pub const PLAYER: [u8; 4] = [235, 235, 240, 255];
 /// A cannon's barrel while it reloads: dark, filling up with its color.
 pub const BARREL: [u8; 4] = [40, 40, 50, 255];
-/// Dark outline under the aim guides and around the ship, at this opacity:
-/// readable over any wave.
+/// Dark outline under the aim trace and around the ship and arrows, at
+/// this opacity: readable over any wave.
 pub const OUTLINE: [u8; 4] = [0, 0, 0, 255];
 pub const OUTLINE_ALPHA: f32 = 0.7;
 
@@ -160,22 +167,51 @@ pub fn level_fired(cannons: &[Cannon], held: &[bool]) -> Option<usize> {
     }
 }
 
-/// The color a shot of this wavelength shows, by name, if it is one of the
-/// three levels.
+/// The color a shot of this wavelength shows, by name, in the palette in
+/// use, if it is one of the three levels.
 fn color_name(wavelength: f32) -> &'static str {
-    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| ["blue", "green", "red"][k])
+    let names = match crate::colors::palette() {
+        crate::colors::Palette::Classic => ["blue", "green", "red"],
+        crate::colors::Palette::ColorBlind => ["blue", "gray", "orange"],
+    };
+    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| names[k])
 }
 
-/// Color of the aim lines for a wavelength: the shot's color, lightened so
-/// that the lines stand out over waves of their own color.
-pub fn aim_color(wavelength: f32) -> [u8; 4] {
-    let [r, g, b, a] = crate::colors::shot_color(wavelength);
-    let lighten = |c: u8| (c as f32 + (255.0 - c as f32) * AIM_LIGHTEN) as u8;
-    [lighten(r), lighten(g), lighten(b), a]
-}
+/// A dash of the aim trace: from, to (map cells), and its opacity.
+pub type Dash = ((f32, f32), (f32, f32), f32);
 
-/// How far aim lines are lightened toward white.
-const AIM_LIGHTEN: f32 = 0.45;
+/// The aim trace of the player's ship, aiming along `aim` (any length;
+/// (0, 0): its own aim): its dashes, from and to (map cells), each with
+/// its opacity, fading out along the way. It stops at the first wall.
+pub fn aim_trace(arena: &Arena, aim: (f32, f32)) -> Vec<Dash> {
+    let p = arena.player();
+    let len = aim.0.hypot(aim.1);
+    let (dx, dy) = if len > 1e-6 && len.is_finite() { (aim.0 / len, aim.1 / len) } else { p.aim() };
+    let start = 2.0 * UNIT_RADIUS;
+    // How far it goes: to the first wall or the map's edge, sampled every
+    // half cell.
+    let open = |t: f32| {
+        let (x, y) = (p.x + t * dx, p.y + t * dy);
+        x >= 0.0
+            && y >= 0.0
+            && (x as usize) < arena.width()
+            && (y as usize) < arena.height()
+            && !arena.is_wall(x as usize, y as usize)
+    };
+    let reach =
+        (0..=(2.0 * TRACE_LENGTH) as usize).map(|k| k as f32 / 2.0).take_while(|&t| t < start || open(t)).last();
+    let end = reach.unwrap_or(0.0).min(TRACE_LENGTH);
+    let mut dashes = Vec::new();
+    let mut t = start;
+    while t < end {
+        let to = (t + TRACE_DASH).min(end);
+        let fade = 1.0 - (t - start) / (TRACE_LENGTH - start);
+        let alpha = TRACE_MIN_ALPHA + (TRACE_ALPHA - TRACE_MIN_ALPHA) * fade;
+        dashes.push(((p.x + t * dx, p.y + t * dy), (p.x + to * dx, p.y + to * dy), alpha));
+        t = to + TRACE_GAP;
+    }
+    dashes
+}
 
 /// How far inside the view's edge an arrow to a target points from, in
 /// cells.
@@ -278,6 +314,22 @@ mod tests {
         assert!(a.dir.0 < 0.0 && a.dir.1 < 0.0);
         let on_frame = (a.tip.0 - (100.0 + ARROW_INSET)).abs() < 1e-3 || (a.tip.1 - (50.0 + ARROW_INSET)).abs() < 1e-3;
         assert!(on_frame, "tip at {:?}", a.tip);
+    }
+
+    #[test]
+    fn the_aim_trace_fades_and_stops_at_walls() {
+        let open = Arena::with_layout((40.0, 100.0), &[]);
+        let dashes = aim_trace(&open, (1.0, 0.0));
+        assert!(dashes[0].0.0 >= 40.0 + 2.0 * UNIT_RADIUS - 1e-3, "starts past the hull");
+        assert!(dashes.last().unwrap().1.0 <= 40.0 + TRACE_LENGTH + 1e-3);
+        assert!(dashes.windows(2).all(|w| w[1].2 <= w[0].2), "fades");
+        assert!(dashes.iter().all(|d| d.2 >= TRACE_MIN_ALPHA - 1e-6));
+        // No direction: the ship's own aim (right).
+        assert_eq!(aim_trace(&open, (0.0, 0.0)), dashes);
+        // A wall 20 cells ahead stops it.
+        let walled = Arena::with_layout((40.0, 100.0), &[sim::structure::Structure::scenery((60, 80, 64, 120))]);
+        let end = aim_trace(&walled, (1.0, 0.0)).last().unwrap().1.0;
+        assert!(end <= 60.0, "goes through the wall to {end}");
     }
 
     #[test]

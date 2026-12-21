@@ -34,9 +34,7 @@ use crate::waves::Waves;
 mod enemies;
 mod flow;
 
-use crate::weapon::{
-    MAX_SHOT_WAVELENGTH, beam_angle_deg, beam_aperture, near_field_spread, shot_strength, shot_wavelength,
-};
+use crate::weapon::{MAX_SHOT_WAVELENGTH, beam_aperture, shot_strength, shot_wavelength};
 use crate::{Burst, MIN_PERIOD, MIN_WAVELENGTH, SPEED, Spectrum, WaveField};
 use flow::FlowField;
 
@@ -352,40 +350,6 @@ impl Arena {
             .map_or((x, y), |r| (x + r * dx, y + r * dy))
     }
 
-    /// The two edges of the beam a shot would fire toward `aim` at this
-    /// wavelength, as polylines in map cells, one point per cell along the
-    /// aim. They start where the source line falls to half its strength and
-    /// widen as the beam does: half-width √(w₀² + (d·tan(θ/2))²) at distance
-    /// d, with w₀ the source's half-width and θ the beam's angle. Near the
-    /// player they show the source, far away the beam's angle. They stop at
-    /// the first wall and at the map's edge.
-    pub fn beam_guide(&self, cannon: usize, aim: (f32, f32), length: f32) -> [Vec<(f32, f32)>; 2] {
-        let wavelength = self.player.cannons[cannon].wavelength;
-        let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
-        let (mx, my) = self.muzzle(cannon, (dx, dy));
-        let (nx, ny) = (-dy, dx); // across the aim
-        // Gaussian taper exp(-(t/a)²) is at half strength at t = a·√ln 2.
-        let source_half_width = beam_aperture(wavelength) * std::f32::consts::LN_2.sqrt();
-        let spread = (beam_angle_deg(wavelength).to_radians() / 2.0).tan() * near_field_spread(wavelength);
-        [1.0f32, -1.0].map(|side| {
-            // Like the source line, the start stops short of a wall.
-            let steps = (source_half_width / MUZZLE_STEP).ceil() as usize;
-            let w0 = (0..=steps)
-                .map(|k| (k as f32 * MUZZLE_STEP).min(source_half_width))
-                .take_while(|&t| self.is_open(mx + side * t * nx, my + side * t * ny))
-                .last()
-                .unwrap_or(0.0);
-            (0..=length.max(0.0) as usize)
-                .map(|d| {
-                    let d = d as f32;
-                    let w = (w0 * w0 + (d * spread).powi(2)).sqrt();
-                    (mx + d * dx + side * w * nx, my + d * dy + side * w * ny)
-                })
-                .take_while(|&(px, py)| self.is_open(px, py))
-                .collect()
-        })
-    }
-
     /// Whether a point (map cells) is on the map and not in a wall.
     fn is_open(&self, x: f32, y: f32) -> bool {
         x >= 0.0 && y >= 0.0 && x < self.width as f32 && y < self.height as f32 && !self.is_wall(x as usize, y as usize)
@@ -400,6 +364,14 @@ impl Arena {
     /// The waves of enemies, if the game is played in waves.
     pub fn waves(&self) -> Option<&Waves> {
         self.waves.as_ref()
+    }
+
+    /// Adds `points` to the ship's hull (the Konami code), unless the game
+    /// is over.
+    pub fn add_hull(&mut self, points: u32) {
+        if !self.is_over() {
+            self.player.hull += points;
+        }
     }
 
     /// Whether the game is over: the ship's hull is gone. Nothing moves or
@@ -826,71 +798,6 @@ mod tests {
                 let (mx, my) = a.muzzle(cannon, (t.cos(), t.sin()));
                 assert!(!a.is_wall(mx as usize, my as usize), "aim {t}: muzzle ({mx}, {my}) in a wall");
             }
-        }
-    }
-
-    #[test]
-    fn beam_guide_follows_the_beam_and_stops_at_walls() {
-        let mut a = v1_arena();
-        for wavelength in [8.0, 24.0, 48.0] {
-            a.player.cannons[0].wavelength = wavelength;
-            let guide = a.beam_guide(0, (1.0, 0.0), 30.0);
-            let m = a.muzzle(0, (1.0, 0.0));
-            let half_width = beam_aperture(wavelength) * std::f32::consts::LN_2.sqrt();
-            let spread = (beam_angle_deg(wavelength).to_radians() / 2.0).tan() * near_field_spread(wavelength);
-            for (side, edge) in [1.0f32, -1.0].iter().zip(&guide) {
-                assert!(!edge.is_empty());
-                // Starts at the source's half-width, never narrows, and
-                // follows √(w₀² + (d·tan(θ/2))²).
-                assert!((side * (edge[0].1 - m.1) - half_width).abs() < 1e-3, "{:?}", edge[0]);
-                for w in edge.windows(2) {
-                    assert!((w[1].1 - m.1).abs() >= (w[0].1 - m.1).abs());
-                }
-                for &(x, y) in edge {
-                    let d = x - m.0;
-                    let expected = (half_width.powi(2) + (d * spread).powi(2)).sqrt();
-                    assert!((side * (y - m.1) - expected).abs() < 1e-3);
-                }
-            }
-        }
-        // Flush against a structure, aiming along and into it: the guide
-        // never enters a wall nor leaves the map.
-        let a = Arena::with_layout((240.0 - UNIT_RADIUS - 0.05, 55.0), &v1());
-        for aim in [(1.0, 0.0), (1.0, 1.0), (0.0, -1.0), (-1.0, -1.0)] {
-            for cannon in 0..2 {
-                for (x, y) in a.beam_guide(cannon, aim, 60.0).into_iter().flatten() {
-                    assert!(a.is_open(x, y), "aim {aim:?}: ({x}, {y})");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn beam_guide_matches_the_measured_beam_width() {
-        // Half-width at half the axis amplitude, measured across the beam
-        // 30 cells ahead (the guide's length in the game), against the
-        // guide.
-        for wavelength in [8.0, 16.0, 24.0, 36.0, 42.0, 48.0] {
-            let n = 300;
-            let mut f = WaveField::new(n, n);
-            let burst = Burst::beam(100, 150, wavelength, (1.0, 0.0), beam_aperture(wavelength));
-            f.fire(burst);
-            let x = 100 + 30;
-            let mut peak = vec![0.0f32; n];
-            for _ in 0..(60 + burst.duration() + 40) {
-                f.step();
-                for (y, p) in peak.iter_mut().enumerate() {
-                    *p = p.max(f.values()[y * n + x].abs());
-                }
-            }
-            let axis = peak[150];
-            let measured = (0..150).take_while(|&k| peak[150 - k] >= axis / 2.0).count() as f32;
-            let mut a = v1_arena();
-            a.player.cannons[0].wavelength = wavelength;
-            let guide = a.beam_guide(0, (1.0, 0.0), 30.0);
-            let m = a.muzzle(0, (1.0, 0.0));
-            let shown = (guide[0].last().unwrap().1 - m.1).abs();
-            assert!((shown / measured - 1.0).abs() < 0.25, "λ {wavelength}: guide {shown}, measured {measured}");
         }
     }
 
@@ -1471,6 +1378,16 @@ mod tests {
         }
         let second = (0..3 * WAVE_PAUSE).find_map(|_| a.step(Input::default()).wave);
         assert_eq!(second, Some(2));
+    }
+
+    #[test]
+    fn extra_hull_counts_until_the_game_is_over() {
+        let mut a = v1_arena();
+        a.add_hull(5);
+        assert_eq!(a.player().hull(), PLAYER_HULL + 5);
+        a.player.hull = 0;
+        a.add_hull(5);
+        assert_eq!(a.player().hull(), 0, "too late");
     }
 
     #[test]

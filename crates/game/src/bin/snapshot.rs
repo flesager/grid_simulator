@@ -31,7 +31,7 @@
 
 use std::process::ExitCode;
 
-use game::hud::{AIM_ALPHA, AIM_LENGTH, BARREL, BARREL_WIDTH, OUTLINE, OUTLINE_ALPHA, PLAYER};
+use game::hud::{BARREL, BARREL_WIDTH, PLAYER};
 use game::{MapSource, colors, hud};
 use macroquad::texture::Image;
 use sim::arena::{Arena, Input};
@@ -224,7 +224,7 @@ fn fill_triangle(canvas: &mut Canvas, corners: [(f32, f32); 3], color: [u8; 4]) 
 
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
-fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize), guides: [bool; 2]) -> Canvas {
+fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize)) -> Canvas {
     let (w, h) = (size.0 * s, size.1 * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
     // Map cells (continuous) to canvas pixels.
@@ -290,31 +290,21 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize),
             });
         }
     }
-    // Aim guides: the edges of the beams of the cannons in `guides`, as in
-    // the game. Each pixel is blended once, however many samples land on
-    // it.
-    for cannon in (0..guides.len()).filter(|&k| guides[k]) {
-        let mut guide = std::collections::BTreeSet::new();
-        let segments = arena
-            .beam_guide(cannon, arena.player().aim(), AIM_LENGTH)
-            .map(|edge| edge.windows(2).map(|pair| (pair[0], pair[1])).collect::<Vec<_>>());
-        for ((x0, y0), (x1, y1)) in segments.into_iter().flatten() {
-            let steps = ((x1 - x0).hypot(y1 - y0) * s as f32 * 2.0).ceil().max(1.0) as usize;
-            for k in 0..=steps {
-                let t = k as f32 / steps as f32;
-                let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
-                guide.insert((px(x), py(y)));
-            }
-        }
-        // A dark outline first, then the line itself.
+    // The aim trace, as in the game.
+    for (from, to, alpha) in hud::aim_trace(arena, arena.player().aim()) {
+        let steps = ((to.0 - from.0).hypot(to.1 - from.1) * s as f32 * 2.0).ceil().max(1.0) as usize;
+        let pixels: std::collections::BTreeSet<(i64, i64)> = (0..=steps)
+            .map(|k| k as f32 / steps as f32)
+            .map(|t| (px(from.0 + (to.0 - from.0) * t), py(from.1 + (to.1 - from.1) * t)))
+            .collect();
+        // A dark outline first, then the dash itself.
         let outline: std::collections::BTreeSet<(i64, i64)> =
-            guide.iter().flat_map(|&(x, y)| [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]).collect();
-        for &(x, y) in outline.difference(&guide) {
-            canvas.blend(x, y, OUTLINE, OUTLINE_ALPHA);
+            pixels.iter().flat_map(|&(x, y)| [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]).collect();
+        for &(x, y) in outline.difference(&pixels) {
+            canvas.blend(x, y, hud::OUTLINE, hud::OUTLINE_ALPHA * alpha);
         }
-        let color = hud::aim_color(arena.player().cannons()[cannon].wavelength());
-        for (x, y) in guide {
-            canvas.blend(x, y, color, AIM_ALPHA);
+        for (x, y) in pixels {
+            canvas.blend(x, y, hud::TRACE, alpha);
         }
     }
     // The ship, as in the game: its hull, and its barrels filling with
@@ -392,9 +382,7 @@ fn main() -> ExitCode {
     } else {
         ((0, 0), map)
     };
-    // The guides of the cannons held, as in the game (of both if none).
-    let shown = if opts.hold.contains(&true) { opts.hold } else { [true; 2] };
-    let mut canvas = render(&arena, opts.scale, origin, size, shown);
+    let mut canvas = render(&arena, opts.scale, origin, size);
     if opts.view {
         draw_target_arrows(&mut canvas, &arena, opts.scale, origin, size);
     }

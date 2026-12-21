@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the player asks for, read from the mouse and keyboard: moving,
-//! aiming, holding the cannons' triggers, pausing, restarting, quitting.
+//! aiming, holding the cannons' triggers, pausing, restarting, going back
+//! to the menu, and the Konami code.
 //! The game only sees `Commands`, so other devices (gamepads, later: see
 //! docs/ROADMAP.md) can be added here alone.
 //!
@@ -34,8 +35,51 @@ pub struct Commands {
     pub pause: bool,
     /// Start the map over.
     pub restart: bool,
-    /// Leave the game.
-    pub quit: bool,
+    /// Go back to the menu (Esc).
+    pub menu: bool,
+    /// The Konami code was just typed in full.
+    pub konami: bool,
+}
+
+/// The Konami code: up, up, down, down, left, right, left, right, B, A
+/// (Q stands for A too, on AZERTY keyboards).
+const KONAMI: [&[KeyCode]; 10] = [
+    &[KeyCode::Up],
+    &[KeyCode::Up],
+    &[KeyCode::Down],
+    &[KeyCode::Down],
+    &[KeyCode::Left],
+    &[KeyCode::Right],
+    &[KeyCode::Left],
+    &[KeyCode::Right],
+    &[KeyCode::B],
+    &[KeyCode::A, KeyCode::Q],
+];
+
+/// How far into the Konami code the keys typed so far go.
+#[derive(Default)]
+struct Konami {
+    at: usize,
+}
+
+impl Konami {
+    /// Takes a key typed; true when it completes the code.
+    fn feed(&mut self, key: KeyCode) -> bool {
+        if KONAMI[self.at].contains(&key) {
+            self.at += 1;
+        } else if key == KeyCode::Up {
+            // An up too many: the last two keys typed are still "up, up"
+            // after two ups or more; otherwise this one starts the code.
+            self.at = if self.at == 2 { 2 } else { 1 };
+        } else {
+            self.at = 0;
+        }
+        let done = self.at == KONAMI.len();
+        if done {
+            self.at = 0;
+        }
+        done
+    }
 }
 
 /// The inputs that hold triggers this frame: each pressed or held.
@@ -56,12 +100,67 @@ impl Triggers {
     }
 }
 
+/// What the player asks for in a menu this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MenuCommands {
+    pub up: bool,
+    pub down: bool,
+    pub left: bool,
+    pub right: bool,
+    /// Use the item picked (Enter, Space).
+    pub confirm: bool,
+    /// Go back (Esc).
+    pub back: bool,
+    /// Where the pointer is, if it moved this frame (the mouse picks the
+    /// item under it only when it moves, so as not to fight the keys).
+    pub pointer: Option<Vec2>,
+    /// The pointer clicked this frame, where it is.
+    pub click: Option<Vec2>,
+}
+
 /// Reads the devices.
 #[derive(Default)]
-pub struct Controls;
+pub struct Controls {
+    konami: Konami,
+    /// Fire held since a menu: ignored until every trigger is let go, so
+    /// that the click picking "Play" does not fire.
+    fire_held_over: bool,
+    /// Where the pointer was last frame, in a menu.
+    last_pointer: Option<Vec2>,
+}
 
 impl Controls {
-    /// What the player asks for this frame.
+    /// The triggers held now are ignored until they are all let go (when
+    /// a game starts or resumes from a menu).
+    pub fn ignore_held_fire(&mut self) {
+        self.fire_held_over = true;
+    }
+
+    /// A menu opens: the pointer's last place is forgotten, so that it
+    /// only picks an item once it moves in this menu.
+    pub fn open_menu(&mut self) {
+        self.last_pointer = None;
+    }
+
+    /// What the player asks for in a menu this frame.
+    pub fn read_menu(&mut self) -> MenuCommands {
+        let any = |keys: &[KeyCode]| keys.iter().any(|&k| is_key_pressed(k));
+        let pointer: Vec2 = mouse_position().into();
+        let moved = self.last_pointer.is_some_and(|last| last != pointer);
+        self.last_pointer = Some(pointer);
+        MenuCommands {
+            up: any(&[KeyCode::Up, KeyCode::W, KeyCode::Z]),
+            down: any(&[KeyCode::Down, KeyCode::S]),
+            left: any(&[KeyCode::Left, KeyCode::A, KeyCode::Q]),
+            right: any(&[KeyCode::Right, KeyCode::D]),
+            confirm: any(&[KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space]),
+            back: any(&[KeyCode::Escape]),
+            pointer: moved.then_some(pointer),
+            click: is_mouse_button_pressed(MouseButton::Left).then_some(pointer),
+        }
+    }
+
+    /// What the player asks for in a game this frame.
     pub fn read(&mut self) -> Commands {
         let button = |b| is_mouse_button_down(b) || is_mouse_button_pressed(b);
         let key = |pair: [KeyCode; 2]| pair.into_iter().any(|k| is_key_down(k) || is_key_pressed(k));
@@ -72,13 +171,22 @@ impl Controls {
             keys: [[KeyCode::Key1, KeyCode::Kp1], [KeyCode::Key2, KeyCode::Kp2], [KeyCode::Key3, KeyCode::Kp3]]
                 .map(key),
         };
+        let mut fire = triggers.cannons();
+        if self.fire_held_over {
+            if fire.contains(&true) {
+                fire = [false; 2];
+            } else {
+                self.fire_held_over = false;
+            }
+        }
         Commands {
             move_dir: move_dir(),
             aim: Aim::Pointer(mouse_position().into()),
-            fire: triggers.cannons(),
+            fire,
             pause: is_key_pressed(KeyCode::P),
             restart: is_key_pressed(KeyCode::R),
-            quit: is_key_pressed(KeyCode::Escape),
+            menu: is_key_pressed(KeyCode::Escape),
+            konami: get_last_key_pressed().is_some_and(|key| self.konami.feed(key)),
         }
     }
 }
@@ -95,6 +203,25 @@ fn move_dir() -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_konami_code_is_up_up_down_down_left_right_left_right_b_a() {
+        use KeyCode::*;
+        let typed = |keys: &[KeyCode]| {
+            let mut k = Konami::default();
+            keys.iter().map(|&key| k.feed(key)).collect::<Vec<_>>()
+        };
+        let code = [Up, Up, Down, Down, Left, Right, Left, Right, B, A];
+        assert_eq!(typed(&code).last(), Some(&true));
+        assert_eq!(typed(&[Up, Up, Down, Down, Left, Right, Left, Right, B, Q]).last(), Some(&true), "AZERTY");
+        assert!(!typed(&[Up, Down, Down, Left, Right, Left, Right, B, A]).contains(&true), "missing an up");
+        // A slip starts over; an up after a slip starts the code again.
+        let mut slipped = vec![Up, Up, Down, Up];
+        slipped.extend([Up, Down, Down, Left, Right, Left, Right, B, A]);
+        assert_eq!(typed(&slipped).last(), Some(&true));
+        // One up too many, as players often type.
+        assert_eq!(typed(&[Up, Up, Up, Down, Down, Left, Right, Left, Right, B, A]).last(), Some(&true));
+    }
 
     #[test]
     fn each_button_holds_its_cannon_and_both_hold_both() {

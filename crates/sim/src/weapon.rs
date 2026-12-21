@@ -57,16 +57,6 @@ pub fn beam_aperture(wavelength: f32) -> f32 {
     w / (r0 + (r1 - r0) * (w - l0) / (l1 - l0))
 }
 
-/// How much of its far angle a beam shows within the aim guide's reach
-/// (about 30 to 60 cells): wide beams are still forming that close
-/// (measured).
-pub(crate) fn near_field_spread(wavelength: f32) -> f32 {
-    const FROM: f32 = 24.0;
-    const AT_LONGEST: f32 = 0.71;
-    let w = wavelength.clamp(FROM, MAX_SHOT_WAVELENGTH);
-    1.0 - (1.0 - AT_LONGEST) * (w - FROM) / (MAX_SHOT_WAVELENGTH - FROM)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
