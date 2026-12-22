@@ -1,4 +1,4 @@
-; Hresvelg, l'aigle du bout du ciel
+; L'Aigle du bout du ciel
 ; Boss, niveaux 5-6. Avant vers le bas.
 ; b : les remiges des mains ; g : les plumes des bras ; r : le corps et la queue ;
 ; # : bord d'attaque des ailes, tete, bec, serres.

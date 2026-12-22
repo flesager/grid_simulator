@@ -1,6 +1,6 @@
-# Hresvelg, the eagle at the end of the sky
+# The Eagle at the End of the Sky
 
-![Hresvelg, the eagle at the end of the sky](concept.png)
+![The Eagle at the End of the Sky](concept.png)
 
 ## Idea
 
@@ -12,7 +12,7 @@ Norse myth: Hræsvelgr, "corpse swallower", is a giant in the shape of an eagle 
 
 Mine: the leading edge of the wings in white bone carved with knotwork, the feathers by color, the wind that pushes the ship.
 
-Well-known modern versions: a recent Norse action game shows a giant bird of that name, with four wings according to its players, and other games give the name to a dragon or a demon. Ours is an eagle with two wings, seen from above, with bright feathers: only the myth is shared.
+Well-known modern versions: a recent Norse action game shows a giant bird called Hræsvelgr, with four wings according to its players, and other games give the name to a dragon or a demon. So ours does not bear that name. It is an eagle with two wings, seen from above, with bright feathers: only the myth is shared.
 
 ## Fight
 

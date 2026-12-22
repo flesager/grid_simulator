@@ -1,0 +1,15 @@
+; La Rainette : le joueur, vers le haut
+; b et r : les deux sacs vocaux ; # : le corps ; o : les yeux, et les cinq taches de la coque.
+....#####....
+...#o###o#...
+bb.#o###o#rrr
+bbb#######rrr
+bb.###o###rrr
+##.#######.##
+.####o#o####.
+....#####....
+.####o#o####.
+##..#####..##
+.#..#####..#.
+.#...###...#.
+##.........##

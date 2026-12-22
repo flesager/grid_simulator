@@ -1,6 +1,6 @@
-# Hresvelg, l'aigle du bout du ciel
+# L'Aigle du bout du ciel
 
-![Hresvelg, l'aigle du bout du ciel](concept.png)
+![L'Aigle du bout du ciel](concept.png)
 
 ## Idée
 
@@ -12,7 +12,7 @@ Mythe nordique : Hræsvelgr, « l'avaleur de cadavres », est un géant en forme
 
 De moi : le bord d'attaque des ailes en os blanc gravé d'entrelacs, les plumes par couleur, le vent qui pousse le vaisseau.
 
-Versions modernes connues : un jeu d'action nordique récent montre un oiseau géant de ce nom, à quatre ailes d'après ses joueurs, et d'autres jeux donnent ce nom à un dragon ou à un démon. Le nôtre est un aigle à deux ailes, vu de dessus, aux plumes vives : seul le mythe est commun.
+Versions modernes connues : un jeu d'action nordique récent montre un oiseau géant du nom de Hræsvelgr, à quatre ailes d'après ses joueurs, et d'autres jeux donnent ce nom à un dragon ou à un démon. Le nôtre ne porte donc pas ce nom. C'est un aigle à deux ailes, vu de dessus, aux plumes vives : seul le mythe est commun.
 
 ## Combat
 

@@ -1,0 +1,15 @@
+; La Cigale : le joueur, vers le haut
+; b et r : les membranes sous les ailes ; # : le corps ; o : les yeux, et les bandes de la coque.
+....#####....
+..#########..
+..oo##o##oo..
+..oo#o#o#oo..
+...#######...
+..#b#####r#..
+..bb#ooo#rr..
+.#bb#####rr#.
+.bbb#ooo#rrr.
+#bb#.###.#rr#
+#b#..#o#..#r#
+##...###...##
+#.....#.....#

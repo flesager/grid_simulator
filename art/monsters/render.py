@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws the monsters of this folder as pictures, and checks their shapes.
+"""Draws the monsters of this folder, and what embodies the player
+(art/player), as pictures, and checks their shapes.
 
     python3 art/monsters/render.py [NAME ...]     (default: all of them)
 
 For each folder NAME with a concept.svg and a shape.txt, writes concept.png
 (through Chromium) and shape.png (the cells in the game's colors, 6 pixels a
-cell). Then draws sheet.png, all of them side by side. Needs Pillow.
+cell). Then draws sheet.png in each of the two folders, all side by side.
+Needs Pillow.
 """
 import shutil
 import subprocess
@@ -17,6 +19,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
+PLAYER = HERE.parent / "player"
 BACKGROUND = (10, 10, 16)
 # The characters of a shape: as in the maps drawn as text, plus `o`.
 COLORS = {
@@ -31,7 +34,8 @@ COLORS = {
 CELL = 6
 # Largest shapes, in cells: a boss must leave room to fly in its room (300 by
 # 240 cells, rock included); an enemy must pass where it is meant to go.
-LARGEST = {"boss": (130, 110), "enemy": (30, 30)}
+# What the player steers must stay small to slip through every passage.
+LARGEST = {"boss": (130, 110), "enemy": (30, 30), "player": (13, 13)}
 
 
 def read_shape(path):
@@ -47,7 +51,7 @@ def check(folder, rows):
     unknown = {c for r in rows for c in r} - set(COLORS) - {"."}
     if unknown:
         wrong.append(f"unknown characters {sorted(unknown)}")
-    kind = "boss" if folder.name.startswith("boss-") else "enemy"
+    kind = "player" if folder.parent == PLAYER else folder.name.split("-")[0]
     size, most = (len(rows[0]), len(rows)), LARGEST[kind]
     if size[0] > most[0] or size[1] > most[1]:
         wrong.append(f"{size[0]}x{size[1]} cells: at most {most[0]}x{most[1]} for a {kind}")
@@ -89,7 +93,7 @@ def draw_concept(svg, png, size=(800, 600)):
         shutil.copy(f"{tmp}/a.png", png)
 
 
-def sheet(folders):
+def sheet(folders, path):
     """Each monster on a row: its concept, then its shape."""
     tiles = []
     for folder in folders:
@@ -107,12 +111,17 @@ def sheet(folders):
     image = Image.new("RGB", (820 * columns, 350 * lines), BACKGROUND)
     for k, tile in enumerate(tiles):
         image.paste(tile, (820 * (k % columns), 350 * (k // columns)))
-    image.save(HERE / "sheet.png")
+    image.save(path)
 
 
 def main():
-    folders = sorted(f for f in HERE.iterdir() if (f / "shape.txt").exists() and (f / "concept.svg").exists())
-    names = sys.argv[1:]
+    for home in (HERE, PLAYER):
+        draw_all(home, sys.argv[1:])
+
+
+def draw_all(home, names):
+    found = home.iterdir() if home.is_dir() else []
+    folders = sorted(f for f in found if (f / "shape.txt").exists() and (f / "concept.svg").exists())
     for folder in folders:
         if names and folder.name not in names:
             continue
@@ -124,7 +133,7 @@ def main():
         print(f"{folder.name}: {len(rows[0])}x{len(rows)} cells")
     drawn = [f for f in folders if (f / "concept.png").exists() and (f / "shape.png").exists()]
     if drawn:
-        sheet(drawn)
+        sheet(drawn, home / "sheet.png")
 
 
 if __name__ == "__main__":
