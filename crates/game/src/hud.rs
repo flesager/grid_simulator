@@ -38,6 +38,14 @@ pub const GENERATOR_CORE: f32 = 9.0;
 /// its face, as shares of its thickness.
 const EXCHANGER_ARROW: f32 = 0.22;
 const EXCHANGER_BAND: f32 = 0.35;
+/// Half-diagonal of the diamond on a trigger, as a share of its smaller
+/// side.
+const TRIGGER_DIAMOND: f32 = 0.34;
+/// The light edge of a door around its dark band, as a share of its
+/// thickness.
+const DOOR_EDGE: f32 = 0.2;
+/// Least dark space between two of its lights, in cells.
+const LIGHT_GAP: f32 = 1.0;
 
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
@@ -65,6 +73,13 @@ pub struct StructureLook<'a> {
     /// For an exchanger, its face and its arrow; `fill` is then the color
     /// it sends out.
     pub exchanger: Option<ExchangerLook>,
+    /// For a trigger, the diamond on it: its four corners, in turn, and its
+    /// color, dark at rest, lighting up as the trigger charges.
+    pub diamond: Option<(Diamond, [u8; 4])>,
+    /// For a door, the dark band along its middle...
+    pub band: Option<(f32, f32, f32, f32)>,
+    /// ...and on it, a light for each trigger still to set off, in its color.
+    pub lights: Vec<Light>,
     /// For a generator, its dark core (left, top, width, height), in
     /// `BARREL`.
     pub core: Option<(f32, f32, f32, f32)>,
@@ -72,6 +87,12 @@ pub struct StructureLook<'a> {
     /// center and radius, in `SHIELD`.
     pub ring: Option<((f32, f32), f32)>,
 }
+
+/// A light on a door: its square (left, top, width, height) and its color.
+pub type Light = ((f32, f32, f32, f32), [u8; 4]);
+
+/// The corners of a diamond, in turn.
+pub type Diamond = [(f32, f32); 4];
 
 /// What an exchanger shows over its body.
 pub struct ExchangerLook {
@@ -86,14 +107,14 @@ pub struct ExchangerLook {
     pub arrow_color: [u8; 4],
 }
 
-/// How a structure looks at `tick`, or `None` once it broke.
+/// How a structure of the arena looks now, or `None` once it broke.
 /// Its strength bar spans its box's width, above it.
-pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
+pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
     if s.is_broken() {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
-    let (dx, dy) = structure_shake(s, tick);
+    let (dx, dy) = structure_shake(s, arena.tick());
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     let bar = s.is_breakable().then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
@@ -107,8 +128,46 @@ pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
     });
     let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
     let exchanger = s.exchange().map(|e| exchanger_look(s, e, origin));
+    let diamond = s.as_trigger().map(|_| {
+        let r = TRIGGER_DIAMOND * w.min(h) as f32;
+        let (x, y) = center;
+        ([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], lit(if s.is_on() { 1.0 } else { s.charge() }))
+    });
+    let (band, lights) = s.door_lock().map(|lock| door_look(s, &waited_for(arena, lock))).unzip();
+    let lights = lights.unwrap_or_default();
     let fill = crate::colors::structure_color(s);
-    Some(StructureLook { shape: s.shape(), origin, fill, bar, exchanger, core, ring })
+    Some(StructureLook { shape: s.shape(), origin, fill, bar, exchanger, diamond, band, lights, core, ring })
+}
+
+/// From a barrel's dark color to the ship's light one: how close something
+/// is to going off, 0 to 1.
+fn lit(share: f32) -> [u8; 4] {
+    [0, 1, 2, 3].map(|k| (BARREL[k] as f32 + (PLAYER[k] as f32 - BARREL[k] as f32) * share) as u8)
+}
+
+/// The colors of the triggers a lock still waits for.
+fn waited_for(arena: &Arena, lock: usize) -> Vec<f32> {
+    arena.lock(lock).filter(|&(_, on)| !on).map(|(color, _)| color).collect()
+}
+
+/// A door's dark band, and its lights: one per color waited for, spread
+/// along it.
+fn door_look(s: &Structure, waited_for: &[f32]) -> ((f32, f32, f32, f32), Vec<Light>) {
+    let (x0, y0, x1, y1) = s.bounds();
+    let (x, y, w, h) = (x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32);
+    let (long, thick) = (w.max(h), w.min(h));
+    let edge = DOOR_EDGE * thick;
+    let inner = thick - 2.0 * edge;
+    // Apart from one another on a narrow door too: they are counted.
+    let room = (long - 2.0 * edge) / waited_for.len().max(1) as f32;
+    let side = inner.min(room - LIGHT_GAP);
+    let light = |(k, &color): (usize, &f32)| {
+        let at = edge + room * (k as f32 + 0.5) - side / 2.0;
+        let across = (thick - side) / 2.0;
+        let (lx, ly) = if w > h { (x + at, y + across) } else { (x + across, y + at) };
+        ((lx, ly, side, side), crate::colors::shot_color(color))
+    };
+    ((x + edge, y + edge, w - 2.0 * edge, h - 2.0 * edge), waited_for.iter().enumerate().map(light).collect())
 }
 
 /// How an exchanger drawn with its box starting at (x, y) looks.
@@ -124,12 +183,11 @@ fn exchanger_look(s: &Structure, e: Exchanger, (x, y): (f32, f32)) -> ExchangerL
     // `forward` out of the face, `side` along it.
     let r = EXCHANGER_ARROW * if dx != 0.0 { w } else { h };
     let at = |forward: f32, side: f32| (cx + r * (forward * dx - side * dy), cy + r * (forward * dy + side * dx));
-    let blend = |k: usize| BARREL[k] as f32 + (PLAYER[k] as f32 - BARREL[k] as f32) * s.charge();
     ExchangerLook {
         band,
         band_color: crate::colors::shot_color(e.input),
         arrow: [at(1.0, 0.0), at(-1.0, 1.6), at(-1.0, -1.6)],
-        arrow_color: [0, 1, 2, 3].map(|k| blend(k) as u8),
+        arrow_color: lit(s.charge()),
     }
 }
 
@@ -307,6 +365,25 @@ pub fn target_arrow(
 mod tests {
     use super::*;
     use sim::arena::Arena;
+    use sim::tuning::SHOT_LEVELS;
+
+    #[test]
+    fn a_doors_lights_stay_on_it_and_apart() {
+        for (w, h) in [(12, 12), (18, 12), (12, 18), (60, 12), (12, 66)] {
+            let door = Structure::door((100, 50, 100 + w, 50 + h), 0);
+            for n in 1..=3 {
+                let ((x, y, bw, bh), lights) = door_look(&door, &SHOT_LEVELS[..n]);
+                assert_eq!(lights.len(), n);
+                for (k, ((lx, ly, lw, lh), _)) in lights.iter().enumerate() {
+                    assert!(*lw > 1.0 && lx >= &(x - 1e-3) && ly >= &(y - 1e-3), "{w}x{h}, {n}");
+                    assert!(lx + lw <= x + bw + 1e-3 && ly + lh <= y + bh + 1e-3, "{w}x{h}, {n}");
+                    for ((ox, oy, ..), _) in &lights[k + 1..] {
+                        assert!(ox - (lx + lw) > 0.9 || oy - (ly + lh) > 0.9, "{w}x{h}, {n}: lights touch");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn arrows_point_from_the_player_to_targets_out_of_view() {

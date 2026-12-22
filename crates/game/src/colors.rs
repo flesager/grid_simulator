@@ -157,10 +157,12 @@ pub fn shot_color(wavelength: f32) -> [u8; 4] {
 
 /// Fill color of a structure: walls' color for scenery; for a breakable
 /// one, the color of the wavelength it absorbs best (the shots that hurt
-/// it); for an exchanger, the color it sends out. Damage shows on its strength bar, not in its color, so the color
+/// it); for an exchanger, the color it sends out; for
+/// a trigger, the one that sets it off. Damage shows on its strength bar, not in its color, so the color
 /// stays readable.
 pub fn structure_color(s: &Structure) -> [u8; 4] {
-    match s.color().or(s.exchange().map(|e| e.output)) {
+    let color = s.color().or(s.exchange().map(|e| e.output)).or(s.as_trigger().map(|t| t.color));
+    match color {
         Some(color) => shot_color(color),
         None if s.is_mirror() => MIRROR,
         None if s.is_bedrock() => match palette() {

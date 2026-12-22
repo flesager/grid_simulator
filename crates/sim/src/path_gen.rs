@@ -7,13 +7,18 @@
 //! The path is first a walk on a coarse grid of tiles that never crosses
 //! itself. Each tile then becomes a room, or a stretch of corridor that
 //! zigzags. Passages join them, always at least `NARROWEST` blocks wide and
-//! dug last, so that there is always a way through.
+//! dug last, so that there is always a way through. Doors then close some of
+//! them (see `locks`).
 
 use crate::footprint::Footprint;
 use crate::map::{Map, SCREEN_HEIGHT, SCREEN_WIDTH};
 use crate::map_gen::mirror;
 use crate::rng::Rng;
 use crate::structure::{Rect, Structure};
+
+mod locks;
+
+pub use locks::{Lock, TriggerPlace};
 
 /// Cells per block: the path is dug block by block.
 const BLOCK: usize = 6;
@@ -99,6 +104,8 @@ pub struct PathMap {
     /// The passages between them, in the same order: those of the way, then
     /// those to the dead ends.
     pub passages: Vec<Passage>,
+    /// The doors and what opens them, in the order of the way.
+    pub locks: Vec<Lock>,
 }
 
 /// A position or a move on the grid of tiles, or of blocks.
@@ -205,11 +212,23 @@ pub fn generate(seed: u64, level: u32) -> PathMap {
     rock.dig_passages(0);
     rock.clear_crumbs();
 
-    let mirrors = rock.place_mirrors(&mut rng, &rooms);
+    // From a seed of their own: the path of a seed does not depend on them.
+    let locks = locks::place(&mut Rng::new(seed ^ 0x10C5), &mut rock, level, &rooms, &passages);
+    // Bits left next to what was dug for an exchanger.
+    rock.clear_crumbs();
+    let mirrors = rock.place_mirrors(&mut rng, &rooms, &locks);
     let mut structures = rock.structures();
     structures.extend(mirrors);
+    // Numbered in the whole map.
+    let first = structures.len();
+    let locks::Locks { structures: added, mut locks, .. } = locks;
+    structures.extend(added);
+    for lock in &mut locks {
+        lock.door += first;
+        lock.triggers.iter_mut().for_each(|t| t.trigger += first);
+    }
     let map = Map { width: rock.width * BLOCK, height: rock.height * BLOCK, start: rooms[0].center, structures };
-    PathMap { map, rooms, passages }
+    PathMap { map, rooms, passages, locks }
 }
 
 /// A walk of `length` tiles that never comes back on itself, going straight
@@ -493,8 +512,8 @@ impl Rock {
         }
     }
 
-    /// A mirror in some of the rooms, off the passages' way.
-    fn place_mirrors(&self, rng: &mut Rng, rooms: &[Room]) -> Vec<Structure> {
+    /// A mirror in some of the rooms, off the passages' and the locks' way.
+    fn place_mirrors(&self, rng: &mut Rng, rooms: &[Room], locks: &locks::Locks) -> Vec<Structure> {
         let mut mirrors = Vec::new();
         for room in rooms.iter().filter(|r| matches!(r.kind, RoomKind::Way | RoomKind::Side)) {
             if !rng.chance(0.6) {
@@ -512,7 +531,7 @@ impl Rock {
                     let block = (((x + at.0) / BLOCK) as i64, ((y + at.1) / BLOCK) as i64);
                     !self.is_solid(block) && !self.on_a_passage(block)
                 });
-                if free {
+                if free && !locks.in_the_way((at.0, at.1, at.0 + w, at.1 + h)) {
                     mirrors.push(Structure::mirror_shaped(at, shape));
                     break;
                 }
@@ -554,7 +573,7 @@ mod tests {
 
     /// The places the ship's center can reach from the start, on a grid of
     /// half blocks, given the walls.
-    fn reached(map: &Map) -> impl Fn((f32, f32)) -> bool {
+    pub(super) fn reached(map: &Map) -> impl Fn((f32, f32)) -> bool + use<> {
         const STEP: usize = BLOCK / 2;
         let (cols, rows) = (map.width / STEP, map.height / STEP);
         let mut wall = vec![false; map.width * map.height];
@@ -583,11 +602,18 @@ mod tests {
         move |p| seen[at(p).1 * cols + at(p).0]
     }
 
+    /// The map of `level` drawn from `seed`, its doors open.
+    fn open_path(seed: u64, level: u32) -> PathMap {
+        let mut path = generate(seed, level);
+        path.map.structures.retain(|s| s.door_lock().is_none());
+        path
+    }
+
     #[test]
     fn every_room_can_be_reached_at_every_level() {
         for level in 1..=MAX_LEVEL {
             for seed in 0..6 {
-                let path = generate(seed, level);
+                let path = open_path(seed, level);
                 assert_eq!(path.map.check(), Ok(()), "seed {seed}, level {level}");
                 let reached = reached(&path.map);
                 for room in &path.rooms {
@@ -601,7 +627,7 @@ mod tests {
     fn closing_a_gate_closes_the_way_and_nothing_goes_round() {
         for level in [1, 5, 10] {
             for seed in 0..6 {
-                let path = generate(seed, level);
+                let path = open_path(seed, level);
                 let ways = path.rooms.iter().filter(|r| r.kind != RoomKind::Side).count();
                 assert_eq!(path.passages.len(), path.rooms.len() - 1);
                 for (i, passage) in path.passages.iter().enumerate() {
@@ -654,10 +680,11 @@ mod tests {
     fn the_rock_shows_no_seam_between_its_pieces() {
         let path = generate(1, 3);
         let mut wall = vec![false; path.map.width * path.map.height];
-        for s in &path.map.structures {
+        let rock = || path.map.structures.iter().filter(|s| s.is_bedrock());
+        for s in rock() {
             s.cells().for_each(|(x, y)| wall[y * path.map.width + x] = true);
         }
-        for s in path.map.structures.iter().filter(|s| !s.is_mirror()) {
+        for s in rock() {
             let (left, top) = s.position();
             for edge in s.shape().outline() {
                 let (x, y) = (left + edge.from.0, top + edge.from.1);

@@ -224,7 +224,7 @@ impl ArenaView {
             }
             let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
-            for i in events.broken {
+            for i in events.broken.into_iter().chain(events.opened) {
                 let s = &self.arena.structures()[i];
                 let (shape, at_cell, at) = (s.shape().clone(), s.position(), self.arena.tick());
                 self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at });
@@ -384,7 +384,7 @@ impl ArenaView {
             if x1 <= seen.0 || y1 <= seen.1 || x0 >= seen.2 || y0 >= seen.3 {
                 continue;
             }
-            let Some(look) = hud::structure_look(s, self.arena.tick()) else { continue };
+            let Some(look) = hud::structure_look(&self.arena, s) else { continue };
             let shake = (look.origin.0 - x0 as f32, look.origin.1 - y0 as f32);
             for (y, x0, x1) in s.spans_in(seen) {
                 let (x, y, w, h) = rect((shake.0 + x0 as f32, shake.1 + y as f32, (x1 - x0) as f32, 1.0));
@@ -395,6 +395,15 @@ impl ArenaView {
                 draw_rectangle(x, y, w, h, rgba(e.band_color, 1.0));
                 let [a, b, c] = e.arrow.map(|p| layout.grid_to_screen(p));
                 draw_triangle(a, b, c, rgba(e.arrow_color, 1.0));
+            }
+            if let Some((corners, color)) = look.diamond {
+                let [a, b, c, d] = corners.map(|p| layout.grid_to_screen(p));
+                draw_triangle(a, b, c, rgba(color, 1.0));
+                draw_triangle(a, c, d, rgba(color, 1.0));
+            }
+            for (part, color) in look.band.map(|b| (b, hud::BARREL)).into_iter().chain(look.lights) {
+                let (x, y, w, h) = rect(part);
+                draw_rectangle(x, y, w, h, rgba(color, 1.0));
             }
             draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
             if let Some((x, y, w, h)) = look.core.map(rect) {

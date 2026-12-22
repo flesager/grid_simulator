@@ -15,7 +15,8 @@
 //!   such), `%` the adventure's rock (scenery that swallows most waves),
 //!   `b`, `g` and `r` breakable structures of the three levels' colors
 //!   (blue, green, red), `v` one that only an exchanger's violet breaks,
-//!   `e` an exchanger, `P` where the player starts. Touching characters of the same kind (side by
+//!   `e` an exchanger, `t` a trigger, `d` a door, `P` where the player
+//!   starts. Touching characters of the same kind (side by
 //!   side, not only by a corner) make one structure, of any shape.
 //! - `scale N` (before the grid; 12 if left out, at most 64): each
 //!   character is N by N cells.
@@ -26,7 +27,12 @@
 //! - `exchanger COL ROW SIDE IN OUT`: the exchanger that covers character
 //!   (COL, ROW), a rectangle of `e`, takes in color IN on its side SIDE
 //!   (`up`, `down`, `left` or `right`) and sends it back, as a mirror would,
-//!   in color OUT (`b`, `g`, `r` or `v`). Every exchanger needs its line.
+//!   in color OUT (`b`, `g`, `r` or `v`).
+//! - `trigger COL ROW COLOR LOCK`: the trigger that covers this character,
+//!   a rectangle of `t`, is set off by COLOR and belongs to lock number
+//!   LOCK. `door COL ROW LOCK`: the door there, a rectangle of `d`, opens
+//!   when all the triggers of that lock are on.
+//! - Every exchanger, trigger and door needs its line.
 //! - Lines starting with `;` are comments. The grid is one block of lines:
 //!   no blank line inside it. Its rows may differ in length: short ones
 //!   are open ground at their end.
@@ -53,9 +59,9 @@ pub enum MapTextError {
     Line(usize, String),
     /// No `P`, or more than one.
     Start(usize),
-    /// An exchanger (its first character's column and row) without its
-    /// `exchanger` line.
-    ExchangerWithoutLine(usize, usize),
+    /// An element (what it is, and its first character's column and row)
+    /// without the line that describes it.
+    WithoutLine(&'static str, usize, usize),
     /// The text reads, but the map cannot be played.
     Invalid(MapError),
 }
@@ -66,8 +72,8 @@ impl fmt::Display for MapTextError {
             MapTextError::Line(n, why) => write!(f, "line {n}: {why}"),
             MapTextError::Start(0) => write!(f, "no start: put one P on the map"),
             MapTextError::Start(n) => write!(f, "{n} starts: put only one P on the map"),
-            MapTextError::ExchangerWithoutLine(x, y) => {
-                write!(f, "the exchanger at column {x}, row {y} needs a line: exchanger {x} {y} SIDE IN OUT")
+            MapTextError::WithoutLine(what, x, y) => {
+                write!(f, "the {what} at column {x}, row {y} needs a line that describes it: {what} {x} {y} ...")
             }
             MapTextError::Invalid(e) => write!(f, "{e}"),
         }
@@ -85,6 +91,8 @@ enum Block {
     /// The adventure's rock.
     Bedrock,
     Exchanger,
+    Trigger,
+    Door,
     /// A breakable structure of one of the colors (see `color`).
     Breakable(char),
 }
@@ -107,6 +115,8 @@ fn block(c: char) -> Option<Block> {
         'm' => Some(Block::Mirror),
         '%' => Some(Block::Bedrock),
         'e' => Some(Block::Exchanger),
+        't' => Some(Block::Trigger),
+        'd' => Some(Block::Door),
         _ => color(c).map(|_| Block::Breakable(c)),
     }
 }
@@ -123,13 +133,31 @@ struct Patrol {
     line: usize,
 }
 
-/// An exchanger line: character, direction, colors, and the line it is on.
-struct ExchangerLine {
+/// The line that describes an exchanger, a trigger or a door: its
+/// character, what it says, and its number.
+struct Description {
     at: (usize, usize),
-    face: Side,
-    input: f32,
-    output: f32,
+    says: Says,
     line: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Says {
+    Exchanger { face: Side, input: f32, output: f32 },
+    Trigger { color: f32, lock: usize },
+    Door { lock: usize },
+}
+
+impl Block {
+    /// For what a line must describe, the word that starts that line.
+    fn described(self) -> Option<&'static str> {
+        match self {
+            Block::Exchanger => Some("exchanger"),
+            Block::Trigger => Some("trigger"),
+            Block::Door => Some("door"),
+            Block::Open | Block::Scenery | Block::Mirror | Block::Bedrock | Block::Breakable(_) => None,
+        }
+    }
 }
 
 impl Map {
@@ -141,7 +169,7 @@ impl Map {
         // Each `P`: column, row and line.
         let mut starts = Vec::new();
         let mut patrols = Vec::new();
-        let mut exchangers: Vec<ExchangerLine> = Vec::new();
+        let mut descriptions = Vec::new();
         for (k, line) in text.lines().enumerate() {
             let n = k + 1;
             let bad = |why: String| MapTextError::Line(n, why);
@@ -165,12 +193,11 @@ impl Map {
                 Some("patrol") => patrols.push(read_patrol(&words[1..], n).ok_or(bad(format!(
                     "expected: patrol COL ROW DX DY [SPEED], whole numbers (SPEED above 0, at most {MAX_PATROL_SPEED})"
                 )))?),
-                Some("exchanger") => exchangers.push(
-                    read_exchanger(&words[1..], n).ok_or(bad(
-                        "expected: exchanger COL ROW SIDE IN OUT (SIDE: up, down, left or right; IN, OUT: b, g, r or v)"
-                            .into(),
-                    ))?,
-                ),
+                Some(word @ ("exchanger" | "trigger" | "door")) => {
+                    let says = read_description(word, &words[1..]);
+                    let (at, says) = says.ok_or(bad(format!("expected: {}", expected(word))))?;
+                    descriptions.push(Description { at, says, line: n });
+                }
                 Some(_) => {
                     if grid_ended {
                         return Err(bad("a blank line cuts the grid: draw open ground with dots".into()));
@@ -215,30 +242,39 @@ impl Map {
                 }
             })
             .collect();
-        for e in exchangers {
-            let bad = |why: &str| MapTextError::Line(e.line, why.to_owned());
-            let (x, y) = e.at;
-            let here = owner.get(y).and_then(|row| row.get(x)).copied().flatten();
-            let Some(i) = here.filter(|&i| groups[i].0 == Block::Exchanger) else {
-                return Err(bad(&format!("no exchanger (e) at column {x}, row {y}")));
+        let mut described = vec![false; groups.len()];
+        for d in descriptions {
+            let bad = |why: &str| MapTextError::Line(d.line, why.to_owned());
+            let what = match d.says {
+                Says::Exchanger { .. } => "exchanger",
+                Says::Trigger { .. } => "trigger",
+                Says::Door { .. } => "door",
             };
-            if structures[i].exchange().is_some() {
-                return Err(bad("this exchanger already has a line"));
+            let (x, y) = d.at;
+            let here = owner.get(y).and_then(|row| row.get(x)).copied().flatten();
+            let Some(i) = here.filter(|&i| groups[i].0.described() == Some(what)) else {
+                return Err(bad(&format!("no {what} at column {x}, row {y}")));
+            };
+            if std::mem::replace(&mut described[i], true) {
+                return Err(bad(&format!("this {what} already has a line")));
             }
-            let (x0, y0, x1, y1) = structures[i].bounds();
-            if structures[i].shape().area() != (x1 - x0) * (y1 - y0) {
-                return Err(bad("an exchanger must be a rectangle"));
+            let rect = structures[i].bounds();
+            if structures[i].shape().area() != (rect.2 - rect.0) * (rect.3 - rect.1) {
+                return Err(bad(&format!("this {what} must be a rectangle")));
             }
-            if (e.input - e.output).abs() <= ABSORPTION_BAND {
-                return Err(bad("an exchanger must send out another color than it takes in"));
-            }
-            structures[i] = Structure::exchanger((x0, y0, x1, y1), e.input, e.output, e.face);
+            structures[i] = match d.says {
+                Says::Exchanger { input, output, .. } if (input - output).abs() <= ABSORPTION_BAND => {
+                    return Err(bad("an exchanger must send out another color than it takes in"));
+                }
+                Says::Exchanger { face, input, output } => Structure::exchanger(rect, input, output, face),
+                Says::Trigger { color, lock } => Structure::trigger(rect, color, lock),
+                Says::Door { lock } => Structure::door(rect, lock),
+            };
         }
-        if let Some(i) =
-            (0..groups.len()).find(|&i| groups[i].0 == Block::Exchanger && structures[i].exchange().is_none())
-        {
-            let (x, y) = groups[i].1[0];
-            return Err(MapTextError::ExchangerWithoutLine(x, y));
+        for ((kind, chars), described) in groups.iter().zip(described) {
+            if let (Some(what), false) = (kind.described(), described) {
+                return Err(MapTextError::WithoutLine(what, chars[0].0, chars[0].1));
+            }
         }
         for p in patrols {
             let bad = |why: &str| MapTextError::Line(p.line, why.to_owned());
@@ -282,21 +318,39 @@ impl Map {
     }
 }
 
-fn read_exchanger(words: &[&str], line: usize) -> Option<ExchangerLine> {
-    let [x, y, face, input, output] = words else { return None };
-    let face = match *face {
-        "up" => Side::Top,
-        "down" => Side::Bottom,
-        "left" => Side::Left,
-        "right" => Side::Right,
-        _ => return None,
-    };
+/// How to write the line that starts with this word.
+fn expected(word: &str) -> &'static str {
+    match word {
+        "exchanger" => "exchanger COL ROW SIDE IN OUT (SIDE: up, down, left or right; IN, OUT: b, g, r or v)",
+        "trigger" => "trigger COL ROW COLOR LOCK (COLOR: b, g, r or v; LOCK: a number)",
+        _ => "door COL ROW LOCK (LOCK: a number)",
+    }
+}
+
+/// Reads what follows `word` on such a line: a character, and what it says.
+fn read_description(word: &str, words: &[&str]) -> Option<((usize, usize), Says)> {
+    let [x, y, rest @ ..] = words else { return None };
+    let at = (x.parse().ok()?, y.parse().ok()?);
     let letter = |w: &str| {
         let mut chars = w.chars();
         chars.next().filter(|_| chars.next().is_none()).and_then(color)
     };
-    let at = (x.parse().ok()?, y.parse().ok()?);
-    Some(ExchangerLine { at, face, input: letter(input)?, output: letter(output)?, line })
+    let says = match (word, rest) {
+        ("exchanger", [side, input, output]) => {
+            let face = match *side {
+                "up" => Side::Top,
+                "down" => Side::Bottom,
+                "left" => Side::Left,
+                "right" => Side::Right,
+                _ => return None,
+            };
+            Says::Exchanger { face, input: letter(input)?, output: letter(output)? }
+        }
+        ("trigger", [color, lock]) => Says::Trigger { color: letter(color)?, lock: lock.parse().ok()? },
+        ("door", [lock]) => Says::Door { lock: lock.parse().ok()? },
+        _ => return None,
+    };
+    Some((at, says))
 }
 
 fn read_patrol(words: &[&str], line: usize) -> Option<Patrol> {
@@ -435,7 +489,7 @@ patrol 7 4 -3 0 0.5
     fn wrong_exchangers_are_explained() {
         let error = |lines: &str| Map::from_text(&format!("{EXCHANGER}{lines}")).unwrap_err().to_string();
         for (lines, why) in [
-            ("", "exchanger 5 1 SIDE IN OUT"),
+            ("", "needs a line that describes it: exchanger 5 1"),
             ("exchanger 0 0 left r v", "line 6: no exchanger"),
             ("exchanger 4 3 left r v", "line 6: no exchanger"),
             ("exchanger 5 1 left r r", "another color"),
@@ -449,5 +503,25 @@ patrol 7 4 -3 0 0.5
         }
         let bent = "scale 6\n........\nP....ee.\n.....e..\nexchanger 5 1 left r v";
         assert!(Map::from_text(bent).unwrap_err().to_string().contains("rectangle"));
+    }
+
+    #[test]
+    fn triggers_and_doors_read_from_text() {
+        let grid = "scale 6\n..t....\nP..d.tt\n...d...\n";
+        let map = Map::from_text(&format!("{grid}trigger 2 0 b 1\ntrigger 6 1 v 1\ndoor 3 2 1\n")).unwrap();
+        let triggers: Vec<_> = map.structures.iter().filter_map(|s| s.as_trigger()).collect();
+        assert_eq!(triggers.iter().map(|t| (t.color, t.lock)).collect::<Vec<_>>(), [(SHOT_LEVELS[0], 1), (VIOLET, 1)]);
+        assert_eq!(map.structures[1].door_lock(), Some(1));
+        let error = |lines: &str| Map::from_text(&format!("{grid}{lines}")).unwrap_err().to_string();
+        for (lines, why) in [
+            ("trigger 2 0 b 1\ntrigger 5 1 b 1", "the door at column 3, row 1 needs a line"),
+            ("trigger 2 0 b 1\ntrigger 5 1 b 1\ndoor 3 1 2", "has no trigger"),
+            ("trigger 3 1 b 1", "line 5: no trigger at column 3, row 1"),
+            ("trigger 2 0 y 1", "expected: trigger"),
+            ("door 3 1", "expected: door"),
+        ] {
+            assert!(error(lines).contains(why), "{lines:?}: {}", error(lines));
+        }
+        Map::from_text(include_str!("../../../maps/doors.map")).expect("the trial map reads");
     }
 }

@@ -75,6 +75,9 @@ pub enum MapError {
     /// An exchanger (by its number) with no open ground in front of its
     /// face: no wave could reach it nor leave.
     FaceBlocked(usize),
+    /// A door (by its number) whose lock has no trigger: it would never
+    /// open.
+    NoTrigger(usize),
     /// A start that is not a position on the map, or where the player's
     /// body would be in a structure.
     BadStart((f32, f32)),
@@ -95,6 +98,7 @@ impl fmt::Display for MapError {
             MapError::Overlap(a, b) => write!(f, "structures #{a} and #{b} overlap"),
             MapError::PatrolOffMap(i) => write!(f, "the patrol of structure #{i} leaves the map"),
             MapError::SceneryMoves(i) => write!(f, "structure #{i} cannot patrol: only breakable ones do"),
+            MapError::NoTrigger(i) => write!(f, "door #{i} has no trigger: it would never open"),
             MapError::FaceBlocked(i) => write!(f, "exchanger #{i} has no open ground in front of its face"),
             MapError::BadStart(p) => write!(f, "the player cannot start at {p:?}"),
         }
@@ -143,6 +147,12 @@ impl Map {
             let open = |room: Rect| room.2 <= w && room.3 <= h && !self.structures.iter().any(|o| o.covers_any(room));
             if !s.face_room().is_some_and(open) {
                 return Err(MapError::FaceBlocked(i));
+            }
+        }
+        for (i, s) in self.structures.iter().enumerate() {
+            let has_trigger = |lock| self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock));
+            if s.door_lock().is_some_and(|lock| !has_trigger(lock)) {
+                return Err(MapError::NoTrigger(i));
             }
         }
         // The player's body, a square of side 2·UNIT_RADIUS, on the map and

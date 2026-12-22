@@ -118,13 +118,16 @@ pub const STRENGTH_AREA: f32 = 432.0;
 /// Speed of mobile structures, in cells per tick (a third of the player's).
 pub const STRUCTURE_SPEED: f32 = 0.225;
 
-/// What an exchanger takes in before it sends a burst, in damage units (see
-/// `DAMAGE_PER_ENERGY`): about one good shot of its color.
+/// What a trigger takes in before it goes on, in damage units (see
+/// `DAMAGE_PER_ENERGY`): a few good shots of its color.
+pub const TRIGGER_CHARGE: f32 = 0.4;
+/// Share of what exchangers and triggers took in that they keep from one
+/// tick to the next: half is lost in about one second.
+pub const RECEIVER_MEMORY: f32 = 0.996;
+/// What an exchanger takes in before it sends a burst, in damage units:
+/// about one good shot of its color.
 pub const EXCHANGER_CHARGE: f32 = 0.3;
-/// Share of that it keeps from one tick to the next: half is lost in about
-/// one second.
-pub const EXCHANGER_MEMORY: f32 = 0.996;
-/// Strength of its burst, against a cannon's shot of the same color.
+/// Strength of an exchanger's burst, against a cannon's shot of the same color.
 pub const EXCHANGER_GAIN: f32 = 2.2;
 /// Width of its beam's source, as a share of its face: the wider the face,
 /// the narrower the beam. On a face 96 cells wide, violet keeps half its

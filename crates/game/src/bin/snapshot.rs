@@ -275,16 +275,24 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize))
             }
         };
     for st in arena.structures() {
-        let Some(look) = hud::structure_look(st, arena.tick()) else { continue };
+        let Some(look) = hud::structure_look(arena, st) else { continue };
         let (ox, oy) = look.origin;
         for &(y, x0, x1) in look.shape.spans() {
             let row = (ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0);
             fill_rect(&mut canvas, row, &|_, _, _, _| look.fill);
         }
+        let at = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
         if let Some(e) = &look.exchanger {
             fill_rect(&mut canvas, e.band, &|_, _, _, _| e.band_color);
-            let at = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
             fill_triangle(&mut canvas, e.arrow.map(at), e.arrow_color);
+        }
+        if let Some((corners, color)) = look.diamond {
+            let [a, b, c, d] = corners.map(at);
+            fill_triangle(&mut canvas, [a, b, c], color);
+            fill_triangle(&mut canvas, [a, c, d], color);
+        }
+        for (part, color) in look.band.map(|b| (b, hud::BARREL)).into_iter().chain(look.lights) {
+            fill_rect(&mut canvas, part, &|_, _, _, _| color);
         }
         // The outline: one pixel inside each side the shape shows.
         for edge in look.shape.outline() {
@@ -460,6 +468,13 @@ fn main() -> ExitCode {
             if let Some(e) = st.exchange() {
                 let charge = 100.0 * st.charge();
                 return Some(format!("#{i} exchanger λ{:.0} to λ{:.0}, charge {charge:.0}%", e.input, e.output));
+            }
+            if let Some(t) = st.as_trigger() {
+                let state = if st.is_on() { "on".to_owned() } else { format!("{:.0}%", 100.0 * st.charge()) };
+                return Some(format!("#{i} trigger λ{:.0} of lock {} {state}", t.color, t.lock));
+            }
+            if let Some(lock) = st.door_lock() {
+                return Some(format!("#{i} door {lock} {}", if st.is_broken() { "open" } else { "closed" }));
             }
             let Kind::Breakable { color, .. } = st.kind() else { return None };
             let what = match (st.spawner(), st.shield()) {

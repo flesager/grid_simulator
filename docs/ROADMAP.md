@@ -364,9 +364,8 @@ The steps:
    - Every passage knows its gate, the place where a door closes it, and its
      narrowest width. When the way goes through zigzags, the gate is at the
      near end.
-   - For the doors: with the color-blind palette, green is close to the
-     rock's color, so a door needs an outline or a pattern. For the menu:
-     check the overlay's white text over that light rock.
+   - For the menu: check the overlay's white text over the light rock of the
+     color-blind palette.
    - Open question: touching the rock costs nothing but time, so narrow
      passages are not a challenge yet. Damage, enemies waiting there, or
      leave it?
@@ -408,9 +407,41 @@ The steps:
    - With the color-blind palette, faint yellow is close to red for some
      viewers: what violet sets off will need a sign besides its color.
    - Values to tune by playing: `EXCHANGER_*` in `tuning.rs`.
-4. Triggers and doors, by color.
+4. **Triggers and doors: done**, on the adventure's paths (`snapshot
+   --path`) and in maps drawn as text (try them:
+   `cargo run --release -- maps/doors.map`). A trigger is a block with a
+   diamond: hit long enough by its color, it goes on for good. A door closes
+   a passage and shows a light for each trigger it still waits for, in its
+   color; it opens when all are on.
+   - The boss's room is always closed; others with the level: one door at
+     level 1, four at level 10. From level 3, a door can wait for several
+     triggers; from level 5, for a violet one, which only an exchanger in
+     its room sets off. A trigger is in the room before the door or on the
+     way since the last one, dead ends included, never behind a later door.
+   - Each trigger is put with a place to fire from that is checked: within
+     reach, with a clear line of fire, in the same room (never through a
+     narrow passage), at most three rooms before the door's. Played from
+     there, they go on in half a second as a rule, violet ones in two.
+   - Violet triggers do not ask for the exact place: within 30° of it, nine
+     tries in ten work; on the wrong side, nearly none (reviewer's measure).
+   - The exchangers of the paths all take red: held on one, blue and green
+     waves pile up over the violet ones and hide them. For the same reason,
+     an exchanger is the only thing to set off in its room.
+   - Both cannons together set off blue triggers as well as green ones.
+   - Later: difficulty grows by the number of locks more than by the kind of
+     puzzle (levels 3 and 4 are alike, so are 5 and 6). By playing: whether a
+     door out of view needs a sign when it opens, or its missing trigger an
+     arrow.
 5. Start, checkpoints (user's decision: death takes the player back to the
    last one) and the final boss; the choice of mode in the menu.
+   - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
+     accepted the first five, and wants more. They may shoot (user's
+     decision). How, as proposed to the user: not by waves that wound, which
+     would bounce everywhere and leave no safe place to see, but by small
+     colored bodies that a wave of their color breaks in flight, and by big
+     waves that push the ship.
+   - What embodies the player will be redrawn too (user's idea: something
+     with two mouths, for the two cannons).
 
 ### V3: a squad on a larger map
 

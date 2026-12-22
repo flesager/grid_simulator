@@ -6,7 +6,8 @@
 //! On the map: scenery and mirrors, which reflect; the rock around the
 //! adventure's path, which swallows most of the waves; breakable structures,
 //! which absorb the shots near their color and break; exchangers, which
-//! reflect waves of one color in another (see `structure` for both); and,
+//! reflect waves of one color in another; triggers, which their color sets
+//! off, and the doors they open (see `structure` for all of them); and,
 //! played in waves, enemies that head for the ship and ram it (see `enemies`
 //! and `waves`). Matching a structure's color is what breaks it.
 //!
@@ -76,6 +77,10 @@ pub struct Events {
     pub broken: Vec<usize>,
     /// Exchangers that sent out a burst this tick, by index too.
     pub exchanged: Vec<usize>,
+    /// Triggers set off this tick, by index too.
+    pub triggered: Vec<usize>,
+    /// Doors that opened this tick, by index too.
+    pub opened: Vec<usize>,
     /// The player's ship was rammed this tick.
     pub hit: bool,
     /// A wave of enemies came this tick: its number.
@@ -458,8 +463,36 @@ impl Arena {
                 self.medium.emit(burst);
                 events.exchanged.push(i);
             }
+            if self.structures[i].switch_on() {
+                events.triggered.push(i);
+            }
+        }
+        for k in 0..events.triggered.len() {
+            self.open_doors(events.triggered[k], &mut events);
         }
         events
+    }
+
+    /// The triggers of a lock, by number: the color and state of each.
+    pub fn lock(&self, lock: usize) -> impl Iterator<Item = (f32, bool)> + '_ {
+        let of_lock = move |s: &Structure| s.as_trigger().filter(|t| t.lock == lock).map(|t| (t.color, s.is_on()));
+        self.structures.iter().filter_map(of_lock)
+    }
+
+    /// Trigger `i` just went on: opens the doors of its lock if it was the
+    /// last one missing.
+    fn open_doors(&mut self, i: usize, events: &mut Events) {
+        let Some(lock) = self.structures[i].as_trigger().map(|t| t.lock) else { return };
+        if self.lock(lock).any(|(_, on)| !on) {
+            return;
+        }
+        for d in 0..self.structures.len() {
+            if self.structures[d].door_lock() == Some(lock) && !self.structures[d].is_broken() {
+                self.clear_cells(d);
+                self.structures[d].open();
+                events.opened.push(d);
+            }
+        }
     }
 
     /// Keeps the waves around the player's view (see `Medium::follow`).
@@ -2003,6 +2036,60 @@ mod tests {
             // (A trace goes round the wall by the margin around the map.)
             assert!(beyond < 0.02, "{depth} deep: {beyond} past the wall");
         }
+    }
+
+    #[test]
+    fn a_trigger_answers_to_its_color_and_stays_on() {
+        let fires = [[true, false], [true, true], [false, true]];
+        for (i, &color) in SHOT_LEVELS.iter().enumerate() {
+            for (k, &fire) in fires.iter().enumerate() {
+                let trigger = Structure::trigger((190, 138, 214, 162), color, 0);
+                let mut a = Arena::with_layout((92.0, 150.0), &[trigger]);
+                let input = Input { fire, aim: (1.0, 0.0), ..Input::default() };
+                let set_off: usize = (0..720).map(|_| a.step(input).triggered.len()).sum();
+                // Both cannons hold blue too (see the exchangers).
+                let expected = i == k || (i, k) == (0, 1);
+                assert_eq!(set_off, expected as usize, "λ {color}, fired {fire:?}");
+                (0..1000).for_each(|_| drop(a.step(Input::default())));
+                assert_eq!(a.structures()[0].is_on(), expected, "it stays as it is");
+            }
+        }
+    }
+
+    #[test]
+    fn a_door_opens_once_all_its_triggers_are_on() {
+        // A wall across the map with a door in it; a blue trigger, a red one,
+        // and one of another lock.
+        let map = Map::one_screen(
+            (100.0, 150.0),
+            vec![
+                Structure::scenery((300, 0, 312, 130)),
+                Structure::scenery((300, 170, 312, 300)),
+                Structure::door((300, 130, 312, 170), 4),
+                Structure::trigger((190, 40, 214, 64), SHOT_LEVELS[0], 4),
+                Structure::trigger((190, 236, 214, 260), SHOT_LEVELS[2], 4),
+                Structure::trigger((20, 20, 44, 44), SHOT_LEVELS[1], 5),
+            ],
+        );
+        map.check().unwrap();
+        let mut a = Arena::from_map(&map);
+        let fire = |a: &mut Arena, fire: [bool; 2], aim: (f32, f32)| {
+            let (mut triggered, mut opened) = (Vec::new(), Vec::new());
+            for _ in 0..720 {
+                let e = a.step(Input { fire, aim, ..Input::default() });
+                triggered.extend(e.triggered);
+                opened.extend(e.opened);
+            }
+            (triggered, opened)
+        };
+        assert_eq!(fire(&mut a, [true, false], (102.0, -98.0)), (vec![3], vec![]));
+        assert!(a.is_wall(305, 150) && !a.structures()[2].is_broken(), "it waits for the other one");
+        assert_eq!(a.lock(4).collect::<Vec<_>>(), [(SHOT_LEVELS[0], true), (SHOT_LEVELS[2], false)]);
+        assert_eq!(fire(&mut a, [false, true], (102.0, 98.0)), (vec![4], vec![2]));
+        assert!(!a.is_wall(305, 150) && a.structures()[2].is_broken());
+        // The ship flies through.
+        (0..500).for_each(|_| drop(a.step(Input { move_dir: (1.0, 0.0), ..Input::default() })));
+        assert!(a.player().x > 330.0, "stopped at {}", a.player().x);
     }
 
     #[test]
