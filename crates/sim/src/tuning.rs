@@ -154,6 +154,41 @@ pub const DEATH_BURST_AMPLITUDE: f32 = 1.0;
 /// Its length, in periods of the enemy's color.
 pub const DEATH_BURST_CYCLES: f32 = 2.0;
 
+/// How much stronger a part of a boss is than a breakable block of its size.
+pub const BOSS_STRENGTH: f32 = 14.0;
+/// Speed of a boss following the player sideways, in cells per tick (the
+/// player: 0.9), and how much faster once it lost a limb.
+pub const BOSS_SPEED: f32 = 0.25;
+pub const BOSS_HURRY: f32 = 1.4;
+/// The longest it takes to turn to a player it cannot line up with (4 s).
+pub const BOSS_TURNING: u64 = 720;
+/// How far around it a boss that strikes hits the player, in cells.
+pub const BOSS_SNAP: usize = 6;
+/// Speed it goes home at once the player left its room.
+pub const BOSS_HOME_SPEED: f32 = 0.6;
+/// Ticks the player must be beside or behind a boss before it turns to face
+/// them (0.7 s), and how far from it, in cells.
+pub const BOSS_TURNS_AFTER: u32 = 126;
+pub const BOSS_TURNS_FROM: f32 = 5.0;
+/// Ticks between two strikes at least (3 s), and a strike's warning (1.1 s).
+pub const BOSS_REST: u64 = 540;
+pub const BOSS_WARNING: u64 = 200;
+/// How far past the player a strike goes, in cells, how fast, and how fast
+/// it goes back.
+pub const BOSS_STRIKE_MORE: u32 = 12;
+pub const BOSS_STRIKE_SPEED: f32 = 0.8;
+pub const BOSS_RETREAT_SPEED: f32 = 0.3;
+/// How far ahead of the part that strikes it reaches the player, in cells.
+/// Across its room: no place there is out of reach for long.
+pub const BOSS_STRIKE_RANGE: f32 = 200.0;
+/// Share of its strength a part of a boss gets back each tick the player is
+/// out of its room (a tenth a second); nor can it be hurt from there.
+pub const BOSS_MENDING: f32 = 0.1 / 180.0;
+/// Speed the player is thrown at by a strike, in cells per tick, and the
+/// ticks it then takes no other hit from the boss (1.5 s).
+pub const THROWN_SPEED: f32 = 2.5;
+pub const SAFE_AFTER_HIT: u64 = 270;
+
 /// Ticks between two waves of enemies (and before the first): 3 s.
 pub const WAVE_PAUSE: u64 = 540;
 /// How far from the player's ship enemies appear, in cells (give or take

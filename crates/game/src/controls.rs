@@ -46,6 +46,9 @@ pub struct Commands {
     pub toggle_fps: bool,
 }
 
+/// How long the menu listens to nothing after the window opens, in seconds.
+const DEAF_AT_START: f64 = 0.6;
+
 /// The Konami code: up, up, down, down, left, right, left, right, B, A
 /// (Q stands for A too, on AZERTY keyboards).
 const KONAMI: [&[KeyCode]; 10] = [
@@ -168,6 +171,11 @@ impl Controls {
         let pointer: Vec2 = mouse_position().into();
         let moved = self.last_pointer.is_some_and(|last| last != pointer);
         self.last_pointer = Some(pointer);
+        // The Enter that launched the game, or a click under way, is not for
+        // the menu that opens under it.
+        if get_time() < DEAF_AT_START {
+            return MenuCommands::default();
+        }
         MenuCommands {
             up: any(&[KeyCode::Up, KeyCode::W, KeyCode::Z]),
             down: any(&[KeyCode::Down, KeyCode::S]),

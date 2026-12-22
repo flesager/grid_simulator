@@ -23,7 +23,8 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
-//!   --path SEED:LEVEL   play on the adventure map of LEVEL drawn from SEED
+//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 20) drawn from SEED
+//!   --boss              with --path: start in front of the level's boss
 //!   --generate SEED     play the game the window plays with seed SEED
 //!                       (shown on its game-over screen): that random map,
 //!                       in the same waves of enemies
@@ -47,7 +48,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL] [--waves SEED]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--waves SEED]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -65,6 +66,7 @@ struct Options {
     /// A random map from this seed, instead of the game's map.
     generate: Option<u64>,
     path: Option<(u64, u32)>,
+    boss: bool,
     /// Play in waves of enemies drawn from this seed.
     waves: Option<u64>,
 }
@@ -129,6 +131,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         map: None,
         generate: None,
         path: None,
+        boss: false,
         waves: None,
     };
     let (mut fire_at, mut no_fire) = (None, false);
@@ -142,6 +145,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
+            "--boss" => opts.boss = true,
             "--path" => {
                 let v = value("--path")?;
                 let (seed, level) = v.split_once(':').ok_or_else(|| bad("--path"))?;
@@ -211,7 +215,7 @@ impl Canvas {
 fn draw_target_arrows(canvas: &mut Canvas, arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize)) {
     let corner = (origin.0 as f32, origin.1 as f32);
     let p = arena.player();
-    for st in arena.structures().iter().filter(|st| st.is_breakable() && !st.is_broken()) {
+    for st in arena.structures().iter().filter(|st| hud::is_shown_the_way_to(arena, st)) {
         let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), st.bounds()) else { continue };
         let corners = arrow.corners().map(|(x, y)| ((x - corner.0) * s as f32, (y - corner.1) * s as f32));
         fill_triangle(canvas, corners, colors::structure_color(st));
@@ -307,6 +311,13 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             fill_rect(&mut canvas, row, &|_, _, _, _| look.fill);
         }
         let at = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
+        if let Some((shape, (left, top))) = look.marks {
+            for &(y, x0, x1) in shape.spans() {
+                fill_rect(&mut canvas, (left + x0 as f32, top + y as f32, (x1 - x0) as f32, 1.0), &|_, _, _, _| {
+                    hud::BARREL
+                });
+            }
+        }
         if let Some(e) = &look.exchanger {
             fill_rect(&mut canvas, e.band, &|_, _, _, _| e.band_color);
             fill_triangle(&mut canvas, e.arrow.map(at), e.arrow_color);
@@ -346,6 +357,9 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             }
         }
         if let Some((bar, filled)) = look.bar {
+            let ((x, y, w, h), edge) = (bar, hud::STRENGTH_BAR_EDGE);
+            let around = (x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge);
+            fill_rect(&mut canvas, around, &|_, _, _, _| hud::STRENGTH_BAR_BACK);
             fill_rect(&mut canvas, bar, &|x, _, w, _| {
                 if (x as f32) < w as f32 * filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK }
             });
@@ -405,7 +419,7 @@ fn main() -> ExitCode {
     let random = opts.generate.map(MapSource::Random);
     let map = match (&random, opts.path) {
         (Some(source), _) => Ok(source.map()),
-        (None, Some((seed, level))) => Ok(sim::path_gen::generate(seed, level).map),
+        (None, Some((seed, level))) => Ok(sim::path_gen::generate(seed, sim::adventure::difficulty(level)).map),
         (None, None) => game::load_map(opts.map.as_deref()),
     };
     let map = match map {
@@ -417,7 +431,14 @@ fn main() -> ExitCode {
     };
     let waves = opts.waves.or(random.map(|source| source.wave_seed()));
     let mut play = match (opts.path, waves) {
-        (Some((seed, level)), None) => Play::Adventure(Box::new(Adventure::new(seed, level))),
+        (Some((seed, level)), None) => {
+            let mut a = Adventure::new(seed, level);
+            if opts.boss && !a.go_to_boss() {
+                eprintln!("snapshot: no boss at level {level}");
+                return ExitCode::FAILURE;
+            }
+            Play::Adventure(Box::new(a))
+        }
         _ => {
             let mut arena = Arena::from_map(&map);
             if let Some(seed) = waves {

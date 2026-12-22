@@ -10,9 +10,9 @@ use game::keys::Keys;
 use game::play::Play;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
+use sim::adventure::LEVELS;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::path_gen::MAX_LEVEL;
 use sim::tuning::{KONAMI_HULL, PLAYER_HULL};
 
 use crate::controls::{Aim, Commands, Controls};
@@ -48,9 +48,10 @@ pub struct ArenaView {
     play: Play,
     /// The highest wave reached since the game window opened.
     best_wave: u32,
-    /// The ticks the last checkpoint was passed at, and the adventure's
-    /// level completed.
+    /// The ticks the last checkpoint was passed at, the boss woke, and the
+    /// adventure's level was completed.
     checkpoint_at: Option<u64>,
+    boss_at: Option<u64>,
     completed_at: Option<u64>,
     /// The adventure's last level was completed: nothing left to play.
     finished: bool,
@@ -108,6 +109,7 @@ impl ArenaView {
             best_wave,
             hit_at: None,
             checkpoint_at: None,
+            boss_at: None,
             completed_at: None,
             finished: false,
             most_hull: PLAYER_HULL,
@@ -211,6 +213,7 @@ impl ArenaView {
         self.wave_came = None;
         self.konami_at = None;
         self.checkpoint_at = None;
+        self.boss_at = None;
         self.completed_at = None;
         self.most_hull = PLAYER_HULL;
         self.controls.reset_konami();
@@ -218,6 +221,13 @@ impl ArenaView {
         self.pressed = [false; 2];
         self.paused = false;
         self.jumped = true;
+    }
+
+    /// Straight to the adventure's boss (see `Adventure::go_to_boss`).
+    pub fn go_to_boss(&mut self) {
+        if let Play::Adventure(a) = &mut self.play {
+            a.go_to_boss();
+        }
     }
 
     /// Whether it is a game of the adventure.
@@ -228,7 +238,7 @@ impl ArenaView {
     /// The highest level of the adventure this game opened: the next one as
     /// soon as the one under way is completed.
     pub fn reached_level(&self) -> u32 {
-        self.play.adventure().map_or(1, |a| (a.level() + a.is_completed() as u32).min(MAX_LEVEL))
+        self.play.adventure().map_or(1, |a| (a.level() + a.is_completed() as u32).min(LEVELS))
     }
 
     /// The view: one screen of the map, following the player.
@@ -274,6 +284,9 @@ impl ArenaView {
             self.pressed = [false; 2];
             let (events, progress) = self.play.step(Input { move_dir, fire, aim });
             let now = self.arena().tick();
+            if events.boss_woke {
+                self.boss_at = Some(now);
+            }
             if progress.checkpoint.is_some() {
                 self.checkpoint_at = Some(now);
             }
@@ -285,7 +298,7 @@ impl ArenaView {
             }
             if self.completed_at.is_some_and(|at| now >= at + COMPLETED_TICKS) {
                 // After the last level, back to the menu.
-                self.finished = self.play.adventure().is_some_and(|a| a.level() == MAX_LEVEL);
+                self.finished = self.play.adventure().is_some_and(|a| a.level() == LEVELS);
                 if !self.finished {
                     self.play_next();
                 }
@@ -416,12 +429,14 @@ impl ArenaView {
         }
         let recent = |at: Option<u64>| at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS);
         let text = if let Some(a) = self.play.adventure() {
-            if a.is_completed() && a.level() == MAX_LEVEL {
+            if a.is_completed() && a.level() == LEVELS {
                 "ADVENTURE COMPLETE".to_owned()
             } else if a.is_completed() {
                 format!("LEVEL {} COMPLETE", a.level())
             } else if recent(self.konami_at) {
                 format!("KONAMI!  +{KONAMI_HULL} hull")
+            } else if let Some(boss) = a.arena().boss().filter(|_| recent(self.boss_at)) {
+                boss.kind().name().to_owned()
             } else if recent(self.checkpoint_at) {
                 "CHECKPOINT".to_owned()
             } else if tick < WAVE_BANNER_TICKS {
@@ -506,6 +521,12 @@ impl ArenaView {
                 let (x, y, w, h) = rect((shake.0 + x0 as f32, shake.1 + y as f32, (x1 - x0) as f32, 1.0));
                 draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
             }
+            if let Some((shape, (left, top))) = look.marks {
+                for &(y, x0, x1) in shape.spans() {
+                    let (x, y, w, h) = rect((left + x0 as f32, top + y as f32, (x1 - x0) as f32, 1.0));
+                    draw_rectangle(x, y, w, h, rgba(hud::BARREL, 1.0));
+                }
+            }
             if let Some(e) = &look.exchanger {
                 let (x, y, w, h) = rect(e.band);
                 draw_rectangle(x, y, w, h, rgba(e.band_color, 1.0));
@@ -531,7 +552,8 @@ impl ArenaView {
             }
             if let Some((bar, filled)) = look.bar {
                 let (x, y, w, h) = rect(bar);
-                draw_rectangle(x, y, w, h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
+                let edge = hud::STRENGTH_BAR_EDGE * layout.cell;
+                draw_rectangle(x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 1.0));
                 draw_rectangle(x, y, w * filled, h, rgba(hud::STRENGTH_BAR, 1.0));
             }
         }
@@ -544,7 +566,7 @@ impl ArenaView {
         let hidden = ((OVERLAY_TOP * layout.overlay_scale() / layout.cell).ceil() as usize).min(layout.view.1 / 2);
         let corner = (layout.camera.0, layout.camera.1 + hidden as f32);
         let size = (layout.view.0, layout.view.1 - hidden);
-        for s in self.arena().structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
+        for s in self.arena().structures().iter().filter(|s| hud::is_shown_the_way_to(self.arena(), s)) {
             let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), s.bounds()) else { continue };
             let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
             draw_triangle(tip, left, right, rgba(colors::structure_color(s), 1.0));

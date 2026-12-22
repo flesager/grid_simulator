@@ -1,7 +1,8 @@
 # The monsters
 
-Drawings of bosses and enemies for the game. The user keeps the ten bosses;
-none is in the game yet.
+Drawings of bosses and enemies for the game. The user keeps the ten bosses.
+In the game: Carcinos, cut from its `shape.txt` when the game is built
+(`crates/sim/src/boss.rs`): a retouch of that file changes the fight.
 
 ![All the monsters](sheet.png)
 

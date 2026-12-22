@@ -4,6 +4,7 @@
 //! `snapshot` tool.
 
 use sim::arena::{Arena, Cannon, UNIT_RADIUS};
+use sim::boss::{Mood, Role};
 use sim::footprint::Footprint;
 use sim::structure::{Exchanger, Structure, outward};
 
@@ -65,6 +66,8 @@ pub const STRENGTH_BAR: [u8; 4] = [235, 235, 240, 255];
 pub const STRENGTH_BAR_BACK: [u8; 4] = [20, 20, 28, 255];
 pub const STRENGTH_BAR_HEIGHT: f32 = 2.25;
 pub const STRENGTH_BAR_GAP: f32 = 2.25;
+/// Dark edge around it, in cells: over the white armor of a boss too.
+pub const STRENGTH_BAR_EDGE: f32 = 0.75;
 
 /// A structure as drawn, in map cells: what every renderer paints.
 pub struct StructureLook<'a> {
@@ -79,6 +82,9 @@ pub struct StructureLook<'a> {
     /// For a breakable structure, its strength bar (left, top, width,
     /// height) and the share of it still filled.
     pub bar: Option<((f32, f32, f32, f32), f32)>,
+    /// For a part of a boss, its dark details, their box starting there, in
+    /// `BARREL`.
+    pub marks: Option<(&'a Footprint, (f32, f32))>,
     /// For an exchanger, its face and its arrow; `fill` is then the color
     /// it sends out.
     pub exchanger: Option<ExchangerLook>,
@@ -123,7 +129,8 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
-    let (dx, dy) = structure_shake(s, arena.tick());
+    let warns = is_about_to_strike(arena, s);
+    let (dx, dy) = if warns { warning_shake(arena.tick()) } else { structure_shake(s, arena.tick()) };
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     let bar = s.is_breakable().then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
@@ -144,8 +151,15 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     });
     let (band, lights) = s.door_lock().map(|lock| door_look(s, &waited_for(arena, lock))).unzip();
     let lights = lights.unwrap_or_default();
-    let fill = crate::colors::structure_color(s);
-    Some(StructureLook { shape: s.shape(), origin, fill, bar, exchanger, diamond, band, lights, core, ring })
+    let marks = s.marks().map(|(shape, (x, y))| (shape, (origin.0 + x as f32, origin.1 + y as f32)));
+    let blinks = warns && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
+    let fill = match crate::colors::structure_color(s) {
+        _ if blinks => WARNING,
+        // Out of reach behind its armor: dull until it opens.
+        [r, g, b, a] if is_shut_in(arena, s) => [r / 5 * 2, g / 5 * 2, b / 5 * 2, a],
+        color => color,
+    };
+    Some(StructureLook { shape: s.shape(), origin, fill, bar, marks, exchanger, diamond, band, lights, core, ring })
 }
 
 /// From a barrel's dark color to the ship's light one: how close something
@@ -198,6 +212,38 @@ fn exchanger_look(s: &Structure, e: Exchanger, (x, y): (f32, f32)) -> ExchangerL
         arrow: [at(1.0, 0.0), at(-1.0, 1.6), at(-1.0, -1.6)],
         arrow_color: lit(s.charge()),
     }
+}
+
+/// A part of a boss about to strike: it blinks in this color, every that
+/// many ticks, and shakes by that many cells.
+const WARNING: [u8; 4] = [255, 245, 170, 255];
+const WARNING_BLINK: u64 = 14;
+const WARNING_SHAKE: f32 = 1.5;
+
+/// Whether this structure is the part the boss is about to strike with.
+fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
+    let Some(Mood::Warning { part, .. }) = arena.boss().map(|b| b.mood()) else { return false };
+    std::ptr::eq(&arena.structures()[part], s)
+}
+
+/// Whether this structure is the core of a boss, its plate standing.
+fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
+    let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
+    arena.boss().is_some_and(|b| {
+        b.parts(Role::Core).any(is) && b.parts(Role::Plate).any(|i| !arena.structures()[i].is_broken())
+    })
+}
+
+fn warning_shake(tick: u64) -> (f32, f32) {
+    let t = tick as f32;
+    (WARNING_SHAKE * (t * 0.9).sin(), WARNING_SHAKE * (t * 1.3).cos())
+}
+
+/// Whether an arrow leads the player to this structure when it is out of
+/// view: a target, but for a boss still asleep.
+pub fn is_shown_the_way_to(arena: &Arena, s: &Structure) -> bool {
+    let asleep = arena.boss().is_some_and(|b| !b.is_awake());
+    s.is_breakable() && !s.is_broken() && !(asleep && s.is_of_a_boss())
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.

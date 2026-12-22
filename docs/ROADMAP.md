@@ -432,7 +432,7 @@ The steps:
    - **Playable from the menu: done** (`adventure.rs` in the simulation,
      `play.rs` in the frontend). The menu offers the adventure and the
      survival mode. Reaching the last room completes the level (the boss,
-     once there is one), and the next one follows, up to level 10. The
+     once there is one), and the next one follows, up to the last. The
      highest level reached is saved with the settings: the menu starts from
      any level up to it.
    - Checkpoints (rings on the ground): at the start, in the room after each
@@ -441,7 +441,30 @@ The steps:
      the last one passed (user's decision); by default, not confirmed yet:
      hull full, doors open and triggers on as they were. R goes back to it
      too, whenever the player wants: no level can hold them.
-   - Enemies on the way, and the final boss: to do. Until then nothing hurts.
+   - **Twenty levels** (the user found ten short): two for each difficulty
+     of the paths, the second with a boss, so that all ten bosses are met.
+   - **Bosses: started, with Carcinos** (level 2; `--boss 2` goes straight to
+     it). `boss.rs` cuts the drawing of `art/monsters` into parts: limbs, a
+     core, armor, and a plate of armor that falls once the limbs are broken.
+     The parts move as one (`arena/bosses.rs`), and stop waves like any
+     structure. Carcinos goes sideways to bring a claw in front of the
+     player, blinks for a second, then rushes across the room: a hit, and
+     the player is thrown; going back slowly, it is open to fire. Someone
+     beside or behind it is not shut in against a wall: it makes room, then
+     turns to face them. Hurt from its room only, it mends when the player
+     leaves; if the player dies or goes back to the checkpoint, it is whole
+     again.
+   - No place in its room is safe for long: when the walls keep it from
+     lining up with the player or stop its rush, it turns to come from
+     another side. With nobody in its room, it goes home.
+   - Measured on simulated players, 0.3 s and 0.6 s to react to the warning,
+     aiming up to 4° and 12° off: 16 fights of 16 won, in 20 to 31 seconds,
+     0 to 3 hits taken of the 5 that kill. Standing still and firing does
+     not win. To tune by playing: `BOSS_*`.
+   - Before the second boss: a boss's own behavior in a file of its own, what
+     they share staying in `arena/bosses.rs` (architecture review).
+   - Next: the Bonnacon (level 4) and projectiles, then the others in the
+     order of `art/monsters/README.md`; enemies on the way.
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's
      decision): small colored bodies, dodged or broken in flight by a wave

@@ -9,10 +9,9 @@ pub mod keys;
 pub mod play;
 pub mod settings;
 
-use sim::adventure::Adventure;
+use sim::adventure::{self, Adventure, LEVELS};
 use sim::arena::Arena;
 use sim::map::Map;
-use sim::path_gen::MAX_LEVEL;
 use sim::rng::Rng;
 
 use play::Play;
@@ -67,7 +66,7 @@ impl MapSource {
         match self {
             MapSource::Random(seed) => Map::random(*seed),
             MapSource::Fixed(map, _) => map.clone(),
-            MapSource::Adventure { seed, level } => sim::path_gen::generate(*seed, *level).map,
+            MapSource::Adventure { seed, level } => sim::path_gen::generate(*seed, adventure::difficulty(*level)).map,
         }
     }
 
@@ -94,9 +93,7 @@ impl MapSource {
         match self {
             MapSource::Random(_) => MapSource::Random(next),
             MapSource::Fixed(map, _) => MapSource::Fixed(map.clone(), next),
-            MapSource::Adventure { level, .. } => {
-                MapSource::Adventure { seed: next, level: (level + 1).min(MAX_LEVEL) }
-            }
+            MapSource::Adventure { level, .. } => MapSource::Adventure { seed: next, level: (level + 1).min(LEVELS) },
         }
     }
 }
@@ -114,11 +111,11 @@ mod tests {
     #[test]
     fn the_adventure_goes_on_to_the_next_level_up_to_the_last() {
         let mut source = MapSource::Adventure { seed: 5, level: 1 };
-        for level in 2..=MAX_LEVEL + 2 {
+        for level in 2..=LEVELS + 2 {
             let next = source.next();
             assert_ne!(next.seed(), source.seed(), "a new path");
             source = next;
-            assert!(matches!(source, MapSource::Adventure { level: l, .. } if l == level.min(MAX_LEVEL)), "{source:?}");
+            assert!(matches!(source, MapSource::Adventure { level: l, .. } if l == level.min(LEVELS)), "{source:?}");
         }
     }
 

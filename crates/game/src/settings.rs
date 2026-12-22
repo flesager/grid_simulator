@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use sim::path_gen::MAX_LEVEL;
+use sim::adventure::LEVELS;
 
 use crate::colors::Palette;
 use crate::keys::Keys;
@@ -63,7 +63,7 @@ impl Settings {
                 ("fullscreen", v) => s.fullscreen = v == "true",
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
-                ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, MAX_LEVEL),
+                ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
                 (key, value) => s.keys.read_line(key, value),
             }
         }

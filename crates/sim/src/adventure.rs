@@ -5,8 +5,29 @@
 //! staying open.
 
 use crate::arena::{Arena, Events, Input};
-use crate::path_gen::{self, MAX_LEVEL, PathMap, RoomKind};
+use crate::boss::{BossKind, Role};
+use crate::footprint::Side;
+use crate::path_gen::{self, MAX_LEVEL, PathMap, Room, RoomKind};
+use crate::structure::{Rect, outward};
 use crate::tuning::{CHECKPOINT_EVERY, END_RADIUS, RESPAWN_PAUSE};
+
+/// Levels of the adventure: two for each difficulty of the paths, the second
+/// one with a boss at its end.
+pub const LEVELS: u32 = 2 * MAX_LEVEL;
+
+/// How hard the path of a level is (see `path_gen::generate`).
+pub fn difficulty(level: u32) -> u32 {
+    level.div_ceil(2)
+}
+
+/// The boss at the end of a level, if it has one. (Drawn in art/monsters:
+/// more to come.)
+pub fn boss_of(level: u32) -> Option<BossKind> {
+    match level {
+        2 => Some(BossKind::Carcinos),
+        _ => None,
+    }
+}
 
 /// A level of the adventure being played.
 pub struct Adventure {
@@ -34,16 +55,21 @@ pub struct Progress {
     pub checkpoint: Option<usize>,
     /// The player came back at the last checkpoint.
     pub came_back: bool,
-    /// The end of the path was reached.
+    /// The end of the path was reached, or its boss beaten.
     pub completed: bool,
 }
 
 impl Adventure {
-    /// Level `level` (from 1, up to `MAX_LEVEL`) drawn from `seed`.
+    /// Level `level` (from 1, up to `LEVELS`) drawn from `seed`.
     pub fn new(seed: u64, level: u32) -> Self {
-        let level = level.clamp(1, MAX_LEVEL);
-        let path = path_gen::generate(seed, level);
-        let arena = Arena::from_map(&path.map);
+        let level = level.clamp(1, LEVELS);
+        let path = path_gen::generate(seed, difficulty(level));
+        let mut arena = Arena::from_map(&path.map);
+        if let Some(kind) = boss_of(level) {
+            // Without room for it (never seen), the level ends like one that
+            // has no boss.
+            put_boss(&mut arena, &path, kind);
+        }
         let checkpoints = checkpoints(&path);
         Self { seed, level, path, arena, checkpoints, reached: 0, died_at: None, completed: false, extra_hull: 0 }
     }
@@ -96,6 +122,26 @@ impl Adventure {
         self.arena.add_hull(self.extra_hull);
     }
 
+    /// Puts the player in front of the boss at once, every door open (to try
+    /// the fight without the way there): false if there is none.
+    pub fn go_to_boss(&mut self) -> bool {
+        let Some(boss) = self.arena.boss() else { return false };
+        let core = boss.parts(Role::Core).next().expect("a boss has a core");
+        let (x, y) = self.arena.structures()[core].center();
+        let (out_x, out_y) = outward(boss.facing());
+        // The farthest free place in front of it, in its room.
+        let places = (60..200).rev().map(|far| (x + out_x * far as f32, y + out_y * far as f32));
+        let end = self.path.rooms.iter().find(|r| r.kind == RoomKind::End).expect("a path has an end").bounds;
+        let inside =
+            |p: &(f32, f32)| p.0 > end.0 as f32 && p.0 < end.2 as f32 && p.1 > end.1 as f32 && p.1 < end.3 as f32;
+        let Some(at) = places.into_iter().find(|p| inside(p) && self.arena.fits(p.0, p.1)) else { return false };
+        self.arena.open_every_door();
+        self.arena.put_player(at);
+        // Not far away after a death.
+        self.reached = self.checkpoints.len() - 1;
+        true
+    }
+
     /// Advances the game by one tick.
     pub fn step(&mut self, input: Input) -> (Events, Progress) {
         let events = self.arena.step(input);
@@ -122,12 +168,59 @@ impl Adventure {
         }
         let end = self.path.rooms.iter().find(|r| r.kind == RoomKind::End).expect("a path has an end");
         let near = (x - end.center.0).hypot(y - end.center.1) < END_RADIUS;
-        if !self.completed && near {
+        // The boss beaten, or the end reached when there is none.
+        let done = self.arena.boss().map_or(near, |b| b.is_beaten());
+        if !self.completed && done {
             self.completed = true;
             progress.completed = true;
         }
         (events, progress)
     }
+}
+
+/// Puts a boss in the last room, its back to the wall opposite to the way
+/// in, facing it.
+fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
+    let (number, room) = path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).expect("an end");
+    let gate = path.passages.iter().find(|p| p.to == number).expect("a way in").gate;
+    let facing = way_in(room, gate);
+    let (w, h) = kind.size(facing);
+    let (left, top, right, bottom) = room.bounds;
+    if right - left < w || bottom - top < h {
+        return false;
+    }
+    let (out_x, out_y) = outward(facing);
+    let (cx, cy) = room.center;
+    // Places in the room, the farthest from the way in first, then the
+    // nearest to its middle.
+    let columns = (left..=right - w).step_by(PLACES);
+    let mut places: Vec<(usize, usize)> =
+        columns.flat_map(|x| (top..=bottom - h).step_by(PLACES).map(move |y| (x, y))).collect();
+    places.sort_by(|a, b| {
+        let key = |&(x, y): &(usize, usize)| {
+            let (x, y) = (x as f32 + w as f32 / 2.0 - cx, y as f32 + h as f32 / 2.0 - cy);
+            (x * out_x + y * out_y, (x * out_y).abs() + (y * out_x).abs())
+        };
+        let ((da, sa), (db, sb)) = (key(a), key(b));
+        da.total_cmp(&db).then(sa.total_cmp(&sb))
+    });
+    places.into_iter().any(|at| arena.add_boss(kind, at, facing, room.bounds))
+}
+
+/// Cells between two places tried for a boss.
+const PLACES: usize = 6;
+
+/// The side of a room its way in comes from.
+fn way_in(room: &Room, gate: Rect) -> Side {
+    let (left, top, right, bottom) = room.bounds;
+    let (x, y) = ((gate.0 + gate.2) as f32 / 2.0, (gate.1 + gate.3) as f32 / 2.0);
+    let beyond = [
+        (Side::Left, left as f32 - x),
+        (Side::Right, x - right as f32),
+        (Side::Top, top as f32 - y),
+        (Side::Bottom, y - bottom as f32),
+    ];
+    beyond.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).expect("four sides").0
 }
 
 /// The rooms that are checkpoints on a path: its start, the rooms right after a
@@ -152,7 +245,7 @@ fn checkpoints(path: &PathMap) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tuning::PLAYER_HULL;
+    use crate::tuning::{PLAYER_HULL, SHOT_LEVELS};
 
     /// Puts the player there, as if it had flown.
     fn go(a: &mut Adventure, at: (f32, f32)) -> Progress {
@@ -162,7 +255,7 @@ mod tests {
 
     #[test]
     fn a_checkpoint_after_every_door_and_never_far_apart() {
-        for level in 1..=MAX_LEVEL {
+        for level in 1..=LEVELS {
             for seed in 0..5 {
                 let a = Adventure::new(seed, level);
                 let rooms = &a.path.rooms;
@@ -182,7 +275,7 @@ mod tests {
 
     #[test]
     fn the_player_comes_back_at_the_last_checkpoint_and_doors_stay_open() {
-        let mut a = Adventure::new(3, 4);
+        let mut a = Adventure::new(3, 7);
         let [first, second] = [1, 2].map(|k| a.path.rooms[a.checkpoints[k]].center);
         assert_eq!(go(&mut a, second).checkpoint, Some(2));
         // Going back to an earlier one changes nothing.
@@ -234,7 +327,7 @@ mod tests {
     fn a_checkpoint_cannot_be_flown_past() {
         // From the way in to the way out of its room, cutting the corner: it
         // counts from anywhere in the room.
-        let mut a = Adventure::new(3, 8);
+        let mut a = Adventure::new(3, 15);
         for k in 1..a.checkpoints.len() {
             let room = a.path.rooms[a.checkpoints[k]];
             let (x0, y0, x1, y1) = room.bounds;
@@ -246,5 +339,282 @@ mod tests {
             assert!(far(edge) > 60.0, "{room:?}");
             assert_eq!(go(&mut a, edge).checkpoint, Some(k), "{edge:?} in {room:?}");
         }
+    }
+
+    #[test]
+    fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
+        for (level, kind) in (1..=LEVELS).filter_map(|l| boss_of(l).map(|k| (l, k))) {
+            for seed in 0..60 {
+                let a = Adventure::new(seed, level);
+                let boss = a.arena.boss().unwrap_or_else(|| panic!("seed {seed}, level {level}: no room for {kind:?}"));
+                assert!(!boss.is_awake());
+                // In front of it, room to fly.
+                let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap();
+                let boxes =
+                    Role::ALL.into_iter().flat_map(|role| boss.parts(role)).map(|i| a.arena.structures()[i].bounds());
+                let b = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap();
+                let front = match boss.facing() {
+                    Side::Left => b.0 - end.bounds.0,
+                    Side::Right => end.bounds.2 - b.2,
+                    Side::Top => b.1 - end.bounds.1,
+                    Side::Bottom => end.bounds.3 - b.3,
+                };
+                assert!(front >= 70, "seed {seed}, level {level}: {front} cells in front");
+            }
+        }
+    }
+
+    /// The level with Carcinos, the player in front of it.
+    fn facing_carcinos(seed: u64) -> (Adventure, (f32, f32)) {
+        let mut a = Adventure::new(seed, 2);
+        assert!(a.go_to_boss());
+        let out = outward(a.arena.boss().unwrap().facing());
+        (a, out)
+    }
+
+    #[test]
+    fn carcinos_loses_its_claws_then_its_plate_then_the_fight() {
+        let (mut a, _) = facing_carcinos(1);
+        let from = (a.arena.player().x, a.arena.player().y);
+        let standing = |a: &Adventure, role| {
+            let boss = a.arena.boss().unwrap();
+            boss.parts(role).filter(|&i| !a.arena.structures()[i].is_broken()).count()
+        };
+        // Worn already: the order is what counts here.
+        for role in [Role::Limb, Role::Core] {
+            let parts: Vec<usize> = a.arena.boss().unwrap().parts(role).collect();
+            parts.into_iter().for_each(|i| a.arena.wound_structure(i, 0.8));
+        }
+        // Aims at a part, with the color that breaks it.
+        let mut stages = vec![(2, 1, 1)];
+        for _ in 0..180 * 120 {
+            let boss = a.arena.boss().unwrap();
+            let target =
+                boss.parts(Role::Limb).chain(boss.parts(Role::Core)).find(|&i| !a.arena.structures()[i].is_broken());
+            let Some(i) = target else { break };
+            let (x, y) = a.arena.structures()[i].center();
+            let p = a.arena.player();
+            let green = a.arena.structures()[i].color() == Some(SHOT_LEVELS[1]);
+            let input = Input { fire: [true, green], aim: (x - p.x, y - p.y), ..Input::default() };
+            let (_, progress) = a.step(input);
+            let stage = (standing(&a, Role::Limb), standing(&a, Role::Plate), standing(&a, Role::Core));
+            if stages.last() != Some(&stage) {
+                stages.push(stage);
+            }
+            if progress.completed {
+                break;
+            }
+            // Nobody dodges here: kept alive, and in the room.
+            a.arena.add_hull(1);
+            if !a.arena.in_the_lair() {
+                a.arena.move_player_to(from);
+            }
+        }
+        assert_eq!(stages, [(2, 1, 1), (1, 1, 1), (0, 0, 1), (0, 0, 0)]);
+        assert!(a.is_completed() && a.arena.boss().unwrap().is_beaten());
+        assert_eq!(standing(&a, Role::Armor), 0, "all of it is gone");
+    }
+
+    #[test]
+    fn a_strike_wounds_throws_and_death_heals_the_boss() {
+        let (mut a, out) = facing_carcinos(2);
+        let hull = a.arena.player().hull();
+        let struck = (0..180 * 30).find(|_| a.step(Input::default()).0.hit).expect("never struck");
+        assert!(struck > 180, "without a warning");
+        assert_eq!(a.arena.player().hull(), hull - 1);
+        let v = a.arena.player().velocity();
+        assert!(v.0 * out.0 + v.1 * out.1 > 1.0, "thrown the wrong way: {v:?}");
+        // Wounded, the boss is whole again once the player is back.
+        let claw = a.arena.boss().unwrap().parts(Role::Limb).next().unwrap();
+        a.arena.wound_structure(claw, 0.5);
+        assert!(a.arena.structures()[claw].damage() > 0.4);
+        let before =
+            a.arena.boss().unwrap().parts(Role::Limb).map(|i| a.arena.structures()[i].bounds()).collect::<Vec<_>>();
+        // It mends while the player is out of its room.
+        let boss_room = a.arena.player();
+        let inside = (boss_room.x, boss_room.y);
+        let start = a.path.map.start;
+        a.arena.move_player_to(start);
+        (0..180).for_each(|_| drop(a.step(Input::default())));
+        assert!((0.3..0.42).contains(&a.arena.structures()[claw].damage()), "a tenth in a second");
+        a.arena.move_player_to(inside);
+        a.come_back();
+        assert_eq!(a.arena.structures()[claw].damage(), 0.0);
+        assert!(!a.arena.boss().unwrap().is_awake());
+        let after =
+            a.arena.boss().unwrap().parts(Role::Limb).map(|i| a.arena.structures()[i].bounds()).collect::<Vec<_>>();
+        assert_ne!(before, after, "it went back to its place");
+    }
+
+    #[test]
+    fn a_boss_cannot_be_hurt_from_out_of_its_room() {
+        // Blue held on it from the way in, for longer than its claws take.
+        let mut a = Adventure::new(1, 2);
+        a.go_to_boss();
+        let facing = a.arena.boss().unwrap().facing();
+        let (out_x, out_y) = outward(facing);
+        let p = a.arena.player();
+        let outside = (1..60).map(|k| (p.x + out_x * k as f32, p.y + out_y * k as f32)).find(|&(x, y)| {
+            let (left, top, right, bottom) = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+            let inside = x > left as f32 && x < right as f32 && y > top as f32 && y < bottom as f32;
+            !inside && a.arena.fits(x, y)
+        });
+        a.arena.put_player(outside.expect("a way in"));
+        for _ in 0..180 * 9 {
+            let input = Input { fire: [true, false], aim: (-out_x, -out_y), ..Input::default() };
+            let events = a.step(input).0;
+            assert!(!events.boss_woke && events.broken.is_empty());
+        }
+        assert!(a.arena.boss().unwrap().parts(Role::Limb).all(|i| a.arena.structures()[i].damage() == 0.0));
+    }
+
+    #[test]
+    fn a_boss_stays_whole_as_it_moves_and_never_walls_the_player_in() {
+        // The player flies into it at random: parts keep together, walls go
+        // with them, and the player is never in one.
+        for seed in 0..2 {
+            let mut rng = crate::rng::Rng::new(seed);
+            let mut a = Adventure::new(seed, 2);
+            a.go_to_boss();
+            let places = |a: &Adventure| {
+                let boss = a.arena.boss().unwrap();
+                let parts = Role::ALL.into_iter().flat_map(|role| boss.parts(role));
+                parts.map(|i| a.arena.structures()[i].position()).collect::<Vec<_>>()
+            };
+            let (mut first, mut facing) = (places(&a), a.arena.boss().unwrap().facing());
+            let mut dir = (0.0, 0.0);
+            for t in 0..180 * 8 {
+                if t % 60 == 0 {
+                    dir = (rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
+                }
+                a.step(Input { move_dir: dir, ..Input::default() });
+                a.arena.add_hull(1);
+                let now = places(&a);
+                if a.arena.boss().unwrap().facing() != facing {
+                    // It turned: from now on, as it is now.
+                    (first, facing) = (now.clone(), a.arena.boss().unwrap().facing());
+                }
+                let shift = |k: usize| (now[k].0 as i64 - first[k].0 as i64, now[k].1 as i64 - first[k].1 as i64);
+                assert!((0..now.len()).all(|k| shift(k) == shift(0)), "seed {seed}, tick {t}: it came apart");
+                let p = a.arena.player();
+                assert!(a.arena.fits(p.x, p.y), "seed {seed}, tick {t}: the player is in a wall");
+                if t % 90 == 0 {
+                    let boss = a.arena.boss().unwrap();
+                    let cells =
+                        Role::ALL.into_iter().flat_map(|r| boss.parts(r)).flat_map(|i| a.arena.structures()[i].cells());
+                    assert!(cells.into_iter().all(|(x, y)| a.arena.is_wall(x, y)), "seed {seed}, tick {t}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_boss_turns_to_the_player_instead_of_shutting_them_in() {
+        for seed in 0..3 {
+            for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+                let mut a = Adventure::new(seed, 2);
+                a.go_to_boss();
+                a.step(Input::default());
+                let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap();
+                // Next to it on that side, or in a corner between its legs.
+                let boxes = |a: &Adventure| {
+                    let boss = a.arena.boss().unwrap();
+                    let parts =
+                        Role::ALL.into_iter().flat_map(|r| boss.parts(r)).map(|i| a.arena.structures()[i].bounds());
+                    parts.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap()
+                };
+                let (x0, y0, x1, y1) = boxes(&a);
+                let inside = |(x, y): (usize, usize)| {
+                    (end.bounds.0..end.bounds.2).contains(&x) && (end.bounds.1..end.bounds.3).contains(&y)
+                };
+                let near = (x0.saturating_sub(12)..x1 + 12).step_by(3);
+                let mut places: Vec<_> =
+                    near.flat_map(|x| (y0.saturating_sub(12)..y1 + 12).step_by(3).map(move |y| (x, y))).collect();
+                places.retain(|&(x, y)| inside((x, y)) && a.arena.fits(x as f32, y as f32));
+                let far = |&(x, y): &(usize, usize)| match side {
+                    Side::Left => x as i64,
+                    Side::Right => -(x as i64),
+                    Side::Top => y as i64,
+                    Side::Bottom => -(y as i64),
+                };
+                let Some(&(x, y)) = places.iter().min_by_key(|p| far(p)) else { continue };
+                a.arena.move_player_to((x as f32, y as f32));
+                // The player waits there: it faces them within a few seconds.
+                let front = |a: &Adventure| {
+                    let ((x0, y0, x1, y1), p) = (boxes(a), a.arena.player());
+                    match a.arena.boss().unwrap().facing() {
+                        Side::Left => p.x < x0 as f32,
+                        Side::Right => p.x > x1 as f32,
+                        Side::Top => p.y < y0 as f32,
+                        Side::Bottom => p.y > y1 as f32,
+                    }
+                };
+                let faced = (0..180 * 8).find(|_| {
+                    a.step(Input::default());
+                    a.arena.add_hull(1);
+                    front(&a)
+                });
+                assert!(faced.is_some(), "seed {seed}, from the {side:?} at ({x}, {y}): never faced");
+            }
+        }
+    }
+
+    #[test]
+    fn a_boss_goes_home_when_the_player_leaves() {
+        for seed in 0..4 {
+            let (mut a, _) = facing_carcinos(seed);
+            let places = |a: &Adventure| {
+                let claws = a.arena.boss().unwrap().parts(Role::Limb);
+                claws.map(|i| a.arena.structures()[i].bounds()).collect::<Vec<_>>()
+            };
+            let home = (places(&a), a.arena.boss().unwrap().facing());
+            // Struck out of the room, or out of it after a while.
+            let moved = (0..180 * 6).filter(|_| {
+                a.step(Input::default());
+                places(&a) != home.0
+            });
+            assert!(moved.count() > 0, "seed {seed}: it never moved");
+            a.arena.move_player_to(a.path.map.start);
+            (0..180 * 12).for_each(|_| drop(a.step(Input::default())));
+            assert_eq!((places(&a), a.arena.boss().unwrap().facing()), home, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn no_place_in_front_of_a_boss_is_safe_for_ever() {
+        // Along each side wall of its room, and in the middle, some way in
+        // front of it: struck within half a minute.
+        for seed in [1, 8] {
+            for across in [0.03, 0.5, 0.97] {
+                let (mut a, out) = facing_carcinos(seed);
+                a.step(Input::default());
+                let (left, top, right, bottom) = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+                let claw = a.arena.boss().unwrap().parts(Role::Limb).next().unwrap();
+                let (cx, cy) = a.arena.structures()[claw].center();
+                let far = 70.0;
+                let along = |lo: usize, hi: usize| lo as f32 + (hi - lo) as f32 * across;
+                let mut at = if out.0 == 0.0 {
+                    (along(left, right), cy + out.1 * far)
+                } else {
+                    (cx + out.0 * far, along(top, bottom))
+                };
+                // Off the rock.
+                let room = middle_of((left, top, right, bottom));
+                while !a.arena.fits(at.0, at.1) {
+                    at = (at.0 + (room.0 - at.0) * 0.03, at.1 + (room.1 - at.1) * 0.03);
+                }
+                a.arena.move_player_to(at);
+                let struck = (0..180 * 30).find(|_| {
+                    let hit = a.step(Input::default()).0.hit;
+                    a.arena.move_player_to(if hit { (a.arena.player().x, a.arena.player().y) } else { at });
+                    hit
+                });
+                assert!(struck.is_some(), "seed {seed}, {across} across at {at:?}");
+            }
+        }
+    }
+
+    fn middle_of((x0, y0, x1, y1): Rect) -> (f32, f32) {
+        ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
     }
 }

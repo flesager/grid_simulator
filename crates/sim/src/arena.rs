@@ -26,6 +26,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::boss::Boss;
 use crate::map::{Map, MapError};
 use crate::structure::{self, Absorbed, Motion, Rect, Structure};
 use crate::tuning::{
@@ -34,6 +35,7 @@ use crate::tuning::{
 };
 use crate::waves::Waves;
 
+mod bosses;
 mod enemies;
 mod flow;
 mod medium;
@@ -81,7 +83,11 @@ pub struct Events {
     pub triggered: Vec<usize>,
     /// Doors that opened this tick, by index too.
     pub opened: Vec<usize>,
-    /// The player's ship was rammed this tick.
+    /// The boss woke this tick: the player came into its room.
+    pub boss_woke: bool,
+    /// The boss was beaten this tick.
+    pub boss_beaten: bool,
+    /// The player's ship was hit this tick: rammed, or struck by a boss.
     pub hit: bool,
     /// A wave of enemies came this tick: its number.
     pub wave: Option<u32>,
@@ -228,6 +234,11 @@ pub struct Arena {
     /// Map cells whose damping a structure's skin set this tick, to reset
     /// before the next.
     skin_cells: Vec<(usize, usize)>,
+    /// The boss of the map, if any, and what it was before the fight.
+    boss: Option<Boss>,
+    lair: Option<bosses::Lair>,
+    /// The tick until which the player takes no other hit from a boss.
+    safe_until: u64,
     /// Waves of enemies, if the game is played in waves (see `start_waves`).
     waves: Option<Waves>,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -267,6 +278,9 @@ impl Arena {
             structures: Vec::new(),
             player,
             skin_cells: Vec::new(),
+            boss: None,
+            lair: None,
+            safe_until: 0,
             waves: None,
             tick: 0,
             flow: FlowField::new((width, height)),
@@ -411,19 +425,34 @@ impl Arena {
 
     /// Puts the player's ship at a free place (map cells), as at the start
     /// of a game: hull full, at rest, ready to fire. The waves are gone; the
-    /// structures stay as they are, doors open and triggers on.
+    /// structures stay as they are, doors open and triggers on, but for a
+    /// boss still standing: it is back as before the fight.
     pub(crate) fn put_player(&mut self, at: (f32, f32)) {
         debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
+        self.restore_boss();
+        self.safe_until = 0;
         self.medium = Medium::new((self.width, self.height), at);
         self.skin_cells.clear();
         self.restore_walls();
+    }
+
+    /// Puts the player's ship elsewhere, nothing else changed.
+    #[cfg(test)]
+    pub(crate) fn move_player_to(&mut self, (x, y): (f32, f32)) {
+        (self.player.x, self.player.y) = (x, y);
     }
 
     /// Takes hull points off the player's ship.
     #[cfg(test)]
     pub(crate) fn wound_player(&mut self, points: u32) {
         self.player.hull = self.player.hull.saturating_sub(points);
+    }
+
+    /// Damages a structure by this share of its strength.
+    #[cfg(test)]
+    pub(crate) fn wound_structure(&mut self, i: usize, share: f32) {
+        self.structures[i].wound(share);
     }
 
     /// Whether the game is over: the ship's hull is gone. Nothing moves or
@@ -454,6 +483,9 @@ impl Arena {
                 s.update_shield();
             }
             self.move_structures(tick, &mut events);
+            if !self.is_over() {
+                self.run_boss(tick, &mut events);
+            }
             // Rammed to the end just now: no more ships nor waves.
             if !self.is_over() {
                 self.run_generators();
@@ -471,7 +503,12 @@ impl Arena {
             self.medium.step();
         }
         self.tick += 1;
+        // Out of its room, the player cannot hurt a boss, asleep or not.
+        let safe_boss = !self.in_the_lair();
         for (i, absorbed) in absorbed.into_iter().enumerate() {
+            if safe_boss && self.structures[i].is_of_a_boss() {
+                continue;
+            }
             if self.structures[i].absorb(absorbed) {
                 self.break_structure(i, &mut events);
             }
@@ -484,6 +521,7 @@ impl Arena {
                 events.triggered.push(i);
             }
         }
+        self.wear_boss(&mut events);
         for k in 0..events.triggered.len() {
             self.open_doors(events.triggered[k], &mut events);
         }
@@ -505,9 +543,22 @@ impl Arena {
         }
         for d in 0..self.structures.len() {
             if self.structures[d].door_lock() == Some(lock) && !self.structures[d].is_broken() {
-                self.clear_cells(d);
-                self.structures[d].open();
+                self.open_door(d);
                 events.opened.push(d);
+            }
+        }
+    }
+
+    fn open_door(&mut self, d: usize) {
+        self.clear_cells(d);
+        self.structures[d].open();
+    }
+
+    /// Opens all the doors, whatever their triggers.
+    pub(crate) fn open_every_door(&mut self) {
+        for d in 0..self.structures.len() {
+            if self.structures[d].door_lock().is_some() && !self.structures[d].is_broken() {
+                self.open_door(d);
             }
         }
     }

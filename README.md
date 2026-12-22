@@ -8,6 +8,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
+cargo run --release -- --boss 2         # straight to the boss of level 2
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -52,12 +53,21 @@ periods, blue in three.
 
 ### Adventure
 
-A path through solid rock, from room to room, longer and more winding with
-the level (1 to 10): open its doors by setting off their triggers (see
+Twenty levels, each a path through solid rock, from room to room, longer and
+more winding as they go: open its doors by setting off their triggers (see
 "Structures"), and reach the last room. Rings on the ground are checkpoints:
 dying, or R, takes you back to the last one passed, the doors staying open.
-The menu starts from any level you reached (left and right to choose). No
-enemies nor bosses there yet.
+The menu starts from any level you reached (left and right to choose).
+
+Every other level is to end with a boss, a monster in several parts, each
+breaking to its color; the white ones are armor, and reflect. For now:
+
+- **Carcinos** (level 2), a giant crab: break its two blue claws, its shell
+  opens on its green back. A claw that blinks is about to strike: get out of
+  its way. It turns to face you, mends while you are out of its room, and is
+  whole again if you die.
+
+No other enemies on the way yet.
 
 ### Survival: waves of enemies
 
@@ -187,6 +197,8 @@ whatever the number.
   - `map_text.rs`: maps drawn as text (see `maps/`).
   - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
   - `adventure.rs`: a level of the adventure: checkpoints, coming back, its end.
+  - `boss.rs`: what bosses are made of, cut from the drawings of
+    `art/monsters`; `arena/bosses.rs`: how they move and strike.
   - `path_gen.rs`: random maps of the adventure mode, by level: rooms and
     passages through solid rock.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.

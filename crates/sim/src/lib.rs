@@ -3,6 +3,7 @@
 
 pub mod adventure;
 pub mod arena;
+pub mod boss;
 pub mod footprint;
 pub mod map;
 pub mod map_gen;

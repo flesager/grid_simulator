@@ -16,6 +16,7 @@ use game::colors;
 use game::settings::Settings;
 use macroquad::prelude::*;
 use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen};
+use sim::adventure;
 use view::BACKGROUND;
 
 /// The window, as the settings want it.
@@ -31,16 +32,27 @@ fn window_conf(settings: &Settings) -> Conf {
     }
 }
 
-const USAGE: &str = "usage: game [MAP_FILE]\n\
-    MAP_FILE: a map drawn as text for the survival mode, see maps/first.map\n\
-    (default: a new random map each game)";
+const USAGE: &str = "usage: game [MAP_FILE | --boss LEVEL]
+    MAP_FILE      a map drawn as text for the survival mode, see maps/first.map
+                  (default: a new random map each game)
+    --boss LEVEL  straight to the boss of this level of the adventure";
 
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut boss = None;
     let path = match &args[..] {
         [] => None,
+        [flag, level] if flag == "--boss" => {
+            let level = level.parse().ok().filter(|&l| adventure::boss_of(l).is_some());
+            let Some(level) = level else {
+                eprintln!("game: no boss at this level\n{USAGE}");
+                return ExitCode::FAILURE;
+            };
+            boss = Some(level);
+            None
+        }
         [flag] if flag == "--help" || flag == "-h" => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -63,7 +75,7 @@ fn main() -> ExitCode {
     };
     let settings = Settings::load();
     colors::set_palette(settings.palette);
-    macroquad::Window::from_config(window_conf(&settings), play(source, settings));
+    macroquad::Window::from_config(window_conf(&settings), play(source, settings, boss));
     ExitCode::SUCCESS
 }
 
@@ -76,14 +88,23 @@ enum Screen {
 }
 
 /// The welcome menu first; then games, the settings, back to the menu with
-/// Esc (the game waits, paused), until the player quits.
-async fn play(mut source: MapSource, mut settings: Settings) {
+/// Esc (the game waits, paused), until the player quits. With `boss`, right
+/// in front of that level's boss to begin with.
+async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) {
     let (mut menu, mut settings_screen, mut keys_screen) =
         (Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
     let mut screen = Screen::Menu;
     let mut game: Option<ArenaView> = None;
     let mut best_wave = 0;
+    // A boss tried on its own opens no level.
+    let mut counts = boss.is_none();
+    if let Some(level) = boss {
+        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
+        g.go_to_boss();
+        game = Some(g);
+        screen = Screen::Game;
+    }
     loop {
         clear_background(BACKGROUND);
         match screen {
@@ -92,6 +113,7 @@ async fn play(mut source: MapSource, mut settings: Settings) {
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
                 match menu.frame(&input, can_continue, best_wave, &settings) {
                     Some(MenuChoice::Adventure(level)) => {
+                        counts = true;
                         source = after(game.as_ref(), source);
                         game = Some(ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys));
                         screen = Screen::Game;
@@ -108,7 +130,10 @@ async fn play(mut source: MapSource, mut settings: Settings) {
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Settings) => screen = Screen::Settings,
-                    Some(MenuChoice::Quit) => break,
+                    Some(MenuChoice::Quit) => {
+                        eprintln!("game: left from the menu");
+                        break;
+                    }
                     None => {}
                 }
             }
@@ -137,7 +162,7 @@ async fn play(mut source: MapSource, mut settings: Settings) {
             Screen::Game => {
                 let g = game.as_mut().expect("a game under way");
                 let go_on = g.frame();
-                if g.reached_level() > settings.reached_level {
+                if counts && g.reached_level() > settings.reached_level {
                     settings.reached_level = g.reached_level();
                     menu::save(&settings);
                 }

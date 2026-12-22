@@ -219,6 +219,11 @@ pub struct Structure {
     /// Its cells that absorb waves (empty: it reflects them). In map cells,
     /// unlike `skin`: only scenery has some, and it never moves.
     surface: Arc<[SurfaceCell]>,
+    /// Whether it is a part of a boss.
+    of_a_boss: bool,
+    /// Dark details drawn on it, and where their box starts from its own: for
+    /// a part of a boss.
+    marks: Option<(Arc<Footprint>, (usize, usize))>,
     /// If it is an enemy of a wave (always breakable): its state as one.
     enemy: Option<Enemy>,
     /// For an exchanger or a trigger: what it took in.
@@ -303,6 +308,8 @@ impl Structure {
             blocked_for,
             material: Material::Plain,
             surface: Arc::new([]),
+            of_a_boss: false,
+            marks: None,
             enemy: None,
             charge: Charge::default(),
             busy: 0,
@@ -344,6 +351,50 @@ impl Structure {
             })
             .collect();
         Self { material: Material::Bedrock, surface, ..Self::scenery_shaped(at, shape) }
+    }
+
+    /// The same structure, as a part of a boss: with these dark details (map
+    /// cells), if any.
+    pub(crate) fn of_a_boss(self, marks: Option<(Footprint, (usize, usize))>) -> Self {
+        let (left, top) = self.at;
+        let marks = marks.map(|(shape, (x, y))| (Arc::new(shape), (x - left, y - top)));
+        Self { marks, of_a_boss: true, ..self }
+    }
+
+    /// Whether it is a part of a boss.
+    pub fn is_of_a_boss(&self) -> bool {
+        self.of_a_boss
+    }
+
+    /// The dark details drawn on it: their shape, and where its box starts
+    /// from its own.
+    pub fn marks(&self) -> Option<(&Footprint, (usize, usize))> {
+        self.marks.as_ref().map(|(shape, at)| (&**shape, *at))
+    }
+
+    /// Takes damage, as a share of its strength.
+    #[cfg(test)]
+    pub(crate) fn wound(&mut self, share: f32) {
+        self.damage += share * self.strength().unwrap_or(0.0);
+    }
+
+    /// Takes the shape and the place of `other`, the same part of the same
+    /// boss facing another way. Its damage stays.
+    pub(crate) fn turn_into(&mut self, other: Structure) {
+        self.at = other.at;
+        (self.shape, self.skin, self.marks) = (other.shape, other.skin, other.marks);
+    }
+
+    /// Gets back this share of its strength, if it stands.
+    pub(crate) fn mend(&mut self, share: f32) {
+        if let (Some(strength), false) = (self.strength(), self.broken) {
+            self.damage = (self.damage - share * strength).max(0.0);
+        }
+    }
+
+    /// Falls with the boss it is a part of, armor or not.
+    pub(crate) fn fall(&mut self) {
+        self.broken = true;
     }
 
     /// The same breakable structure, heading for the player's ship at
