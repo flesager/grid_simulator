@@ -3,7 +3,8 @@
 //! fires wave bursts from its two cannons (blue on the left, red on the
 //! right; both together blend into green).
 //!
-//! On the map: scenery and mirrors, which reflect; breakable structures,
+//! On the map: scenery and mirrors, which reflect; the rock around the
+//! adventure's path, which swallows most of the waves; breakable structures,
 //! which absorb the shots near their color and break (see `structure`);
 //! and, played in waves, enemies that head for the ship and ram it (see
 //! `enemies` and `waves`). Matching a structure's color is what breaks it.
@@ -442,7 +443,7 @@ impl Arena {
     /// Makes walls of the standing structures in the part of the map kept.
     fn restore_walls(&mut self) {
         for s in self.structures.iter().filter(|s| !s.is_broken()) {
-            self.medium.set_walls(s, true);
+            self.medium.restore_walls(s);
         }
     }
 
@@ -625,6 +626,7 @@ mod tests {
     use super::*;
     use crate::footprint::Footprint;
     use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
+    use crate::path_gen;
     use crate::rng::Rng;
     use crate::tuning::{SHOT_LEVELS, WAVE_PAUSE};
     use crate::waves::{self, EnemyKind};
@@ -1158,15 +1160,21 @@ mod tests {
         // The same game with the whole map's waves in memory or only the
         // part around the view: the same waves, bit for bit, and the same
         // game. The ship flies about, fires, and is now and then put
-        // elsewhere. Maps long on one axis, then a game in waves of enemies
-        // on one that is large on both.
-        let maps = [(scattered(1, (3000, 60)), 500), (scattered(2, (100, 2500)), 500), (Map::generate(3, (3, 3)), 260)];
+        // elsewhere. Maps long on one axis, the adventure's rock that
+        // absorbs, then a game in waves of enemies on a large map.
+        let path = path_gen::generate(4, 3);
+        let maps = [
+            (scattered(1, (3000, 60)), 500),
+            (scattered(2, (100, 2500)), 500),
+            (path.map, 260),
+            (Map::generate(3, (3, 3)), 260),
+        ];
         for (n, (map, ticks)) in maps.iter().enumerate() {
             let mut part = Arena::from_map(map);
             let mut whole = Arena::from_map(map);
             whole.medium = Medium::keeping((map.width, map.height), map.start, (usize::MAX, usize::MAX));
             whole.restore_walls();
-            if n == 2 {
+            if n == 3 {
                 part.start_waves_now(5);
                 whole.start_waves_now(5);
             }
@@ -1180,7 +1188,10 @@ mod tests {
                 // Corners of the map too, not only places inside it.
                 if t % 80 == 79 {
                     let place = |r: f32, side: usize| 4.0 + (r * 1.5 - 0.25).clamp(0.0, 1.0) * (side as f32 - 8.0);
-                    let at = (place(rng.unit(), map.width), place(rng.unit(), map.height));
+                    let mut at = (place(rng.unit(), map.width), place(rng.unit(), map.height));
+                    if n == 2 {
+                        at = path.rooms[rng.below(path.rooms.len())].center;
+                    }
                     if part.fits(at.0, at.1) {
                         (part.player.x, part.player.y) = at;
                         (whole.player.x, whole.player.y) = at;
@@ -1203,6 +1214,31 @@ mod tests {
             assert_eq!(part.player(), whole.player());
             let damage = |a: &Arena| a.structures().iter().map(|s| s.damage()).collect::<Vec<_>>();
             assert_eq!(damage(&part), damage(&whole));
+        }
+    }
+
+    #[test]
+    fn a_shot_dies_out_between_walls_of_the_adventures_rock() {
+        // A closed room: what is left of a shot after two seconds, in the
+        // rock of the adventure's path and between plain walls.
+        let left = |rock: bool, cannon: usize| {
+            let cells = (0..SCREEN_HEIGHT).flat_map(|y| (0..SCREEN_WIDTH).map(move |x| (x, y)));
+            let around = cells.filter(|(x, y)| !(100..350).contains(x) || !(60..250).contains(y));
+            let (shape, at) = Footprint::from_cells(around).unwrap();
+            let walls = if rock { Structure::bedrock_shaped(at, shape) } else { Structure::scenery_shaped(at, shape) };
+            let mut a = Arena::from_map(&Map::one_screen((200.0, 150.0), vec![walls]));
+            a.step(Input { fire: [cannon == 0, cannon == 1], aim: (1.0, 0.3), ..Input::default() });
+            // The shot's own energy, once it is all out.
+            let mut most = 0.0f32;
+            for _ in 0..360 {
+                a.step(Input::default());
+                most = most.max(a.field().energy());
+            }
+            a.field().energy() / most
+        };
+        for cannon in [0, 1] {
+            assert!(left(true, cannon) < 0.01, "cannon {cannon}: the rock leaves {}", left(true, cannon));
+            assert!(left(false, cannon) > 0.5, "cannon {cannon}: plain walls leave {}", left(false, cannon));
         }
     }
 

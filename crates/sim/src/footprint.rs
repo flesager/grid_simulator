@@ -78,8 +78,16 @@ impl Footprint {
     fn from_box(width: usize, height: usize, covered: Vec<bool>) -> Self {
         let mut shape = Self { width, height, covered, spans: Vec::new(), outline: Vec::new() };
         shape.spans = shape.find_spans();
-        shape.outline = shape.find_outline();
+        shape.outline = shape.find_outline(|_, _| false);
         shape
+    }
+
+    /// The same shape, with no outline where it touches what it is
+    /// `joined` to (cells relative to its box): for a large shape cut in
+    /// pieces that must look like one.
+    pub(crate) fn joined_to(mut self, joined: impl Fn(i64, i64) -> bool) -> Self {
+        self.outline = self.find_outline(joined);
+        self
     }
 
     /// Size of its bounding box, in cells.
@@ -177,13 +185,15 @@ impl Footprint {
         spans
     }
 
-    fn find_outline(&self) -> Vec<Edge> {
+    /// Its outline, but for the sides that touch what it is joined to:
+    /// cells out of the shape, relative to its box.
+    fn find_outline(&self, joined: impl Fn(i64, i64) -> bool) -> Vec<Edge> {
         let (w, h) = (self.width as i64, self.height as i64);
         let mut edges = Vec::new();
         // Along rows: top and bottom sides.
         for (side, dy, line) in [(Side::Top, -1, 0), (Side::Bottom, 1, 1)] {
             for y in 0..h {
-                let exposed = |x: i64| self.covers(x, y) && !self.covers(x, y + dy);
+                let exposed = |x: i64| self.covers(x, y) && !self.covers(x, y + dy) && !joined(x, y + dy);
                 let mut x = 0;
                 while x < w {
                     if exposed(x) {
@@ -202,7 +212,7 @@ impl Footprint {
         // Along columns: left and right sides.
         for (side, dx, line) in [(Side::Left, -1, 0), (Side::Right, 1, 1)] {
             for x in 0..w {
-                let exposed = |y: i64| self.covers(x, y) && !self.covers(x + dx, y);
+                let exposed = |y: i64| self.covers(x, y) && !self.covers(x + dx, y) && !joined(x + dx, y);
                 let mut y = 0;
                 while y < h {
                     if exposed(y) {

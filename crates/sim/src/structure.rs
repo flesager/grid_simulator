@@ -2,7 +2,8 @@
 //! Structures: blocks on the map that waves bounce off.
 //!
 //! Two independent properties (see docs/ROADMAP.md, V2):
-//! - **Breakable or scenery.** Scenery only reflects. A breakable
+//! - **Breakable or scenery.** Scenery only reflects, but for the rock
+//!   around the adventure's path, which absorbs all waves alike. A breakable
 //!   structure's surface absorbs part of each wave, the more so the closer
 //!   the wave's wavelength is to the structure's color; what it absorbs
 //!   damages it, and past its strength it breaks.
@@ -15,11 +16,12 @@
 
 use std::sync::Arc;
 
-use crate::footprint::Footprint;
+use crate::footprint::{Footprint, Side};
 use crate::tuning::{
-    ABSORPTION_BAND, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH,
-    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION,
+    SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
 };
+use crate::wave::{SurfaceCell, surface_factor};
 use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{MIN_WAVELENGTH, SPEED};
 
@@ -114,6 +116,17 @@ struct Enemy {
     detour: Option<(i64, i64)>,
 }
 
+/// What scenery is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Material {
+    /// Rocks and walls: they reflect waves.
+    Plain,
+    /// Reflects like any wall, but shown as a mirror.
+    Mirror,
+    /// Swallows most of the waves (see `Structure::bedrock_shaped`).
+    Bedrock,
+}
+
 /// A structure on the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Structure {
@@ -140,8 +153,11 @@ pub struct Structure {
     pending: Option<((usize, usize), f32, f32)>,
     /// Ticks its patrol has been blocked in a row.
     blocked_for: u32,
-    /// A mirror: scenery, shown as such (it reflects like any wall).
-    mirror: bool,
+    /// What it is made of, if scenery.
+    material: Material,
+    /// Its cells that absorb waves (empty: it reflects them). In map cells,
+    /// unlike `skin`: only scenery has some, and it never moves.
+    surface: Arc<[SurfaceCell]>,
     /// If it is an enemy of a wave (always breakable): its state as one.
     enemy: Option<Enemy>,
 }
@@ -206,7 +222,8 @@ impl Structure {
             heading,
             pending,
             blocked_for,
-            mirror: false,
+            material: Material::Plain,
+            surface: Arc::new([]),
             enemy: None,
         }
     }
@@ -214,7 +231,37 @@ impl Structure {
     /// A mirror of any shape, its box starting at `at`: scenery that the
     /// game shows as a reflecting element.
     pub fn mirror_shaped(at: (usize, usize), shape: Footprint) -> Self {
-        Self { mirror: true, ..Self::scenery_shaped(at, shape) }
+        Self { material: Material::Mirror, ..Self::scenery_shaped(at, shape) }
+    }
+
+    /// The rock around the adventure's path, its box starting at `at`:
+    /// scenery that swallows most of the waves along its outline (see
+    /// `tuning::BEDROCK_ECHO`).
+    pub fn bedrock_shaped(at: (usize, usize), shape: Footprint) -> Self {
+        let mut cells = Vec::new();
+        for edge in shape.outline() {
+            let ((x0, y0), (x1, y1)) = (edge.from, edge.to);
+            let (x0, y0, x1, y1) = (x0 + at.0, y0 + at.1, x1 + at.0, y1 + at.1);
+            match edge.side {
+                // No open cell off the map.
+                Side::Top if y0 == 0 => {}
+                Side::Left if x0 == 0 => {}
+                Side::Top => cells.extend((x0..x1).map(|x| ((x, y0), (x, y0 - 1)))),
+                Side::Bottom => cells.extend((x0..x1).map(|x| ((x, y0 - 1), (x, y0)))),
+                Side::Left => cells.extend((y0..y1).map(|y| ((x0, y), (x0 - 1, y)))),
+                Side::Right => cells.extend((y0..y1).map(|y| ((x0 - 1, y), (x0, y)))),
+            }
+        }
+        let factor = surface_factor(BEDROCK_ECHO);
+        // A cell's open neighbors in a row, as the solver asks.
+        cells.sort_by_key(|&((x, y), open)| (y, x, open));
+        let surface = cells
+            .chunk_by(|a, b| a.0 == b.0)
+            .flat_map(|sides| {
+                sides.iter().map(|&(at, open)| SurfaceCell { at, open, share: 1.0 / sides.len() as f32, factor })
+            })
+            .collect();
+        Self { material: Material::Bedrock, surface, ..Self::scenery_shaped(at, shape) }
     }
 
     /// The same breakable structure, heading for the player's ship at
@@ -261,7 +308,17 @@ impl Structure {
 
     /// Whether it is a mirror.
     pub fn is_mirror(&self) -> bool {
-        self.mirror
+        self.material == Material::Mirror
+    }
+
+    /// Whether it is the rock around the adventure's path.
+    pub fn is_bedrock(&self) -> bool {
+        self.material == Material::Bedrock
+    }
+
+    /// Its cells that absorb waves, if any.
+    pub(crate) fn surface(&self) -> &[SurfaceCell] {
+        &self.surface
     }
 
     /// Whether it is an enemy of a wave.

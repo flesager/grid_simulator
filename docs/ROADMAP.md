@@ -324,7 +324,8 @@ The adventure mode is a path to follow, through maps drawn at random.
 What the user asked for:
 
 - a map is a path, more complicated as the levels go, with narrow passages;
-- a point where the player appears, and a boss at the end;
+- a point where the player appears (understood as the start, and points to
+  start again from; to confirm), and a boss at the end;
 - things to trigger with the right color;
 - exchangers: a surface that turns the wave it receives into another one,
   which also opens the way to colors no cannon fires.
@@ -341,8 +342,37 @@ The steps:
    burst the view leaves behind is lost. What is far from the view receives
    no wave: triggers and exchangers must be played with nearby. The enemies'
    search for a way is bounded to the ship's surroundings too.
-2. Path maps: corridors, rooms and narrow passages, longer and more
-   winding with the level, always with a way through.
+2. **Path maps: done**, not playable from the menu yet (`path_gen.rs`; to
+   see one: `snapshot out.png --path SEED:LEVEL --scale 1`). A walk of 4 + 2
+   × level tiles that never crosses itself, dug in solid rock: rooms with a
+   few rocks and mirrors, corridors that zigzag, passages 42 to 66 cells
+   wide (36 in zigzags) or narrow (18, and 12 from level 4: twice the ship),
+   at least one narrow one a map. Higher levels, up to 10, are longer, turn
+   more, and have more narrow passages and dead ends. Tests check that every
+   room can be reached, that closing a passage closes the way, and that no
+   bend of a zigzag can be skipped.
+   - The rock swallows waves: it sends back 20% of their height
+     (`BEDROCK_ECHO`). Between walls that reflect it all, one shot echoed
+     for ten seconds and held fire turned a room into noise, its color
+     unreadable; now it dies out in about two seconds. Mirrors and the
+     rocks of the survival maps still reflect everything.
+   - Narrow passages let little through: behind one 18 cells wide and 120
+     long, a fifth of the blue that crosses open ground, and no red. A
+     property to play with: a target behind one asks to go through first.
+     And a rule for the next steps: never a green or red trigger to be hit
+     through one.
+   - Every passage knows its gate, the place where a door closes it, and its
+     narrowest width. When the way goes through zigzags, the gate is at the
+     near end.
+   - For the doors: with the color-blind palette, green is close to the
+     rock's color, so a door needs an outline or a pattern. For the menu:
+     check the overlay's white text over that light rock.
+   - Open question: touching the rock costs nothing but time, so narrow
+     passages are not a challenge yet. Damage, enemies waiting there, or
+     leave it?
+   - Open question: the way takes 9 seconds at full speed at level 1, 36
+     at level 10, before anything stops the player. To judge once doors
+     and enemies are there.
 3. Exchangers.
 4. Triggers and doors, by color.
 5. Start, checkpoints and the final boss; the choice of mode in the menu.

@@ -369,11 +369,25 @@ impl ArenaView {
             let corner = layout.grid_to_screen((x, y));
             (corner.x, corner.y, w * layout.cell, h * layout.cell)
         };
+        // Only what is in view, a few cells more for what a structure shows
+        // around it and when it shakes: a path's rock covers its whole map.
+        let (left, top) = (layout.camera.0 as usize, layout.camera.1 as usize);
+        let more = VIEW_MARGIN;
+        let seen = (
+            left.saturating_sub(more),
+            top.saturating_sub(more),
+            left + layout.view.0 + 1 + more,
+            top + layout.view.1 + 1 + more,
+        );
         for s in self.arena.structures() {
+            let (x0, y0, x1, y1) = s.bounds();
+            if x1 <= seen.0 || y1 <= seen.1 || x0 >= seen.2 || y0 >= seen.3 {
+                continue;
+            }
             let Some(look) = hud::structure_look(s, self.arena.tick()) else { continue };
-            let (ox, oy) = look.origin;
-            for &(y, x0, x1) in look.shape.spans() {
-                let (x, y, w, h) = rect((ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0));
+            let shake = (look.origin.0 - x0 as f32, look.origin.1 - y0 as f32);
+            for (y, x0, x1) in s.spans_in(seen) {
+                let (x, y, w, h) = rect((shake.0 + x0 as f32, shake.1 + y as f32, (x1 - x0) as f32, 1.0));
                 draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
             }
             draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
@@ -424,6 +438,10 @@ impl ArenaView {
     }
 }
 
+/// How far out of view a structure is still drawn, in cells: enough for its
+/// shield's ring and its strength bar.
+const VIEW_MARGIN: usize = 30;
+
 /// Width of a structure's outline, in pixels.
 const OUTLINE_WIDTH: f32 = 2.0;
 
@@ -449,6 +467,10 @@ fn draw_outline(layout: &Layout, shape: &Footprint, origin: (f32, f32), out: f32
             vec2(p.x + nx * half, p.y + ny * half)
         };
         let (a, b) = (point(edge.from), point(edge.to));
+        let off = |v: f32, w: f32, end: f32| v.max(w) < 0.0 || v.min(w) > end;
+        if off(a.x, b.x, screen_width()) || off(a.y, b.y, screen_height()) {
+            continue;
+        }
         draw_line(a.x, a.y, b.x, b.y, OUTLINE_WIDTH, color);
     }
 }

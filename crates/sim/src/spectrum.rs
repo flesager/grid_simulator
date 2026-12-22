@@ -21,7 +21,7 @@
 
 use rayon::prelude::*;
 
-use crate::wave::{ROWS_PER_TASK, Window, carry_over};
+use crate::wave::{ROWS_PER_TASK, SurfaceCell, Window, carry_over};
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per solver step. They hold each
@@ -64,6 +64,17 @@ impl Spectrum {
     /// wavelength, 0 at the longest.
     fn high_share(&self, wavelength: f32) -> f32 {
         ((self.longest - wavelength) / (self.longest - self.shortest)).clamp(0.0, 1.0)
+    }
+
+    /// Mirrors the absorbing walls of the real field (see
+    /// `WaveField::add_surface`).
+    pub(crate) fn add_surface(&mut self, cells: impl IntoIterator<Item = SurfaceCell>) {
+        self.high.add_surface(cells);
+    }
+
+    /// Mirrors `WaveField::mark_wall_row`.
+    pub(crate) fn mark_wall_row(&mut self, y: usize, xs: (usize, usize), wall: bool) {
+        self.high.mark_wall_row(y, xs, wall);
     }
 
     /// Mirrors a wall change made to the real field (see

@@ -164,6 +164,8 @@ whatever the number.
   - `map.rs`: maps as data (size, start, structures), the view rule.
   - `map_text.rs`: maps drawn as text (see `maps/`).
   - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
+  - `path_gen.rs`: random maps of the adventure mode, by level: rooms and
+    passages through solid rock.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

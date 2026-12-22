@@ -67,6 +67,36 @@ const DEFAULT_SPONGE_DAMPING: f32 = 0.12;
 /// for waves leaving straight out, whatever their wavelength.
 const MUR: f32 = (SPEED - 1.0) / (SPEED + 1.0);
 
+/// Share of its value an absorbing wall cell keeps at each step: a room
+/// whose walls all absorb would otherwise stay at whatever level the waves
+/// left it, since such walls follow the level around them.
+const SURFACE_LEAK: f32 = 0.999;
+
+/// A wall cell that lets part of the waves out instead of reflecting them
+/// all: as if open ground went on behind it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SurfaceCell {
+    /// The wall cell.
+    pub(crate) at: (usize, usize),
+    /// The open cell next to it that it takes its value from.
+    pub(crate) open: (usize, usize),
+    /// Its share, when the wall cell has several open neighbors: they add
+    /// up to 1.
+    pub(crate) share: f32,
+    /// What it sends back: see `surface_factor`.
+    pub(crate) factor: f32,
+}
+
+/// The `factor` of a surface that sends back `echo` of a wave's height, 0
+/// to 1. Mur's condition (see `MUR`), for a surface that moves less easily
+/// than open ground: it lets out `ease` times what open ground would, and
+/// sends back (1 − ease) / (1 + ease) of a wave's height.
+pub(crate) fn surface_factor(echo: f32) -> f32 {
+    assert!((0.0..=1.0).contains(&echo), "echo {echo} must be 0 to 1");
+    let ease = (1.0 - echo) / (1.0 + echo);
+    (ease * SPEED - 1.0) / (ease * SPEED + 1.0)
+}
+
 /// A region of attention: only there do waves live. Inside `inner`,
 /// nothing changes. Around it, a ramp damps the waves more and more, up to
 /// `edge_damping` at its outer edge, so they fade out before reaching it.
@@ -186,6 +216,8 @@ pub struct WaveField {
     ramp_columns: Vec<f32>,
     ramp_rows: Vec<f32>,
     absorbing_edges: bool,
+    /// The walls' cells that absorb (see `add_surface`).
+    surface: Vec<SurfaceCell>,
     /// Which edges have an absorbing layer: left, top, right, bottom. All
     /// do, unless the field is a part of a larger one (see `relocate`).
     layers: [bool; 4],
@@ -210,6 +242,7 @@ impl WaveField {
             ramp_columns: Vec::new(),
             ramp_rows: Vec::new(),
             absorbing_edges: true,
+            surface: Vec::new(),
             layers: [true; 4],
             tick: 0,
         };
@@ -329,6 +362,7 @@ impl WaveField {
         carry_over(&mut self.u, size, by, old, new);
         carry_over(&mut self.prev, size, by, old, new);
         self.wall.fill(false);
+        self.surface.clear();
         self.layers = layers;
         self.rebuild_damping();
         self.drop_bursts_left_behind(by);
@@ -399,11 +433,23 @@ impl WaveField {
         self.prev[i] = 0.0;
     }
 
+    /// Makes these wall cells absorb (see `SurfaceCell`), as long as they
+    /// are walls. `relocate` forgets them, like the walls.
+    pub(crate) fn add_surface(&mut self, cells: impl IntoIterator<Item = SurfaceCell>) {
+        self.surface.extend(cells);
+    }
+
+    /// Makes the cells `x0..x1` of row `y` walls or not, leaving their
+    /// values: 0 for most walls, but not for those that absorb.
+    pub(crate) fn mark_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
+        assert!(x0 <= x1 && x1 <= self.width && y < self.height, "row {y}, {x0} to {x1}: out of bounds");
+        self.wall[y * self.width + x0..y * self.width + x1].fill(wall);
+    }
+
     /// `set_wall` for the cells `x0..x1` of row `y`.
     pub(crate) fn set_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
-        assert!(x0 <= x1 && x1 <= self.width && y < self.height, "row {y}, {x0} to {x1}: out of bounds");
+        self.mark_wall_row(y, (x0, x1), wall);
         let cells = y * self.width + x0..y * self.width + x1;
-        self.wall[cells.clone()].fill(wall);
         self.u[cells.clone()].fill(0.0);
         self.prev[cells].fill(0.0);
     }
@@ -487,6 +533,7 @@ impl WaveField {
         if self.absorbing_edges {
             self.absorb_at_border();
         }
+        self.absorb_at_surface();
         std::mem::swap(&mut self.u, &mut self.prev);
         self.tick += 1;
 
@@ -557,6 +604,26 @@ impl WaveField {
             if lx1 == w {
                 absorb(y * w + w - 1, y * w + w - 2);
             }
+        }
+    }
+
+    /// Sets the absorbing wall cells of the next tick (being built in
+    /// `prev`). One cell thick, they work alike on every wavelength.
+    fn absorb_at_surface(&mut self) {
+        let (left, top, right, bottom) = self.active_cells();
+        let live = |(x, y): (usize, usize)| (left..right).contains(&x) && (top..bottom).contains(&y);
+        let (u, next, wall, w) = (&self.u, &mut self.prev, &self.wall, self.width);
+        // Cells with several open neighbors come in a row: their first
+        // entry replaces the old value, the next ones add to it.
+        let mut last = None;
+        for s in self.surface.iter().filter(|s| live(s.at) && live(s.open)) {
+            let (cell, open) = (s.at.1 * w + s.at.0, s.open.1 * w + s.open.0);
+            if !wall[cell] {
+                continue;
+            }
+            let value = SURFACE_LEAK * s.share * (u[open] + s.factor * (next[open] - u[cell]));
+            next[cell] = if last == Some(cell) { next[cell] + value } else { value };
+            last = Some(cell);
         }
     }
 
@@ -832,5 +899,85 @@ mod tests {
         for i in (0..w).chain((h - 1) * w..h * w) {
             assert_eq!(f.values()[i], 0.0);
         }
+    }
+
+    #[test]
+    fn an_absorbing_surface_sends_back_its_echo_at_every_wavelength() {
+        // A plane-like wave straight onto a wall: what comes back, against
+        // the same wave with a wall that reflects it all.
+        let back = |wavelength: f32, echo: f32| {
+            let mut f = WaveField::new(700, 300);
+            for y in 0..300 {
+                f.set_wall_row(y, (500, 700), true);
+            }
+            let open = |y| SurfaceCell { at: (500, y), open: (499, y), share: 1.0, factor: surface_factor(echo) };
+            f.add_surface((1..299).map(open));
+            f.fire(Burst::beam(350, 150, wavelength, (1.0, 0.0), 60.0));
+            // There (150 cells) and back to 100 cells from the wall.
+            let mut peak = 0.0f32;
+            for t in 0..1000 {
+                f.step();
+                if t as f32 * SPEED > 150.0 + 60.0 + 3.0 * wavelength {
+                    peak = peak.max(f.values()[150 * 700 + 420].abs());
+                }
+            }
+            peak
+        };
+        for wavelength in [15.0, 66.0] {
+            let whole = back(wavelength, 1.0);
+            for echo in [0.0, 0.2, 0.5] {
+                let share = back(wavelength, echo) / whole;
+                assert!((share - echo).abs() < 0.08, "λ {wavelength}: {share} sent back instead of {echo}");
+            }
+        }
+    }
+
+    #[test]
+    fn absorbing_surfaces_never_add_energy() {
+        // A ragged pit of absorbing cells, corners of both kinds, left to
+        // itself for long.
+        let mut f = WaveField::new(60, 60);
+        let open =
+            |x: usize, y: usize| (5..55).contains(&x) && (5..55).contains(&y) && !(x / 3 + y / 4).is_multiple_of(5);
+        let mut cells = Vec::new();
+        for (x, y) in (0..60).flat_map(|y| (0..60).map(move |x| (x, y))).filter(|&(x, y)| !open(x, y)) {
+            f.set_wall(x, y, true);
+            let sides = [(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))];
+            let sides: Vec<_> = sides.into_iter().filter(|&(x, y)| open(x, y)).collect();
+            let share = 1.0 / sides.len().max(1) as f32;
+            cells.extend(sides.into_iter().map(|open| SurfaceCell { at: (x, y), open, share, factor: 0.0 }));
+        }
+        for echo in [0.0, 0.2, 0.7] {
+            let mut f =
+                WaveField { u: f.u.clone(), prev: f.prev.clone(), wall: f.wall.clone(), ..WaveField::new(60, 60) };
+            f.add_surface(cells.iter().map(|&s| SurfaceCell { factor: surface_factor(echo), ..s }));
+            f.add_pulse(30.0, 30.0, 1.0, 5.0);
+            let mut before = f.values().iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            for _ in 0..20 {
+                (0..2000).for_each(|_| f.step());
+                let now = f.values().iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                assert!(now <= before.max(1e-6), "echo {echo}: grew from {before} to {now}");
+                before = now;
+            }
+            assert!(before < 1e-3, "echo {echo}: stays at {before}");
+        }
+    }
+
+    #[test]
+    fn an_absorbing_wall_that_opens_is_open_ground() {
+        // A field where a wall that absorbs was opened, against one that
+        // never had it: the same waves.
+        let run = |opened: bool| {
+            let mut f = WaveField::new(120, 100);
+            if opened {
+                f.set_wall_row(50, (60, 61), true);
+                f.add_surface([SurfaceCell { at: (60, 50), open: (59, 50), share: 1.0, factor: surface_factor(0.2) }]);
+                f.set_wall_row(50, (60, 61), false);
+            }
+            f.fire(Burst::beam(30, 50, 15.0, (1.0, 0.0), 10.0));
+            (0..150).for_each(|_| f.step());
+            f.values().to_vec()
+        };
+        assert_eq!(run(true), run(false));
     }
 }

@@ -120,7 +120,7 @@ fn rock(rng: &mut Rng) -> Footprint {
 
 /// A mirror: a straight plate 3 to 5 cells thick and 45 to 120 long, at a
 /// random angle.
-fn mirror(rng: &mut Rng) -> Footprint {
+pub(crate) fn mirror(rng: &mut Rng) -> Footprint {
     let length = rng.range(45, 121) as f32;
     let half_thickness = if rng.chance(0.5) { 1.5 } else { 2.25 };
     let angle = rng.unit() * std::f32::consts::PI;

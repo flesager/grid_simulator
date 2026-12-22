@@ -16,7 +16,7 @@ use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::spectrum::Spectrum;
 use crate::structure::{Rect, Structure};
 use crate::tuning::{WAVE_REACH, WAVE_REACH_DAMPING};
-use crate::wave::Window;
+use crate::wave::{SurfaceCell, Window};
 use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{Burst, WaveField};
 
@@ -137,13 +137,44 @@ impl Medium {
         self.cell(x, y).map(|(x, y)| self.field.is_wall(x, y))
     }
 
-    /// Makes what is kept of a structure's cells walls, or frees it.
+    /// Makes what is kept of a structure's cells walls, or frees it. Waves
+    /// there are gone.
     pub(super) fn set_walls(&mut self, structure: &Structure, wall: bool) {
-        for (y, x0, x1) in structure.spans_in(self.kept()) {
-            let (y, x0) = (y + MARGIN - self.origin.1, x0 + MARGIN - self.origin.0);
-            let xs = (x0, x1 + MARGIN - self.origin.0);
+        debug_assert!(wall || structure.surface().is_empty(), "absorbing walls stay");
+        for (y, xs) in self.kept_rows(structure) {
             self.field.set_wall_row(y, xs, wall);
             self.spectrum.set_wall_row(y, xs, wall);
+        }
+        self.add_surface(structure);
+    }
+
+    /// Puts a structure's walls back after the part kept moved (see
+    /// `follow`), as they were: walls that absorb hold a value, carried over
+    /// like the waves.
+    pub(super) fn restore_walls(&mut self, structure: &Structure) {
+        for (y, xs) in self.kept_rows(structure) {
+            self.field.mark_wall_row(y, xs, true);
+            self.spectrum.mark_wall_row(y, xs, true);
+        }
+        self.add_surface(structure);
+    }
+
+    /// The cells of a structure that are kept, as runs along the kept
+    /// field's rows: (row, (left, right)), right exclusive.
+    fn kept_rows<'a>(&self, structure: &'a Structure) -> impl Iterator<Item = (usize, (usize, usize))> + use<'a> {
+        let (ox, oy) = self.origin;
+        structure.spans_in(self.kept()).map(move |(y, x0, x1)| (y + MARGIN - oy, (x0 + MARGIN - ox, x1 + MARGIN - ox)))
+    }
+
+    /// Has the kept cells of a structure that absorb do so.
+    fn add_surface(&mut self, structure: &Structure) {
+        let kept = |s: &SurfaceCell| {
+            Some(SurfaceCell { at: self.cell(s.at.0, s.at.1)?, open: self.cell(s.open.0, s.open.1)?, ..*s })
+        };
+        let cells: Vec<SurfaceCell> = structure.surface().iter().filter_map(kept).collect();
+        if !cells.is_empty() {
+            self.field.add_surface(cells.iter().copied());
+            self.spectrum.add_surface(cells);
         }
     }
 

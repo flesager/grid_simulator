@@ -6,6 +6,7 @@ pub mod footprint;
 pub mod map;
 pub mod map_gen;
 pub mod map_text;
+pub mod path_gen;
 pub mod rng;
 mod sources;
 mod spectrum;

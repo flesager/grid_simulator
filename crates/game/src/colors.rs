@@ -83,6 +83,12 @@ const FULL_BRIGHTNESS: f32 = 0.5;
 const TROUGH: f32 = 0.45;
 /// Scenery: much lighter than any wave, so it is never mistaken for one.
 pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
+/// The rock around the adventure's path: it fills most of the screen, so
+/// darker than the other scenery, and still lighter than the open ground.
+const BEDROCK: [u8; 4] = [92, 96, 112, 255];
+/// The same with the color-blind palette, whose waves take on every darker
+/// shade a color-blind viewer can tell: lighter than all of them.
+const BEDROCK_COLOR_BLIND: [u8; 4] = [192, 192, 202, 255];
 /// Mirrors: scenery too, a pale cyan to tell them apart.
 pub const MIRROR: [u8; 4] = [150, 215, 235, 255];
 
@@ -126,6 +132,10 @@ pub fn structure_color(s: &Structure) -> [u8; 4] {
     match s.color() {
         Some(color) => shot_color(color),
         None if s.is_mirror() => MIRROR,
+        None if s.is_bedrock() => match palette() {
+            Palette::Classic => BEDROCK,
+            Palette::ColorBlind => BEDROCK_COLOR_BLIND,
+        },
         None => SCENERY,
     }
 }
@@ -250,6 +260,28 @@ mod tests {
         for w in 12..=72 {
             let delta = delta_e(wall[..3].try_into().unwrap(), hue(w as f32));
             assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
+        }
+    }
+
+    #[test]
+    fn the_adventures_rock_stands_out_from_every_wave_and_the_ground() {
+        // Waves of any strength, faint ones included: a crest against the
+        // rock must not look like more rock.
+        let apart = |rock: [u8; 4], hue: fn(f32) -> [f32; 3], vision| {
+            let rock = seen_with([0, 1, 2].map(|k| rock[k] as f32), vision);
+            let waves = (12..=72).flat_map(|w| (0..=40).map(move |s| (w as f32, s as f32 / 40.0)));
+            waves
+                .map(|(w, s)| {
+                    let wave = [0, 1, 2].map(|k| ZERO[k] + (hue(w)[k] - ZERO[k]) * s);
+                    delta_e(rock, seen_with(wave, vision))
+                })
+                .fold(f32::MAX, f32::min)
+        };
+        let classic = apart(BEDROCK, classic_hue, VISIONS[0].1);
+        assert!(classic > 15.0, "classic: ΔE {classic}");
+        for (name, vision) in VISIONS {
+            let delta = apart(BEDROCK_COLOR_BLIND, color_blind_hue, vision);
+            assert!(delta > 12.0, "{name}: ΔE {delta}");
         }
     }
 

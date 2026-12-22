@@ -23,6 +23,7 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
+//!   --path SEED:LEVEL   play on the adventure map of LEVEL drawn from SEED
 //!   --generate SEED     play the game the window plays with seed SEED
 //!                       (shown on its game-over screen): that random map,
 //!                       in the same waves of enemies
@@ -44,7 +45,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--waves SEED]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL] [--waves SEED]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -61,6 +62,7 @@ struct Options {
     map: Option<String>,
     /// A random map from this seed, instead of the game's map.
     generate: Option<u64>,
+    path: Option<(u64, u32)>,
     /// Play in waves of enemies drawn from this seed.
     waves: Option<u64>,
 }
@@ -124,6 +126,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         view: false,
         map: None,
         generate: None,
+        path: None,
         waves: None,
     };
     let (mut fire_at, mut no_fire) = (None, false);
@@ -137,6 +140,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
+            "--path" => {
+                let v = value("--path")?;
+                let (seed, level) = v.split_once(':').ok_or_else(|| bad("--path"))?;
+                let level = level.parse().map_err(|_| bad("--path"))?;
+                opts.path = Some((seed.parse().map_err(|_| bad("--path"))?, level));
+            }
             "--generate" => opts.generate = Some(value("--generate")?.parse().map_err(|_| bad("--generate"))?),
             "--waves" => opts.waves = Some(value("--waves")?.parse().map_err(|_| bad("--waves"))?),
             "--no-fire" => no_fire = true,
@@ -358,10 +367,15 @@ fn main() -> ExitCode {
         }
     };
 
+    if [opts.generate.is_some(), opts.path.is_some(), opts.map.is_some()].iter().filter(|&&given| given).count() > 1 {
+        eprintln!("snapshot: give only one of --map, --generate and --path");
+        return ExitCode::FAILURE;
+    }
     let random = opts.generate.map(MapSource::Random);
-    let map = match &random {
-        Some(source) => Ok(source.map()),
-        None => game::load_map(opts.map.as_deref()),
+    let map = match (&random, opts.path) {
+        (Some(source), _) => Ok(source.map()),
+        (None, Some((seed, level))) => Ok(sim::path_gen::generate(seed, level).map),
+        (None, None) => game::load_map(opts.map.as_deref()),
     };
     let map = match map {
         Ok(map) => map,

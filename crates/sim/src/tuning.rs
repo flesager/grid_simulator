@@ -43,6 +43,12 @@ pub const WAVE_REACH: f32 = 0.5;
 /// Velocity damping per solver step at the far edge of that ramp.
 pub const WAVE_REACH_DAMPING: f32 = 0.054;
 
+/// Share of a wave's height that the rock around the adventure's path sends
+/// back, from 0 (it swallows it all) to 1 (it reflects like the other
+/// walls). Closed in between walls that reflect, a shot would echo for ten
+/// seconds, until its color could no longer be read.
+pub const BEDROCK_ECHO: f32 = 0.2;
+
 /// The ship's two cannons, left and right of its aim: the wavelength each
 /// fires, in cells. The left one fires the high level (blue), the right
 /// one the low level (red); both together blend into the middle (green),
