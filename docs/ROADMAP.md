@@ -274,11 +274,7 @@ tuning. All values are in `tuning.rs`.
   one thing: given to another action, it leaves the first, and if that
   one is left with none, the two swap, so every action keeps a key.
   "Default keys" goes back to ZQSD/WASD/arrows, 1 2 3, P, R. Esc stays
-  the menu's, the mouse buttons fire, the menus' own keys and the Konami
-  code are fixed (a key bound to pause or restart that is also in the
-  code pauses or restarts while typing it).
-- The Konami code (up, up, down, down, left, right, left, right, B, A;
-  Q for A on AZERTY) adds 5 hull points, once per game.
+  the menu's, the mouse buttons fire, and the menus' own keys are fixed.
 - Asked: shots taking the ship's speed. A shot cannot have its own
   speed: the waves' speed belongs to the medium, like sound (a plane's
   noise does not go faster because the plane does), and a source carried

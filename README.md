@@ -40,7 +40,6 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
 | Esc | Back to the menu |
 | F3 | Show or hide the frame rate |
-| ↑ ↑ ↓ ↓ ← → ← → B A | The Konami code: 5 more hull points, once per game (P first, so that the arrows do not move the ship) |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
 the mouse. Low frequencies fan out wide (about 110° for the red level),
