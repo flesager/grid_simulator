@@ -1,0 +1,14 @@
+; Kama-itachi, la belette-faucille
+; Ennemi mobile, 11 x 11 : passe partout.
+; b : le corps (g et r pour les deux autres du trio) ; # : la faucille.
+...######..
+..##...###.
+.bb......##
+bbb.......#
+bbb.......#
+bbb........
+bbbb...b...
+bbbbbbbbbb.
+.bbbbbbbobb
+..bbbbbbbbb
+...bbb..b..

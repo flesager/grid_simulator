@@ -1,0 +1,18 @@
+; L'œuf de Kochtcheï
+; Ennemi mobile, 15 x 15 : passages larges.
+; r : le coffre ; g : le lievre (ses oreilles depassent) ; b : l'oeuf ; o : l'aiguille ; # : coins de fer, pattes de canard.
+...gg.....gg...
+...gg.....gg...
+...ggg...ggg...
+....gg...gg....
+##rrrrrrrrrrr##
+#rrrrrrrrrrrrr#
+rrrrgggggggrrrr
+rrrggbbbbbggrrr
+rrrggbbobbggrrr
+rrrggbbobbggrrr
+rrrggbbbbbggrrr
+rrrrgggggggrrrr
+#rrrrrrrrrrrrr#
+##rrrrrrrrrrr##
+..###.....###..

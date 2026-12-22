@@ -1,0 +1,18 @@
+; Ahuizotl, le chien d'eau a la main
+; Ennemi mobile, 15 x 15 : passages larges. Avant vers le bas.
+; g : le corps ; b : la main au bout de la queue ; # : les piquants du dos.
+.....gggggg....
+...gggggggggg..
+..ggg.....ggg..
+..gg....gggggg.
+.bbbb..ggggggg.
+bbbbbb.ggg#gggg
+bbbbbb..gggggg.
+bbbbbb..gg#ggg.
+b.bb.b..gggggg.
+b.bb.b.ggg#gggg
+b.bb.b.ggggggg.
+..b.....gggggg.
+.......gggggggg
+........gogogg.
+.........gggg..

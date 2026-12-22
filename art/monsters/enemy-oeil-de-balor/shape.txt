@@ -1,0 +1,28 @@
+; L'Œil de Balor
+; Ennemi fixe, 30 x 26. Regarde vers le bas. Dessine ouvert ; ferme, l'iris est couvert de #.
+; r : l'iris ; # : la paupiere de pierre et les pierres levees.
+........####......####........
+........####......####........
+........####......####........
+.###....#####....#####....###.
+#####...#####....#####...#####
+######..##############..######
+.############oooo############.
+.############o##o############.
+..###########o##o###########..
+...##########oooo##########...
+..##########################..
+..##########oooooo##########..
+.#######ooooorrrrooooo#######.
+.######oorrrrrrrrrrrroo######.
+#####oorrrrrrroorrrrrrroo#####
+####oorrrrrrroooorrrrrrroo####
+####rrrrrrrroooooorrrrrrrr####
+####rrrrrrrroooooorrrrrrrr####
+###.rrrrrrrroooooorrrrrrrr.###
+.##..rrrrrrrroooorrrrrrrr..##.
+.##...rrrrrrrroorrrrrrrr...##.
+..#....rrrrrrrrrrrrrrrr....#..
+..#.....rrrrrrrrrrrrrr.....#..
+.........rrrrrrrrrrrr.........
+...........rrrrrrrr...........
