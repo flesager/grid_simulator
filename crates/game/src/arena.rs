@@ -32,9 +32,9 @@ const WAVE_BANNER_TICKS: u64 = 360;
 /// icon, in pixels.
 const OVERLAY_MARGIN: f32 = 16.0;
 const HULL_ICON: f32 = 20.0;
-/// How far down the overlay's top lines reach, in cells (its sizes grow
-/// with the cells): target arrows stay below.
-const OVERLAY_TOP_CELLS: usize = 20;
+/// How far down the overlay's top lines reach, in pixels at scale 1:
+/// target arrows stay below.
+const OVERLAY_TOP: f32 = 80.0;
 
 pub struct ArenaView {
     /// Where the map comes from: a restart draws a new random one, or
@@ -80,7 +80,7 @@ struct Debris {
 /// How long the flash of a breaking structure lasts, in ticks.
 const DEBRIS_TICKS: u64 = 60;
 /// How far the flash spreads around the structure, in cells.
-const DEBRIS_SPREAD: f32 = 4.0;
+const DEBRIS_SPREAD: f32 = 6.0;
 
 impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
@@ -396,7 +396,7 @@ impl ArenaView {
     fn draw_target_arrows(&self, layout: &Layout) {
         let p = self.arena.player();
         // The view below the overlay's top lines, where arrows show.
-        let hidden = OVERLAY_TOP_CELLS.min(layout.view.1 / 2);
+        let hidden = ((OVERLAY_TOP * layout.overlay_scale() / layout.cell).ceil() as usize).min(layout.view.1 / 2);
         let corner = (layout.camera.0, layout.camera.1 + hidden as f32);
         let size = (layout.view.0, layout.view.1 - hidden);
         for s in self.arena.structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {

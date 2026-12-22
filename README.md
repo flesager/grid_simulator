@@ -30,8 +30,8 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 |---|---|
 | ZQSD / WASD / arrows | Move (the ship has some inertia) |
 | Mouse | Aim (a light dashed trace shows where) |
-| Left mouse button (hold) | The left cannon fires the high level (blue, wavelength 10 cells), continuously |
-| Right mouse button (hold) | The right cannon fires the low level (red, 44), continuously |
+| Left mouse button (hold) | The left cannon fires the high level (blue, wavelength 15 cells), continuously |
+| Right mouse button (hold) | The right cannon fires the low level (red, 66), continuously |
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
@@ -84,7 +84,7 @@ the wave, the best wave reached, the enemies left and the ship's hull.
 
 By default each game draws a random map of 4 by 4 screens: rocks of
 random shapes, walls and mirrors, no enemies (they come in waves). A map
-can also be a text file, one character per block of 8 by 8 cells: `.`
+can also be a text file, one character per block of 12 by 12 cells: `.`
 open ground, `#` scenery, `m` mirror, `b` `g` `r` breakable structures
 (blue, green, red),
 `P` the player's start. Touching characters of the same kind make one
@@ -126,9 +126,11 @@ which makes them perfect reflectors. Absorbing edges are a damping layer
 ("sponge") along the border that soaks up outgoing waves, ending on a border
 that lets what is left pass out (Mur boundary). In the game, the sponge is a
 hidden margin around the map, so the whole map behaves like open ground.
-The waves move half a cell per solver step, and the game runs two steps a
-tick (180 ticks a second): 1 cell a tick, 180 cells a second, faster than
-the ship (`WAVE_STEPS_PER_TICK` in `tuning.rs`).
+The waves move half a cell per solver step, and the game runs three steps
+a tick (180 ticks a second): 1.5 cells a tick, faster than the ship
+(`WAVE_STEPS_PER_TICK` in `tuning.rs`). A screen is 480 by 300 cells: the
+waves are computed per cell, and drawn smoothly between cells; what is
+drawn over them (ship, structures, overlay) is drawn per pixel.
 
 A shot is a beam: a line of sources across the aim, doubled by a second
 line one cell behind that plays the same signal inverted and delayed by the

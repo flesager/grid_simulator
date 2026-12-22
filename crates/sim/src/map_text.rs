@@ -37,7 +37,7 @@ use crate::structure::{MAX_PATROL_SPEED, Motion, Structure};
 use crate::tuning::SHOT_LEVELS;
 
 /// Cells per character when the map does not say.
-const DEFAULT_SCALE: usize = 8;
+const DEFAULT_SCALE: usize = 12;
 /// Most cells per character.
 const MAX_SCALE: usize = 64;
 

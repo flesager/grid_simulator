@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use crate::structure::Structure;
 
 /// Side of a block of the grid, in cells.
-const BLOCK: usize = 4;
+const BLOCK: usize = 6;
 /// Ticks after which the field is grown again even if the ship stayed in
 /// its block.
 const REFRESH: u64 = 90;

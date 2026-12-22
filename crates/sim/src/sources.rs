@@ -162,25 +162,27 @@ impl Burst {
         let pair = 2.0 * (std::f32::consts::PI * BEAM_SPACING * 2.0 / wavelength).sin();
         // No `amplitude` here: `signal` already carries it, and the field
         // must stay linear in it (see `Spectrum`).
-        BEAM_DRIVE / (pair * aperture) * (MIN_WAVELENGTH / wavelength).powf(BEAM_LONG_WAVE_EXP)
+        BEAM_DRIVE / (pair * aperture) * (BEAM_REFERENCE_WAVELENGTH / wavelength).powf(BEAM_LONG_WAVE_EXP)
     }
 }
 
 /// Distance between a beam's two source lines, in cells, and the delay
 /// that matches it (the time the wave takes to cross it).
-const BEAM_SPACING: f32 = 1.0;
+const BEAM_SPACING: f32 = 1.5;
 const BEAM_LAG: u64 = (BEAM_SPACING / SPEED) as u64;
 /// The source line stops where its Gaussian taper is negligible.
 const BEAM_TAPER_REACH: f32 = 2.5;
 /// Narrowest source line, in cells: narrower adds nothing (the beam is
 /// already as wide as the cardioid of the two lines) and 0 would divide by 0.
-const MIN_APERTURE: f32 = 1.0;
-/// Overall strength of beams: on the axis, 120 cells away, a beam peaks at
+const MIN_APERTURE: f32 = 1.5;
+/// Overall strength of beams: on the axis, 180 cells away, a beam peaks at
 /// about `amplitude` / 5 (measured).
 const BEAM_DRIVE: f32 = 1.5;
 /// Evens out the beam's strength across wavelengths (measured: within ±6%
-/// on the axis from λ = 8 to 48).
+/// on the axis from λ = 12 to 72), relative to its strength at the
+/// reference wavelength (the shortest shot).
 const BEAM_LONG_WAVE_EXP: f32 = 0.57;
+const BEAM_REFERENCE_WAVELENGTH: f32 = 12.0;
 
 /// Adds `value` at a continuous position, shared between the 4 nearest
 /// cells (bilinear), so a line at any angle is smooth.
@@ -319,11 +321,12 @@ mod tests {
 
     #[test]
     fn beam_line_stops_where_its_back_line_meets_a_wall() {
-        // Aim up from (50, 50): the back line runs along row 51. A wall on
-        // that row from x = 56 on stops the right half of both lines there.
+        // Aim up from (50, 50): the back line runs along row 52 (1.5 cells
+        // behind). A wall on that row from x = 56 on stops the right half
+        // of both lines there.
         let mut f = WaveField::new(100, 100);
         for x in 56..100 {
-            f.set_wall(x, 51, true);
+            f.set_wall(x, 52, true);
         }
         f.fire(Burst::beam(50, 50, 8.0, (0.0, -1.0), 10.0));
         for _ in 0..3 {

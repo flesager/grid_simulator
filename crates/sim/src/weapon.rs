@@ -3,15 +3,17 @@
 //! the beam is at each, and what a frequency is in hertz. Game rules,
 //! shared by the simulation and every display.
 
-use crate::MIN_WAVELENGTH;
 use crate::tuning::LOW_FREQUENCY_STRENGTH;
 
-/// Longest wavelength the weapon can fire, in cells. The shortest is
+/// The weapon's range of wavelengths, in cells: 12 to 72 (the grid is 1.5
+/// times finer than when the beams were calibrated, 8 to 48 cells, so the
+/// same shots span 1.5 times as many cells). The shortest is above
 /// `MIN_WAVELENGTH`, the finest the grid resolves.
-pub const MAX_SHOT_WAVELENGTH: f32 = 48.0;
+pub const MIN_SHOT_WAVELENGTH: f32 = 12.0;
+pub const MAX_SHOT_WAVELENGTH: f32 = 72.0;
 
 /// Width of the beam at both ends of the weapon's range, in degrees:
-/// `MIN_WAVELENGTH` and `MAX_SHOT_WAVELENGTH`. Measured 120 cells away, as
+/// `MIN_SHOT_WAVELENGTH` and `MAX_SHOT_WAVELENGTH`. Measured 180 cells away, as
 /// the angle where the wave keeps at least half its strength on the axis.
 /// About 22° is the narrowest a source of any width gets at that distance.
 const NARROWEST_BEAM_DEG: f32 = 22.0;
@@ -20,18 +22,18 @@ const WIDEST_BEAM_DEG: f32 = 120.0;
 /// its wave over an angle that grows with this ratio, so the source narrows
 /// as the wavelength grows. Tuned by measuring the beam's width so that it
 /// follows `beam_angle_deg`.
-const BEAM_RATIOS: [(f32, f32); 5] = [(8.0, 0.534), (16.0, 1.347), (24.0, 1.988), (36.0, 3.079), (48.0, 4.376)];
+const BEAM_RATIOS: [(f32, f32); 5] = [(12.0, 0.534), (24.0, 1.347), (36.0, 1.988), (54.0, 3.079), (72.0, 4.376)];
 
 /// The wavelength actually fired when `wavelength` is asked for: within
 /// the weapon's range.
 pub fn shot_wavelength(wavelength: f32) -> f32 {
-    wavelength.clamp(MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH)
+    wavelength.clamp(MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH)
 }
 
-/// Where along the weapon's range a wavelength is: 0 at `MIN_WAVELENGTH`,
-/// 1 at `MAX_SHOT_WAVELENGTH`.
+/// Where along the weapon's range a wavelength is: 0 at
+/// `MIN_SHOT_WAVELENGTH`, 1 at `MAX_SHOT_WAVELENGTH`.
 fn range_position(wavelength: f32) -> f32 {
-    (shot_wavelength(wavelength) - MIN_WAVELENGTH) / (MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH)
+    (shot_wavelength(wavelength) - MIN_SHOT_WAVELENGTH) / (MAX_SHOT_WAVELENGTH - MIN_SHOT_WAVELENGTH)
 }
 
 /// Strength of a shot at this wavelength, relative to the shortest: from 1
@@ -65,46 +67,46 @@ mod tests {
 
     #[test]
     fn beam_widens_with_wavelength() {
-        assert_eq!(beam_angle_deg(MIN_WAVELENGTH), 22.0);
+        assert_eq!(beam_angle_deg(MIN_SHOT_WAVELENGTH), 22.0);
         assert_eq!(beam_angle_deg(MAX_SHOT_WAVELENGTH), 120.0);
-        assert!(beam_angle_deg(16.0) < beam_angle_deg(36.0));
-        assert!(beam_aperture(8.0) > beam_aperture(48.0), "high frequencies need a wider source");
+        assert!(beam_angle_deg(24.0) < beam_angle_deg(54.0));
+        assert!(beam_aperture(12.0) > beam_aperture(72.0), "high frequencies need a wider source");
     }
 
     #[test]
     fn low_frequencies_are_weaker() {
         use crate::tuning::LOW_FREQUENCY_STRENGTH;
-        assert_eq!(shot_strength(MIN_WAVELENGTH), 1.0);
+        assert_eq!(shot_strength(MIN_SHOT_WAVELENGTH), 1.0);
         assert_eq!(shot_strength(MAX_SHOT_WAVELENGTH), LOW_FREQUENCY_STRENGTH);
-        assert!(shot_strength(16.0) > shot_strength(36.0));
+        assert!(shot_strength(24.0) > shot_strength(54.0));
     }
 
     #[test]
     fn shots_stay_within_the_weapons_range() {
-        assert_eq!(shot_wavelength(1.0), MIN_WAVELENGTH);
+        assert_eq!(shot_wavelength(1.0), MIN_SHOT_WAVELENGTH);
         assert_eq!(shot_wavelength(1000.0), MAX_SHOT_WAVELENGTH);
     }
 
     #[test]
     fn measured_beam_matches_the_announced_width_and_strength() {
         // Fire on open ground and find where the peak falls below half the
-        // axis value, on a circle 120 cells away, in 2.5° steps.
+        // axis value, on a circle 180 cells away, in 2.5° steps.
         let mut axes = Vec::new();
-        for wavelength in [8.0, 16.0, 24.0, 36.0, 48.0] {
-            let n = 400;
+        for wavelength in [12.0, 24.0, 36.0, 54.0, 72.0] {
+            let n = 560;
             let mut f = WaveField::new(n, n);
             let burst = Burst {
                 amplitude: BURST_AMPLITUDE,
-                ..Burst::beam(60, 200, wavelength, (1.0, 0.0), beam_aperture(wavelength))
+                ..Burst::beam(60, 280, wavelength, (1.0, 0.0), beam_aperture(wavelength))
             };
             f.fire(burst);
             let directions: Vec<f32> = (-36..=36).map(|k| (k as f32 * 2.5).to_radians()).collect();
             let probes: Vec<usize> = directions
                 .iter()
-                .map(|t| (200.5 + 120.0 * t.sin()) as usize * n + (60.5 + 120.0 * t.cos()) as usize)
+                .map(|t| (280.5 + 180.0 * t.sin()) as usize * n + (60.5 + 180.0 * t.cos()) as usize)
                 .collect();
             let mut peak = vec![0.0f32; probes.len()];
-            for _ in 0..(240 + burst.duration() + 60) {
+            for _ in 0..(360 + burst.duration() + 90) {
                 f.step();
                 for (k, &i) in probes.iter().enumerate() {
                     peak[k] = peak[k].max(f.values()[i].abs());
@@ -123,7 +125,7 @@ mod tests {
             axes.push(axis);
         }
         // The same strength on the axis whatever the wavelength, and the
-        // strength the game is tuned for: about 0.28 at 120 cells.
+        // strength the game is tuned for: about 0.28 at 180 cells.
         let (lo, hi) = axes.iter().fold((f32::MAX, 0.0f32), |(lo, hi), &a| (lo.min(a), hi.max(a)));
         assert!(hi / lo < 1.2, "axis strengths {axes:?}");
         assert!(lo > 0.25 && hi < 0.33, "axis strengths {axes:?}");

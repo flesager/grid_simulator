@@ -44,6 +44,12 @@ impl Waves {
         Self { rng: Rng::new(seed), number: 0, next_at: Some(tick + WAVE_PAUSE) }
     }
 
+    /// Waves from `seed`, the first coming at `tick` (tests).
+    #[cfg(test)]
+    pub(crate) fn due_at(seed: u64, tick: u64) -> Self {
+        Self { rng: Rng::new(seed), number: 0, next_at: Some(tick) }
+    }
+
     /// The wave under way, from 1 (0 before the first).
     pub fn number(&self) -> u32 {
         self.number
@@ -90,33 +96,28 @@ impl Waves {
     }
 }
 
-/// A small ship's shape: a diamond, 7 cells across.
+/// A small ship's shape: a diamond, 11 cells across.
 fn ship_shape() -> Footprint {
-    Footprint::from_rows(&["...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#..."])
-        .expect("a ship has cells")
+    let r = 5i64;
+    let cells = (-r..=r).flat_map(|y| (-r..=r).map(move |x| (x, y))).filter(|&(x, y)| x.abs() + y.abs() <= r);
+    Footprint::from_cells(cells.map(|(x, y)| ((x + r) as usize, (y + r) as usize))).expect("a ship has cells").0
 }
 
-/// A shielded ship's shape: an octagon, 10 cells across.
+/// A shielded ship's shape: an octagon, 15 cells across.
 fn shielded_shape() -> Footprint {
-    let rows = [
-        "...####...",
-        "..######..",
-        ".########.",
-        "##########",
-        "##########",
-        "##########",
-        "##########",
-        ".########.",
-        "..######..",
-        "...####...",
-    ];
-    Footprint::from_rows(&rows).expect("a ship has cells")
+    let (n, cut) = (15i64, 4i64);
+    let cells = (0..n).flat_map(|y| (0..n).map(move |x| (x, y))).filter(|&(x, y)| {
+        // Each corner cut by a diagonal `cut` cells in.
+        let (dx, dy) = (x.min(n - 1 - x), y.min(n - 1 - y));
+        dx + dy >= cut
+    });
+    Footprint::from_cells(cells.map(|(x, y)| (x as usize, y as usize))).expect("a ship has cells").0
 }
 
-/// A generator's shape: a square with notched corners, 16 cells across.
+/// A generator's shape: a square with notched corners, 24 cells across.
 fn generator_shape() -> Footprint {
-    let cells = (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
-        let corner = |v: usize| !(3..13).contains(&v);
+    let cells = (0..24).flat_map(|y| (0..24).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
+        let corner = |v: usize| !(5..19).contains(&v);
         !(corner(x) && corner(y))
     });
     Footprint::from_cells(cells).expect("a generator has cells").0

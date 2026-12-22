@@ -1,12 +1,12 @@
 ; The first hand-drawn map: two screens by two (80 x 50 characters).
-; One character is 8 by 8 cells.
+; One character is 12 by 12 cells.
 ;   .  open ground       #  scenery (reflects, never breaks)
 ;   b g r  breakable structures: blue, green, red (the three levels)
 ;   P  where the player starts
 ; Touching characters of the same kind (by their sides) make one structure.
 ; patrol COL ROW DX DY: the structure at character (COL, ROW), counted from
 ; 0, patrols DX, DY characters away and back.
-scale 8
+scale 12
 ................................................................................
 ................................................................................
 ................................................................................

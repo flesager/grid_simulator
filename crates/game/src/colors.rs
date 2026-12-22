@@ -15,10 +15,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sim::MIN_WAVELENGTH;
 use sim::structure::Structure;
 use sim::tuning::SHOT_LEVELS;
-use sim::weapon::MAX_SHOT_WAVELENGTH;
+use sim::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 
 /// Which colors waves and structures use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,8 +58,8 @@ const CLASSIC: [[f32; 3]; 3] = [
     [235.0, 50.0, 40.0],  // red
 ];
 
-/// Color-blind palette: hues every 4 cells of wavelength, from
-/// `MIN_WAVELENGTH` to `MAX_SHOT_WAVELENGTH`, a path in CIELAB at constant
+/// Color-blind palette: hues every 6 cells of wavelength, from
+/// `MIN_SHOT_WAVELENGTH` to `MAX_SHOT_WAVELENGTH`, a path in CIELAB at constant
 /// lightness L* = 62, from blue (hue angle 280°) through neutral to
 /// red-orange (40°), the angles chosen to keep it distinct for color-blind
 /// viewers.
@@ -106,8 +105,8 @@ fn classic_hue(wavelength: f32) -> [f32; 3] {
 
 /// The color-blind palette, clamped to the weapon's range.
 fn color_blind_hue(wavelength: f32) -> [f32; 3] {
-    let span = MAX_SHOT_WAVELENGTH - MIN_WAVELENGTH;
-    let t = ((wavelength - MIN_WAVELENGTH) / span).clamp(0.0, 1.0) * (COLOR_BLIND.len() - 1) as f32;
+    let span = MAX_SHOT_WAVELENGTH - MIN_SHOT_WAVELENGTH;
+    let t = ((wavelength - MIN_SHOT_WAVELENGTH) / span).clamp(0.0, 1.0) * (COLOR_BLIND.len() - 1) as f32;
     let k = (t as usize).min(COLOR_BLIND.len() - 2);
     let f = t - k as f32;
     [0, 1, 2].map(|j| COLOR_BLIND[k][j] + (COLOR_BLIND[k + 1][j] - COLOR_BLIND[k][j]) * f)
@@ -210,13 +209,14 @@ mod tests {
     ];
 
     #[test]
-    fn color_blind_palette_keeps_wavelengths_8_cells_apart_distinct() {
-        // ΔE 10 and more: an obvious difference at a glance.
+    fn color_blind_palette_keeps_wavelengths_12_cells_apart_distinct() {
+        // ΔE 10 and more: an obvious difference at a glance (a sixth of the
+        // weapon's range apart).
         for (name, vision) in VISIONS {
-            for w in 8..=40 {
-                let (a, b) = (color_blind_hue(w as f32), color_blind_hue(w as f32 + 8.0));
+            for w in 12..=60 {
+                let (a, b) = (color_blind_hue(w as f32), color_blind_hue(w as f32 + 12.0));
                 let delta = delta_e(seen_with(a, vision), seen_with(b, vision));
-                assert!(delta > 10.0, "{name}: λ {w} and λ {} look alike (ΔE {delta})", w + 8);
+                assert!(delta > 10.0, "{name}: λ {w} and λ {} look alike (ΔE {delta})", w + 12);
             }
         }
     }
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn color_blind_hues_share_one_lightness() {
         // So that brightness only ever means wave strength.
-        for w in 8..=48 {
+        for w in 12..=72 {
             let l = lab(color_blind_hue(w as f32))[0];
             assert!((l - 62.0).abs() < 3.0, "λ {w}: L* {l}");
         }
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn scenery_stands_out_from_every_wave() {
         let wall = SCENERY.map(|c| c as f32);
-        for w in 8..=48 {
+        for w in 12..=72 {
             let delta = delta_e(wall[..3].try_into().unwrap(), hue(w as f32));
             assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
         }
@@ -279,15 +279,15 @@ mod tests {
     #[test]
     fn cells_take_the_hue_of_their_wavelength() {
         let blue = |c: [u8; 4]| c[2] as i32 - c[0] as i32;
-        let (short, long) = (cell_color(0.3, Some(8.0), false), cell_color(0.3, Some(48.0), false));
+        let (short, long) = (cell_color(0.3, Some(12.0), false), cell_color(0.3, Some(72.0), false));
         assert!(blue(short) > 50 && blue(long) < -50, "short {short:?}, long {long:?}");
         assert_eq!(cell_color(0.3, Some(30.0), true), [10, 10, 16, 255], "walls are left dark under structures");
     }
 
     #[test]
     fn structures_show_the_color_of_the_shots_that_hurt_them() {
-        let fresh = Structure::breakable((0, 0, 4, 4), 8.0);
-        assert_eq!(structure_color(&fresh), shot_color(8.0), "the color of the shots that hurt it");
+        let fresh = Structure::breakable((0, 0, 4, 4), 12.0);
+        assert_eq!(structure_color(&fresh), shot_color(12.0), "the color of the shots that hurt it");
         assert_eq!(structure_color(&Structure::scenery((0, 0, 4, 4))), SCENERY);
     }
 

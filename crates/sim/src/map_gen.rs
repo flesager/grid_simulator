@@ -11,12 +11,12 @@ use crate::structure::{Rect, Structure};
 
 /// Cells per block of a rock: rocks are drawn on a coarse grid, like text
 /// maps.
-const BLOCK: usize = 8;
+const BLOCK: usize = 12;
 /// Clear ground kept around the start, in cells.
-const START_CLEARING: usize = 90;
+const START_CLEARING: usize = 135;
 /// Clear ground kept between two structures, in cells: room to fly
 /// between them.
-const GAP: usize = 18;
+const GAP: usize = 27;
 
 /// Structures per screen of map, of each sort.
 const ROCKS_PER_SCREEN: f32 = 4.0;
@@ -51,7 +51,7 @@ impl Map {
             place(Structure::mirror_shaped(at, shape), &mut placed);
         }
         for _ in 0..count(WALLS_PER_SCREEN) {
-            let (long, thick) = (rng.range(60, 160), rng.range(6, 10));
+            let (long, thick) = (rng.range(90, 240), rng.range(9, 15));
             let size = if rng.chance(0.5) { (long, thick) } else { (thick, long) };
             let at = random_at(&mut rng, size, (width, height));
             place(Structure::scenery((at.0, at.1, at.0 + size.0, at.1 + size.1)), &mut placed);
@@ -68,7 +68,7 @@ impl Map {
 /// A random place for a box of `size` on a `map`-sized map: its top-left
 /// corner, a few cells off the edges.
 fn random_at(rng: &mut Rng, size: (usize, usize), map: (usize, usize)) -> (usize, usize) {
-    let margin = 4;
+    let margin = 6;
     let x = rng.range(margin, (map.0 - size.0 - margin).max(margin + 1));
     let y = rng.range(margin, (map.1 - size.1 - margin).max(margin + 1));
     (x, y)
@@ -118,11 +118,11 @@ fn rock(rng: &mut Rng) -> Footprint {
     Footprint::from_cells(cells).expect("a rock has blocks").0
 }
 
-/// A mirror: a straight plate 2 to 3 cells thick and 30 to 80 long, at a
+/// A mirror: a straight plate 3 to 5 cells thick and 45 to 120 long, at a
 /// random angle.
 fn mirror(rng: &mut Rng) -> Footprint {
-    let length = rng.range(30, 81) as f32;
-    let half_thickness = if rng.chance(0.5) { 1.0 } else { 1.5 };
+    let length = rng.range(45, 121) as f32;
+    let half_thickness = if rng.chance(0.5) { 1.5 } else { 2.25 };
     let angle = rng.unit() * std::f32::consts::PI;
     let (dx, dy) = (angle.cos(), angle.sin());
     // Cells whose centers lie within the plate: along the line, and no
@@ -164,7 +164,7 @@ mod tests {
             let (w, h) = m.size();
             // Long one way or across a diagonal, never a blob.
             assert!(w.max(h) >= 20, "{w}x{h}");
-            assert!(m.area() <= 4 * w.max(h), "{} cells in {w}x{h}", m.area());
+            assert!(m.area() <= 6 * w.max(h), "{} cells in {w}x{h}", m.area());
         }
     }
 }

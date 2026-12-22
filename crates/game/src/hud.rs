@@ -11,9 +11,9 @@ use sim::tuning::SHOT_LEVELS;
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
 /// the nose.
-const TRACE_LENGTH: f32 = 60.0;
-const TRACE_DASH: f32 = 3.0;
-const TRACE_GAP: f32 = 3.0;
+const TRACE_LENGTH: f32 = 90.0;
+const TRACE_DASH: f32 = 4.5;
+const TRACE_GAP: f32 = 4.5;
 const TRACE_ALPHA: f32 = 0.5;
 /// Its opacity at its far end: still seen over bright waves.
 const TRACE_MIN_ALPHA: f32 = 0.2;
@@ -33,7 +33,7 @@ pub const OUTLINE_ALPHA: f32 = 0.7;
 pub const SHIELD: [u8; 4] = [240, 240, 255, 255];
 pub const SHIELD_RADIUS: f32 = 0.85;
 /// The dark core of a generator, its side in cells.
-pub const GENERATOR_CORE: f32 = 6.0;
+pub const GENERATOR_CORE: f32 = 9.0;
 
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
@@ -42,8 +42,8 @@ pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
 /// above the structure, in cells.
 pub const STRENGTH_BAR: [u8; 4] = [235, 235, 240, 255];
 pub const STRENGTH_BAR_BACK: [u8; 4] = [20, 20, 28, 255];
-pub const STRENGTH_BAR_HEIGHT: f32 = 1.5;
-pub const STRENGTH_BAR_GAP: f32 = 1.5;
+pub const STRENGTH_BAR_HEIGHT: f32 = 2.25;
+pub const STRENGTH_BAR_GAP: f32 = 2.25;
 
 /// A structure as drawn, in map cells: what every renderer paints.
 pub struct StructureLook<'a> {
@@ -90,7 +90,7 @@ pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.
-const SHAKE: f32 = 0.6;
+const SHAKE: f32 = 0.9;
 
 /// Where to draw a structure this tick, relative to its cells: it shakes
 /// while it is being hit, the harder the more it absorbs. In cells.
@@ -123,7 +123,7 @@ pub struct CannonLook {
 }
 
 /// Width of a barrel, in cells.
-pub const BARREL_WIDTH: f32 = 0.8;
+pub const BARREL_WIDTH: f32 = 1.2;
 
 /// How the player's ship looks at `tick`.
 pub fn ship_look(p: &Unit, tick: u64) -> ShipLook {
@@ -200,10 +200,10 @@ pub fn aim_trace(arena: &Arena, aim: (f32, f32)) -> Vec<Dash> {
 
 /// How far inside the view's edge an arrow to a target points from, in
 /// cells.
-pub const ARROW_INSET: f32 = 6.0;
+pub const ARROW_INSET: f32 = 9.0;
 /// Length of those arrows, in cells; their base is half as wide, so they
 /// read as arrows, not as triangles that could point anywhere.
-pub const ARROW_LENGTH: f32 = 6.0;
+pub const ARROW_LENGTH: f32 = 9.0;
 const ARROW_HALF_WIDTH: f32 = ARROW_LENGTH / 4.0;
 
 /// An arrow toward a target out of view, in map cells.
@@ -319,6 +319,6 @@ mod tests {
     #[test]
     fn an_arrow_is_long_and_narrow() {
         let a = Arrow { tip: (10.0, 10.0), dir: (1.0, 0.0) };
-        assert_eq!(a.corners(), [(10.0, 10.0), (4.0, 11.5), (4.0, 8.5)]);
+        assert_eq!(a.corners(), [(10.0, 10.0), (1.0, 12.25), (1.0, 7.75)]);
     }
 }

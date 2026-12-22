@@ -294,6 +294,33 @@ tuning. All values are in `tuning.rs`.
   time available), the same on 8 by 8 screens; results are the same
   whatever the number of threads.
 
+### Since V2: a finer grid (user's decision)
+
+- A screen is 480 by 300 cells instead of 320 by 200: every length and
+  speed was multiplied by 1.5 (wavelengths 15, 36, 66; ship 0.9 cells a
+  tick; enemies, shapes, maps, text maps at 12 cells a character), and
+  rates per solver step lowered to do the same over the same stretch of
+  screen (d → 1 − (1 − d)^(2/3)). The waves still move 0.5 cells a step,
+  now three steps a tick (1.5 cells a tick). The beam calibration, in
+  wavelengths, was scaled too, and the measured beams still match it. The
+  grid is drawn smoothly between cells (no more whole-pixel cells).
+- Cost: about 1.4 ms a tick on 4 threads, 1.1 on 8 (with peaks at 2.4 to
+  4.4 ms when the enemies' way is worked out again), out of 5.6 ms. The
+  solver now uses up to 8 threads (no more than the machine's cores).
+  The largest map is 6 by 6 screens (user's decision): the waves are
+  computed around the view only, but kept in memory over the whole map,
+  about 32 bytes a cell (90 MB for 4 by 4 screens, 190 MB for 6 by 6).
+  When larger maps are needed, the field will be kept around the view
+  only (dynamic), so that memory no longer grows with the map.
+- Checked against the build before (same screen distances): one shot and
+  held fire do the same damage within about 4% (shielded ships under red
+  fire take 6 to 9% longer), death bursts and stress match; to do so the
+  damage per absorbed energy went from 0.045 to 0.029 (a finer grid sums
+  absorption over more cells), and a test pins one shot's damage. Known
+  difference: one single volley of both cannons (green) does about half
+  what it did; held fire, the normal way, is within 3%.
+- The game should play as before, finer: to check by playing.
+
 ### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.

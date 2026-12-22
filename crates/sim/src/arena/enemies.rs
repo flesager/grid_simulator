@@ -12,15 +12,15 @@ use crate::waves::{self, EnemyKind, Waves};
 use crate::weapon::shot_strength;
 
 /// Room left between a generator and a ship it sends out, in cells.
-const GENERATOR_GAP: usize = 8;
+const GENERATOR_GAP: usize = 12;
 /// Tries to find a free place for each enemy of a wave, at the spawn
 /// distance, then (small maps) anywhere far enough.
 const PLACE_TRIES: usize = 60;
 /// How far from the ship an enemy appears at least, on a small map.
-const FALLBACK_DISTANCE: f32 = 100.0;
+const FALLBACK_DISTANCE: f32 = 150.0;
 /// Room kept around a generator when a wave places it, in cells: its ships
 /// must get round it, between it and its neighbors.
-const GENERATOR_CLEARANCE: usize = 16;
+const GENERATOR_CLEARANCE: usize = 24;
 
 /// What came of a seeker's step.
 enum SeekStep {

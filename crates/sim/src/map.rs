@@ -9,15 +9,15 @@ use crate::arena::UNIT_RADIUS;
 use crate::structure::{Motion, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
-pub const SCREEN_WIDTH: usize = 320;
+pub const SCREEN_WIDTH: usize = 480;
 /// Height of the view on screen, in cells.
-pub const SCREEN_HEIGHT: usize = 200;
+pub const SCREEN_HEIGHT: usize = 300;
 /// Smallest map side, in cells.
 const MIN_SIDE: usize = 8;
-/// Largest map, in screens on each side: 8 by 8 screens. The wave field
-/// covers the whole map in memory (about 140 MB at this size), even if
-/// waves only live around the view.
-pub const MAX_SCREENS: usize = 8;
+/// Largest map, in screens on each side: 6 by 6 screens (user's decision).
+/// The wave field covers the whole map in memory (about 190 MB at this
+/// size), even if waves only live around the view.
+pub const MAX_SCREENS: usize = 6;
 
 /// The view the player sees: one screen of a `map`-sized map (less if the
 /// map is smaller), centered on `focus` (map cells) as far as the map's
@@ -170,22 +170,25 @@ mod tests {
     fn the_view_follows_the_focus_and_stops_at_the_edges() {
         let map = (2 * SCREEN_WIDTH, 2 * SCREEN_HEIGHT);
         let size = (SCREEN_WIDTH, SCREEN_HEIGHT);
+        let (w, h) = (SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32);
         // Centered on the focus in the middle of the map.
-        assert_eq!(view(map, (320.0, 200.0)), ((160, 100), size));
+        assert_eq!(view(map, (w, h)), ((SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2), size));
         // Stopped by the map's corners.
         assert_eq!(view(map, (0.0, 0.0)), ((0, 0), size));
-        assert_eq!(view(map, (640.0, 400.0)), ((320, 200), size));
-        assert_eq!(view(map, (-50.0, 1e6)), ((0, 200), size));
+        assert_eq!(view(map, (2.0 * w, 2.0 * h)), ((SCREEN_WIDTH, SCREEN_HEIGHT), size));
+        assert_eq!(view(map, (-50.0, 1e6)), ((0, SCREEN_HEIGHT), size));
     }
 
     #[test]
     fn the_camera_glides_between_cells_and_stops_at_the_edges() {
         let map = (2 * SCREEN_WIDTH, 2 * SCREEN_HEIGHT);
         let size = (SCREEN_WIDTH, SCREEN_HEIGHT);
-        let ((x, y), s) = camera(map, (320.3, 200.6));
-        assert!((x - 160.3).abs() < 1e-3 && (y - 100.6).abs() < 1e-3 && s == size, "({x}, {y})");
-        assert_eq!(view(map, (320.3, 200.6)), ((160, 101), size), "the waves' view: rounded");
-        assert_eq!(camera(map, (-5.0, 1e9)), ((0.0, 200.0), size));
+        let (w, h) = (SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32);
+        let ((x, y), s) = camera(map, (w + 0.3, h + 0.6));
+        assert!((x - w / 2.0 - 0.3).abs() < 1e-3 && (y - h / 2.0 - 0.6).abs() < 1e-3 && s == size, "({x}, {y})");
+        let rounded = ((SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 1), size);
+        assert_eq!(view(map, (w + 0.3, h + 0.6)), rounded, "the waves' view: rounded");
+        assert_eq!(camera(map, (-5.0, 1e9)), ((0.0, h), size));
         // Not a finite number: the top-left corner.
         assert_eq!(camera(map, (f32::NAN, f32::INFINITY)), ((0.0, 0.0), size));
     }

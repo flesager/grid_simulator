@@ -34,20 +34,20 @@ use crate::waves::Waves;
 mod enemies;
 mod flow;
 
-use crate::weapon::{MAX_SHOT_WAVELENGTH, beam_aperture, shot_strength, shot_wavelength};
-use crate::{Burst, MIN_PERIOD, MIN_WAVELENGTH, SPEED, Spectrum, WaveField};
+use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH, beam_aperture, shot_strength, shot_wavelength};
+use crate::{Burst, MIN_PERIOD, SPEED, Spectrum, WaveField};
 use flow::FlowField;
 
 /// Hidden absorbing layer around the map, in cells. Thick and gentle so even
-/// the longest wavelength leaves with little echo (about 10% at λ = 48).
-pub(crate) const MARGIN: usize = 48;
-const MARGIN_DAMPING: f32 = 0.06;
+/// the longest wavelength leaves with little echo (about 10% at λ = 72).
+pub(crate) const MARGIN: usize = 72;
+const MARGIN_DAMPING: f32 = 0.04;
 
 /// Half-size of a unit's body, in cells: walls keep it at that distance.
-pub const UNIT_RADIUS: f32 = 2.0;
+pub const UNIT_RADIUS: f32 = 3.0;
 /// How far ahead of a unit's center its beams start, in cells: at the
 /// ship's nose.
-const MUZZLE: f32 = UNIT_RADIUS + 1.0;
+const MUZZLE: f32 = UNIT_RADIUS + 1.5;
 /// Step used to pull the muzzle back from a wall, in cells.
 const MUZZLE_STEP: f32 = 0.25;
 
@@ -261,7 +261,7 @@ impl Arena {
         field.set_absorbing_edges(true);
         field.set_sponge(MARGIN, MARGIN_DAMPING);
         // Tracked over the visible map only: the margin is never shown.
-        let range = (MIN_WAVELENGTH, MAX_SHOT_WAVELENGTH);
+        let range = (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH);
         let spectrum = Spectrum::new(&field, range, (MARGIN, MARGIN), (width, height));
         let player = Unit::new(start);
         let mut arena = Self {
@@ -368,6 +368,13 @@ impl Arena {
     /// first comes after a short pause.
     pub fn start_waves(&mut self, seed: u64) {
         self.waves = Some(Waves::new(seed, self.tick()));
+    }
+
+    /// Plays in waves from `seed`, the first one coming now (tests: no
+    /// need to wait for `WAVE_PAUSE`).
+    #[cfg(test)]
+    pub(crate) fn start_waves_now(&mut self, seed: u64) {
+        self.waves = Some(Waves::due_at(seed, self.tick()));
     }
 
     /// The waves of enemies, if the game is played in waves.
@@ -716,7 +723,7 @@ mod tests {
             Structure::breakable((110, 20, 120, 30), 24.0).with_strength(1e9).patrolling((0, 70)).with_speed(1.0);
         // An L to break, in the line of fire.
         let l = Footprint::from_rows(&["#.....", "#.....", "######"]).unwrap();
-        let l = Structure::breakable_shaped((200, 140), l, 10.0).with_strength(1e-6);
+        let l = Structure::breakable_shaped((200, 140), l, 15.0).with_strength(1e-6);
         // A rock in the L's corner, inside its box: breaking the L must not
         // free it.
         let rock = Structure::scenery((203, 140, 205, 142));
@@ -737,7 +744,7 @@ mod tests {
         // Fire at the L until it breaks: only its own cells are freed.
         let mut broken = false;
         for _ in 0..600 {
-            broken |= fire_with(&mut a, 10.0, (1.0, -0.05)).broken.contains(&2);
+            broken |= fire_with(&mut a, 15.0, (1.0, -0.05)).broken.contains(&2);
         }
         assert!(broken, "the L should break");
         assert!(walls_match_structures(&a, (190, 130, 215, 150)));
@@ -794,10 +801,10 @@ mod tests {
         // aiming at it, straight or at an angle.
         let flush = (240.0 - UNIT_RADIUS - 0.05, 55.0);
         for aim in [(1.0, 0.0), (1.0, 0.5), (1.0, -0.5)] {
-            for wavelength in [8.0, 48.0] {
+            for wavelength in [MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH] {
                 // Compared with the same shot in the open, as long as the
                 // shot itself: up close, much of it hits the wall at once.
-                let ticks = (6.0 * wavelength) as usize;
+                let ticks = ticks((6.0 * wavelength) as usize);
                 let energy = shot_energy(flush, aim, wavelength, ticks);
                 let open = shot_energy((100.0, 100.0), aim, wavelength, ticks);
                 assert!(energy > 0.15 * open, "aim {aim:?}, λ {wavelength}: energy {energy} vs {open} in the open");
@@ -828,13 +835,14 @@ mod tests {
 
     #[test]
     fn each_shot_keeps_its_own_wavelength() {
-        // λ 48 aimed down-right, then λ 8 aimed up-right 300 ticks later.
+        // λ 48 aimed down-right, then λ 12 aimed up-right 300 solver steps
+        // later.
         let mut a = v1_arena();
         assert_eq!(a.local_wavelength(60, 100), None, "no wave yet");
         fire_with(&mut a, 48.0, (1.0, 0.6));
-        for t in 1..420 {
-            if t == 300 {
-                fire_with(&mut a, 8.0, (1.0, -0.6));
+        for t in 1..ticks(420) {
+            if t == ticks(300) {
+                fire_with(&mut a, MIN_SHOT_WAVELENGTH, (1.0, -0.6));
             } else {
                 a.step(Input { aim: (1.0, -0.6), ..Input::default() });
             }
@@ -858,7 +866,7 @@ mod tests {
             let (x, y) = ((p.x + d as f32 * dx) as usize, (p.y + d as f32 * dy) as usize);
             if a.value(x, y).abs() > 0.05 {
                 let w = a.local_wavelength(x, y).unwrap();
-                assert!(w < 12.0, "({x}, {y}) on the short wave's axis reads {w}");
+                assert!(w < 16.0, "({x}, {y}) on the short wave's axis reads {w}");
             }
         }
     }
@@ -891,15 +899,15 @@ mod tests {
         let mut a = v1_arena();
         let first = fire_with(&mut a, 16.0, (0.0, 0.0));
         let [fired] = first.fired[..] else { panic!("ready: one shot should fire, not {:?}", first.fired) };
-        // 3 periods of 32 solver steps, 2 steps a tick.
-        assert_eq!((fired.cannon, fired.wavelength, fired.duration), (0, 16.0, 48));
-        assert_eq!(fired.at, (51, 98), "from the ship's nose, left of its axis (aiming right), in map cells");
+        // 3 periods of 32 solver steps.
+        assert_eq!((fired.cannon, fired.wavelength, fired.duration), (0, 16.0, ticks(96) as u64));
+        assert_eq!(fired.at, (52, 97), "from the ship's nose, left of its axis (aiming right), in map cells");
         let held = fire_with(&mut a, 16.0, (0.0, 0.0));
         assert!(held.fired.is_empty(), "reloading: no second shot");
         // Both at once: one shot per cannon, left first, on either side.
         let both = v1_arena().step(Input { fire: [true, true], ..Input::default() }).fired;
         let at: Vec<_> = both.iter().map(|s| (s.cannon, s.at)).collect();
-        assert_eq!(at, [(0, (51, 98)), (1, (51, 101))]);
+        assert_eq!(at, [(0, (52, 97)), (1, (52, 102))]);
     }
 
     #[test]
@@ -920,13 +928,20 @@ mod tests {
     /// Damage one shot does to the target, and field energy left on the
     /// shooter's side (x < 120) once the shot has bounced back.
     fn hit(target: &Structure, wavelength: f32) -> (f32, f32) {
-        let mut a = target_arena(target);
+        hit_from(target, wavelength, (60.0, 100.0), 1.0)
+    }
+
+    /// `hit`, the shooter at `start`, distances (the echo's area, the time
+    /// waited) `scale` times as long.
+    fn hit_from(target: &Structure, wavelength: f32, start: (f32, f32), scale: f32) -> (f32, f32) {
+        let mut a = Arena::with_layout(start, std::slice::from_ref(target));
         fire_with(&mut a, wavelength, (1.0, 0.0));
-        for _ in 0..ticks((6.0 * wavelength) as usize + 520) {
+        for _ in 0..ticks((6.0 * wavelength + 520.0 * scale) as usize) {
             a.step(Input::default());
         }
+        let width = (120.0 * scale) as usize;
         let echo =
-            (0..SCREEN_HEIGHT).flat_map(|y| (0..120).map(move |x| (x, y))).map(|(x, y)| a.value(x, y).powi(2)).sum();
+            (0..SCREEN_HEIGHT).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| a.value(x, y).powi(2)).sum();
         (a.structures()[0].damage(), echo)
     }
 
@@ -934,33 +949,18 @@ mod tests {
     fn a_structure_takes_most_damage_from_its_own_color() {
         // A very strong target, so that damage never saturates.
         let strength = 1000.0;
-        let target = Structure::breakable(TARGET, TARGET_COLOR).with_strength(strength);
-        let damage: Vec<(f32, f32)> = [8.0, 16.0, 20.0, 24.0, 28.0, 32.0, 40.0, 48.0]
+        // The middle level's color, and wavelengths about it as far as the
+        // absorption band reaches and beyond.
+        let color = SHOT_LEVELS[1];
+        let target = Structure::breakable(TARGET, color).with_strength(strength);
+        let damage: Vec<(f32, f32)> = [12.0, 24.0, 30.0, 36.0, 42.0, 48.0, 60.0, 72.0]
             .into_iter()
             .map(|w| (w, hit(&target, w).0 * strength))
             .collect();
         let best = damage.iter().copied().fold((0.0, 0.0), |b, d| if d.1 > b.1 { d } else { b });
-        assert!(
-            (best.0 - TARGET_COLOR).abs() <= 4.0,
-            "most damage at λ {} instead of near {TARGET_COLOR}: {damage:?}",
-            best.0
-        );
-        let far: f32 = damage.iter().filter(|d| (d.0 - TARGET_COLOR).abs() >= 16.0).map(|d| d.1).fold(0.0, f32::max);
+        assert!((best.0 - color).abs() <= 6.0, "most damage at λ {} instead of near {color}: {damage:?}", best.0);
+        let far: f32 = damage.iter().filter(|d| (d.0 - color).abs() >= 24.0).map(|d| d.1).fold(0.0, f32::max);
         assert!(far < 0.05 * best.1, "far from its color it should barely suffer: {damage:?}");
-    }
-
-    #[test]
-    fn a_matching_shot_from_200_cells_does_part_of_the_job() {
-        // A structure about 210 cells away, at the reference strength.
-        let strength = crate::tuning::STRUCTURE_STRENGTH;
-        let target = Structure::breakable((262, 88, 274, 112), TARGET_COLOR).with_strength(strength);
-        let mut a = Arena::with_layout((48.0, 100.0), &[target]);
-        fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
-        for _ in 0..900 {
-            a.step(Input::default());
-        }
-        let damage = a.structures()[0].damage();
-        assert!(damage > 0.2 && damage < 0.7, "one shot did {damage} of its strength");
     }
 
     #[test]
@@ -1111,11 +1111,15 @@ mod tests {
     /// it sends back, against scenery of the same shape, minus what reaches
     /// that area anyway.
     fn absorbed_share(color: f32) -> f32 {
-        let wall = (180, 20, 192, 180);
+        // At the game's scale (its colors are 1.5 times the wavelengths
+        // this was first measured with): 1.5 times the distances.
+        let (start, scale) = ((90.0, 150.0), 1.5);
+        let hit = |s: &Structure| hit_from(s, color, start, scale);
+        let wall = (270, 30, 288, 270);
         // A tiny structure far off: what reaches that area with no wall.
-        let (_, base) = hit(&Structure::breakable((300, 0, 301, 1), color), color);
-        let (_, kept) = hit(&Structure::breakable(wall, color).with_strength(1e9), color);
-        let (_, bounced) = hit(&Structure::scenery(wall), color);
+        let (_, base) = hit(&Structure::breakable((450, 0, 451, 1), color));
+        let (_, kept) = hit(&Structure::breakable(wall, color).with_strength(1e9));
+        let (_, bounced) = hit(&Structure::scenery(wall));
         1.0 - (kept - base) / (bounced - base)
     }
 
@@ -1132,24 +1136,41 @@ mod tests {
 
     #[test]
     fn low_level_absorbs_about_half_of_its_own_waves() {
-        assert!((0.45..0.65).contains(&absorbed_share(SHOT_LEVELS[2])));
+        let share = absorbed_share(SHOT_LEVELS[2]);
+        assert!((0.45..0.65).contains(&share), "{share}");
+    }
+
+    #[test]
+    fn one_blue_shot_does_a_third_of_a_blue_blocks_strength() {
+        // The absolute damage of one shot, pinned (the finer grid once made
+        // it 1.6 times as much unnoticed): 150 cells away, a block of 18 by
+        // 45 cells at the strength its area gives.
+        let target = Structure::breakable((210, 128, 228, 173), SHOT_LEVELS[0]);
+        let mut a = Arena::with_layout((60.0, 150.0), &[target]);
+        a.step(Input { fire: [true, false], aim: (1.0, 0.0), ..Input::default() });
+        for _ in 0..1200 {
+            a.step(Input::default());
+        }
+        let damage = a.structures()[0].damage();
+        assert!((0.25..0.36).contains(&damage), "one shot did {damage} of its strength");
     }
 
     #[test]
     fn high_frequencies_hit_harder() {
         // The user's rule: one shot of a structure's own color, 200 cells
-        // away in the open, does less as the wavelength grows.
+        // away in the open (300 at the game's scale), does less as the
+        // wavelength grows.
         let damage = |color: f32| {
-            let target = Structure::breakable((250, 85, 262, 115), color).with_strength(1000.0);
-            let mut a = Arena::with_layout((48.0, 100.0), &[target]);
+            let target = Structure::breakable((375, 127, 393, 172), color).with_strength(1000.0);
+            let mut a = Arena::with_layout((72.0, 150.0), &[target]);
             fire_with(&mut a, color, (1.0, 0.0));
             for _ in 0..1000 {
                 a.step(Input::default());
             }
             a.structures()[0].damage()
         };
-        let (d16, d26, d44) = (damage(16.0), damage(26.0), damage(44.0));
-        assert!(d16 > d26 && d26 > d44, "per shot: color 16 {d16}, 26 {d26}, 44 {d44}");
+        let (d24, d39, d66) = (damage(24.0), damage(39.0), damage(66.0));
+        assert!(d24 > d39 && d39 > d66, "per shot: color 24 {d24}, 39 {d39}, 66 {d66}");
     }
 
     #[test]
@@ -1188,10 +1209,18 @@ mod tests {
         };
         let (both, shots) = hold([true, true]);
         let ((left, _), (right, _)) = (hold([true, false]), hold([false, true]));
-        // Reloads: 3 periods for λ 10 (30 ticks), 2 for λ 44 (88), so 30
-        // and 11 shots in 900 ticks.
+        // Reloads: 3 periods for λ 15 (90 steps, 30 ticks), 2 for λ 66 (264
+        // steps, 88 ticks), so 30 and 11 shots in 900 ticks.
         assert_eq!(shots, [30, 11]);
         assert!(both > 5.0 * (left + right), "both {both}, left {left}, right {right}");
+    }
+
+    /// A green generator sending a ship every 60 ticks (tests need not wait
+    /// for `GENERATOR_EVERY`).
+    fn quick_generator() -> Structure {
+        let g = enemy(EnemyKind::Generator, (200, 90));
+        let max_alive = g.spawner().unwrap().max_alive;
+        g.spawning(crate::structure::Spawner { every: 60, max_alive })
     }
 
     /// An enemy ship of `kind` at `at`, color green, first wave.
@@ -1269,7 +1298,7 @@ mod tests {
         map.start = (12.0, 12.0);
         for seed in 0..8 {
             let mut a = Arena::from_map(&map);
-            a.start_waves(seed);
+            a.start_waves_now(seed);
             while a.step(Input::default()).wave.is_none() {}
             for s in a.structures().iter().filter(|s| s.is_enemy()) {
                 let (x, y) = s.center();
@@ -1282,7 +1311,7 @@ mod tests {
     #[test]
     fn a_small_map_gets_its_enemies_too() {
         let mut a = Arena::with_layout((40.0, 40.0), &[]);
-        a.start_waves(1);
+        a.start_waves_now(1);
         while a.step(Input::default()).wave.is_none() {}
         assert_eq!(a.enemies_left(), Waves::enemies(1).len());
     }
@@ -1308,7 +1337,7 @@ mod tests {
 
     #[test]
     fn a_broken_generator_sends_no_more_ships() {
-        let g = enemy(EnemyKind::Generator, (200, 90));
+        let g = quick_generator();
         let every = g.spawner().unwrap().every;
         let mut a = Arena::with_layout((40.0, 20.0), &[g]);
         for _ in 0..every + 1 {
@@ -1371,7 +1400,7 @@ mod tests {
 
     #[test]
     fn a_generator_sends_out_ships_up_to_its_limit() {
-        let g = enemy(EnemyKind::Generator, (200, 90));
+        let g = quick_generator();
         let spawner = g.spawner().expect("a generator");
         let mut a = Arena::with_layout((40.0, 20.0), &[g]);
         let mut most_alive = 0;
@@ -1389,7 +1418,7 @@ mod tests {
     #[test]
     fn waves_come_one_after_the_other() {
         let mut a = Arena::from_map(&Map::generate(5, (2, 2)));
-        a.start_waves(9);
+        a.start_waves_now(9);
         let first = (0..2 * WAVE_PAUSE).find_map(|_| a.step(Input::default()).wave);
         assert_eq!(first, Some(1));
         let enemies = a.structures().iter().filter(|s| s.is_enemy()).count();
@@ -1440,18 +1469,23 @@ mod tests {
         // The user's rule (ROADMAP, open question 5): a short and a long
         // wave together hurt a structure of a color in between, which
         // neither hurts alone.
-        let target = Structure::breakable(TARGET, 26.0).with_strength(1000.0);
-        let alone = |w: f32| hit(&target, w).0;
+        // At the game's scale: 1.5 times the first distances.
+        let (start, scale) = ((90.0, 150.0), 1.5);
+        // A color between the blue and red cannons' (26 before the grid
+        // got finer), where their blend falls.
+        let target = Structure::breakable((270, 127, 288, 172), 39.0).with_strength(1000.0);
+        let alone = |w: f32| hit_from(&target, w, start, scale).0;
         let both = {
-            // One shot of each cannon, λ 10 and λ 44, at the same moment.
-            let mut a = target_arena(&target);
+            // One shot of each cannon, blue and red, at the same moment.
+            let mut a = Arena::with_layout(start, std::slice::from_ref(&target));
             a.step(Input { fire: [true, true], aim: (1.0, 0.0), ..Input::default() });
-            for _ in 0..800 {
+            for _ in 0..ticks(2400) {
                 a.step(Input::default());
             }
             a.structures()[0].damage()
         };
-        assert!(both > 5.0 * (alone(10.0) + alone(44.0)), "blend {both} vs alone {} + {}", alone(10.0), alone(44.0));
+        let [blue, _, red] = SHOT_LEVELS;
+        assert!(both > 5.0 * (alone(blue) + alone(red)), "blend {both} vs alone {} + {}", alone(blue), alone(red));
     }
 
     #[test]
@@ -1501,7 +1535,7 @@ mod tests {
     #[test]
     fn player_moves_at_the_same_speed_in_every_direction() {
         for dir in [(1.0, 0.0), (0.0, -3.0), (1.0, 1.0)] {
-            let mut a = v1_arena();
+            let mut a = Arena::with_layout((SCREEN_WIDTH as f32 / 2.0, SCREEN_HEIGHT as f32 / 2.0), &[]);
             // Five inertia times: within 1% of top speed, short of the
             // map's edges.
             for _ in 0..(5.0 * UNIT_INERTIA) as usize {
@@ -1588,7 +1622,7 @@ mod tests {
     fn firing_waits_for_the_reload() {
         let mut a = v1_arena();
         let reload = fire_with(&mut a, 16.0, (0.0, 0.0)).fired[0].duration;
-        assert_eq!(reload, 48);
+        assert_eq!(reload, ticks(96) as u64);
         let ready = |a: &Arena| a.player().cannons()[0].ready(a.tick());
         assert!(!ready(&a));
         for _ in 1..reload {
@@ -1634,10 +1668,10 @@ mod tests {
     fn reload_lasts_the_shot_and_wavelength_is_clamped() {
         // Reload = BURST_CYCLES periods = 3 · (λ / speed) = 6λ solver
         // steps, 3λ ticks.
-        for (asked, fired) in [(1.0, MIN_WAVELENGTH), (16.0, 16.0), (1000.0, MAX_SHOT_WAVELENGTH)] {
+        for (asked, fired) in [(1.0, MIN_SHOT_WAVELENGTH), (16.0, 16.0), (1000.0, MAX_SHOT_WAVELENGTH)] {
             let shot = fire_with(&mut v1_arena(), asked, (0.0, 0.0)).fired[0];
             assert_eq!(shot.wavelength, fired, "asked {asked}");
-            assert_eq!(shot.duration, (3.0 * fired) as u64, "asked {asked}");
+            assert_eq!(shot.duration, ticks((6.0 * fired) as usize) as u64, "asked {asked}");
         }
     }
 
@@ -1658,7 +1692,7 @@ mod tests {
         // The shot as received in front of the middle structure, compared
         // with the same shot on open ground (a field so large that its own
         // edges are out of reach during the test).
-        for (wavelength, max_echo) in [(16.0, 0.06), (48.0, 0.15)] {
+        for (wavelength, max_echo) in [(16.0, 0.06), (48.0, 0.15), (MAX_SHOT_WAVELENGTH, 0.15)] {
             // The arena's field without structures: its edges only.
             let mut map = Arena::with_layout(V1_START, &[]).field;
             let (src, probe) = ((48 + MARGIN, 100 + MARGIN), (255 + MARGIN, 100 + MARGIN));

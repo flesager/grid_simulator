@@ -31,11 +31,10 @@ impl Layout {
     /// see `sim::map::camera`.
     pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
         let (camera, view) = sim::map::camera(map, focus);
-        // The whole window, at a whole number of pixels per cell when there
-        // is room for one, so that cells keep one size as the view glides.
+        // The whole window: cells may take a fraction of a pixel, the grid
+        // being drawn smoothly (see `GridImage`).
         let avail = vec2(screen_width(), screen_height());
-        let fit = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
-        let cell = if fit >= 1.0 { fit.floor() } else { fit };
+        let cell = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
         let size = vec2(view.0 as f32, view.1 as f32) * cell;
         let origin = vec2((avail.x - size.x) / 2.0, (avail.y - size.y) / 2.0);
         Self { origin, cell, camera, view, map }
@@ -57,10 +56,11 @@ impl Layout {
         Rect::new(self.origin.x, self.origin.y, size.x, size.y)
     }
 
-    /// The overlay's scale: 1 at 4 pixels a cell (1280x800), growing with
-    /// the cells, so that it keeps its size next to the map.
+    /// The overlay's scale: 1 when a screen of the map is 1280 pixels wide,
+    /// growing with the cells, so that it keeps its size next to the map
+    /// (even on a map narrower than a screen).
     pub fn overlay_scale(&self) -> f32 {
-        (self.cell / 4.0).max(0.5)
+        (sim::map::SCREEN_WIDTH as f32 * self.cell / 1280.0).max(0.5)
     }
 
     /// Covers everything around the view with `color`: what is drawn in
@@ -96,7 +96,7 @@ impl GridImage {
         if !fits {
             let image = Image::gen_image_color(w as u16, h as u16, BLACK);
             let texture = Texture2D::from_image(&image);
-            texture.set_filter(FilterMode::Nearest); // crisp pixels, no blur when scaled
+            texture.set_filter(FilterMode::Linear); // smooth between cells
             self.canvas = Some((image, texture));
         }
         let (image, texture) = self.canvas.as_mut().expect("made above");

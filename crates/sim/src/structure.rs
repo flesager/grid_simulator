@@ -18,9 +18,9 @@ use std::sync::Arc;
 use crate::footprint::Footprint;
 use crate::tuning::{
     ABSORPTION_BAND, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH,
-    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH, WAVE_STEPS_PER_TICK,
+    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
 };
-use crate::weapon::MAX_SHOT_WAVELENGTH;
+use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{MIN_WAVELENGTH, SPEED};
 
 /// A rectangle of map cells: (left, top, right, bottom), right and bottom
@@ -29,9 +29,9 @@ pub type Rect = (usize, usize, usize, usize);
 
 /// How fast the stress gauge (recent absorption) fades, per tick.
 const STRESS_DECAY: f32 = 0.95;
-/// Recent absorption shown as full stress (it takes in all the solver
-/// steps of a tick).
-const FULL_STRESS: f32 = 0.02 * WAVE_STEPS_PER_TICK as f32;
+/// Recent damage per tick shown as full stress (in damage units, so that it
+/// does not depend on the grid: `DAMAGE_PER_ENERGY` carries that).
+const FULL_STRESS: f32 = 0.0018;
 /// Fastest patrol, in cells per tick: one cell at a time, so that a
 /// structure never jumps a wall.
 pub const MAX_PATROL_SPEED: f32 = 1.0;
@@ -177,7 +177,7 @@ impl Structure {
     /// `breakable`).
     pub fn breakable_shaped(at: (usize, usize), shape: Footprint, color: f32) -> Self {
         assert!(
-            (MIN_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
+            (MIN_SHOT_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
             "color {color} is outside the weapon's range: no shot could match it"
         );
         let level = SHOT_LEVELS.iter().position(|&l| l == color).map_or(1.0, |k| LEVEL_STRENGTH[k]);
@@ -492,7 +492,7 @@ impl Structure {
     /// How hard it is being hit right now, from 0 to 1: recent absorption.
     /// Always 0 for scenery, which absorbs nothing.
     pub fn stress(&self) -> f32 {
-        (self.recent / FULL_STRESS).min(1.0)
+        (self.recent * DAMAGE_PER_ENERGY / FULL_STRESS).min(1.0)
     }
 
     /// Velocity damping of its skin, at its edge, for a wave of this
@@ -617,15 +617,17 @@ pub(crate) fn sensitivity(color: f32, wavelength: f32) -> f32 {
     (-((wavelength - color) / ABSORPTION_BAND).powi(2)).exp()
 }
 
-/// What a skin cell absorbs in one tick, from its velocity, the wavelength
-/// passing there and its damping. The damping takes that share of the
+/// What a skin cell absorbs in one solver step, from its velocity, the
+/// wavelength passing there and its damping. The damping takes that share of the
 /// cell's motion away. What it takes is counted so that a shot of a given
 /// height does the same damage whatever its wavelength: wave height
 /// squared (velocity over angular frequency, squared), divided by the
 /// wavelength, because a shot lasts 3 periods and a long wave keeps
 /// working on a structure for proportionally longer. The frequency then
 /// only matters through the structure's color and the shot's strength, as
-/// the game intends.
+/// the game intends. It is summed over cells and steps, so a finer grid
+/// makes it larger: `DAMAGE_PER_ENERGY` must then be tuned again (a test
+/// pins one shot's damage).
 pub(crate) fn absorbed(velocity: f32, wavelength: f32, damping: f32) -> f32 {
     let height = velocity * wavelength / (std::f32::consts::TAU * SPEED);
     damping * (2.0 - damping) * height * height * MIN_WAVELENGTH / wavelength
@@ -669,7 +671,7 @@ mod tests {
         // Long waves get a thicker skin.
         assert!(
             Structure::breakable((10, 10, 13, 12), 44.0).skin_depth()
-                > Structure::breakable((10, 10, 13, 12), 10.0).skin_depth()
+                > Structure::breakable((10, 10, 13, 12), 12.0).skin_depth()
         );
         // In a corner, the rings are cut by the map's edges.
         let corner = Structure::breakable((0, 0, 2, 2), 26.0);
@@ -682,11 +684,11 @@ mod tests {
             Kind::Breakable { strength, .. } => strength,
             Kind::Scenery => 0.0,
         };
-        // 192 cells: the reference strength; twice the area, twice as strong.
-        assert_eq!(strength(Structure::breakable((0, 0, 8, 24), 24.0)), STRUCTURE_STRENGTH);
-        assert_eq!(strength(Structure::breakable((0, 0, 16, 24), 24.0)), 2.0 * STRUCTURE_STRENGTH);
+        // 432 cells: the reference strength; twice the area, twice as strong.
+        assert_eq!(strength(Structure::breakable((0, 0, 12, 36), 24.0)), STRUCTURE_STRENGTH);
+        assert_eq!(strength(Structure::breakable((0, 0, 24, 36), 24.0)), 2.0 * STRUCTURE_STRENGTH);
         // Red blocks are weaker (user's decision).
-        let red = strength(Structure::breakable((0, 0, 8, 24), SHOT_LEVELS[2]));
+        let red = strength(Structure::breakable((0, 0, 12, 36), SHOT_LEVELS[2]));
         assert_eq!(red, LEVEL_STRENGTH[2] * STRUCTURE_STRENGTH);
         let l = Footprint::from_rows(&["#.", "##"]).unwrap();
         assert_eq!(strength(Structure::breakable_shaped((0, 0), l, 24.0)), 3.0 * STRUCTURE_STRENGTH / STRENGTH_AREA);

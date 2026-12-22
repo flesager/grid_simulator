@@ -26,7 +26,7 @@ use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per solver step. They hold each
 /// channel's recent peak so the ratio stays steady through zero crossings.
-const ENVELOPE_DECAY: f32 = 0.95;
+const ENVELOPE_DECAY: f32 = 0.966;
 /// Below this envelope, a cell has no wave worth coloring.
 const QUIET: f32 = 1e-4;
 

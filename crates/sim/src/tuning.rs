@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every gameplay balance value in one place, to tune by playing.
 //!
+//! Lengths are in cells and speeds in cells per tick, on a grid 1.5 times
+//! finer than the first versions' (a screen is 480 by 300 cells, was 320 by
+//! 200):
+//! values carried over were multiplied by 1.5. A wave takes 1.5 times as
+//! many solver steps over the same stretch of screen, so rates per step
+//! (dampings) were lowered to do the same over that stretch: d became
+//! 1 − (1 − d)^(2/3).
+//!
 //! Physics calibration (wave speed, beam shape) lives with the physics;
 //! what is here is a matter of taste: how strong, how fast, how tough.
 //! Change a value, run the game, try again.
@@ -19,12 +27,13 @@ pub const BURST_CYCLES: f32 = 3.0;
 /// (short to long wavelength, in cells): blue, green, red on screen. They
 /// are also the colors of the structures on the map, so each level matches
 /// a color.
-pub const SHOT_LEVELS: [f32; 3] = [10.0, 24.0, 44.0];
+pub const SHOT_LEVELS: [f32; 3] = [15.0, 36.0, 66.0];
 
-/// Threads the wave solver uses, unless the GAME_THREADS environment
-/// variable says otherwise. The result is the same, bit for bit, whatever
-/// the number: only the speed changes.
-pub const SOLVER_THREADS: usize = 4;
+/// Threads the wave solver uses at most (no more than the machine's
+/// cores), unless the GAME_THREADS environment variable says otherwise.
+/// The result is the same, bit for bit, whatever the number: only the
+/// speed changes.
+pub const SOLVER_THREADS: usize = 8;
 
 /// How far waves live beyond the view, in screens: past the view's edges, a
 /// ramp this thick damps them out, so they never travel much more than
@@ -32,7 +41,7 @@ pub const SOLVER_THREADS: usize = 4;
 /// map's own absorbing margin does that job instead.
 pub const WAVE_REACH: f32 = 0.5;
 /// Velocity damping per solver step at the far edge of that ramp.
-pub const WAVE_REACH_DAMPING: f32 = 0.08;
+pub const WAVE_REACH_DAMPING: f32 = 0.054;
 
 /// The ship's two cannons, left and right of its aim: the wavelength each
 /// fires, in cells. The left one fires the high level (blue), the right
@@ -51,20 +60,18 @@ pub const CANNON_RELOAD_PERIODS: [u32; 2] = [3, 2];
 pub const LEVEL_STRENGTH: [f32; 3] = [1.0, 1.0, 0.5];
 /// Where each cannon sits: how far left of the ship's axis, in cells
 /// (negative: to the right).
-pub const CANNON_MOUNTS: [f32; 2] = [1.5, -1.5];
+pub const CANNON_MOUNTS: [f32; 2] = [2.25, -2.25];
 
 /// Solver steps per game tick (user's decision: a nervous game). The waves
-/// move `SPEED` (0.5 cells) a step, so 1 cell a tick at 2 steps: faster
-/// than the ship, which never outruns its shots. Bursts and reloads, set
-/// in periods of the waves, take half as many ticks; what a shot does is
-/// the same, it just happens twice as fast.
-pub const WAVE_STEPS_PER_TICK: u64 = 2;
+/// move `SPEED` (0.5 cells) a step, so 1.5 cells a tick at 3 steps: faster
+/// than the ship (0.9), which never outruns its shots. Bursts and reloads
+/// are set in periods of the waves, so in solver steps.
+pub const WAVE_STEPS_PER_TICK: u64 = 3;
 
-/// The ship's top speed, in cells per tick (0.6: about 108 cells a
-/// second, 3 s to cross a screen; user's decision: faster again). The
-/// waves go faster still (1 cell a tick, see `WAVE_STEPS_PER_TICK`): the
-/// ship never overtakes its own shots.
-pub const UNIT_SPEED: f32 = 0.6;
+/// The ship's top speed, in cells per tick (0.9: about 160 cells a second,
+/// 3 s to cross a screen; user's decision: fast). The waves go faster
+/// still (see `WAVE_STEPS_PER_TICK`): the ship never overtakes its shots.
+pub const UNIT_SPEED: f32 = 0.9;
 /// The ship's inertia: the ticks it takes to cover about two thirds of the
 /// way to a new velocity (30 ticks: a sixth of a second), speeding up or
 /// slowing down alike.
@@ -73,34 +80,32 @@ pub const UNIT_INERTIA: f32 = 30.0;
 /// How much of a wave a breakable structure's surface absorbs at its own
 /// color's wavelength: velocity damping per solver step of its skin, at the
 /// structure's edge. The rest is reflected.
-pub const SKIN_ABSORPTION: f32 = 0.3;
+pub const SKIN_ABSORPTION: f32 = 0.212;
 /// Thickness of that skin, in cells per cell of the structure's color:
 /// proportional to the wavelength it absorbs best, so that every color
 /// absorbs about the same share of its own waves. Its damping fades from
 /// the edge outward: a gradual skin absorbs more than a thin one, which
 /// would reflect much of the wave itself.
-pub const SKIN_DEPTH_PER_WAVELENGTH: f32 = 0.12;
+// 0.12 before the finer grid; 0.125 rounds the middle level's skin to 5
+// cells rather than 4 (it absorbed too little, below the band tested).
+pub const SKIN_DEPTH_PER_WAVELENGTH: f32 = 0.125;
 /// How far from its color a structure still absorbs, in cells of
 /// wavelength: absorption falls to 1/e this far from the color.
-pub const ABSORPTION_BAND: f32 = 6.0;
-/// Damage per unit of absorbed wave. With the defaults, one shot of a
-/// structure's own color, from about 200 cells away in the open, does about
-/// this share of its strength (measured): 0.38 (color 10), 0.3 to 0.4 (16),
-/// 0.26 to 0.30 (26), 0.18 (44), so 3 to 6 shots; from 10 cells, 0.7 to
-/// 1.2: one or two shots. On the V2 map, holding fire from the start: 10
-/// to 70 shots (cover and the patrol get in the way); from the middle of
-/// the map, 2 to 6. (Measured before strength grew with area: see
-/// docs/ROADMAP.md for the counts on maps/first.map.)
-pub const DAMAGE_PER_ENERGY: f32 = 0.045;
+pub const ABSORPTION_BAND: f32 = 9.0;
+/// Damage per unit of absorbed wave. One blue shot, 150 cells away, does
+/// about a third of a blue block's strength (18 by 45 cells; tested). Set
+/// so that shots do on the finer grid what they did before it (0.045
+/// then).
+pub const DAMAGE_PER_ENERGY: f32 = 0.029;
 /// Default strength of a breakable structure of `STRENGTH_AREA` cells: the
 /// damage it takes before breaking. It grows with the structure's area: a
 /// structure twice as large takes twice the damage.
 pub const STRUCTURE_STRENGTH: f32 = 1.0;
 /// Area of a structure of strength `STRUCTURE_STRENGTH`, in cells: three
-/// characters of a text map (3 × 8 × 8).
-pub const STRENGTH_AREA: f32 = 192.0;
+/// characters of a text map (3 × 12 × 12).
+pub const STRENGTH_AREA: f32 = 432.0;
 /// Speed of mobile structures, in cells per tick (a third of the player's).
-pub const STRUCTURE_SPEED: f32 = 0.15;
+pub const STRUCTURE_SPEED: f32 = 0.225;
 
 /// Hits the player's ship takes before the game is over: an enemy that
 /// rams it breaks, and takes one.
@@ -109,7 +114,7 @@ pub const PLAYER_HULL: u32 = 5;
 pub const KONAMI_HULL: u32 = 5;
 /// A breaking enemy sends out a wave all around (user's decision): its
 /// height, as a source (weaker for long waves, like the cannons' shots).
-/// At 3, a red enemy breaking broke every red one within 80 cells.
+/// At 3, a red enemy breaking broke every red one within 120 cells.
 pub const DEATH_BURST_AMPLITUDE: f32 = 1.0;
 /// Its length, in periods of the enemy's color.
 pub const DEATH_BURST_CYCLES: f32 = 2.0;
@@ -118,14 +123,14 @@ pub const DEATH_BURST_CYCLES: f32 = 2.0;
 pub const WAVE_PAUSE: u64 = 540;
 /// How far from the player's ship enemies appear, in cells (give or take
 /// a quarter): beyond the view, so that they come in from the edges.
-pub const SPAWN_DISTANCE: f32 = 260.0;
+pub const SPAWN_DISTANCE: f32 = 390.0;
 /// Enemy ships' speed at the first wave, in cells per tick (the player's
-/// ship: 0.6).
-pub const ENEMY_SPEED: f32 = 0.25;
+/// ship: 0.9).
+pub const ENEMY_SPEED: f32 = 0.375;
 /// How much faster they get each wave.
-pub const ENEMY_SPEED_PER_WAVE: f32 = 0.02;
+pub const ENEMY_SPEED_PER_WAVE: f32 = 0.03;
 /// Their top speed, whatever the wave.
-pub const MAX_ENEMY_SPEED: f32 = 0.5;
+pub const MAX_ENEMY_SPEED: f32 = 0.75;
 /// How much stronger enemies get each wave, as a share of their strength
 /// at the first.
 pub const ENEMY_STRENGTH_PER_WAVE: f32 = 0.15;

@@ -21,9 +21,13 @@ use crate::tuning::SOLVER_THREADS;
 pub(crate) const ROWS_PER_TASK: usize = 8;
 
 /// Threads the solver runs on: GAME_THREADS if set to a number of at least
-/// 1, else `SOLVER_THREADS`.
+/// 1, else `SOLVER_THREADS` or the machine's cores, whichever is fewer.
 pub fn solver_threads() -> usize {
-    std::env::var("GAME_THREADS").ok().and_then(|v| v.parse().ok()).filter(|&n| n >= 1).unwrap_or(SOLVER_THREADS)
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let asked = std::env::var("GAME_THREADS").ok().and_then(|v| v.parse().ok()).filter(|&n| n >= 1);
+    // Tests run side by side: one thread each, unless asked.
+    let default = if cfg!(test) { 1 } else { SOLVER_THREADS.min(cores) };
+    asked.unwrap_or(default)
 }
 
 /// The solver's worker threads, started once; none for a single thread,
@@ -545,7 +549,7 @@ mod tests {
     #[test]
     fn a_window_ramp_fades_waves_out() {
         // Waves live left of x = 150; a ramp 150 cells wide beyond (the
-        // game's is 160 across, 100 down).
+        // game's is 240 across, 150 down).
         let mut f = WaveField::new(400, 120);
         f.set_window(Some(Window { inner: (0, 0, 150, 120), ramp: [0, 0, 150, 0], edge_damping: 0.08 }));
         f.add_pulse(100.0, 60.0, 1.0, 2.0);
