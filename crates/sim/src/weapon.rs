@@ -3,7 +3,7 @@
 //! the beam is at each, and what a frequency is in hertz. Game rules,
 //! shared by the simulation and every display.
 
-use crate::tuning::LOW_FREQUENCY_STRENGTH;
+use crate::tuning::{LOW_FREQUENCY_STRENGTH, VIOLET};
 
 /// The weapon's range of wavelengths, in cells: 12 to 72 (the grid is 1.5
 /// times finer than when the beams were calibrated, 8 to 48 cells, so the
@@ -11,6 +11,10 @@ use crate::tuning::LOW_FREQUENCY_STRENGTH;
 /// `MIN_WAVELENGTH`, the finest the grid resolves.
 pub const MIN_SHOT_WAVELENGTH: f32 = 12.0;
 pub const MAX_SHOT_WAVELENGTH: f32 = 72.0;
+/// The longest wave there is in the game, fired or not (see
+/// `tuning::VIOLET`): colors are read from `MIN_SHOT_WAVELENGTH` to this.
+pub const LONGEST_WAVELENGTH: f32 = VIOLET;
+const _: () = assert!(LONGEST_WAVELENGTH > MAX_SHOT_WAVELENGTH, "a cannon could fire violet");
 
 /// Width of the beam at both ends of the weapon's range, in degrees:
 /// `MIN_SHOT_WAVELENGTH` and `MAX_SHOT_WAVELENGTH`. Measured 180 cells away, as

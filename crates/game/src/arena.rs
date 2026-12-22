@@ -390,6 +390,12 @@ impl ArenaView {
                 let (x, y, w, h) = rect((shake.0 + x0 as f32, shake.1 + y as f32, (x1 - x0) as f32, 1.0));
                 draw_rectangle(x, y, w, h, rgba(look.fill, 1.0));
             }
+            if let Some(e) = &look.exchanger {
+                let (x, y, w, h) = rect(e.band);
+                draw_rectangle(x, y, w, h, rgba(e.band_color, 1.0));
+                let [a, b, c] = e.arrow.map(|p| layout.grid_to_screen(p));
+                draw_triangle(a, b, c, rgba(e.arrow_color, 1.0));
+            }
             draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
             if let Some((x, y, w, h)) = look.core.map(rect) {
                 draw_rectangle(x, y, w, h, rgba(hud::BARREL, 1.0));

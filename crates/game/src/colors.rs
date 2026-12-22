@@ -16,7 +16,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sim::structure::Structure;
-use sim::tuning::SHOT_LEVELS;
+use sim::tuning::{SHOT_LEVELS, VIOLET};
 use sim::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 
 /// Which colors waves and structures use.
@@ -46,6 +46,17 @@ pub fn level_names() -> [&'static str; 3] {
     }
 }
 
+/// The name of a color of the game: one of the three levels, or violet.
+pub fn color_name(wavelength: f32) -> Option<&'static str> {
+    if wavelength == VIOLET {
+        return Some(match palette() {
+            Palette::Classic => "violet",
+            Palette::ColorBlind => "yellow",
+        });
+    }
+    SHOT_LEVELS.iter().position(|&l| l == wavelength).map(|k| level_names()[k])
+}
+
 /// Uses this palette from now on.
 pub fn set_palette(palette: Palette) {
     COLOR_BLIND_ON.store(palette == Palette::ColorBlind, Ordering::Relaxed);
@@ -57,6 +68,13 @@ const CLASSIC: [[f32; 3]; 3] = [
     [40.0, 200.0, 70.0],  // green
     [235.0, 50.0, 40.0],  // red
 ];
+
+/// Violet, past red: the color only exchangers send out (see
+/// `tuning::VIOLET`).
+const CLASSIC_VIOLET: [f32; 3] = [205.0, 80.0, 225.0];
+/// The same with the color-blind palette: yellow, much lighter than the
+/// other colors, no hue being left that every viewer tells from them.
+const COLOR_BLIND_VIOLET: [f32; 3] = [250.0, 225.0, 70.0];
 
 /// Color-blind palette: hues every 6 cells of wavelength, from
 /// `MIN_SHOT_WAVELENGTH` to `MAX_SHOT_WAVELENGTH`, a path in CIELAB at constant
@@ -103,14 +121,27 @@ fn hue(wavelength: f32) -> [f32; 3] {
 /// Blue, green or red at the three levels; in between (overlapping waves
 /// of different levels), a blend of the two neighbors.
 fn classic_hue(wavelength: f32) -> [f32; 3] {
+    if wavelength > MAX_SHOT_WAVELENGTH {
+        return toward_violet(wavelength, MAX_SHOT_WAVELENGTH, CLASSIC[2], CLASSIC_VIOLET);
+    }
     let w = wavelength.clamp(SHOT_LEVELS[0], SHOT_LEVELS[2]);
     let k = if w <= SHOT_LEVELS[1] { 0 } else { 1 };
     let f = (w - SHOT_LEVELS[k]) / (SHOT_LEVELS[k + 1] - SHOT_LEVELS[k]);
     [0, 1, 2].map(|j| CLASSIC[k][j] + (CLASSIC[k + 1][j] - CLASSIC[k][j]) * f)
 }
 
-/// The color-blind palette, clamped to the weapon's range.
+/// Past the longest wave a cannon fires, `from` (its hue `hue`): a blend
+/// with violet.
+fn toward_violet(wavelength: f32, from: f32, hue: [f32; 3], violet: [f32; 3]) -> [f32; 3] {
+    let f = ((wavelength - from) / (VIOLET - from)).clamp(0.0, 1.0);
+    [0, 1, 2].map(|j| hue[j] + (violet[j] - hue[j]) * f)
+}
+
+/// The color-blind palette over the weapon's range, then toward violet's.
 fn color_blind_hue(wavelength: f32) -> [f32; 3] {
+    if wavelength > MAX_SHOT_WAVELENGTH {
+        return toward_violet(wavelength, MAX_SHOT_WAVELENGTH, COLOR_BLIND[COLOR_BLIND.len() - 1], COLOR_BLIND_VIOLET);
+    }
     let span = MAX_SHOT_WAVELENGTH - MIN_SHOT_WAVELENGTH;
     let t = ((wavelength - MIN_SHOT_WAVELENGTH) / span).clamp(0.0, 1.0) * (COLOR_BLIND.len() - 1) as f32;
     let k = (t as usize).min(COLOR_BLIND.len() - 2);
@@ -126,10 +157,10 @@ pub fn shot_color(wavelength: f32) -> [u8; 4] {
 
 /// Fill color of a structure: walls' color for scenery; for a breakable
 /// one, the color of the wavelength it absorbs best (the shots that hurt
-/// it). Damage shows on its strength bar, not in its color, so the color
+/// it); for an exchanger, the color it sends out. Damage shows on its strength bar, not in its color, so the color
 /// stays readable.
 pub fn structure_color(s: &Structure) -> [u8; 4] {
-    match s.color() {
+    match s.color().or(s.exchange().map(|e| e.output)) {
         Some(color) => shot_color(color),
         None if s.is_mirror() => MIRROR,
         None if s.is_bedrock() => match palette() {
@@ -234,7 +265,7 @@ mod tests {
     #[test]
     fn color_blind_palette_keeps_the_levels_distinct() {
         // The structures' colors, which the player must tell apart.
-        let presets = sim::tuning::SHOT_LEVELS;
+        let presets = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET];
         for (name, vision) in VISIONS {
             for (i, &a) in presets.iter().enumerate() {
                 for &b in &presets[i + 1..] {
@@ -257,7 +288,7 @@ mod tests {
     #[test]
     fn scenery_stands_out_from_every_wave() {
         let wall = SCENERY.map(|c| c as f32);
-        for w in 12..=72 {
+        for w in 12..=VIOLET as u32 {
             let delta = delta_e(wall[..3].try_into().unwrap(), hue(w as f32));
             assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
         }
@@ -269,7 +300,7 @@ mod tests {
         // rock must not look like more rock.
         let apart = |rock: [u8; 4], hue: fn(f32) -> [f32; 3], vision| {
             let rock = seen_with([0, 1, 2].map(|k| rock[k] as f32), vision);
-            let waves = (12..=72).flat_map(|w| (0..=40).map(move |s| (w as f32, s as f32 / 40.0)));
+            let waves = (12..=VIOLET as u32).flat_map(|w| (0..=40).map(move |s| (w as f32, s as f32 / 40.0)));
             waves
                 .map(|(w, s)| {
                     let wave = [0, 1, 2].map(|k| ZERO[k] + (hue(w)[k] - ZERO[k]) * s);
@@ -300,8 +331,9 @@ mod tests {
     #[test]
     fn the_three_levels_look_different() {
         let normal = VISIONS[0].1;
-        for (i, &a) in SHOT_LEVELS.iter().enumerate() {
-            for &b in &SHOT_LEVELS[i + 1..] {
+        let colors = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET];
+        for (i, &a) in colors.iter().enumerate() {
+            for &b in &colors[i + 1..] {
                 let delta = delta_e(seen_with(hue(a), normal), seen_with(hue(b), normal));
                 assert!(delta > 40.0, "levels {a} and {b}: ΔE {delta}");
             }

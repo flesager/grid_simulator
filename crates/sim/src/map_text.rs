@@ -12,16 +12,21 @@
 //! ```
 //!
 //! - `.` is open ground, `#` scenery, `m` a mirror (scenery shown as
-//!   such), `b`, `g` and `r` breakable
-//!   structures of the three levels' colors (blue, green, red), `P` where
-//!   the player starts. Touching characters of the same kind (side by
+//!   such), `%` the adventure's rock (scenery that swallows most waves),
+//!   `b`, `g` and `r` breakable structures of the three levels' colors
+//!   (blue, green, red), `v` one that only an exchanger's violet breaks,
+//!   `e` an exchanger, `P` where the player starts. Touching characters of the same kind (side by
 //!   side, not only by a corner) make one structure, of any shape.
-//! - `scale N` (before the grid; 8 if left out, at most 64): each
+//! - `scale N` (before the grid; 12 if left out, at most 64): each
 //!   character is N by N cells.
 //! - `patrol COL ROW DX DY [SPEED]`: the breakable structure that covers
 //!   character (COL, ROW), counted from 0, patrols DX, DY characters away
 //!   and back, at SPEED cells per tick if given (at most 1). Scenery never
 //!   moves.
+//! - `exchanger COL ROW SIDE IN OUT`: the exchanger that covers character
+//!   (COL, ROW), a rectangle of `e`, takes in color IN on its side SIDE
+//!   (`up`, `down`, `left` or `right`) and sends it back, as a mirror would,
+//!   in color OUT (`b`, `g`, `r` or `v`). Every exchanger needs its line.
 //! - Lines starting with `;` are comments. The grid is one block of lines:
 //!   no blank line inside it. Its rows may differ in length: short ones
 //!   are open ground at their end.
@@ -31,10 +36,10 @@
 
 use std::fmt;
 
-use crate::footprint::Footprint;
+use crate::footprint::{Footprint, Side};
 use crate::map::{Map, MapError, check_size};
 use crate::structure::{MAX_PATROL_SPEED, Motion, Structure};
-use crate::tuning::SHOT_LEVELS;
+use crate::tuning::{ABSORPTION_BAND, SHOT_LEVELS, VIOLET};
 
 /// Cells per character when the map does not say.
 const DEFAULT_SCALE: usize = 12;
@@ -48,6 +53,9 @@ pub enum MapTextError {
     Line(usize, String),
     /// No `P`, or more than one.
     Start(usize),
+    /// An exchanger (its first character's column and row) without its
+    /// `exchanger` line.
+    ExchangerWithoutLine(usize, usize),
     /// The text reads, but the map cannot be played.
     Invalid(MapError),
 }
@@ -58,6 +66,9 @@ impl fmt::Display for MapTextError {
             MapTextError::Line(n, why) => write!(f, "line {n}: {why}"),
             MapTextError::Start(0) => write!(f, "no start: put one P on the map"),
             MapTextError::Start(n) => write!(f, "{n} starts: put only one P on the map"),
+            MapTextError::ExchangerWithoutLine(x, y) => {
+                write!(f, "the exchanger at column {x}, row {y} needs a line: exchanger {x} {y} SIDE IN OUT")
+            }
             MapTextError::Invalid(e) => write!(f, "{e}"),
         }
     }
@@ -71,8 +82,22 @@ enum Block {
     Open,
     Scenery,
     Mirror,
-    /// A breakable structure of one of the three levels' colors.
-    Breakable(usize),
+    /// The adventure's rock.
+    Bedrock,
+    Exchanger,
+    /// A breakable structure of one of the colors (see `color`).
+    Breakable(char),
+}
+
+/// The wavelength a color's letter stands for.
+fn color(c: char) -> Option<f32> {
+    match c {
+        'b' => Some(SHOT_LEVELS[0]),
+        'g' => Some(SHOT_LEVELS[1]),
+        'r' => Some(SHOT_LEVELS[2]),
+        'v' => Some(VIOLET),
+        _ => None,
+    }
 }
 
 fn block(c: char) -> Option<Block> {
@@ -80,10 +105,9 @@ fn block(c: char) -> Option<Block> {
         '.' | 'P' => Some(Block::Open),
         '#' => Some(Block::Scenery),
         'm' => Some(Block::Mirror),
-        'b' => Some(Block::Breakable(0)),
-        'g' => Some(Block::Breakable(1)),
-        'r' => Some(Block::Breakable(2)),
-        _ => None,
+        '%' => Some(Block::Bedrock),
+        'e' => Some(Block::Exchanger),
+        _ => color(c).map(|_| Block::Breakable(c)),
     }
 }
 
@@ -99,6 +123,15 @@ struct Patrol {
     line: usize,
 }
 
+/// An exchanger line: character, direction, colors, and the line it is on.
+struct ExchangerLine {
+    at: (usize, usize),
+    face: Side,
+    input: f32,
+    output: f32,
+    line: usize,
+}
+
 impl Map {
     /// Reads a map drawn as text (see the module's doc) and checks it.
     pub fn from_text(text: &str) -> Result<Map, MapTextError> {
@@ -108,6 +141,7 @@ impl Map {
         // Each `P`: column, row and line.
         let mut starts = Vec::new();
         let mut patrols = Vec::new();
+        let mut exchangers: Vec<ExchangerLine> = Vec::new();
         for (k, line) in text.lines().enumerate() {
             let n = k + 1;
             let bad = |why: String| MapTextError::Line(n, why);
@@ -131,6 +165,12 @@ impl Map {
                 Some("patrol") => patrols.push(read_patrol(&words[1..], n).ok_or(bad(format!(
                     "expected: patrol COL ROW DX DY [SPEED], whole numbers (SPEED above 0, at most {MAX_PATROL_SPEED})"
                 )))?),
+                Some("exchanger") => exchangers.push(
+                    read_exchanger(&words[1..], n).ok_or(bad(
+                        "expected: exchanger COL ROW SIDE IN OUT (SIDE: up, down, left or right; IN, OUT: b, g, r or v)"
+                            .into(),
+                    ))?,
+                ),
                 Some(_) => {
                     if grid_ended {
                         return Err(bad("a blank line cuts the grid: draw open ground with dots".into()));
@@ -168,12 +208,38 @@ impl Map {
                 });
                 let (shape, at) = Footprint::from_cells(cells).expect("a structure has at least one character");
                 match *kind {
-                    Block::Breakable(level) => Structure::breakable_shaped(at, shape, SHOT_LEVELS[level]),
+                    Block::Breakable(c) => Structure::breakable_shaped(at, shape, color(c).expect("a color's letter")),
                     Block::Mirror => Structure::mirror_shaped(at, shape),
+                    Block::Bedrock => Structure::bedrock_shaped(at, shape),
                     _ => Structure::scenery_shaped(at, shape),
                 }
             })
             .collect();
+        for e in exchangers {
+            let bad = |why: &str| MapTextError::Line(e.line, why.to_owned());
+            let (x, y) = e.at;
+            let here = owner.get(y).and_then(|row| row.get(x)).copied().flatten();
+            let Some(i) = here.filter(|&i| groups[i].0 == Block::Exchanger) else {
+                return Err(bad(&format!("no exchanger (e) at column {x}, row {y}")));
+            };
+            if structures[i].exchange().is_some() {
+                return Err(bad("this exchanger already has a line"));
+            }
+            let (x0, y0, x1, y1) = structures[i].bounds();
+            if structures[i].shape().area() != (x1 - x0) * (y1 - y0) {
+                return Err(bad("an exchanger must be a rectangle"));
+            }
+            if (e.input - e.output).abs() <= ABSORPTION_BAND {
+                return Err(bad("an exchanger must send out another color than it takes in"));
+            }
+            structures[i] = Structure::exchanger((x0, y0, x1, y1), e.input, e.output, e.face);
+        }
+        if let Some(i) =
+            (0..groups.len()).find(|&i| groups[i].0 == Block::Exchanger && structures[i].exchange().is_none())
+        {
+            let (x, y) = groups[i].1[0];
+            return Err(MapTextError::ExchangerWithoutLine(x, y));
+        }
         for p in patrols {
             let bad = |why: &str| MapTextError::Line(p.line, why.to_owned());
             let (x, y) = p.at;
@@ -182,7 +248,7 @@ impl Map {
             };
             let s = &structures[i];
             if !s.is_breakable() {
-                return Err(bad("scenery never patrols: only b, g and r structures do"));
+                return Err(bad("only breakable structures (b, g, r, v) patrol"));
             }
             if s.motion() != Motion::Fixed {
                 return Err(bad("this structure already has a patrol line"));
@@ -214,6 +280,23 @@ impl Map {
         })?;
         Ok(map)
     }
+}
+
+fn read_exchanger(words: &[&str], line: usize) -> Option<ExchangerLine> {
+    let [x, y, face, input, output] = words else { return None };
+    let face = match *face {
+        "up" => Side::Top,
+        "down" => Side::Bottom,
+        "left" => Side::Left,
+        "right" => Side::Right,
+        _ => return None,
+    };
+    let letter = |w: &str| {
+        let mut chars = w.chars();
+        chars.next().filter(|_| chars.next().is_none()).and_then(color)
+    };
+    let at = (x.parse().ok()?, y.parse().ok()?);
+    Some(ExchangerLine { at, face, input: letter(input)?, output: letter(output)?, line })
 }
 
 fn read_patrol(words: &[&str], line: usize) -> Option<Patrol> {
@@ -317,7 +400,7 @@ patrol 7 4 -3 0 0.5
         assert!(err("P..\npatrol 1 x 0 0\n").starts_with("line 2: expected: patrol"));
         assert_eq!(err("P.r.\n..r.\npatrol 2 0 5 0\n"), "line 3: this patrol leaves the map");
         assert_eq!(err("P.r.\n..r.\npatrol 2 0 2147483647 0\n"), "line 3: this patrol leaves the map");
-        assert_eq!(err("P.#.\n..#.\npatrol 2 0 1 0\n"), "line 3: scenery never patrols: only b, g and r structures do");
+        assert_eq!(err("P.#.\n..#.\npatrol 2 0 1 0\n"), "line 3: only breakable structures (b, g, r, v) patrol");
         assert_eq!(err("P.r.\n....\npatrol 2 0 0 0\n"), "line 3: a patrol must go somewhere: DX or DY must not be 0");
         let twice = "P.r..\n.....\npatrol 2 0 1 0\npatrol 2 0 0 1\n";
         assert_eq!(err(twice), "line 4: this structure already has a patrol line");
@@ -333,5 +416,38 @@ patrol 7 4 -3 0 0.5
             err(at_edge),
             "line 3: the player cannot start at column 0: too close to the edge or to a structure"
         );
+    }
+
+    const EXCHANGER: &str = "scale 6\n........\nP....ee.\n.....ee.\n....v...\n";
+
+    #[test]
+    fn exchangers_read_from_text() {
+        let map = Map::from_text(&format!("{EXCHANGER}exchanger 6 2 left r v\n")).unwrap();
+        let e = map.structures[0].exchange().expect("an exchanger");
+        assert_eq!((e.input, e.output, e.face), (SHOT_LEVELS[2], VIOLET, Side::Left));
+        assert_eq!(map.structures[0].bounds(), (30, 6, 42, 18));
+        assert_eq!(map.structures[1].color(), Some(VIOLET));
+        let trial = Map::from_text(include_str!("../../../maps/exchanger.map")).expect("the trial map reads");
+        assert!(trial.structures[0].is_bedrock());
+    }
+
+    #[test]
+    fn wrong_exchangers_are_explained() {
+        let error = |lines: &str| Map::from_text(&format!("{EXCHANGER}{lines}")).unwrap_err().to_string();
+        for (lines, why) in [
+            ("", "exchanger 5 1 SIDE IN OUT"),
+            ("exchanger 0 0 left r v", "line 6: no exchanger"),
+            ("exchanger 4 3 left r v", "line 6: no exchanger"),
+            ("exchanger 5 1 left r r", "another color"),
+            ("exchanger 5 1 right r v", "no open ground"),
+            ("exchanger 5 1 down r v", "no open ground"),
+            ("exchanger 5 1 west r v", "expected: exchanger"),
+            ("exchanger 5 1 left red v", "expected: exchanger"),
+            ("exchanger 5 1 left r v\nexchanger 6 2 left r v", "line 7: this exchanger already"),
+        ] {
+            assert!(error(lines).contains(why), "{lines:?}: {}", error(lines));
+        }
+        let bent = "scale 6\n........\nP....ee.\n.....e..\nexchanger 5 1 left r v";
+        assert!(Map::from_text(bent).unwrap_err().to_string().contains("rectangle"));
     }
 }

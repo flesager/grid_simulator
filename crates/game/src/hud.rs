@@ -5,8 +5,7 @@
 
 use sim::arena::{Arena, Cannon, UNIT_RADIUS, Unit};
 use sim::footprint::Footprint;
-use sim::structure::Structure;
-use sim::tuning::SHOT_LEVELS;
+use sim::structure::{Exchanger, Structure, outward};
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -35,6 +34,11 @@ pub const SHIELD_RADIUS: f32 = 0.85;
 /// The dark core of a generator, its side in cells.
 pub const GENERATOR_CORE: f32 = 9.0;
 
+/// Half-length of the arrow on an exchanger, and thickness of the band along
+/// its face, as shares of its thickness.
+const EXCHANGER_ARROW: f32 = 0.22;
+const EXCHANGER_BAND: f32 = 0.35;
+
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
 /// Strength bar over breakable structures: what is left, light on dark,
@@ -58,12 +62,28 @@ pub struct StructureLook<'a> {
     /// For a breakable structure, its strength bar (left, top, width,
     /// height) and the share of it still filled.
     pub bar: Option<((f32, f32, f32, f32), f32)>,
+    /// For an exchanger, its face and its arrow; `fill` is then the color
+    /// it sends out.
+    pub exchanger: Option<ExchangerLook>,
     /// For a generator, its dark core (left, top, width, height), in
     /// `BARREL`.
     pub core: Option<(f32, f32, f32, f32)>,
     /// For a shielded enemy whose shield is up, the ring around it: its
     /// center and radius, in `SHIELD`.
     pub ring: Option<((f32, f32), f32)>,
+}
+
+/// What an exchanger shows over its body.
+pub struct ExchangerLook {
+    /// A band along the side it works on (left, top, width, height).
+    pub band: (f32, f32, f32, f32),
+    /// The color it takes in there.
+    pub band_color: [u8; 4],
+    /// An arrow in the rest of its body, pointing out of that side: its
+    /// corners.
+    pub arrow: [(f32, f32); 3],
+    /// Its color: dark at rest, lighting up as the exchanger charges.
+    pub arrow_color: [u8; 4],
 }
 
 /// How a structure looks at `tick`, or `None` once it broke.
@@ -86,7 +106,31 @@ pub fn structure_look(s: &Structure, tick: u64) -> Option<StructureLook<'_>> {
         (center.0 - side / 2.0, center.1 - side / 2.0, side, side)
     });
     let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
-    Some(StructureLook { shape: s.shape(), origin, fill: crate::colors::structure_color(s), bar, core, ring })
+    let exchanger = s.exchange().map(|e| exchanger_look(s, e, origin));
+    let fill = crate::colors::structure_color(s);
+    Some(StructureLook { shape: s.shape(), origin, fill, bar, exchanger, core, ring })
+}
+
+/// How an exchanger drawn with its box starting at (x, y) looks.
+fn exchanger_look(s: &Structure, e: Exchanger, (x, y): (f32, f32)) -> ExchangerLook {
+    let (w, h) = (s.shape().size().0 as f32, s.shape().size().1 as f32);
+    let (dx, dy) = outward(e.face);
+    let (band_w, band_h) =
+        (if dx != 0.0 { EXCHANGER_BAND * w } else { w }, if dy != 0.0 { EXCHANGER_BAND * h } else { h });
+    let band = (if dx > 0.0 { x + w - band_w } else { x }, if dy > 0.0 { y + h - band_h } else { y }, band_w, band_h);
+    // The middle of the rest of its body.
+    let back = EXCHANGER_BAND / 2.0;
+    let (cx, cy) = (x + w * (0.5 - back * dx), y + h * (0.5 - back * dy));
+    // `forward` out of the face, `side` along it.
+    let r = EXCHANGER_ARROW * if dx != 0.0 { w } else { h };
+    let at = |forward: f32, side: f32| (cx + r * (forward * dx - side * dy), cy + r * (forward * dy + side * dx));
+    let blend = |k: usize| BARREL[k] as f32 + (PLAYER[k] as f32 - BARREL[k] as f32) * s.charge();
+    ExchangerLook {
+        band,
+        band_color: crate::colors::shot_color(e.input),
+        arrow: [at(1.0, 0.0), at(-1.0, 1.6), at(-1.0, -1.6)],
+        arrow_color: [0, 1, 2, 3].map(|k| blend(k) as u8),
+    }
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.
@@ -146,14 +190,8 @@ pub fn ship_look(p: &Unit, tick: u64) -> ShipLook {
 /// A cannon's state as the snapshot tool says it: its color, and ready or
 /// reloading (its barrel shows how far along).
 pub fn cannon_status(cannon: &Cannon, tick: u64) -> String {
-    let name = color_name(cannon.wavelength());
+    let name = crate::colors::color_name(cannon.wavelength()).unwrap_or("shot");
     format!("{name} {}", if cannon.ready(tick) { "ready" } else { "reloading" })
-}
-
-/// The color a shot of this wavelength shows, by name, in the palette in
-/// use, if it is one of the three levels.
-fn color_name(wavelength: f32) -> &'static str {
-    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| crate::colors::level_names()[k])
 }
 
 /// The hull icons of the overlay: one per hull point the ship has had at

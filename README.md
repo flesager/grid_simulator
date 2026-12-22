@@ -9,6 +9,7 @@ break.
 ```sh
 cargo run --release                     # a new random map each game, in waves of enemies
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
+cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
 cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE] \
@@ -76,6 +77,11 @@ the wave, the best wave reached, the enemies left and the ship's hull.
   near its color, and what it absorbs damages it; its strength bar shows
   what is left, it shakes while hit, and breaks (with a flash) when its
   strength is gone. The HUD counts the targets left.
+- **Exchangers** (a colored band along one side of a body of another color):
+  mirrors that change colors. Hit on the band by waves of its color, one
+  charges (its arrow lights up) and sends its body's color back, at the
+  same angle: where you fire from decides where it goes. The only way to
+  make violet waves, which alone break violet structures.
 - Some breakable structures patrol back and forth.
 - Structures can have any shape (an L, a U, a ring...), not only
   rectangles.
@@ -85,14 +91,14 @@ the wave, the best wave reached, the enemies left and the ship's hull.
 By default each game draws a random map of 4 by 4 screens: rocks of
 random shapes, walls and mirrors, no enemies (they come in waves). A map
 can also be a text file, one character per block of 12 by 12 cells: `.`
-open ground, `#` scenery, `m` mirror, `b` `g` `r` breakable structures
-(blue, green, red),
-`P` the player's start. Touching characters of the same kind make one
-structure, of any shape. A line `patrol COL ROW DX DY` makes the structure
-at that character patrol DX, DY characters away and back. See
-[maps/first.map](maps/first.map), the game's map, and the doc of
-`crates/sim/src/map_text.rs` for the details. A mistake in a map is
-reported with its line.
+open ground, `#` scenery, `m` mirror, `%` rock that absorbs waves, `b` `g`
+`r` breakable structures (blue, green, red), `v` a violet one, `e` an exchanger (described by a line
+`exchanger COL ROW SIDE IN OUT`), `P` the player's start. Touching
+characters of the same kind make one structure, of any shape. A line `patrol
+COL ROW DX DY` makes the structure at that character patrol DX, DY
+characters away and back. See [maps/first.map](maps/first.map), the game's
+map, and the doc of `crates/sim/src/map_text.rs` for the details. A mistake
+in a map is reported with its line.
 
 The player flies a ship with two cannons, one on each side of its aim:
 blue on the left, red on the right. Each reloads on its own (its barrel
@@ -155,8 +161,8 @@ whatever the number.
   - `sources.rs`: what drives the field: emitters, point and beam bursts.
   - `spectrum.rs`: which frequency passes where, by superposition.
   - `weapon.rs`: weapon rules: wavelength range, beam width and strength.
-  - `structure.rs`: structures: scenery, mirrors or breakable; fixed,
-    patrolling or heading for the ship; shields, generators; absorbing
+  - `structure.rs`: structures: scenery, mirrors, breakable or exchangers;
+    fixed, patrolling or heading for the ship; shields, generators; absorbing
     skin and damage.
   - `footprint.rs`: shapes of structures (any set of cells), their outline
     and skin rings.

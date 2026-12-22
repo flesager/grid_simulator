@@ -29,6 +29,11 @@ pub const BURST_CYCLES: f32 = 3.0;
 /// a color.
 pub const SHOT_LEVELS: [f32; 3] = [15.0, 36.0, 66.0];
 
+/// A fourth color, violet on screen: longer than red, so that no cannon
+/// fires it nor imitates it. (Blue and red together read as any color in
+/// between: a color there would be no secret.) Only exchangers send it out.
+pub const VIOLET: f32 = 96.0;
+
 /// Threads the wave solver uses at most (no more than the machine's
 /// cores), unless the GAME_THREADS environment variable says otherwise.
 /// The result is the same, bit for bit, whatever the number: only the
@@ -112,6 +117,19 @@ pub const STRUCTURE_STRENGTH: f32 = 1.0;
 pub const STRENGTH_AREA: f32 = 432.0;
 /// Speed of mobile structures, in cells per tick (a third of the player's).
 pub const STRUCTURE_SPEED: f32 = 0.225;
+
+/// What an exchanger takes in before it sends a burst, in damage units (see
+/// `DAMAGE_PER_ENERGY`): about one good shot of its color.
+pub const EXCHANGER_CHARGE: f32 = 0.3;
+/// Share of that it keeps from one tick to the next: half is lost in about
+/// one second.
+pub const EXCHANGER_MEMORY: f32 = 0.996;
+/// Strength of its burst, against a cannon's shot of the same color.
+pub const EXCHANGER_GAIN: f32 = 2.2;
+/// Width of its beam's source, as a share of its face: the wider the face,
+/// the narrower the beam. On a face 96 cells wide, violet keeps half its
+/// height about 30° off its axis, green 15°, blue 8°.
+pub const EXCHANGER_APERTURE: f32 = 0.8;
 
 /// Hits the player's ship takes before the game is over: an enemy that
 /// rams it breaks, and takes one.

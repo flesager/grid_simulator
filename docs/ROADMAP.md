@@ -324,8 +324,8 @@ The adventure mode is a path to follow, through maps drawn at random.
 What the user asked for:
 
 - a map is a path, more complicated as the levels go, with narrow passages;
-- a point where the player appears (understood as the start, and points to
-  start again from; to confirm), and a boss at the end;
+- a point where the player appears (the start; a lost game starts again from
+  the last checkpoint passed: confirmed), and a boss at the end;
 - things to trigger with the right color;
 - exchangers: a surface that turns the wave it receives into another one,
   which also opens the way to colors no cannon fires.
@@ -373,9 +373,44 @@ The steps:
    - Open question: the way takes 9 seconds at full speed at level 1, 36
      at level 10, before anything stops the player. To judge once doors
      and enemies are there.
-3. Exchangers.
+3. **Exchangers: done** as an element of maps drawn as text (try one:
+   `cargo run --release -- maps/exchanger.map`); step 4 puts them on the
+   adventure's paths, along with what they set off. The user's rule: an
+   exchanger reflects, so it must be hit from the right direction. It is a
+   mirror that changes colors: hit on its face by waves of the color of the
+   band there, it charges (its arrow lights up), then sends a burst of its
+   body's color back, on the other side of the face's normal at the same
+   angle, as long as it is fed. The angle is read in the waves
+   themselves: a shot that bounced counts from where it comes.
+   - Another color alone, or another side, does nothing. Both cannons
+     together count as green, and still hold some blue: they set a blue
+     exchanger off as well as blue alone, but not a red one. The charge
+     fades in about a second, so faint echoes never set it off.
+   - The wider its face, the more precise what it sends; blue comes back
+     narrow, violet wide. Up to 60° off the normal. A map must leave open
+     ground in front of the face.
+   - Measured with a violet block 40° to the right of a red exchanger 96
+     cells wide, 170 cells away: 4 to 6 seconds from 20° to 60° on the left,
+     14 from straight ahead, and a tenth to a half of its strength in 20
+     seconds from the right. Between walls that reflect everything, echoes
+     blur this: the adventure's rock does not.
+   - Two exchangers facing each other, each feeding the other, can go on for
+     ever, and a wall at right angles against the end of a face spoils the
+     angle: for the maps drawn at random to avoid.
+   - The new color is **violet** (yellow with the color-blind palette): a
+     wavelength of 96 cells, past red. Not a color between two of the
+     cannons': blue and red together read as any color in between, so the
+     cannons would make it without the exchanger. Violet waves are followed
+     in a channel of their own (see `spectrum.rs`), which exists only while
+     there are some (a tick then costs about 60% more): the survival mode
+     plays exactly as without them, and no blend of the cannons' shots ever
+     reads as violet.
+   - With the color-blind palette, faint yellow is close to red for some
+     viewers: what violet sets off will need a sign besides its color.
+   - Values to tune by playing: `EXCHANGER_*` in `tuning.rs`.
 4. Triggers and doors, by color.
-5. Start, checkpoints and the final boss; the choice of mode in the menu.
+5. Start, checkpoints (user's decision: death takes the player back to the
+   last one) and the final boss; the choice of mode in the menu.
 
 ### V3: a squad on a larger map
 

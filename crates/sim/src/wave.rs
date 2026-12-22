@@ -250,6 +250,23 @@ impl WaveField {
         field
     }
 
+    /// The same field at rest: its walls, damping and window, no waves. Its
+    /// bursts are there, silent: a point source holds its cell still.
+    pub(crate) fn at_rest(&self) -> Self {
+        let still = || vec![0.0; self.u.len()];
+        Self {
+            u: still(),
+            prev: still(),
+            wall: self.wall.clone(),
+            damping: self.damping.clone(),
+            bursts: self.bursts.iter().map(|&(t, b)| (t, Burst { amplitude: 0.0, ..b })).collect(),
+            ramp_columns: self.ramp_columns.clone(),
+            ramp_rows: self.ramp_rows.clone(),
+            surface: self.surface.clone(),
+            ..*self
+        }
+    }
+
     pub fn width(&self) -> usize {
         self.width
     }
@@ -418,6 +435,19 @@ impl WaveField {
     #[cfg(test)]
     pub(crate) fn damping(&self, x: usize, y: usize) -> f32 {
         self.damping[self.index(x, y)]
+    }
+
+    /// How much the wave rises from a cell to the next along (`dx`, `dy`), a
+    /// unit step along an axis, at the instant `velocity` is measured at
+    /// (halfway between the last two steps).
+    pub(crate) fn slope(&self, x: usize, y: usize, (dx, dy): (usize, usize)) -> f32 {
+        let i = y * self.width + x;
+        let step = dy * self.width + dx;
+        if i < step || i + step >= self.u.len() {
+            return 0.0;
+        }
+        let (after, before) = (i + step, i - step);
+        (self.u[after] - self.u[before] + self.prev[after] - self.prev[before]) / 4.0
     }
 
     /// How fast a cell moves: its change over the last tick.

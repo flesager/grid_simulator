@@ -281,6 +281,11 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize))
             let row = (ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0);
             fill_rect(&mut canvas, row, &|_, _, _, _| look.fill);
         }
+        if let Some(e) = &look.exchanger {
+            fill_rect(&mut canvas, e.band, &|_, _, _, _| e.band_color);
+            let at = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
+            fill_triangle(&mut canvas, e.arrow.map(at), e.arrow_color);
+        }
         // The outline: one pixel inside each side the shape shows.
         for edge in look.shape.outline() {
             let (from, to) =
@@ -445,13 +450,17 @@ fn main() -> ExitCode {
     );
     println!("peak |u| on the map {peak:.3}  field energy {:.3}", field.energy());
     // Scenery is counted; breakable structures are listed one by one.
-    let scenery = arena.structures().iter().filter(|st| !st.is_breakable()).count();
+    let scenery = arena.structures().iter().filter(|st| st.kind() == Kind::Scenery).count();
     let mirrors = arena.structures().iter().filter(|st| st.is_mirror()).count();
     let states: Vec<String> = arena
         .structures()
         .iter()
         .enumerate()
         .filter_map(|(i, st)| {
+            if let Some(e) = st.exchange() {
+                let charge = 100.0 * st.charge();
+                return Some(format!("#{i} exchanger λ{:.0} to λ{:.0}, charge {charge:.0}%", e.input, e.output));
+            }
             let Kind::Breakable { color, .. } = st.kind() else { return None };
             let what = match (st.spawner(), st.shield()) {
                 (Some(_), _) => " generator",

@@ -1,0 +1,38 @@
+; A trial of exchangers (one screen, 40 x 25 characters of 12 cells).
+; An exchanger is a mirror that changes colors: hit on the side that shows a
+; band, by waves of that band's color, it sends its body's color back at the
+; same angle. The violet blocks do not feel the cannons: fire red at the
+; exchanger from the left to break the right one, and the other way round.
+; The blue exchanger on the left wall sends green back.
+;   e  an exchanger, described by its line below     v  a violet block
+;   %  rock that swallows most waves: no echo to blur where they go
+; exchanger COL ROW SIDE IN OUT: the exchanger at character (COL, ROW),
+; counted from 0, takes in color IN on its side SIDE and sends back OUT.
+scale 12
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%eeeeeeee%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%eeeeeeee%%%%%%%%%%%%%%%%
+%......................................%
+%......................................%
+%......................................%
+%......................................%
+%......................................%
+ee.....................................%
+ee.....................................%
+ee.....................................%
+ee.....................................%
+ee.....................................%
+ee.....................................%
+%......................................%
+%......................................%
+%....vvv......................vvv......%
+%....vvv......................vvv......%
+%......................................%
+%..................P...................%
+%......................................%
+%...................................g..%
+%...................................g..%
+%......................................%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+exchanger 16 1 down r v
+exchanger 0 8 right b g

@@ -17,11 +17,11 @@ use crate::spectrum::Spectrum;
 use crate::structure::{Rect, Structure};
 use crate::tuning::{WAVE_REACH, WAVE_REACH_DAMPING};
 use crate::wave::{SurfaceCell, Window};
-use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
+use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{Burst, WaveField};
 
 /// Hidden absorbing layer around the map, in cells. Thick and gentle so even
-/// the longest wavelength leaves with little echo (about 10% at λ = 72).
+/// the longest wavelength leaves with little echo (about 10% at λ = 72, under 20% at 96).
 pub(super) const MARGIN: usize = 72;
 const MARGIN_DAMPING: f32 = 0.04;
 
@@ -71,7 +71,7 @@ impl Medium {
         let mut field = WaveField::new(full.0.min(kept.0), full.1.min(kept.1));
         field.set_absorbing_edges(true);
         field.set_sponge(MARGIN, MARGIN_DAMPING);
-        let spectrum = Spectrum::new(&field, (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH));
+        let spectrum = Spectrum::new(&field, (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH), LONGEST_WAVELENGTH);
         let mut medium = Self { field, spectrum, map, origin: (0, 0), window: None };
         medium.relocate((0, 0), None);
         // Nothing is on the map yet: no walls to put back.
@@ -127,6 +127,12 @@ impl Medium {
         self.cell(x, y).map_or(0.0, |(x, y)| self.field.velocity(x, y))
     }
 
+    /// How much the wave rises along an axis at a map cell (see
+    /// `WaveField::slope`).
+    pub(super) fn slope(&self, x: usize, y: usize, along: (usize, usize)) -> f32 {
+        self.cell(x, y).map_or(0.0, |(x, y)| self.field.slope(x, y, along))
+    }
+
     /// Wavelength of the waves at a map cell (see `Spectrum`).
     pub(super) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
         self.cell(x, y).and_then(|(x, y)| self.spectrum.wavelength(x, y))
@@ -174,7 +180,7 @@ impl Medium {
         let cells: Vec<SurfaceCell> = structure.surface().iter().filter_map(kept).collect();
         if !cells.is_empty() {
             self.field.add_surface(cells.iter().copied());
-            self.spectrum.add_surface(cells);
+            self.spectrum.add_surface(&cells);
         }
     }
 

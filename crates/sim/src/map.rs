@@ -6,7 +6,7 @@
 use std::fmt;
 
 use crate::arena::UNIT_RADIUS;
-use crate::structure::{Motion, Structure};
+use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
 pub const SCREEN_WIDTH: usize = 480;
@@ -69,9 +69,12 @@ pub enum MapError {
     Overlap(usize, usize),
     /// A patrol that would take a structure (by its number) off the map.
     PatrolOffMap(usize),
-    /// A scenery structure (by its number) set to patrol: scenery never
-    /// moves.
+    /// A structure (by its number) that cannot break, set to patrol: only
+    /// breakable ones move.
     SceneryMoves(usize),
+    /// An exchanger (by its number) with no open ground in front of its
+    /// face: no wave could reach it nor leave.
+    FaceBlocked(usize),
     /// A start that is not a position on the map, or where the player's
     /// body would be in a structure.
     BadStart((f32, f32)),
@@ -91,7 +94,8 @@ impl fmt::Display for MapError {
             MapError::StructureOffMap(i) => write!(f, "structure #{i} is off the map"),
             MapError::Overlap(a, b) => write!(f, "structures #{a} and #{b} overlap"),
             MapError::PatrolOffMap(i) => write!(f, "the patrol of structure #{i} leaves the map"),
-            MapError::SceneryMoves(i) => write!(f, "structure #{i} is scenery: scenery never patrols"),
+            MapError::SceneryMoves(i) => write!(f, "structure #{i} cannot patrol: only breakable ones do"),
+            MapError::FaceBlocked(i) => write!(f, "exchanger #{i} has no open ground in front of its face"),
             MapError::BadStart(p) => write!(f, "the player cannot start at {p:?}"),
         }
     }
@@ -133,6 +137,12 @@ impl Map {
                 if left < 0 || top < 0 || right > w as i64 || bottom > h as i64 {
                     return Err(MapError::PatrolOffMap(i));
                 }
+            }
+        }
+        for (i, s) in self.structures.iter().enumerate().filter(|(_, s)| s.exchange().is_some()) {
+            let open = |room: Rect| room.2 <= w && room.3 <= h && !self.structures.iter().any(|o| o.covers_any(room));
+            if !s.face_room().is_some_and(open) {
+                return Err(MapError::FaceBlocked(i));
             }
         }
         // The player's body, a square of side 2·UNIT_RADIUS, on the map and

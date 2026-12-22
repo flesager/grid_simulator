@@ -2,11 +2,12 @@
 //! Structures: blocks on the map that waves bounce off.
 //!
 //! Two independent properties (see docs/ROADMAP.md, V2):
-//! - **Breakable or scenery.** Scenery only reflects, but for the rock
+//! - **Breakable, exchanger or scenery.** Scenery only reflects, but for the rock
 //!   around the adventure's path, which absorbs all waves alike. A breakable
 //!   structure's surface absorbs part of each wave, the more so the closer
 //!   the wave's wavelength is to the structure's color; what it absorbs
-//!   damages it, and past its strength it breaks.
+//!   damages it, and past its strength it breaks. An exchanger absorbs
+//!   likewise, on one side, and reflects another color.
 //! - **Fixed or mobile.** A mobile structure patrols back and forth; that
 //!   changes nothing else.
 //!
@@ -18,12 +19,13 @@ use std::sync::Arc;
 
 use crate::footprint::{Footprint, Side};
 use crate::tuning::{
-    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION,
-    SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+    ABSORPTION_BAND, BEDROCK_ECHO, BURST_AMPLITUDE, BURST_CYCLES, DAMAGE_PER_ENERGY, EXCHANGER_APERTURE,
+    EXCHANGER_CHARGE, EXCHANGER_GAIN, EXCHANGER_MEMORY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION,
+    SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH, WAVE_STEPS_PER_TICK,
 };
 use crate::wave::{SurfaceCell, surface_factor};
-use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
-use crate::{MIN_WAVELENGTH, SPEED};
+use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH, shot_strength};
+use crate::{Burst, MIN_WAVELENGTH, SPEED};
 
 /// A rectangle of map cells: (left, top, right, bottom), right and bottom
 /// exclusive.
@@ -37,6 +39,17 @@ const FULL_STRESS: f32 = 0.0018;
 /// Fastest patrol, in cells per tick: one cell at a time, so that a
 /// structure never jumps a wall.
 pub const MAX_PATROL_SPEED: f32 = 1.0;
+/// How far ahead of an exchanger its burst starts, in cells: clear of its
+/// face, the source of a beam being two lines.
+const EXCHANGER_MUZZLE: f32 = 4.0;
+/// How much farther ahead it starts for a slanted beam, in half-widths of
+/// its source times the slant's sine.
+const EXCHANGER_CLEAR: f32 = 1.5;
+/// The most slanted beam it sends, as the sine of its angle to the face's
+/// normal (60°).
+const EXCHANGER_MAX_SIN: f32 = 0.866;
+/// Open ground a map must leave in front of its face, in cells.
+const EXCHANGER_ROOM: usize = 12;
 /// Ticks a blocked patrol waits before turning back (2 seconds).
 const PATROL_PATIENCE: u32 = 360;
 
@@ -52,6 +65,51 @@ pub enum Kind {
         /// Damage it takes before breaking.
         strength: f32,
     },
+    /// A mirror that changes the color of the waves on one of its sides.
+    Exchanger(Exchanger),
+}
+
+/// What an exchanger does: hit long enough on its `face` by waves near its
+/// `input` color, it sends a burst of its `output` color back, as a mirror
+/// would: at the same angle as the waves came in, on the other side of the
+/// face's normal. Never breaks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Exchanger {
+    /// The wavelength it takes in, in cells.
+    pub input: f32,
+    /// The wavelength it sends out, in cells.
+    pub output: f32,
+    /// The side it works on; the others only reflect, like scenery.
+    pub face: Side,
+}
+
+impl Exchanger {
+    /// The axis along its face: a step of one cell, right or down.
+    pub(crate) fn along(&self) -> (usize, usize) {
+        match self.face {
+            Side::Top | Side::Bottom => (1, 0),
+            Side::Left | Side::Right => (0, 1),
+        }
+    }
+}
+
+/// What a structure's skin absorbs: its energy (see `absorbed`), and for an
+/// exchanger that energy times the way the waves go along its face: the sine
+/// of their angle to its normal (see `sideways`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Absorbed {
+    pub(crate) energy: f32,
+    pub(crate) sideways: f32,
+}
+
+/// The unit vector out of a shape through this side.
+pub fn outward(side: Side) -> (f32, f32) {
+    match side {
+        Side::Top => (0.0, -1.0),
+        Side::Bottom => (0.0, 1.0),
+        Side::Left => (-1.0, 0.0),
+        Side::Right => (1.0, 0.0),
+    }
 }
 
 /// Whether a structure moves.
@@ -160,6 +218,13 @@ pub struct Structure {
     surface: Arc<[SurfaceCell]>,
     /// If it is an enemy of a wave (always breakable): its state as one.
     enemy: Option<Enemy>,
+    /// For an exchanger: what it took in, as a share of what makes it send
+    /// a burst, and the ticks its last burst still lasts.
+    charge: f32,
+    busy: u32,
+    /// The share of that charge times the way its waves came (see
+    /// `Absorbed::sideways`): divided by the charge, their mean angle's sine.
+    lean: f32,
 }
 
 /// Splits a rectangle into where it starts and its shape.
@@ -182,7 +247,7 @@ impl Structure {
     }
 
     /// A rectangular breakable structure of this color (the wavelength it
-    /// absorbs best, in cells, within the weapon's range), as strong as
+    /// absorbs best, in cells, a shot's or violet), as strong as
     /// its area makes it (see `STRUCTURE_STRENGTH`).
     pub fn breakable(rect: Rect, color: f32) -> Self {
         let (at, shape) = placed(rect);
@@ -193,8 +258,8 @@ impl Structure {
     /// `breakable`).
     pub fn breakable_shaped(at: (usize, usize), shape: Footprint, color: f32) -> Self {
         assert!(
-            (MIN_SHOT_WAVELENGTH..=MAX_SHOT_WAVELENGTH).contains(&color),
-            "color {color} is outside the weapon's range: no shot could match it"
+            (MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color),
+            "color {color} is not a wave's: nothing could break it"
         );
         let level = SHOT_LEVELS.iter().position(|&l| l == color).map_or(1.0, |k| LEVEL_STRENGTH[k]);
         let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA * level;
@@ -207,6 +272,18 @@ impl Structure {
         let (pending, blocked_for) = (None, 0);
         let depth = skin_depth(kind);
         let skin = shape.rings(depth).into_iter().map(|(x, y, ring)| (x, y, (depth + 1 - ring) as f32 / depth as f32));
+        // An exchanger only takes waves in through one side.
+        let (w, h) = (shape.size().0 as i64, shape.size().1 as i64);
+        let takes_in = |x: i64, y: i64| match kind {
+            Kind::Exchanger(Exchanger { face, .. }) => match face {
+                Side::Left => x < 0 && (0..h).contains(&y),
+                Side::Right => x >= w && (0..h).contains(&y),
+                Side::Top => y < 0 && (0..w).contains(&x),
+                Side::Bottom => y >= h && (0..w).contains(&x),
+            },
+            Kind::Breakable { .. } | Kind::Scenery => true,
+        };
+        let skin = skin.filter(|&(x, y, _)| takes_in(x, y));
         let (shape, skin) = (Arc::new(shape), skin.collect());
         Self {
             shape,
@@ -225,6 +302,9 @@ impl Structure {
             material: Material::Plain,
             surface: Arc::new([]),
             enemy: None,
+            charge: 0.0,
+            busy: 0,
+            lean: 0.0,
         }
     }
 
@@ -262,6 +342,76 @@ impl Structure {
             })
             .collect();
         Self { material: Material::Bedrock, surface, ..Self::scenery_shaped(at, shape) }
+    }
+
+    /// A rectangular exchanger (see `Exchanger`), turning `input` into
+    /// `output` on its side `face`.
+    pub fn exchanger(rect: Rect, input: f32, output: f32, face: Side) -> Self {
+        for color in [input, output] {
+            assert!((MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color), "no wave has the color {color}");
+        }
+        assert!((input - output).abs() > ABSORPTION_BAND, "an exchanger from {input} to {output} would feed itself");
+        let (at, shape) = placed(rect);
+        Self::new(at, shape, Kind::Exchanger(Exchanger { input, output, face }))
+    }
+
+    /// What it exchanges, if it is an exchanger.
+    pub fn exchange(&self) -> Option<Exchanger> {
+        match self.kind {
+            Kind::Exchanger(e) => Some(e),
+            Kind::Breakable { .. } | Kind::Scenery => None,
+        }
+    }
+
+    /// For an exchanger: the cells in front of its face that must be open
+    /// for waves to come and go, or `None` if they are not all on the map.
+    pub(crate) fn face_room(&self) -> Option<Rect> {
+        let (x0, y0, x1, y1) = self.bounds();
+        match self.exchange()?.face {
+            Side::Right => Some((x1, y0, x1 + EXCHANGER_ROOM, y1)),
+            Side::Left => Some((x0.checked_sub(EXCHANGER_ROOM)?, y0, x0, y1)),
+            Side::Bottom => Some((x0, y1, x1, y1 + EXCHANGER_ROOM)),
+            Side::Top => Some((x0, y0.checked_sub(EXCHANGER_ROOM)?, x1, y0)),
+        }
+    }
+
+    /// For an exchanger: how close it is to sending its next burst, 0 to 1.
+    pub fn charge(&self) -> f32 {
+        self.charge.min(1.0)
+    }
+
+    /// For an exchanger: sends its burst if it took in enough and the last
+    /// one is over. A strong wave held on it makes it fire again and again.
+    /// The burst leaves from its whole face; its source is in map cells.
+    pub(crate) fn discharge(&mut self) -> Option<Burst> {
+        let Kind::Exchanger(Exchanger { output, face, .. }) = self.kind else { return None };
+        self.busy = self.busy.saturating_sub(1);
+        if self.charge < 1.0 || self.busy > 0 {
+            return None;
+        }
+        // Mirror's law: as much along the face as the waves that came, and
+        // back out along its normal.
+        let sin = (self.lean / self.charge).clamp(-EXCHANGER_MAX_SIN, EXCHANGER_MAX_SIN);
+        let cos = (1.0 - sin * sin).sqrt();
+        (self.charge, self.lean) = (0.0, 0.0);
+        let (out_x, out_y) = outward(face);
+        let (along_x, along_y) = if out_x != 0.0 { (0.0, 1.0) } else { (1.0, 0.0) };
+        let aim = (cos * out_x + sin * along_x, cos * out_y + sin * along_y);
+        let (w, h) = self.shape.size();
+        let (thick, wide) = if out_x != 0.0 { (w, h) } else { (h, w) };
+        let aperture = EXCHANGER_APERTURE * wide as f32 / 2.0;
+        // The source is a line across the aim: far enough ahead for its end
+        // not to meet the face.
+        let ahead = thick as f32 / 2.0 + EXCHANGER_MUZZLE + EXCHANGER_CLEAR * aperture * sin.abs();
+        let (cx, cy) = self.center();
+        let (x, y) = ((cx + out_x * ahead).max(0.0) as usize, (cy + out_y * ahead).max(0.0) as usize);
+        let burst = Burst {
+            amplitude: BURST_AMPLITUDE * EXCHANGER_GAIN * shot_strength(output),
+            cycles: BURST_CYCLES,
+            ..Burst::beam(x, y, output, aim, aperture)
+        };
+        self.busy = burst.duration().div_ceil(WAVE_STEPS_PER_TICK) as u32;
+        Some(burst)
     }
 
     /// The same breakable structure, heading for the player's ship at
@@ -388,7 +538,7 @@ impl Structure {
     pub fn strength(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { strength, .. } => Some(strength),
-            Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Scenery => None,
         }
     }
 
@@ -432,7 +582,7 @@ impl Structure {
         assert!(strength > 0.0 && strength.is_finite(), "strength {strength} must be a positive number");
         match self.kind {
             Kind::Breakable { color, .. } => Self { kind: Kind::Breakable { color, strength }, ..self },
-            Kind::Scenery => self,
+            Kind::Exchanger(_) | Kind::Scenery => self,
         }
     }
 
@@ -454,7 +604,13 @@ impl Structure {
         }
     }
 
-    /// Breakable or scenery.
+    /// Whether it has a skin that absorbs waves (the adventure's rock
+    /// absorbs by its surface instead).
+    pub(crate) fn absorbs(&self) -> bool {
+        self.kind != Kind::Scenery && !self.broken
+    }
+
+    /// Breakable, exchanger or scenery.
     pub fn kind(&self) -> Kind {
         self.kind
     }
@@ -473,7 +629,7 @@ impl Structure {
     pub fn color(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { color, .. } => Some(color),
-            Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Scenery => None,
         }
     }
 
@@ -561,7 +717,7 @@ impl Structure {
     pub fn damage(&self) -> f32 {
         match self.kind {
             Kind::Breakable { strength, .. } => (self.damage / strength).min(1.0),
-            Kind::Scenery => 0.0,
+            Kind::Exchanger(_) | Kind::Scenery => 0.0,
         }
     }
 
@@ -579,7 +735,8 @@ impl Structure {
             Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() => {
                 SKIN_ABSORPTION * sensitivity(color, wavelength)
             }
-            _ => 0.0,
+            Kind::Exchanger(e) => SKIN_ABSORPTION * sensitivity(e.input, wavelength),
+            Kind::Breakable { .. } | Kind::Scenery => 0.0,
         }
     }
 
@@ -614,13 +771,20 @@ impl Structure {
 
     /// Takes in what its skin absorbed this tick (see `absorbed`). Returns
     /// true if it breaks now.
-    pub(crate) fn absorb(&mut self, absorbed: f32) -> bool {
+    pub(crate) fn absorb(&mut self, Absorbed { energy, sideways }: Absorbed) -> bool {
+        if let Kind::Exchanger(_) = self.kind {
+            // It forgets little by little: faint echoes never add up.
+            let share = DAMAGE_PER_ENERGY / EXCHANGER_CHARGE;
+            self.charge = self.charge * EXCHANGER_MEMORY + energy * share;
+            self.lean = self.lean * EXCHANGER_MEMORY + sideways * share;
+            return false;
+        }
         let Kind::Breakable { strength, .. } = self.kind else { return false };
         if self.broken {
             return false;
         }
-        self.recent = self.recent * STRESS_DECAY + absorbed;
-        self.damage += absorbed * DAMAGE_PER_ENERGY;
+        self.recent = self.recent * STRESS_DECAY + energy;
+        self.damage += energy * DAMAGE_PER_ENERGY;
         if self.damage >= strength {
             self.broken = true;
         }
@@ -677,6 +841,7 @@ impl Structure {
 fn skin_depth(kind: Kind) -> usize {
     let color = match kind {
         Kind::Breakable { color, .. } => color,
+        Kind::Exchanger(e) => e.input,
         Kind::Scenery => MIN_WAVELENGTH,
     };
     ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
@@ -709,10 +874,26 @@ pub(crate) fn absorbed(velocity: f32, wavelength: f32, damping: f32) -> f32 {
     damping * (2.0 - damping) * height * height * MIN_WAVELENGTH / wavelength
 }
 
+/// What a skin cell absorbs (see `absorbed`) times the sine of the angle at
+/// which the waves arrive on the face it is in front of, from how much the
+/// wave rises along that face there: a wave that runs along it at `SPEED` /
+/// sine moves by -`slope` · `SPEED` / sine. Exact for a plane wave, its echo
+/// off the face included: both run along the face at the same speed.
+pub(crate) fn sideways(velocity: f32, slope: f32, wavelength: f32, damping: f32) -> f32 {
+    // `absorbed` grows as velocity²: one of the two is replaced.
+    let per_square = absorbed(1.0, wavelength, damping);
+    -per_square * velocity * SPEED * slope
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::rng::Rng;
+    use crate::tuning::VIOLET;
+
+    fn energy(energy: f32) -> Absorbed {
+        Absorbed { energy, sideways: 0.0 }
+    }
 
     #[test]
     fn what_falls_in_a_rectangle_is_found_without_walking_every_cell() {
@@ -785,7 +966,7 @@ mod tests {
     fn strength_grows_with_area() {
         let strength = |s: Structure| match s.kind() {
             Kind::Breakable { strength, .. } => strength,
-            Kind::Scenery => 0.0,
+            _ => 0.0,
         };
         // 432 cells: the reference strength; twice the area, twice as strong.
         assert_eq!(strength(Structure::breakable((0, 0, 12, 36), 24.0)), STRUCTURE_STRENGTH);
@@ -801,23 +982,23 @@ mod tests {
     fn breaks_past_its_strength_and_only_once() {
         let mut s = Structure::breakable((0, 0, 4, 4), 16.0).with_strength(2.0);
         let per_unit = 1.0 / DAMAGE_PER_ENERGY; // absorbed amount that does 1 damage
-        assert!(!s.absorb(0.6 * 2.0 * per_unit));
+        assert!(!s.absorb(energy(0.6 * 2.0 * per_unit)));
         assert!((s.damage() - 0.6).abs() < 1e-5);
-        assert!(s.absorb(0.5 * 2.0 * per_unit), "breaks now");
+        assert!(s.absorb(energy(0.5 * 2.0 * per_unit)), "breaks now");
         assert!(s.is_broken() && s.damage() == 1.0);
-        assert!(!s.absorb(1.0), "already broken");
+        assert!(!s.absorb(energy(1.0)), "already broken");
         assert_eq!(s.absorption(16.0), 0.0, "a broken structure absorbs nothing");
     }
 
     #[test]
     fn scenery_takes_no_damage() {
         let mut s = Structure::scenery((0, 0, 4, 4));
-        assert!(!s.absorb(100.0));
+        assert!(!s.absorb(energy(100.0)));
         assert_eq!((s.damage(), s.stress()), (0.0, 0.0));
     }
 
     #[test]
-    #[should_panic(expected = "outside the weapon's range")]
+    #[should_panic(expected = "nothing could break it")]
     fn colors_outside_the_weapon_range_are_refused() {
         Structure::breakable((0, 0, 4, 4), f32::NAN);
     }
@@ -866,5 +1047,33 @@ mod tests {
     #[should_panic(expected = "call `patrolling` first")]
     fn only_patrols_have_a_speed() {
         let _ = Structure::breakable((0, 0, 4, 4), 16.0).with_speed(0.1);
+    }
+
+    #[test]
+    fn an_exchanger_forgets_faint_waves_and_waits_for_its_burst_to_end() {
+        let mut e = Structure::exchanger((20, 20, 38, 60), 15.0, VIOLET, Side::Right);
+        let whole = EXCHANGER_CHARGE / DAMAGE_PER_ENERGY;
+        // Fed for ever, but a little less than it forgets.
+        for _ in 0..5000 {
+            e.absorb(energy(whole * (1.0 - EXCHANGER_MEMORY) * 0.9));
+            assert!(e.discharge().is_none());
+        }
+        assert!(e.charge() > 0.8);
+        // Left alone, it loses its charge.
+        for _ in 0..2000 {
+            e.absorb(Absorbed::default());
+        }
+        assert!(e.charge() < 0.01);
+        // Fed all it wants, it sends bursts end to end, never two at once.
+        let mut sent = Vec::new();
+        for t in 0..3000u64 {
+            e.absorb(energy(whole));
+            sent.extend(e.discharge().map(|burst| (t, burst.duration())));
+        }
+        assert!(sent.len() > 3);
+        for pair in sent.windows(2) {
+            let ((from, steps), (to, _)) = (pair[0], pair[1]);
+            assert!((to - from) * WAVE_STEPS_PER_TICK >= steps, "{pair:?}");
+        }
     }
 }

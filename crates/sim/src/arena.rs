@@ -5,9 +5,10 @@
 //!
 //! On the map: scenery and mirrors, which reflect; the rock around the
 //! adventure's path, which swallows most of the waves; breakable structures,
-//! which absorb the shots near their color and break (see `structure`);
-//! and, played in waves, enemies that head for the ship and ram it (see
-//! `enemies` and `waves`). Matching a structure's color is what breaks it.
+//! which absorb the shots near their color and break; exchangers, which
+//! reflect waves of one color in another (see `structure` for both); and,
+//! played in waves, enemies that head for the ship and ram it (see `enemies`
+//! and `waves`). Matching a structure's color is what breaks it.
 //!
 //! Shots are beams aimed by the player: low frequencies fan out wide (about
 //! 120° at the longest wavelength), high frequencies go nearly straight
@@ -25,7 +26,7 @@
 use std::collections::BTreeMap;
 
 use crate::map::{Map, MapError};
-use crate::structure::{self, Motion, Rect, Structure};
+use crate::structure::{self, Absorbed, Motion, Rect, Structure};
 use crate::tuning::{
     BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS, PLAYER_HULL, UNIT_INERTIA,
     UNIT_SPEED, WAVE_STEPS_PER_TICK,
@@ -46,6 +47,8 @@ pub const UNIT_RADIUS: f32 = 3.0;
 /// How far ahead of a unit's center its beams start, in cells: at the
 /// ship's nose.
 const MUZZLE: f32 = UNIT_RADIUS + 1.5;
+/// How far from a wall an exchanger's burst starts at least, in cells.
+const WALL_CLEARANCE: usize = 4;
 /// Step used to pull the muzzle back from a wall, in cells.
 const MUZZLE_STEP: f32 = 0.25;
 
@@ -71,6 +74,8 @@ pub struct Events {
     pub fired: Vec<Shot>,
     /// Structures that broke this tick, by index in `Arena::structures`.
     pub broken: Vec<usize>,
+    /// Exchangers that sent out a burst this tick, by index too.
+    pub exchanged: Vec<usize>,
     /// The player's ship was rammed this tick.
     pub hit: bool,
     /// A wave of enemies came this tick: its number.
@@ -347,6 +352,27 @@ impl Arena {
             .map_or((x, y), |r| (x + r * dx, y + r * dy))
     }
 
+    /// The burst exchanger `i` sends, its source brought back toward the
+    /// face if a wall stands before it: a slanted beam starts some way ahead,
+    /// and must not start behind a wall. `None` if something covers the face
+    /// itself (a structure passing by): the burst is lost.
+    fn before_walls(&self, i: usize, burst: Burst) -> Option<Burst> {
+        let (dx, dy) = structure::outward(self.structures[i].exchange()?.face);
+        // The cell `k` cells back from the source, toward the face.
+        let back = |k: usize| (burst.x as f32 + 0.5 - k as f32 * dx, burst.y as f32 + 0.5 - k as f32 * dy);
+        let own = |(x, y): (f32, f32)| {
+            let (x, y) = (x as usize, y as usize);
+            self.structures[i].covers_any((x, y, x + 1, y + 1))
+        };
+        let ahead = (0..).find(|&k| own(back(k)))?;
+        let open = (0..ahead).rev().take_while(|&k| self.is_open(back(k).0, back(k).1)).count();
+        // Against a wall, a source would be smothered: a little before it,
+        // its back line still clear of the exchanger itself.
+        let k = if open == ahead { 0 } else { ahead - open.checked_sub(WALL_CLEARANCE)?.max(2) };
+        let (x, y) = back(k);
+        Some(Burst { x: x as usize, y: y as usize, ..burst })
+    }
+
     /// Whether a point (map cells) is on the map and not in a wall.
     fn is_open(&self, x: f32, y: f32) -> bool {
         x >= 0.0 && y >= 0.0 && x < self.width as f32 && y < self.height as f32 && !self.is_wall(x as usize, y as usize)
@@ -414,17 +440,23 @@ impl Arena {
         }
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
         // structure absorbs over them adds up.
-        let mut absorbed = vec![0.0; self.structures.len()];
+        let mut absorbed = vec![Absorbed::default(); self.structures.len()];
         for _ in 0..WAVE_STEPS_PER_TICK {
             for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
-                *total += step;
+                total.energy += step.energy;
+                total.sideways += step.sideways;
             }
             self.medium.step();
         }
         self.tick += 1;
-        for (i, energy) in absorbed.into_iter().enumerate() {
-            if self.structures[i].absorb(energy) {
+        for (i, absorbed) in absorbed.into_iter().enumerate() {
+            if self.structures[i].absorb(absorbed) {
                 self.break_structure(i, &mut events);
+            }
+            let burst = self.structures[i].discharge();
+            if let Some(burst) = burst.and_then(|b| self.before_walls(i, b)) {
+                self.medium.emit(burst);
+                events.exchanged.push(i);
             }
         }
         events
@@ -491,7 +523,7 @@ impl Arena {
     /// each skin cell absorbing according to the wavelength passing there,
     /// and returns what each structure is about to absorb. Where skins
     /// overlap, a cell belongs to the structure that absorbs most there.
-    fn apply_skins(&mut self) -> Vec<f32> {
+    fn apply_skins(&mut self) -> Vec<Absorbed> {
         // Skins only lie on the map, never in the absorbing margin around
         // it: clearing their damping leaves the margin's alone.
         for (x, y) in std::mem::take(&mut self.skin_cells) {
@@ -503,7 +535,7 @@ impl Arena {
         // Only where waves are computed: elsewhere there is nothing to absorb.
         let area = self.medium.live();
         for (i, s) in self.structures.iter().enumerate() {
-            if !s.is_breakable() || s.is_broken() {
+            if !s.absorbs() {
                 continue;
             }
             for (x, y, share) in s.skin(area) {
@@ -518,10 +550,14 @@ impl Arena {
                 }
             }
         }
-        let mut absorbed = vec![0.0; self.structures.len()];
+        let mut absorbed = vec![Absorbed::default(); self.structures.len()];
         for ((x, y), (damping, i, wavelength)) in cells {
             let velocity = self.medium.velocity(x, y);
-            absorbed[i] += structure::absorbed(velocity, wavelength, damping);
+            absorbed[i].energy += structure::absorbed(velocity, wavelength, damping);
+            if let Some(e) = self.structures[i].exchange() {
+                let slope = self.medium.slope(x, y, e.along());
+                absorbed[i].sideways += structure::sideways(velocity, slope, wavelength, damping);
+            }
             self.medium.set_damping(x, y, damping);
             self.skin_cells.push((x, y));
         }
@@ -624,13 +660,15 @@ impl Default for Arena {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Shape;
     use crate::footprint::Footprint;
+    use crate::footprint::Side;
     use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
     use crate::path_gen;
     use crate::rng::Rng;
-    use crate::tuning::{SHOT_LEVELS, WAVE_PAUSE};
+    use crate::tuning::{SHOT_LEVELS, VIOLET, WAVE_PAUSE};
     use crate::waves::{self, EnemyKind};
-    use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
+    use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
     use medium::MARGIN;
 
     /// The version 1 map, as scenery: tests of movement and shots that do
@@ -1163,11 +1201,19 @@ mod tests {
         // elsewhere. Maps long on one axis, the adventure's rock that
         // absorbs, then a game in waves of enemies on a large map.
         let path = path_gen::generate(4, 3);
+        // Rows of exchangers, some of which the ship's fire sets off.
+        let exchangers = (0..30).map(|k| {
+            let (x, face) = (60 + 95 * k, if k % 2 == 0 { Side::Left } else { Side::Right });
+            Structure::exchanger((x, 40, x + 12, 180), SHOT_LEVELS[0], VIOLET, face)
+        });
+        let exchangers = Map { width: 3000, height: 220, start: (30.0, 110.0), structures: exchangers.collect() };
+        let mut exchanged = 0;
         let maps = [
             (scattered(1, (3000, 60)), 500),
             (scattered(2, (100, 2500)), 500),
             (path.map, 260),
             (Map::generate(3, (3, 3)), 260),
+            (exchangers, 300),
         ];
         for (n, (map, ticks)) in maps.iter().enumerate() {
             let mut part = Arena::from_map(map);
@@ -1197,8 +1243,11 @@ mod tests {
                         (whole.player.x, whole.player.y) = at;
                     }
                 }
-                let input = Input { move_dir: dir, fire: [t % 70 < 50, t % 50 < 30], aim: (dir.1, dir.0) };
-                assert_eq!(part.step(input), whole.step(input), "map {n}: different events at tick {t}");
+                let aim = if n == 4 { (dir.0, 0.0) } else { (dir.1, dir.0) };
+                let input = Input { move_dir: dir, fire: [t % 70 < 50, t % 50 < 30], aim };
+                let events = part.step(input);
+                assert_eq!(events, whole.step(input), "map {n}: different events at tick {t}");
+                exchanged += events.exchanged.len();
                 moves += (part.medium.kept() != kept) as usize;
                 kept = part.medium.kept();
                 if t % 20 != 19 {
@@ -1215,6 +1264,7 @@ mod tests {
             let damage = |a: &Arena| a.structures().iter().map(|s| s.damage()).collect::<Vec<_>>();
             assert_eq!(damage(&part), damage(&whole));
         }
+        assert!(exchanged > 0, "no exchanger was set off");
     }
 
     #[test]
@@ -1770,7 +1820,9 @@ mod tests {
         // The shot as received in front of the middle structure, compared
         // with the same shot on open ground (a field so large that its own
         // edges are out of reach during the test).
-        for (wavelength, max_echo) in [(16.0, 0.06), (48.0, 0.15), (MAX_SHOT_WAVELENGTH, 0.15)] {
+        for (wavelength, max_echo) in
+            [(16.0, 0.06), (48.0, 0.15), (MAX_SHOT_WAVELENGTH, 0.15), (LONGEST_WAVELENGTH, 0.2)]
+        {
             // The arena's field without structures: its edges only.
             let mut map = Arena::with_layout(V1_START, &[]).medium.into_field();
             let (src, probe) = ((48 + MARGIN, 100 + MARGIN), (255 + MARGIN, 100 + MARGIN));
@@ -1797,5 +1849,174 @@ mod tests {
             peak = peak.max(a.value(255, 100).abs());
         }
         assert!(peak > 0.05, "peak {peak}");
+    }
+
+    /// The bursts an exchanger 100 cells right of the ship sends in 5
+    /// seconds of fire, turning `input` into violet on its side `face`.
+    fn exchanges(input: f32, face: Side, fire: [bool; 2]) -> usize {
+        let exchanger = Structure::exchanger((192, 130, 210, 170), input, VIOLET, face);
+        let mut a = Arena::with_layout((92.0, 150.0), &[exchanger]);
+        let input = Input { fire, aim: (1.0, 0.0), ..Input::default() };
+        (0..900).map(|_| a.step(input).exchanged.len()).sum()
+    }
+
+    #[test]
+    fn an_exchanger_answers_to_its_color() {
+        // Each color's exchanger, and the bursts it sends when fired at with
+        // the left cannon, both, the right one: at least and at most. Both
+        // cannons hold blue too, so they set blue off as well as the left
+        // cannon alone.
+        let fires = [[true, false], [true, true], [false, true]];
+        let expected = [[(3, 9), (3, 9), (0, 0)], [(0, 0), (3, 9), (0, 0)], [(0, 0), (0, 1), (3, 9)]];
+        for (&input, expected) in SHOT_LEVELS.iter().zip(expected) {
+            for (fire, (least, most)) in fires.into_iter().zip(expected) {
+                let sent = exchanges(input, Side::Left, fire);
+                assert!((least..=most).contains(&sent), "λ {input}, fired {fire:?}: {sent} bursts");
+            }
+        }
+    }
+
+    #[test]
+    fn both_cannons_are_no_way_to_break_red() {
+        // Matching the color pays: at the same block, both cannons take more
+        // than twice as long as the red one alone. (A change in how colors
+        // are read once made them nearly as good, unnoticed.)
+        let time = |fire: [bool; 2]| {
+            let red = Structure::breakable((190, 128, 208, 173), SHOT_LEVELS[2]);
+            let mut a = Arena::with_layout((100.0, 150.0), &[red]);
+            let input = Input { fire, aim: (1.0, 0.0), ..Input::default() };
+            (0..4000).find(|_| !a.step(input).broken.is_empty()).expect("it breaks in the end")
+        };
+        let (red, both) = (time([false, true]), time([true, true]));
+        assert!(both > 2 * red, "red alone {red} ticks, both {both}");
+    }
+
+    #[test]
+    fn an_exchanger_works_on_its_face_only() {
+        for face in [Side::Right, Side::Top, Side::Bottom] {
+            assert_eq!(exchanges(SHOT_LEVELS[0], face, [true, false]), 0, "{face:?}");
+        }
+    }
+
+    #[test]
+    fn an_exchanger_reflects_like_a_mirror() {
+        // Blue fired at each face from 30° on one side of its normal, then on
+        // the other, then straight at it: the green that comes back is
+        // strongest on the other side, at the same angle.
+        for (face, out) in [
+            (Side::Right, (1.0f32, 0.0f32)),
+            (Side::Left, (-1.0, 0.0)),
+            (Side::Bottom, (0.0, 1.0)),
+            (Side::Top, (0.0, -1.0)),
+        ] {
+            let across = (-out.1, out.0);
+            // A point 160 cells from the face's middle, `deg` off its normal.
+            let at = |deg: f32| {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                (300.0 + 160.0 * (cos * out.0 + sin * across.0), 300.0 + 160.0 * (cos * out.1 + sin * across.1))
+            };
+            let half = |v: f32| if v == 0.0 { 40.0 } else { 9.0 };
+            let (cx, cy) = (300.0 - 9.0 * out.0, 300.0 - 9.0 * out.1);
+            let (w, h) = (half(out.0), half(out.1));
+            let rect = ((cx - w) as usize, (cy - h) as usize, (cx + w) as usize, (cy + h) as usize);
+            for from in [30.0f32, -30.0, 0.0] {
+                let exchanger = Structure::exchanger(rect, SHOT_LEVELS[0], SHOT_LEVELS[1], face);
+                let map = Map { width: 600, height: 600, start: at(from), structures: vec![exchanger] };
+                let mut a = Arena::from_map(&map);
+                let aim = (300.0 - at(from).0, 300.0 - at(from).1);
+                let probes: Vec<f32> = (-6..=6).map(|k| k as f32 * 10.0).collect();
+                let mut energy = vec![0.0; probes.len()];
+                let mut sent = false;
+                for _ in 0..500 {
+                    let input = Input { fire: [!sent, false], aim, ..Input::default() };
+                    if !a.step(input).exchanged.is_empty() {
+                        sent = true;
+                        // The aim itself, off the normal.
+                        let green = a.field().bursts().find(|b| (b.wavelength() - SHOT_LEVELS[1]).abs() < 0.1);
+                        let Some(Shape::Beam { aim: (ax, ay), .. }) = green.map(|b| b.shape) else { panic!("no beam") };
+                        let angle = (ax * across.0 + ay * across.1).atan2(ax * out.0 + ay * out.1).to_degrees();
+                        assert!((angle + from).abs() < 4.0, "{face:?}: from {from}° aimed at {angle}°");
+                    }
+                    for (e, &deg) in energy.iter_mut().zip(&probes) {
+                        let (x, y) = at(deg);
+                        let green = a.local_wavelength(x as usize, y as usize).is_some_and(|w| (w - 36.0).abs() < 5.0);
+                        *e += if green { a.value(x as usize, y as usize).powi(2) } else { 0.0 };
+                    }
+                }
+                assert!(sent, "{face:?} from {from}°: no burst");
+                let strongest = energy.iter().cloned().fold(0.0, f32::max);
+                let to = probes[energy.iter().position(|&e| e == strongest).unwrap()];
+                assert!((to + from).abs() <= 10.0, "{face:?}: from {from}° to {to}°");
+            }
+        }
+    }
+
+    #[test]
+    fn an_exchanger_must_be_hit_from_the_right_direction() {
+        // The user's rule. A violet block right of the face's normal: fired
+        // from the left, it breaks; from the right, it hardly suffers.
+        let damage = |x: f32| {
+            let map = Map::one_screen(
+                (x, 200.0),
+                vec![
+                    Structure::exchanger((200, 30, 280, 48), SHOT_LEVELS[0], VIOLET, Side::Bottom),
+                    Structure::breakable((370, 165, 388, 205), VIOLET),
+                ],
+            );
+            map.check().unwrap();
+            let mut a = Arena::from_map(&map);
+            let input = Input { fire: [true, false], aim: (240.0 - x, -152.0), ..Input::default() };
+            (0..2700).for_each(|_| drop(a.step(input)));
+            a.structures()[1].damage()
+        };
+        let (left, right) = (damage(130.0), damage(350.0));
+        assert!(left == 1.0 && right < 0.3, "from the left {left}, from the right {right}");
+    }
+
+    #[test]
+    fn an_exchanger_sends_nothing_through_a_wall() {
+        // A corridor along a wide face, the ship far to one side: the beam is
+        // as slanted as can be, and starts far ahead.
+        for depth in [30, 45, 60] {
+            let far_wall = 60 + depth;
+            let map = Map {
+                width: 700,
+                height: 300,
+                start: (270.0, 60.0 + depth as f32 / 2.0),
+                structures: vec![
+                    Structure::exchanger((302, 42, 398, 60), SHOT_LEVELS[0], VIOLET, Side::Bottom),
+                    Structure::scenery((0, far_wall, 700, far_wall + 6)),
+                ],
+            };
+            map.check().unwrap();
+            let mut a = Arena::from_map(&map);
+            let input = Input { fire: [true, false], aim: (80.0, -(depth as f32) / 2.0), ..Input::default() };
+            let (mut sent, mut inside, mut beyond) = (0, 0.0f32, 0.0f32);
+            for _ in 0..600 {
+                sent += a.step(input).exchanged.len();
+                for x in (100..600).step_by(10) {
+                    inside = inside.max(a.value(x, 60 + depth / 2).abs());
+                    beyond = beyond.max(a.value(x, far_wall + 20).abs());
+                }
+            }
+            assert!(sent > 0 && inside > 0.1, "{depth} deep: {sent} bursts, {inside} in the corridor");
+            // (A trace goes round the wall by the margin around the map.)
+            assert!(beyond < 0.02, "{depth} deep: {beyond} past the wall");
+        }
+    }
+
+    #[test]
+    fn the_cannons_cannot_imitate_violet() {
+        // Not even together, their overlaps reading as the colors in
+        // between: 5 seconds of any fire leave a violet block unharmed.
+        for fire in [[true, false], [false, true], [true, true]] {
+            let target = Structure::breakable((180, 130, 198, 170), VIOLET);
+            let mut a = Arena::with_layout((92.0, 150.0), &[target]);
+            for _ in 0..900 {
+                a.step(Input { fire, aim: (1.0, 0.0), ..Input::default() });
+            }
+            let damage = a.structures()[0].damage();
+            assert!(damage < 0.01, "fired {fire:?}: {damage}");
+        }
     }
 }
