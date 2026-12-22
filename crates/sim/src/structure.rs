@@ -454,7 +454,9 @@ impl Structure {
             return false;
         }
         let (ox, oy) = other.at;
-        self.cells_at(at).any(|(x, y)| other.shape.covers(x as i64 - ox as i64, y as i64 - oy as i64))
+        // Only where the boxes meet: a corridor's walls are large.
+        self.spans_at(at, other.bounds())
+            .any(|(y, x0, x1)| (x0..x1).any(|x| other.shape.covers(x as i64 - ox as i64, y as i64 - oy as i64)))
     }
 
     /// Whether it shares a cell with `other`.
@@ -464,10 +466,27 @@ impl Structure {
 
     /// Whether, with its box at `at`, it would cover a cell of `rect`.
     pub(crate) fn covers_any_at(&self, at: (usize, usize), rect: Rect) -> bool {
-        let (x0, y0, x1, y1) = rect;
-        let (w, h) = self.shape.size();
-        rects_overlap((at.0, at.1, at.0 + w, at.1 + h), rect)
-            && self.cells_at(at).any(|(x, y)| (x0..x1).contains(&x) && (y0..y1).contains(&y))
+        self.spans_at(at, rect).next().is_some()
+    }
+
+    /// The map cells of `rect` it covers now, as runs along rows: (row,
+    /// left, right), right exclusive. Costs what falls in `rect`, not the
+    /// structure's size.
+    pub fn spans_in(&self, rect: Rect) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
+        self.spans_at(self.at, rect)
+    }
+
+    /// `spans_in`, with its box at `at`.
+    fn spans_at(&self, at: (usize, usize), rect: Rect) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
+        let (left, top, right, bottom) = rect;
+        // Runs are sorted by row.
+        let spans = self.shape.spans();
+        let from = spans.partition_point(|&(y, _, _)| y + at.1 < top);
+        let to = spans.partition_point(|&(y, _, _)| y + at.1 < bottom).max(from);
+        spans[from..to].iter().filter_map(move |&(y, x0, x1)| {
+            let (x0, x1) = ((x0 + at.0).max(left), (x1 + at.0).min(right));
+            (x0 < x1).then_some((y + at.1, x0, x1))
+        })
     }
 
     /// Whether it covers a cell of `rect`.
@@ -636,6 +655,33 @@ pub(crate) fn absorbed(velocity: f32, wavelength: f32, damping: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rng::Rng;
+
+    #[test]
+    fn what_falls_in_a_rectangle_is_found_without_walking_every_cell() {
+        // Against a plain walk over every cell, on ragged shapes, some with
+        // whole rows empty.
+        let mut rng = Rng::new(99);
+        let ragged = |rng: &mut Rng| {
+            let (w, h, gap) = (rng.range(1, 14), rng.range(1, 14), rng.below(14));
+            let mut cells = vec![(rng.below(w), rng.below(h))];
+            cells.extend((0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|c| c.1 != gap && rng.chance(0.45)));
+            let (shape, _) = Footprint::from_cells(cells).unwrap();
+            Structure::scenery_shaped((rng.below(20), rng.below(20)), shape)
+        };
+        for _ in 0..3000 {
+            let (a, b) = (ragged(&mut rng), ragged(&mut rng));
+            let (x0, y0) = (rng.below(36), rng.below(36));
+            let rect = (x0, y0, x0 + rng.below(16), y0 + rng.below(16));
+            let found: Vec<_> = a.spans_in(rect).flat_map(|(y, x0, x1)| (x0..x1).map(move |x| (x, y))).collect();
+            let inside = |&(x, y): &(usize, usize)| (rect.0..rect.2).contains(&x) && (rect.1..rect.3).contains(&y);
+            assert_eq!(found, a.cells().filter(inside).collect::<Vec<_>>(), "{rect:?}");
+            assert_eq!(a.covers_any(rect), !found.is_empty());
+            let at = (rng.below(30), rng.below(30));
+            let shared = a.cells_at(at).any(|c| b.cells().any(|d| c == d));
+            assert_eq!(a.overlaps_at(at, &b), shared);
+        }
+    }
 
     #[test]
     fn absorbs_its_own_color_best() {

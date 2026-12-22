@@ -4,7 +4,7 @@
 //! sends out a wave all around. The enemies themselves are structures (see
 //! `Structure::as_enemy`); what each wave brings is in `waves`.
 
-use super::{Arena, Events, MARGIN};
+use super::{Arena, Events};
 use crate::Burst;
 use crate::structure::Structure;
 use crate::tuning::{DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, SHIELD_MOVING, SHIELD_RESTING};
@@ -40,9 +40,9 @@ impl Arena {
         if let (true, Some(color)) = (s.is_enemy(), s.color()) {
             let (cx, cy) = s.center();
             let (x, y) = ((cx as usize).min(self.width - 1), (cy as usize).min(self.height - 1));
-            let burst = Burst::point(x + MARGIN, y + MARGIN, color);
+            let burst = Burst::point(x, y, color);
             let amplitude = DEATH_BURST_AMPLITUDE * shot_strength(color);
-            self.emit(Burst { amplitude, cycles: DEATH_BURST_CYCLES, ..burst });
+            self.medium.emit(Burst { amplitude, cycles: DEATH_BURST_CYCLES, ..burst });
         }
     }
 

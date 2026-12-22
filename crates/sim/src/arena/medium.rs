@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The waves of the arena, in map cells: the field and its spectrum, always
+//! changed together so that colors stay exact.
+//!
+//! Waves only live around the player's view (see `follow`), and only that
+//! part of the map is kept in memory, plus some slack to move in: neither
+//! the cost of a tick nor the memory depend on the map's size. When the
+//! view leaves the part kept, the part moves: what it still covers is
+//! carried over, and the arena puts the walls back (see `follow`).
+//!
+//! The map is surrounded by a hidden absorbing margin of `MARGIN` cells.
+//! "Full" cells count from the margin's corner, as if the whole map were
+//! kept; the part kept starts at full cell `origin`.
+
+use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
+use crate::spectrum::Spectrum;
+use crate::structure::{Rect, Structure};
+use crate::tuning::{WAVE_REACH, WAVE_REACH_DAMPING};
+use crate::wave::Window;
+use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
+use crate::{Burst, WaveField};
+
+/// Hidden absorbing layer around the map, in cells. Thick and gentle so even
+/// the longest wavelength leaves with little echo (about 10% at λ = 72).
+pub(super) const MARGIN: usize = 72;
+const MARGIN_DAMPING: f32 = 0.04;
+
+// Where the part kept reaches into the margin but not to its outer edge,
+// the margin's own damping is left out (see `relocate`): the ramp around
+// the view must be the stronger one there, or the waves would depend on
+// what is kept.
+const _: () = assert!(WAVE_REACH_DAMPING >= MARGIN_DAMPING);
+const _: () = assert!(WAVE_REACH * SCREEN_WIDTH as f32 >= MARGIN as f32);
+const _: () = assert!(WAVE_REACH * SCREEN_HEIGHT as f32 >= MARGIN as f32);
+
+/// How much more than the waves need is kept on each axis, in cells: the
+/// part kept moves once in about that many cells of flight.
+const SLACK: usize = 128;
+/// Cells between the waves and the edge of the part kept, where that edge
+/// is not the map's own: the field's border must not see them.
+const CLEARANCE: usize = 2;
+
+pub(super) struct Medium {
+    field: WaveField,
+    spectrum: Spectrum,
+    /// Size of the map, in cells.
+    map: (usize, usize),
+    /// Where the part kept starts, in full cells.
+    origin: (usize, usize),
+    /// Where waves live, in full cells; `None`: everywhere.
+    window: Option<Window>,
+}
+
+/// Thickness of the ramp past the view's edges where waves fade out.
+fn ramps() -> (usize, usize) {
+    let reach = |screen: usize| (WAVE_REACH * screen as f32).round() as usize;
+    (reach(SCREEN_WIDTH), reach(SCREEN_HEIGHT))
+}
+
+impl Medium {
+    /// Still waves on a `map`-sized map, around the view of `focus`.
+    pub(super) fn new(map: (usize, usize), focus: (f32, f32)) -> Self {
+        let (rx, ry) = ramps();
+        Self::keeping(map, focus, (SCREEN_WIDTH + 2 * rx + SLACK, SCREEN_HEIGHT + 2 * ry + SLACK))
+    }
+
+    /// The same, keeping up to `kept` cells in memory (tests: the whole
+    /// map).
+    pub(super) fn keeping(map: (usize, usize), focus: (f32, f32), kept: (usize, usize)) -> Self {
+        let full = (map.0 + 2 * MARGIN, map.1 + 2 * MARGIN);
+        let mut field = WaveField::new(full.0.min(kept.0), full.1.min(kept.1));
+        field.set_absorbing_edges(true);
+        field.set_sponge(MARGIN, MARGIN_DAMPING);
+        let spectrum = Spectrum::new(&field, (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH));
+        let mut medium = Self { field, spectrum, map, origin: (0, 0), window: None };
+        medium.relocate((0, 0), None);
+        // Nothing is on the map yet: no walls to put back.
+        let _ = medium.follow(focus);
+        medium
+    }
+
+    /// Size of the map and its margin, in cells.
+    fn full(&self) -> (usize, usize) {
+        (self.map.0 + 2 * MARGIN, self.map.1 + 2 * MARGIN)
+    }
+
+    /// The kept field's cell for a map cell, if it is kept.
+    fn cell(&self, x: usize, y: usize) -> Option<(usize, usize)> {
+        let (x, y) = ((x + MARGIN).checked_sub(self.origin.0)?, (y + MARGIN).checked_sub(self.origin.1)?);
+        (x < self.field.width() && y < self.field.height()).then_some((x, y))
+    }
+
+    /// The map cells kept (left, top, right, bottom, exclusive).
+    pub(super) fn kept(&self) -> Rect {
+        let clip = |full: usize, map: usize| full.saturating_sub(MARGIN).min(map);
+        let (ox, oy) = self.origin;
+        let (right, bottom) = (ox + self.field.width(), oy + self.field.height());
+        (clip(ox, self.map.0), clip(oy, self.map.1), clip(right, self.map.0), clip(bottom, self.map.1))
+    }
+
+    /// The map cells where waves can be (left, top, right, bottom,
+    /// exclusive).
+    pub(super) fn live(&self) -> Rect {
+        let (x0, y0, x1, y1) = self.field.live_cells();
+        let (ox, oy) = self.origin;
+        let clip = |v: usize, o: usize, map: usize| (v + o).saturating_sub(MARGIN).min(map);
+        (clip(x0, ox, self.map.0), clip(y0, oy, self.map.1), clip(x1, ox, self.map.0), clip(y1, oy, self.map.1))
+    }
+
+    pub(super) fn field(&self) -> &WaveField {
+        &self.field
+    }
+
+    /// The field on its own, to drive by hand.
+    #[cfg(test)]
+    pub(super) fn into_field(self) -> WaveField {
+        self.field
+    }
+
+    /// Wave value at a map cell; 0 where no wave can be.
+    pub(super) fn value(&self, x: usize, y: usize) -> f32 {
+        self.cell(x, y).map_or(0.0, |(x, y)| self.field.values()[y * self.field.width() + x])
+    }
+
+    /// How fast a map cell moves.
+    pub(super) fn velocity(&self, x: usize, y: usize) -> f32 {
+        self.cell(x, y).map_or(0.0, |(x, y)| self.field.velocity(x, y))
+    }
+
+    /// Wavelength of the waves at a map cell (see `Spectrum`).
+    pub(super) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
+        self.cell(x, y).and_then(|(x, y)| self.spectrum.wavelength(x, y))
+    }
+
+    /// Whether a map cell is a wall, or `None` if it is not kept.
+    pub(super) fn wall(&self, x: usize, y: usize) -> Option<bool> {
+        self.cell(x, y).map(|(x, y)| self.field.is_wall(x, y))
+    }
+
+    /// Makes what is kept of a structure's cells walls, or frees it.
+    pub(super) fn set_walls(&mut self, structure: &Structure, wall: bool) {
+        for (y, x0, x1) in structure.spans_in(self.kept()) {
+            let (y, x0) = (y + MARGIN - self.origin.1, x0 + MARGIN - self.origin.0);
+            let xs = (x0, x1 + MARGIN - self.origin.0);
+            self.field.set_wall_row(y, xs, wall);
+            self.spectrum.set_wall_row(y, xs, wall);
+        }
+    }
+
+    /// Sets a map cell's damping, if it is kept.
+    pub(super) fn set_damping(&mut self, x: usize, y: usize, damping: f32) {
+        if let Some((x, y)) = self.cell(x, y) {
+            self.field.set_damping(x, y, damping);
+            self.spectrum.set_damping(x, y, damping);
+        }
+    }
+
+    /// Fires a burst whose source is at a map cell. The only way waves
+    /// enter the game. Fired where no wave can be, it is lost.
+    pub(super) fn emit(&mut self, burst: Burst) {
+        let (x0, y0, x1, y1) = self.live();
+        if !(x0..x1).contains(&burst.x) || !(y0..y1).contains(&burst.y) {
+            return;
+        }
+        if let Some((x, y)) = self.cell(burst.x, burst.y) {
+            self.field.fire(Burst { x, y, ..burst });
+            self.spectrum.fire(Burst { x, y, ..burst });
+        }
+    }
+
+    /// Advances the waves by one solver step.
+    pub(super) fn step(&mut self) {
+        self.field.step();
+        self.spectrum.step(&self.field);
+    }
+
+    /// Keeps the waves around the view of `focus` (see `map::view` and
+    /// `WAVE_REACH`): undamped in the view, fading out in a ramp past its
+    /// edges, not computed beyond. On a map no larger than the view, waves
+    /// live everywhere. True if the part kept moved: its walls are then all
+    /// gone, and so is any damping but the margin's; the caller puts them
+    /// back.
+    #[must_use]
+    pub(super) fn follow(&mut self, focus: (f32, f32)) -> bool {
+        let ((vx, vy), (vw, vh)) = view(self.map, focus);
+        let (ramp_x, ramp_y) = ramps();
+        // A side where the view reaches the map's edge gets no ramp: the
+        // map's margin absorbs there.
+        let full = self.full();
+        let (left, ramp_left) = if vx == 0 { (0, 0) } else { (vx + MARGIN, ramp_x) };
+        let (top, ramp_top) = if vy == 0 { (0, 0) } else { (vy + MARGIN, ramp_y) };
+        let (right, ramp_right) = if vx + vw == self.map.0 { (full.0, 0) } else { (vx + vw + MARGIN, ramp_x) };
+        let (bottom, ramp_bottom) = if vy + vh == self.map.1 { (full.1, 0) } else { (vy + vh + MARGIN, ramp_y) };
+        let ramp = [ramp_left, ramp_top, ramp_right, ramp_bottom];
+        let window = (ramp != [0; 4]).then_some(Window {
+            inner: (left, top, right, bottom),
+            ramp,
+            edge_damping: WAVE_REACH_DAMPING,
+        });
+        if window == self.window {
+            return false;
+        }
+        self.window = window;
+        // What the waves need on each axis, ramps included (full cells).
+        let need_x = (left.saturating_sub(ramp_left), (right + ramp_right).min(full.0));
+        let need_y = (top.saturating_sub(ramp_top), (bottom + ramp_bottom).min(full.1));
+        let origin = (
+            keep_around(self.origin.0, need_x, self.field.width(), full.0),
+            keep_around(self.origin.1, need_y, self.field.height(), full.1),
+        );
+        // The window, in the kept field's cells.
+        let (ox, oy) = origin;
+        let local = window.map(|w| Window { inner: (left - ox, top - oy, right - ox, bottom - oy), ..w });
+        if origin == self.origin {
+            self.field.set_window(local);
+            self.spectrum.set_window(local);
+            return false;
+        }
+        self.relocate(origin, local);
+        true
+    }
+
+    /// Moves the part kept to `origin`, waves living in `window` (in the
+    /// moved field's cells) from now on.
+    fn relocate(&mut self, origin: (usize, usize), window: Option<Window>) {
+        let by = (origin.0 as i64 - self.origin.0 as i64, origin.1 as i64 - self.origin.1 as i64);
+        let full = self.full();
+        // Which edges of the part kept are the margin's own.
+        let edges = [
+            origin.0 == 0,
+            origin.1 == 0,
+            origin.0 + self.field.width() == full.0,
+            origin.1 + self.field.height() == full.1,
+        ];
+        self.origin = origin;
+        self.field.relocate(by, edges, window);
+        self.spectrum.relocate(by, edges, window);
+    }
+}
+
+/// Where the part kept (`kept` cells of `full`) should start on one axis
+/// for the waves to have cells `need` (from, to): where it is if they fit,
+/// else moved so that most of the slack is ahead of the move.
+fn keep_around(origin: usize, need: (usize, usize), kept: usize, full: usize) -> usize {
+    let (from, to) = need;
+    let fits_before = origin == 0 || from >= origin + CLEARANCE;
+    let fits_after = origin + kept == full || to + CLEARANCE <= origin + kept;
+    if fits_before && fits_after {
+        return origin;
+    }
+    let slack = kept.saturating_sub(to - from + 2 * CLEARANCE);
+    let behind = if fits_before { slack / 4 } else { slack - slack / 4 };
+    from.saturating_sub(CLEARANCE + behind).min(full - kept)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_part_kept_always_holds_the_waves() {
+        // The need slides along the whole axis and back, then jumps.
+        let (kept, full, len) = (1000, 5000, 880);
+        let mut origin = 0;
+        let mut moves = 0;
+        let path = (0..=full - len).chain((0..=full - len).rev()).chain([4000, 10, 2500]);
+        for from in path {
+            let to = from + len;
+            let next = keep_around(origin, (from, to), kept, full);
+            moves += (next != origin) as usize;
+            origin = next;
+            assert!(origin + kept <= full);
+            assert!(origin == 0 || origin + CLEARANCE <= from, "{from}: starts at {origin}");
+            assert!(origin + kept == full || to + CLEARANCE <= origin + kept, "{to}: starts at {origin}");
+        }
+        assert!(moves < 120, "moved {moves} times over 8000 cells");
+    }
+
+    #[test]
+    fn memory_does_not_grow_with_the_map() {
+        let cells = |screens: usize| {
+            let map = (screens * SCREEN_WIDTH, screens * SCREEN_HEIGHT);
+            let m = Medium::new(map, (map.0 as f32 / 2.0, map.1 as f32 / 2.0));
+            m.field.width() * m.field.height()
+        };
+        assert_eq!(cells(4), cells(20));
+        assert!(cells(1) < cells(4), "a small map keeps no more than itself");
+    }
+}

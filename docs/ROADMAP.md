@@ -80,13 +80,13 @@ change color); a single place where waves are emitted.
   in a ramp past its edges, so they never travel much more than two
   screens across; cells beyond are not computed, so the cost does not
   grow with the map. A structure far off is only hit once you get closer.
-- The wave solver runs on several threads: 4 by default, or the number
-  given by the GAME_THREADS environment variable. Results are the same
-  whatever the number of threads. With the window, a tick of the game map
-  costs about 0.2 ms on 4 threads (0.4 ms on one), about 4% of the time
-  available at 180 ticks a second, and no more on a map of 8 by 8 screens.
-  Memory still grows with the map (about 140 MB for 8 by 8 screens); very
-  large maps would need a field split into tiles.
+- The wave solver runs on several threads: 8 by default (4 at first), at
+  most one per core, or the number given by the GAME_THREADS environment
+  variable. Results are the same whatever the number of threads. With the
+  window, a tick of the game map costs about 0.2 ms on 4 threads (0.4 ms on
+  one), about 4% of the time available at 180 ticks a second, and no more on
+  a map of 8 by 8 screens. Memory grew with the map, until the dynamic map
+  (see "Adventure mode").
 - Maps are checked: an invalid one is refused with a readable error
   (`Map::check`), ready for hand-drawn or generated maps.
 
@@ -307,11 +307,7 @@ tuning. All values are in `tuning.rs`.
 - Cost: about 1.4 ms a tick on 4 threads, 1.1 on 8 (with peaks at 2.4 to
   4.4 ms when the enemies' way is worked out again), out of 5.6 ms. The
   solver now uses up to 8 threads (no more than the machine's cores).
-  The largest map is 6 by 6 screens (user's decision): the waves are
-  computed around the view only, but kept in memory over the whole map,
-  about 32 bytes a cell (90 MB for 4 by 4 screens, 190 MB for 6 by 6).
-  When larger maps are needed, the field will be kept around the view
-  only (dynamic), so that memory no longer grows with the map.
+  Maps were at most 6 by 6 screens (memory), until the dynamic map below.
 - Checked against the build before (same screen distances): one shot and
   held fire do the same damage within about 4% (shielded ships under red
   fire take 6 to 9% longer), death bursts and stress match; to do so the
@@ -320,6 +316,36 @@ tuning. All values are in `tuning.rs`.
   difference: one single volley of both cannons (green) does about half
   what it did; held fire, the normal way, is within 3%.
 - The game should play as before, finer: to check by playing.
+
+### Adventure mode (user's request, under way)
+
+The game as it was, waves of enemies on an open map, is the survival mode.
+The adventure mode is a path to follow, through maps drawn at random.
+What the user asked for:
+
+- a map is a path, more complicated as the levels go, with narrow passages;
+- a point where the player appears, and a boss at the end;
+- things to trigger with the right color;
+- exchangers: a surface that turns the wave it receives into another one,
+  which also opens the way to colors no cannon fires.
+
+The steps:
+
+1. **Dynamic map: done.** Only the waves around the view are kept in memory
+   (`arena/medium.rs`): the part kept moves with the ship, with some slack
+   so that it moves once in about a hundred cells. The waves are the same,
+   bit for bit, as with the whole map in memory (tested on a game in waves
+   flown across a map). Memory: 30 MB on a 4 by 4 map (92 before), 64 MB on
+   24 by 24, the new limit; the time per tick does not depend on the map
+   (about 1 ms on 8 threads, 6 to 7 ms at worst when the part kept moves). A
+   burst the view leaves behind is lost. What is far from the view receives
+   no wave: triggers and exchangers must be played with nearby. The enemies'
+   search for a way is bounded to the ship's surroundings too.
+2. Path maps: corridors, rooms and narrow passages, longer and more
+   winding with the level, always with a way through.
+3. Exchangers.
+4. Triggers and doors, by color.
+5. Start, checkpoints and the final boss; the choice of mode in the menu.
 
 ### V3: a squad on a larger map
 

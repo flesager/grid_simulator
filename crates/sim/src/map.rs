@@ -14,10 +14,11 @@ pub const SCREEN_WIDTH: usize = 480;
 pub const SCREEN_HEIGHT: usize = 300;
 /// Smallest map side, in cells.
 const MIN_SIDE: usize = 8;
-/// Largest map, in screens on each side: 6 by 6 screens (user's decision).
-/// The wave field covers the whole map in memory (about 190 MB at this
-/// size), even if waves only live around the view.
-pub const MAX_SCREENS: usize = 6;
+/// Largest map, in screens on each side. Waves are computed and kept in
+/// memory around the view only, so a large map costs little: the same time
+/// per tick as a small one, and about 64 MB in all at this size (more when
+/// it is mostly walls: a shape keeps a byte per cell of its box).
+pub const MAX_SCREENS: usize = 24;
 
 /// The view the player sees: one screen of a `map`-sized map (less if the
 /// map is smaller), centered on `focus` (map cells) as far as the map's

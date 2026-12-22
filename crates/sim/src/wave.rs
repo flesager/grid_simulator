@@ -137,6 +137,35 @@ pub(crate) fn left_behind(
     }
 }
 
+/// Moves the content of `cells` (`size` cells, all 0 outside rectangle
+/// `old`) as when what it shows moves `by` cells further (right, down):
+/// what falls in rectangle `new` is kept, the rest is 0. In place: no
+/// allocation, so that a move stays short. Rectangles are (left, top,
+/// right, bottom), exclusive.
+pub(crate) fn carry_over(
+    cells: &mut [f32],
+    size: (usize, usize),
+    by: (i64, i64),
+    old: (usize, usize, usize, usize),
+    new: (usize, usize, usize, usize),
+) {
+    let shared = |old: (usize, usize), new: (usize, usize), by: i64| {
+        let (lo, hi) = ((old.0 as i64 - by).max(new.0 as i64), (old.1 as i64 - by).min(new.1 as i64));
+        (lo as usize, hi.max(lo) as usize)
+    };
+    let (x0, x1) = shared((old.0, old.2), (new.0, new.2), by.0);
+    let (y0, y1) = shared((old.1, old.3), (new.1, new.3), by.1);
+    let mut move_row = |y: usize| {
+        let from = (y as i64 + by.1) as usize * size.0 + (x0 as i64 + by.0) as usize;
+        cells.copy_within(from..from + (x1 - x0), y * size.0 + x0);
+    };
+    if x1 > x0 {
+        // Each row before the one that overwrites it.
+        if by.1 >= 0 { (y0..y1).for_each(&mut move_row) } else { (y0..y1).rev().for_each(&mut move_row) }
+    }
+    left_behind(old, (x0, y0, x1, y1), |x, y| cells[y * size.0 + x] = 0.0);
+}
+
 pub struct WaveField {
     width: usize,
     height: usize,
@@ -157,6 +186,9 @@ pub struct WaveField {
     ramp_columns: Vec<f32>,
     ramp_rows: Vec<f32>,
     absorbing_edges: bool,
+    /// Which edges have an absorbing layer: left, top, right, bottom. All
+    /// do, unless the field is a part of a larger one (see `relocate`).
+    layers: [bool; 4],
     tick: u64,
 }
 
@@ -178,6 +210,7 @@ impl WaveField {
             ramp_columns: Vec::new(),
             ramp_rows: Vec::new(),
             absorbing_edges: true,
+            layers: [true; 4],
             tick: 0,
         };
         field.rebuild_damping();
@@ -255,14 +288,10 @@ impl WaveField {
     }
 
     /// Limits waves to a window (see `Window`), or lifts the limit. Cells
-    /// the window leaves are set to rest, so nothing lingers there.
+    /// the window leaves are set to rest, so nothing lingers there, and the
+    /// bursts under way there are dropped.
     pub(crate) fn set_window(&mut self, window: Option<Window>) {
-        let (w, h) = (self.width, self.height);
-        if let Some(win) = window {
-            let (x0, y0, x1, y1) = win.inner;
-            assert!(x0 < x1 && y0 < y1 && x1 <= w && y1 <= h, "window {:?} does not fit the field", win.inner);
-            assert!((0.0..=1.0).contains(&win.edge_damping), "edge damping {} must be 0 to 1", win.edge_damping);
-        }
+        let w = self.width;
         let old = self.live_cells();
         self.window = window;
         let new = self.live_cells();
@@ -271,12 +300,53 @@ impl WaveField {
             u[y * w + x] = 0.0;
             prev[y * w + x] = 0.0;
         });
-        if let Some(win) = window {
-            let [rl, rt, rr, rb] = win.ramp;
-            let (x0, y0, x1, y1) = win.inner;
-            self.ramp_columns = win.ramp_along(w, (x0, x1), (rl, rr));
-            self.ramp_rows = win.ramp_along(h, (y0, y1), (rt, rb));
-        }
+        self.build_ramps();
+        self.drop_bursts_left_behind((0, 0));
+    }
+
+    /// Checks the window and works out its ramps' damping.
+    fn build_ramps(&mut self) {
+        let Some(win) = self.window else { return };
+        let (w, h) = (self.width, self.height);
+        let (x0, y0, x1, y1) = win.inner;
+        assert!(x0 < x1 && y0 < y1 && x1 <= w && y1 <= h, "window {:?} does not fit the field", win.inner);
+        assert!((0.0..=1.0).contains(&win.edge_damping), "edge damping {} must be 0 to 1", win.edge_damping);
+        let [rl, rt, rr, rb] = win.ramp;
+        self.ramp_columns = win.ramp_along(w, (x0, x1), (rl, rr));
+        self.ramp_rows = win.ramp_along(h, (y0, y1), (rt, rb));
+    }
+
+    /// Makes this field show another part of a larger one, `by` cells
+    /// further (right, down): waves and bursts still in it are carried
+    /// over, the rest starts at rest. All walls go, and the damping too but
+    /// for the absorbing layer, on the edges in `layers` only (left, top,
+    /// right, bottom). Waves then live in `window`.
+    pub(crate) fn relocate(&mut self, by: (i64, i64), layers: [bool; 4], window: Option<Window>) {
+        let (old, size) = (self.live_cells(), (self.width, self.height));
+        self.window = window;
+        self.build_ramps();
+        let new = self.live_cells();
+        carry_over(&mut self.u, size, by, old, new);
+        carry_over(&mut self.prev, size, by, old, new);
+        self.wall.fill(false);
+        self.layers = layers;
+        self.rebuild_damping();
+        self.drop_bursts_left_behind(by);
+    }
+
+    /// Drops the bursts out of the live cells, once they are moved by `by`
+    /// (see `relocate`): otherwise one left behind would start again if the
+    /// window came back in time, and depend on what is kept in memory.
+    fn drop_bursts_left_behind(&mut self, by: (i64, i64)) {
+        let (x0, y0, x1, y1) = self.live_cells();
+        self.bursts.retain_mut(|(_, b)| {
+            let (x, y) = (b.x as i64 - by.0, b.y as i64 - by.1);
+            let live = (x0 as i64..x1 as i64).contains(&x) && (y0 as i64..y1 as i64).contains(&y);
+            if live {
+                (b.x, b.y) = (x as usize, y as usize);
+            }
+            live
+        });
     }
 
     /// Cells a step computes: the window's, or the whole interior (left,
@@ -327,6 +397,15 @@ impl WaveField {
         self.wall[i] = wall;
         self.u[i] = 0.0;
         self.prev[i] = 0.0;
+    }
+
+    /// `set_wall` for the cells `x0..x1` of row `y`.
+    pub(crate) fn set_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
+        assert!(x0 <= x1 && x1 <= self.width && y < self.height, "row {y}, {x0} to {x1}: out of bounds");
+        let cells = y * self.width + x0..y * self.width + x1;
+        self.wall[cells.clone()].fill(wall);
+        self.u[cells.clone()].fill(0.0);
+        self.prev[cells].fill(0.0);
     }
 
     /// Adds a Gaussian bump at rest (zero initial velocity), which splits
@@ -490,20 +569,33 @@ impl WaveField {
         }
     }
 
+    /// Back to the absorbing layer alone, on the edges that have one.
     fn rebuild_damping(&mut self) {
-        let (w, h) = (self.width, self.height);
-        for y in 0..h {
-            for x in 0..w {
-                let edge_dist = x.min(y).min(w - 1 - x).min(h - 1 - y);
-                let width = self.sponge_width;
-                self.damping[y * w + x] = if self.absorbing_edges && edge_dist < width {
+        self.damping.fill(0.0);
+        if !self.absorbing_edges {
+            return;
+        }
+        let (w, h, width) = (self.width, self.height, self.sponge_width);
+        // Distance to the nearest edge that has a layer, along one axis.
+        let distance = |v: usize, len: usize, (before, after): (bool, bool)| {
+            let low = if before { v } else { usize::MAX };
+            low.min(if after { len - 1 - v } else { usize::MAX })
+        };
+        let [left, top, right, bottom] = self.layers;
+        let columns: Vec<usize> = (0..w).map(|x| distance(x, w, (left, right))).collect();
+        for (y, row) in self.damping.chunks_mut(w).enumerate() {
+            let from_rows = distance(y, h, (top, bottom));
+            // A row out of reach of the top and bottom layers only has the
+            // left and right ones.
+            let reach = if from_rows < width { w } else { width.min(w) };
+            for x in (0..reach).chain(w - reach..w) {
+                let edge_dist = columns[x].min(from_rows);
+                if edge_dist < width {
                     // Quadratic ramp: gentle at the inner side so waves
                     // enter the sponge without reflecting off it.
                     let t = (width - edge_dist) as f32 / width as f32;
-                    self.sponge_damping * t * t
-                } else {
-                    0.0
-                };
+                    row[x] = self.sponge_damping * t * t;
+                }
             }
         }
     }

@@ -14,34 +14,31 @@
 //!
 //! The visible map is surrounded by a hidden absorbing margin: waves leave
 //! the map as if it were open ground, and the whole map is playable.
-//! Positions are in map cells; the field is larger by `MARGIN` on each side.
+//! Positions are in map cells.
 //!
 //! On a map larger than the screen, waves live only in a window around the
-//! player's view, and fade out past it (see `follow_player`): the cost of a
-//! tick depends on the screen, not on the map.
+//! player's view, and fade out past it; only that part of the map's waves is
+//! kept in memory (see `medium`): the cost of a tick depends on the screen,
+//! not on the map.
 
 use std::collections::BTreeMap;
 
-use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, view};
+use crate::map::{Map, MapError};
 use crate::structure::{self, Motion, Rect, Structure};
 use crate::tuning::{
     BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS, PLAYER_HULL, UNIT_INERTIA,
-    UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING, WAVE_STEPS_PER_TICK,
+    UNIT_SPEED, WAVE_STEPS_PER_TICK,
 };
-use crate::wave::Window;
 use crate::waves::Waves;
 
 mod enemies;
 mod flow;
+mod medium;
 
-use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH, beam_aperture, shot_strength, shot_wavelength};
-use crate::{Burst, MIN_PERIOD, SPEED, Spectrum, WaveField};
+use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
+use crate::{Burst, MIN_PERIOD, SPEED, WaveField};
 use flow::FlowField;
-
-/// Hidden absorbing layer around the map, in cells. Thick and gentle so even
-/// the longest wavelength leaves with little echo (about 10% at λ = 72).
-pub(crate) const MARGIN: usize = 72;
-const MARGIN_DAMPING: f32 = 0.04;
+use medium::Medium;
 
 /// Half-size of a unit's body, in cells: walls keep it at that distance.
 pub const UNIT_RADIUS: f32 = 3.0;
@@ -208,21 +205,15 @@ fn unit((x, y): (f32, f32)) -> Option<(f32, f32)> {
 
 /// The game state: wave field, map, structures and the player.
 pub struct Arena {
-    field: WaveField,
-    /// Which wavelength passes where (see `Spectrum`): for the colors on
-    /// screen, and for the structures' absorption. Its walls, damping and
-    /// window must always match the field's: change them with `set_wall`,
-    /// `set_damping`, and both fields' `set_window` together (see
-    /// `follow_player`).
-    spectrum: Spectrum,
+    /// The waves, and which wavelength passes where: for the display, and
+    /// for the structures' absorption.
+    medium: Medium,
     /// Indices stay stable: a broken structure stays, marked broken.
     structures: Vec<Structure>,
     /// Size of the map, in cells.
     width: usize,
     height: usize,
     player: Unit,
-    /// Where waves live (see `follow_player`).
-    window: Option<Window>,
     /// Map cells whose damping a structure's skin set this tick, to reset
     /// before the next.
     skin_cells: Vec<(usize, usize)>,
@@ -257,21 +248,13 @@ impl Arena {
     pub fn try_from_map(map: &Map) -> Result<Self, MapError> {
         map.check()?;
         let (width, height, start) = (map.width, map.height, map.start);
-        let mut field = WaveField::new(width + 2 * MARGIN, height + 2 * MARGIN);
-        field.set_absorbing_edges(true);
-        field.set_sponge(MARGIN, MARGIN_DAMPING);
-        // Tracked over the visible map only: the margin is never shown.
-        let range = (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH);
-        let spectrum = Spectrum::new(&field, range, (MARGIN, MARGIN), (width, height));
         let player = Unit::new(start);
         let mut arena = Self {
-            field,
-            spectrum,
+            medium: Medium::new((width, height), start),
             width,
             height,
             structures: Vec::new(),
             player,
-            window: None,
             skin_cells: Vec::new(),
             waves: None,
             tick: 0,
@@ -284,10 +267,10 @@ impl Arena {
         Ok(arena)
     }
 
-    /// The whole wave field, margin included: the map starts `MARGIN` cells
-    /// in. For tools that inspect the field (energy, bursts in flight).
+    /// The part of the wave field kept in memory, around the player's
+    /// view. For tools that inspect it (energy, bursts in flight).
     pub fn field(&self) -> &WaveField {
-        &self.field
+        self.medium.field()
     }
 
     /// Width of the map, in cells.
@@ -318,7 +301,11 @@ impl Arena {
 
     /// Whether a map cell is a wall.
     pub fn is_wall(&self, x: usize, y: usize) -> bool {
-        x < self.width && y < self.height && self.field.is_wall(x + MARGIN, y + MARGIN)
+        let standing = |s: &Structure| !s.is_broken() && s.covers_any((x, y, x + 1, y + 1));
+        x < self.width
+            && y < self.height
+            // Far from the view, walls are not kept: ask the structures.
+            && self.medium.wall(x, y).unwrap_or_else(|| self.structures.iter().any(standing))
     }
 
     /// Wavelength of the waves at a map cell: exact where one shot passes,
@@ -326,13 +313,13 @@ impl Arena {
     /// `None` where there is no wave.
     pub fn local_wavelength(&self, x: usize, y: usize) -> Option<f32> {
         assert!(x < self.width && y < self.height, "({x}, {y}) is off the map");
-        self.spectrum.wavelength(x, y)
+        self.medium.wavelength(x, y)
     }
 
     /// Wave value at a map cell.
     pub fn value(&self, x: usize, y: usize) -> f32 {
         assert!(x < self.width && y < self.height, "({x}, {y}) is off the map");
-        self.field.values()[(y + MARGIN) * self.field.width() + x + MARGIN]
+        self.medium.value(x, y)
     }
 
     /// The player.
@@ -403,6 +390,9 @@ impl Arena {
         let tick = self.tick();
         if !self.is_over() {
             self.move_player(input.move_dir);
+            // Before firing: a shot leaves from where the waves now live,
+            // even if the ship was put elsewhere.
+            self.follow_player();
             if let Some(aim) = unit(input.aim) {
                 self.player.aim = aim;
             }
@@ -421,7 +411,6 @@ impl Arena {
                 self.run_waves(tick, &mut events);
             }
         }
-        self.follow_player();
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
         // structure absorbs over them adds up.
         let mut absorbed = vec![0.0; self.structures.len()];
@@ -429,8 +418,7 @@ impl Arena {
             for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
                 *total += step;
             }
-            self.field.step();
-            self.spectrum.step(&self.field);
+            self.medium.step();
         }
         self.tick += 1;
         for (i, energy) in absorbed.into_iter().enumerate() {
@@ -441,32 +429,20 @@ impl Arena {
         events
     }
 
-    /// Keeps the waves around the player's view (see `map::view` and
-    /// `WAVE_REACH`): undamped in the view, fading out in a ramp past its
-    /// edges, not computed beyond. On a map no larger than the view, waves
-    /// live everywhere, as before.
+    /// Keeps the waves around the player's view (see `Medium::follow`).
+    /// When the part of the map kept in memory moves, puts its walls back;
+    /// the skins' damping is set again every step (see `apply_skins`).
     fn follow_player(&mut self) {
-        let map = (self.width, self.height);
-        let ((vx, vy), (vw, vh)) = view(map, (self.player.x, self.player.y));
-        let ramp_x = (WAVE_REACH * SCREEN_WIDTH as f32).round() as usize;
-        let ramp_y = (WAVE_REACH * SCREEN_HEIGHT as f32).round() as usize;
-        // A side where the view reaches the map's edge gets no ramp: the
-        // map's margin absorbs there.
-        let field = (self.field.width(), self.field.height());
-        let (left, ramp_left) = if vx == 0 { (0, 0) } else { (vx + MARGIN, ramp_x) };
-        let (top, ramp_top) = if vy == 0 { (0, 0) } else { (vy + MARGIN, ramp_y) };
-        let (right, ramp_right) = if vx + vw == map.0 { (field.0, 0) } else { (vx + vw + MARGIN, ramp_x) };
-        let (bottom, ramp_bottom) = if vy + vh == map.1 { (field.1, 0) } else { (vy + vh + MARGIN, ramp_y) };
-        let ramp = [ramp_left, ramp_top, ramp_right, ramp_bottom];
-        let window = (ramp != [0; 4]).then_some(Window {
-            inner: (left, top, right, bottom),
-            ramp,
-            edge_damping: WAVE_REACH_DAMPING,
-        });
-        if window != self.window {
-            self.window = window;
-            self.field.set_window(window);
-            self.spectrum.set_window(window);
+        if self.medium.follow((self.player.x, self.player.y)) {
+            self.skin_cells.clear();
+            self.restore_walls();
+        }
+    }
+
+    /// Makes walls of the standing structures in the part of the map kept.
+    fn restore_walls(&mut self) {
+        for s in self.structures.iter().filter(|s| !s.is_broken()) {
+            self.medium.set_walls(s, true);
         }
     }
 
@@ -518,19 +494,19 @@ impl Arena {
         // Skins only lie on the map, never in the absorbing margin around
         // it: clearing their damping leaves the margin's alone.
         for (x, y) in std::mem::take(&mut self.skin_cells) {
-            self.set_damping(x, y, 0.0);
+            self.medium.set_damping(x, y, 0.0);
         }
         // Each skin cell's damping, and which structure sets it.
         // An ordered map: the same summing order every run (determinism).
         let mut cells: BTreeMap<(usize, usize), (f32, usize, f32)> = BTreeMap::new();
         // Only where waves are computed: elsewhere there is nothing to absorb.
-        let area = self.spectrum.active_area();
+        let area = self.medium.live();
         for (i, s) in self.structures.iter().enumerate() {
             if !s.is_breakable() || s.is_broken() {
                 continue;
             }
             for (x, y, share) in s.skin(area) {
-                let Some(wavelength) = self.spectrum.wavelength(x, y) else { continue };
+                let Some(wavelength) = self.medium.wavelength(x, y) else { continue };
                 let damping = s.absorption(wavelength) * share;
                 if damping <= 0.0 || self.is_wall(x, y) {
                     continue;
@@ -543,9 +519,9 @@ impl Arena {
         }
         let mut absorbed = vec![0.0; self.structures.len()];
         for ((x, y), (damping, i, wavelength)) in cells {
-            let velocity = self.field.velocity(x + MARGIN, y + MARGIN);
+            let velocity = self.medium.velocity(x, y);
             absorbed[i] += structure::absorbed(velocity, wavelength, damping);
-            self.set_damping(x, y, damping);
+            self.medium.set_damping(x, y, damping);
             self.skin_cells.push((x, y));
         }
         absorbed
@@ -598,7 +574,7 @@ impl Arena {
         let burst = Burst {
             amplitude: BURST_AMPLITUDE * shot_strength(wavelength),
             cycles: BURST_CYCLES,
-            ..Burst::beam(x + MARGIN, y + MARGIN, wavelength, aim, beam_aperture(wavelength))
+            ..Burst::beam(x, y, wavelength, aim, beam_aperture(wavelength))
         };
         // Ready again after its reload: whole periods of its wave, in solver
         // steps, rounded up to whole ticks.
@@ -606,15 +582,8 @@ impl Arena {
         let steps = ((wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
         c.reload = ticks_for(steps);
         c.ready_at = tick + c.reload;
-        self.emit(burst);
+        self.medium.emit(burst);
         Shot { cannon, at: (x, y), wavelength, aim, duration: ticks_for(burst.duration()) }
-    }
-
-    /// Sends a burst into the field and its spectrum alike: the only way
-    /// waves enter the game, so colors stay exact.
-    fn emit(&mut self, burst: Burst) {
-        self.field.fire(burst);
-        self.spectrum.fire(burst);
     }
 
     /// Puts a structure on the map (checked by `Map::check`).
@@ -641,24 +610,7 @@ impl Arena {
         if flow::blocks_enemies(structure) {
             self.obstacle_changes += 1;
         }
-        let cells: Vec<_> = structure.cells().collect();
-        for (x, y) in cells {
-            self.set_wall(x, y, wall);
-        }
-    }
-
-    /// Sets a map cell's damping, in the field and in its spectrum alike
-    /// (the same coefficients keep the colors exact).
-    fn set_damping(&mut self, x: usize, y: usize, damping: f32) {
-        self.field.set_damping(x + MARGIN, y + MARGIN, damping);
-        self.spectrum.set_damping(x + MARGIN, y + MARGIN, damping);
-    }
-
-    /// Sets or clears a wall at a map cell, in the field and in its
-    /// spectrum alike.
-    fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
-        self.field.set_wall(x + MARGIN, y + MARGIN, wall);
-        self.spectrum.set_wall(x + MARGIN, y + MARGIN, wall);
+        self.medium.set_walls(structure, wall);
     }
 }
 
@@ -672,8 +624,12 @@ impl Default for Arena {
 mod tests {
     use super::*;
     use crate::footprint::Footprint;
+    use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
+    use crate::rng::Rng;
     use crate::tuning::{SHOT_LEVELS, WAVE_PAUSE};
     use crate::waves::{self, EnemyKind};
+    use crate::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
+    use medium::MARGIN;
 
     /// The version 1 map, as scenery: tests of movement and shots that do
     /// not depend on the game's current map.
@@ -1063,21 +1019,21 @@ mod tests {
 
     #[test]
     fn on_a_large_map_waves_live_around_the_view() {
-        // The game map (two screens by two): the window follows the player,
-        // and keeps the view free of damping.
-        let mut a = Arena::new();
+        // Four screens by four: waves can be all over the view, not all
+        // over the map.
+        let mut a = Arena::from_map(&Map::generate(1, (4, 4)));
         a.step(Input::default());
-        let window = a.window.expect("a map larger than the screen has a window");
         let ((vx, vy), (vw, vh)) = view((a.width, a.height), (a.player.x, a.player.y));
-        let (x0, y0, x1, y1) = window.inner;
-        assert!(x0 <= vx + MARGIN && y0 <= vy + MARGIN && x1 >= vx + vw + MARGIN && y1 >= vy + vh + MARGIN);
+        let (x0, y0, x1, y1) = a.medium.live();
+        assert!(x0 <= vx && y0 <= vy && x1 >= vx + vw && y1 >= vy + vh);
+        assert!(x0 > 0 && y0 > 0 && x1 < a.width && y1 < a.height);
     }
 
     #[test]
     fn waves_live_everywhere_on_a_one_screen_map() {
         let mut a = v1_arena();
         a.step(Input::default());
-        assert_eq!(a.window, None);
+        assert_eq!(a.medium.live(), (0, 0, a.width, a.height));
     }
 
     #[test]
@@ -1171,6 +1127,92 @@ mod tests {
         };
         let (d24, d39, d66) = (damage(24.0), damage(39.0), damage(66.0));
         assert!(d24 > d39 && d39 > d66, "per shot: color 24 {d24}, 39 {d39}, 66 {d66}");
+    }
+
+    /// A map of rocks and targets at random, some of them moving.
+    fn scattered(seed: u64, (width, height): (usize, usize)) -> Map {
+        let mut rng = Rng::new(seed);
+        let start = (width as f32 / 2.0, height as f32 / 2.0);
+        let mut map = Map { width, height, start, structures: Vec::new() };
+        for k in 0..width * height / 6000 {
+            let (w, h) = (rng.range(4, 30), rng.range(4, 30));
+            let (x, y) = (rng.below(width - w + 1), rng.below(height - h + 1));
+            let rect = (x, y, x + w, y + h);
+            let mut s = match k % 2 {
+                0 => Structure::scenery(rect),
+                _ => Structure::breakable(rect, [15.0, 36.0, 66.0][k % 3]),
+            };
+            if k % 4 == 1 && x + w + 30 <= width {
+                s = s.patrolling((30, 0)).with_speed(0.6);
+            }
+            map.structures.push(s);
+            if map.check().is_err() {
+                map.structures.pop();
+            }
+        }
+        map
+    }
+
+    #[test]
+    fn keeping_only_the_waves_around_the_view_changes_nothing() {
+        // The same game with the whole map's waves in memory or only the
+        // part around the view: the same waves, bit for bit, and the same
+        // game. The ship flies about, fires, and is now and then put
+        // elsewhere. Maps long on one axis, then a game in waves of enemies
+        // on one that is large on both.
+        let maps = [(scattered(1, (3000, 60)), 500), (scattered(2, (100, 2500)), 500), (Map::generate(3, (3, 3)), 260)];
+        for (n, (map, ticks)) in maps.iter().enumerate() {
+            let mut part = Arena::from_map(map);
+            let mut whole = Arena::from_map(map);
+            whole.medium = Medium::keeping((map.width, map.height), map.start, (usize::MAX, usize::MAX));
+            whole.restore_walls();
+            if n == 2 {
+                part.start_waves_now(5);
+                whole.start_waves_now(5);
+            }
+            assert!(part.field().values().len() < whole.field().values().len() / 2);
+            let mut rng = Rng::new(n as u64);
+            let (mut kept, mut moves, mut dir) = (part.medium.kept(), 0, (1.0, 0.7));
+            for t in 0..*ticks {
+                if t % 50 == 49 {
+                    dir = (rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
+                }
+                // Corners of the map too, not only places inside it.
+                if t % 80 == 79 {
+                    let place = |r: f32, side: usize| 4.0 + (r * 1.5 - 0.25).clamp(0.0, 1.0) * (side as f32 - 8.0);
+                    let at = (place(rng.unit(), map.width), place(rng.unit(), map.height));
+                    if part.fits(at.0, at.1) {
+                        (part.player.x, part.player.y) = at;
+                        (whole.player.x, whole.player.y) = at;
+                    }
+                }
+                let input = Input { move_dir: dir, fire: [t % 70 < 50, t % 50 < 30], aim: (dir.1, dir.0) };
+                assert_eq!(part.step(input), whole.step(input), "map {n}: different events at tick {t}");
+                moves += (part.medium.kept() != kept) as usize;
+                kept = part.medium.kept();
+                if t % 20 != 19 {
+                    continue;
+                }
+                for (x, y) in (0..map.height).flat_map(|y| (0..map.width).map(move |x| (x, y))) {
+                    let same = part.value(x, y).to_bits() == whole.value(x, y).to_bits()
+                        && part.local_wavelength(x, y) == whole.local_wavelength(x, y);
+                    assert!(same, "map {n}: ({x}, {y}) differs at tick {t}");
+                }
+            }
+            assert!(moves >= 3, "map {n}: the part kept moved only {moves} times");
+            assert_eq!(part.player(), whole.player());
+            let damage = |a: &Arena| a.structures().iter().map(|s| s.damage()).collect::<Vec<_>>();
+            assert_eq!(damage(&part), damage(&whole));
+        }
+    }
+
+    #[test]
+    fn a_shot_fired_as_the_ship_is_put_elsewhere_is_not_lost() {
+        let mut a = Arena::from_map(&Map { width: 5000, height: 3000, start: (400.0, 400.0), structures: vec![] });
+        a.step(Input::default());
+        (a.player.x, a.player.y) = (4000.0, 2500.0);
+        let events = a.step(Input { fire: [true, true], aim: (1.0, 0.0), ..Input::default() });
+        assert_eq!((events.fired.len(), a.field().bursts().count()), (2, 2));
     }
 
     #[test]
@@ -1506,7 +1548,7 @@ mod tests {
             }
         }
         let near_26 = a.structures()[1].absorption(26.0);
-        let between = a.field.damping(182 + MARGIN, 99 + MARGIN);
+        let between = a.field().damping(182 + MARGIN, 99 + MARGIN);
         assert!(between > 0.5 * near_26, "the cell between them absorbs {between}, not as the color-26 skin");
     }
 
@@ -1694,7 +1736,7 @@ mod tests {
         // edges are out of reach during the test).
         for (wavelength, max_echo) in [(16.0, 0.06), (48.0, 0.15), (MAX_SHOT_WAVELENGTH, 0.15)] {
             // The arena's field without structures: its edges only.
-            let mut map = Arena::with_layout(V1_START, &[]).field;
+            let mut map = Arena::with_layout(V1_START, &[]).medium.into_field();
             let (src, probe) = ((48 + MARGIN, 100 + MARGIN), (255 + MARGIN, 100 + MARGIN));
             let on_map = probe_series(&mut map, src, probe, wavelength);
             let mut open = WaveField::new(900, 900);

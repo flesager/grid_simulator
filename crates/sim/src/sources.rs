@@ -125,10 +125,14 @@ impl Burst {
         let aperture = aperture.max(MIN_APERTURE);
         let gain = self.beam_gain(aperture);
         let height = u.len() / width;
-        let (cx, cy) = (self.x as f32 + 0.5, self.y as f32 + 0.5);
+        // Positions are relative to the source cell, so that a shot makes
+        // the same wave, bit for bit, wherever it is fired from (rounding
+        // would otherwise depend on the place).
+        let from = (self.x as i64, self.y as i64);
+        let (cx, cy) = (0.5f32, 0.5f32);
         let blocked = |x: f32, y: f32| {
-            let (x, y) = (x.floor(), y.floor());
-            x < 1.0 || y < 1.0 || x >= (width - 1) as f32 || y >= (height - 1) as f32 || {
+            let (x, y) = (from.0 + x.floor() as i64, from.1 + y.floor() as i64);
+            x < 1 || y < 1 || x >= width as i64 - 1 || y >= height as i64 - 1 || {
                 wall[y as usize * width + x as usize]
             }
         };
@@ -148,8 +152,8 @@ impl Burst {
                     break;
                 }
                 let taper = (-(t / aperture).powi(2)).exp() * 0.5 * gain;
-                splat(u, wall, width, area, px, py, taper * front);
-                splat(u, wall, width, area, bx, by, taper * back);
+                splat(u, wall, width, area, from, (px, py), taper * front);
+                splat(u, wall, width, area, from, (bx, by), taper * back);
             }
         }
     }
@@ -184,17 +188,25 @@ const BEAM_DRIVE: f32 = 1.5;
 const BEAM_LONG_WAVE_EXP: f32 = 0.57;
 const BEAM_REFERENCE_WAVELENGTH: f32 = 12.0;
 
-/// Adds `value` at a continuous position, shared between the 4 nearest
-/// cells (bilinear), so a line at any angle is smooth.
-fn splat(u: &mut [f32], wall: &[bool], width: usize, area: (usize, usize, usize, usize), x: f32, y: f32, value: f32) {
+/// Adds `value` at a continuous position, relative to cell `from`, shared
+/// between the 4 nearest cells (bilinear), so a line at any angle is smooth.
+fn splat(
+    u: &mut [f32],
+    wall: &[bool],
+    width: usize,
+    area: (usize, usize, usize, usize),
+    from: (i64, i64),
+    at: (f32, f32),
+    value: f32,
+) {
     let (left, top, right, bottom) = area;
-    let (x, y) = (x - 0.5, y - 0.5); // cell centers at integer coordinates
+    let (x, y) = (at.0 - 0.5, at.1 - 0.5); // cell centers at integer coordinates
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     for (ox, oy, weight) in
         [(0, 0, (1.0 - fx) * (1.0 - fy)), (1, 0, fx * (1.0 - fy)), (0, 1, (1.0 - fx) * fy), (1, 1, fx * fy)]
     {
-        let (cx, cy) = (x0 as i64 + ox, y0 as i64 + oy);
+        let (cx, cy) = (from.0 + x0 as i64 + ox, from.1 + y0 as i64 + oy);
         // Only cells the solver computes: border cells belong to the
         // boundary condition, and cells outside the window stay at rest.
         if cx >= left as i64 && cy >= top as i64 && (cx as usize) < right && (cy as usize) < bottom {

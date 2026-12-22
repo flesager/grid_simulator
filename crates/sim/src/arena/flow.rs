@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 
-use crate::structure::Structure;
+use crate::structure::{Rect, Structure};
 
 /// Side of a block of the grid, in cells.
 const BLOCK: usize = 6;
@@ -30,9 +30,12 @@ pub(super) struct FlowField {
     cols: usize,
     rows: usize,
     dist: Vec<u32>,
-    /// The blocks enemies cannot pass, and the arena's obstacle count
-    /// they were worked out for (see `update`).
+    /// The blocks enemies cannot pass, known within `REACH` of the ship
+    /// only (`known`: left, top, right, bottom, exclusive), so that the
+    /// work does not grow with the map; and the arena's obstacle count they
+    /// were worked out for (see `update`).
     blocked: Vec<bool>,
+    known: Rect,
     obstacles_seen: Option<u64>,
     /// The blocks the last growth reached, to reset before the next.
     reached: Vec<usize>,
@@ -46,15 +49,15 @@ impl FlowField {
     pub(super) fn new(map: (usize, usize)) -> Self {
         let (cols, rows) = (map.0.div_ceil(BLOCK), map.1.div_ceil(BLOCK));
         let (dist, blocked) = (vec![FAR; cols * rows], vec![false; cols * rows]);
-        Self { cols, rows, dist, blocked, obstacles_seen: None, reached: Vec::new(), from: None, made_at: 0 }
+        let (known, reached) = ((0, 0, 0, 0), Vec::new());
+        Self { cols, rows, dist, blocked, known, obstacles_seen: None, reached, from: None, made_at: 0 }
     }
 
     /// Grows the field again from the ship at `target` (map cells) when
     /// the obstacles changed, or the ship changed blocks (at most every
     /// `MIN_INTERVAL` ticks), or the field is `REFRESH` ticks old.
     /// `obstacles` counts the changes to the obstacles' cells (see
-    /// `is_obstacle`): the blocked blocks are only worked out again when it
-    /// changes.
+    /// `is_obstacle`).
     pub(super) fn update(&mut self, target: (f32, f32), tick: u64, structures: &[Structure], obstacles: u64) {
         let block = self.block_of(target);
         let moved = self.obstacles_seen != Some(obstacles);
@@ -62,10 +65,8 @@ impl FlowField {
         if !moved && !due && self.from.is_some() {
             return;
         }
-        if moved {
-            self.blocked = self.find_blocked(structures);
-            self.obstacles_seen = Some(obstacles);
-        }
+        self.find_blocked(block, structures);
+        self.obstacles_seen = Some(obstacles);
         self.from = Some(block);
         self.made_at = tick;
         for k in self.reached.drain(..) {
@@ -117,35 +118,39 @@ impl FlowField {
         (at(x, self.cols), at(y, self.rows))
     }
 
-    /// Which blocks enemies cannot pass: those with a cell of an obstacle,
-    /// and those around them (an enemy is several cells wide).
-    fn find_blocked(&self, structures: &[Structure]) -> Vec<bool> {
+    /// Works out which blocks enemies cannot pass, within `REACH` of the
+    /// ship's block `around`: those with a cell of an obstacle, and those
+    /// next to them (an enemy is several cells wide).
+    fn find_blocked(&mut self, around: (usize, usize), structures: &[Structure]) {
         let (cols, rows) = (self.cols, self.rows);
-        let mut solid = vec![false; cols * rows];
-        for s in structures.iter().filter(|s| is_obstacle(s)) {
-            for (x, y) in s.cells() {
-                solid[(y / BLOCK) * cols + x / BLOCK] = true;
-            }
+        let (x0, y0, x1, y1) = self.known;
+        for y in y0..y1 {
+            self.blocked[y * cols + x0..y * cols + x1].fill(false);
         }
-        let mut blocked = solid.clone();
-        for y in 0..rows {
-            for x in 0..cols {
-                if solid[y * cols + x] {
-                    for ny in y.saturating_sub(1)..(y + 2).min(rows) {
-                        for nx in x.saturating_sub(1)..(x + 2).min(cols) {
-                            blocked[ny * cols + nx] = true;
-                        }
+        let reach = REACH as usize + 1;
+        let (x0, y0) = (around.0.saturating_sub(reach), around.1.saturating_sub(reach));
+        let (x1, y1) = ((around.0 + reach + 1).min(cols), (around.1 + reach + 1).min(rows));
+        self.known = (x0, y0, x1, y1);
+        // In cells, a block more on each side: a wall just out of it blocks
+        // the blocks next to it.
+        let near = (x0.saturating_sub(1) * BLOCK, y0.saturating_sub(1) * BLOCK, (x1 + 1) * BLOCK, (y1 + 1) * BLOCK);
+        for s in structures.iter().filter(|s| is_obstacle(s)) {
+            for (y, from, to) in s.spans_in(near) {
+                let y = y / BLOCK;
+                let (a, b) = ((from / BLOCK).saturating_sub(1).max(x0), ((to - 1) / BLOCK + 2).min(x1));
+                for y in y.saturating_sub(1).max(y0)..(y + 2).min(y1) {
+                    if a < b {
+                        self.blocked[y * cols + a..y * cols + b].fill(true);
                     }
                 }
             }
         }
-        blocked
     }
 }
 
-/// The open blocks next to `(x, y)` on a grid of `size` blocks, sides first, then corners; a corner
-/// only if both sides next to it are open (no cutting through a wall's
-/// corner).
+/// The open blocks next to `(x, y)` on a grid of `size` blocks, sides
+/// first, then corners; a corner only if both sides next to it are open (no
+/// cutting through a wall's corner).
 fn neighbors(
     size: (usize, usize),
     (x, y): (usize, usize),

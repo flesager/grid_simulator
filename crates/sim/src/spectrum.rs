@@ -21,7 +21,7 @@
 
 use rayon::prelude::*;
 
-use crate::wave::ROWS_PER_TASK;
+use crate::wave::{ROWS_PER_TASK, Window, carry_over};
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per solver step. They hold each
@@ -30,31 +30,21 @@ const ENVELOPE_DECAY: f32 = 0.966;
 /// Below this envelope, a cell has no wave worth coloring.
 const QUIET: f32 = 1e-4;
 
-/// The high channel of a field, and the per-cell envelopes over a
-/// rectangle of it (the part that is shown).
+/// The high channel of a field, and the per-cell envelopes.
 pub(crate) struct Spectrum {
     high: WaveField,
     /// Wavelengths with all (shortest) and none (longest) of their shot in
     /// the high channel.
     shortest: f32,
     longest: f32,
-    origin: (usize, usize),
-    width: usize,
-    height: usize,
     envelope_high: Vec<f32>,
     envelope_low: Vec<f32>,
 }
 
 impl Spectrum {
     /// A spectrum for `field` (same size, borders and walls as it has now)
-    /// for shots from `shortest` to `longest` wavelength, tracked over the
-    /// `width` × `height` rectangle starting at field cell `origin`.
-    pub(crate) fn new(
-        field: &WaveField,
-        (shortest, longest): (f32, f32),
-        origin: (usize, usize),
-        size: (usize, usize),
-    ) -> Self {
+    /// for shots from `shortest` to `longest` wavelength.
+    pub(crate) fn new(field: &WaveField, (shortest, longest): (f32, f32)) -> Self {
         assert!(MIN_WAVELENGTH <= shortest && shortest < longest, "bad wavelength range");
         let mut high = WaveField::new(field.width(), field.height());
         high.set_absorbing_edges(field.absorbing_edges());
@@ -66,17 +56,8 @@ impl Spectrum {
                 }
             }
         }
-        let (width, height) = size;
-        Self {
-            high,
-            shortest,
-            longest,
-            origin,
-            width,
-            height,
-            envelope_high: vec![0.0; width * height],
-            envelope_low: vec![0.0; width * height],
-        }
+        let cells = field.width() * field.height();
+        Self { high, shortest, longest, envelope_high: vec![0.0; cells], envelope_low: vec![0.0; cells] }
     }
 
     /// Share of a shot that goes to the high channel: 1 at the shortest
@@ -85,35 +66,36 @@ impl Spectrum {
         ((self.longest - wavelength) / (self.longest - self.shortest)).clamp(0.0, 1.0)
     }
 
-    /// Mirrors a wall change made to the real field.
-    pub(crate) fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
-        self.high.set_wall(x, y, wall);
+    /// Mirrors a wall change made to the real field (see
+    /// `WaveField::set_wall_row`).
+    pub(crate) fn set_wall_row(&mut self, y: usize, xs: (usize, usize), wall: bool) {
+        self.high.set_wall_row(y, xs, wall);
     }
 
     /// Mirrors the real field's window: same damping, same cells computed.
     /// Where the window leaves, the envelopes are set to rest too.
-    pub(crate) fn set_window(&mut self, window: Option<crate::wave::Window>) {
-        let old = self.active_area();
+    pub(crate) fn set_window(&mut self, window: Option<Window>) {
+        let old = self.high.live_cells();
         self.high.set_window(window);
-        let new = self.active_area();
-        let (w, h) = (self.width, self.height);
+        let new = self.high.live_cells();
+        let w = self.high.width();
         let (high, low) = (&mut self.envelope_high, &mut self.envelope_low);
         crate::wave::left_behind(old, new, |x, y| {
-            if x < w && y < h {
-                high[y * w + x] = 0.0;
-                low[y * w + x] = 0.0;
-            }
+            high[y * w + x] = 0.0;
+            low[y * w + x] = 0.0;
         });
     }
 
-    /// The part of the tracked rectangle where waves live (see
-    /// `WaveField::live_cells`), in its own cells (left, top, right,
-    /// bottom, exclusive). Nothing outside it has a wavelength.
-    pub(crate) fn active_area(&self) -> (usize, usize, usize, usize) {
-        let (ox, oy) = self.origin;
-        let (x0, y0, x1, y1) = self.high.live_cells();
-        let clip = |v: usize, o: usize, len: usize| v.saturating_sub(o).min(len);
-        (clip(x0, ox, self.width), clip(y0, oy, self.height), clip(x1, ox, self.width), clip(y1, oy, self.height))
+    /// Mirrors the real field's move to another part of a larger one (see
+    /// `WaveField::relocate`), envelopes included.
+    pub(crate) fn relocate(&mut self, by: (i64, i64), layers: [bool; 4], window: Option<Window>) {
+        let old = self.high.live_cells();
+        self.high.relocate(by, layers, window);
+        let new = self.high.live_cells();
+        let size = (self.high.width(), self.high.height());
+        for envelope in [&mut self.envelope_high, &mut self.envelope_low] {
+            carry_over(envelope, size, by, old, new);
+        }
     }
 
     /// Mirrors a damping change made to the real field: same coefficients,
@@ -135,13 +117,11 @@ impl Spectrum {
         debug_assert_eq!(self.high.steps(), field.steps(), "spectrum out of step with its field");
         // Only where waves are computed: elsewhere they are at rest, and so
         // are the envelopes (see `set_window`).
-        let (ox, oy) = self.origin;
-        let w = field.width();
-        let width = self.width;
-        let (left, top, right, bottom) = self.active_area();
+        let width = field.width();
+        let (left, top, right, bottom) = self.high.live_cells();
         let (real, high) = (field.values(), self.high.values());
         let update_row = |row: usize, eh: &mut [f32], el: &mut [f32]| {
-            let start = (oy + row) * w + ox;
+            let start = row * width;
             let waves = real[start + left..start + right].iter().zip(&high[start + left..start + right]);
             let envelopes = eh[left..right].iter_mut().zip(&mut el[left..right]);
             for ((eh, el), (&r, &h)) in envelopes.zip(waves) {
@@ -169,11 +149,11 @@ impl Spectrum {
         }
     }
 
-    /// Wavelength of the waves at a cell of the tracked rectangle: exact
+    /// Wavelength of the waves at a cell: exact
     /// where one shot passes, a strength-weighted blend where several
     /// overlap. `None` where there is no wave.
     pub(crate) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
-        let i = y * self.width + x;
+        let i = y * self.high.width() + x;
         let (h, l) = (self.envelope_high[i], self.envelope_low[i]);
         let total = h + l;
         (total > QUIET).then(|| self.longest - (h / total) * (self.longest - self.shortest))
@@ -192,7 +172,7 @@ mod tests {
     fn a_single_shot_reads_its_exact_wavelength_everywhere() {
         for wavelength in [8.0, 20.0, 48.0] {
             let mut field = WaveField::new(200, 200);
-            let mut spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (200, 200));
+            let mut spectrum = Spectrum::new(&field, (8.0, 48.0));
             field.fire(beam(wavelength, (1.0, 0.3)));
             spectrum.fire(beam(wavelength, (1.0, 0.3)));
             for t in 0..300 {
@@ -218,7 +198,7 @@ mod tests {
         // λ 48 aimed down, then λ 8 aimed up: the long wave's cells below
         // the shooter keep reading 48.
         let mut field = WaveField::new(200, 200);
-        let mut spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (200, 200));
+        let mut spectrum = Spectrum::new(&field, (8.0, 48.0));
         field.fire(beam(48.0, (0.0, 1.0)));
         spectrum.fire(beam(48.0, (0.0, 1.0)));
         for t in 0..260 {
@@ -238,7 +218,7 @@ mod tests {
     #[test]
     fn quiet_cells_have_no_wavelength() {
         let field = WaveField::new(50, 50);
-        let spectrum = Spectrum::new(&field, (8.0, 48.0), (0, 0), (50, 50));
+        let spectrum = Spectrum::new(&field, (8.0, 48.0));
         assert_eq!(spectrum.wavelength(25, 25), None);
     }
 }

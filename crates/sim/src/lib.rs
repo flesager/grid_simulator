@@ -16,7 +16,6 @@ pub mod waves;
 pub mod weapon;
 
 pub use sources::{Burst, Shape};
-use spectrum::Spectrum;
 pub use wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField, solver_threads};
 
 /// Rate the game runs at, in ticks per second. With

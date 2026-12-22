@@ -324,7 +324,7 @@ patrol 7 4 -3 0 0.5
         assert_eq!(err("P...\n....\n\n.#..\n"), "line 4: a blank line cuts the grid: draw open ground with dots");
         assert_eq!(err("P.. .\n"), "line 1: unknown character ' ' at column 3");
         assert!(err("scale 100\nP\n").starts_with("line 1: bad scale"));
-        let huge = format!("scale 64\nP{}{}\n", ".".repeat(99), format!("\n{}", ".".repeat(100)).repeat(99));
+        let huge = format!("scale 64\nP{}{}\n", ".".repeat(199), format!("\n{}", ".".repeat(200)).repeat(199));
         assert!(err(&huge).contains("too large"));
         let thin = format!("P{}\n", ".".repeat(64_000));
         assert!(err(&thin).contains("too large"), "a thin map is no exception");

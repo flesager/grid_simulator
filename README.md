@@ -142,10 +142,11 @@ screen), and waves only live around it. Past the view's edges a damping
 ramp half a screen thick fades them out, so they never travel much more
 than about two screens across, and cells beyond it are not computed: the
 cost depends on the view, not on the map's size (`WAVE_REACH` in
-`tuning.rs`). The solver spreads each tick's rows over several threads (4
-by default, `SOLVER_THREADS` in `tuning.rs` or the `GAME_THREADS`
-environment variable); the result is the same, bit for bit, whatever the
-number.
+`tuning.rs`). Only that part of the waves is kept in memory, and it moves
+with the view. The solver spreads each tick's rows over several threads (8
+by default, at most one per core: `SOLVER_THREADS` in `tuning.rs` or the
+`GAME_THREADS` environment variable); the result is the same, bit for bit,
+whatever the number.
 
 ## Layout
 
@@ -164,7 +165,10 @@ number.
   - `map_text.rs`: maps drawn as text (see `maps/`).
   - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
-  - `arena.rs`: the game: map, structures, the player unit, a tick of play.
+  - `arena.rs`: the game: map, structures, the player unit, a tick of play;
+    `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:
+    generators, waves of enemies, ramming; `arena/flow.rs`: the enemies'
+    way to the ship.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.
   - `main.rs`: window and main loop; `arena.rs`: the game view;

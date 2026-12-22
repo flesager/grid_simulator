@@ -38,6 +38,10 @@ use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
 
+/// Largest image made, in pixels: a 24 by 24 screens map at one pixel per
+/// cell fits.
+const MAX_PIXELS: usize = 100_000_000;
+
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
                      [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--waves SEED]   (C: left, right or both)";
@@ -230,10 +234,20 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize))
     // Map cells (continuous) to canvas pixels.
     let px = |x: f32| ((x - origin.0 as f32) * s as f32) as i64;
     let py = |y: f32| ((y - origin.1 as f32) * s as f32) as i64;
+    // Walls from the structures at once: far from the view, asking cell by
+    // cell looks through them all each time.
+    let mut walls = vec![false; size.0 * size.1];
+    for s in arena.structures().iter().filter(|s| !s.is_broken()) {
+        for (y, x0, x1) in s.spans_in((origin.0, origin.1, origin.0 + size.0, origin.1 + size.1)) {
+            let row = (y - origin.1) * size.0;
+            walls[row + x0 - origin.0..row + x1 - origin.0].fill(true);
+        }
+    }
     for vy in 0..size.1 {
         for vx in 0..size.0 {
             let (cx, cy) = (vx + origin.0, vy + origin.1);
-            let c = colors::cell_color(arena.value(cx, cy), arena.local_wavelength(cx, cy), arena.is_wall(cx, cy));
+            let wall = walls[vy * size.0 + vx];
+            let c = colors::cell_color(arena.value(cx, cy), arena.local_wavelength(cx, cy), wall);
             for dy in 0..s {
                 for dx in 0..s {
                     canvas.put((vx * s + dx) as i64, (vy * s + dy) as i64, c);
@@ -382,6 +396,13 @@ fn main() -> ExitCode {
     } else {
         ((0, 0), map)
     };
+    // The image's sides are 16-bit numbers, and it takes about 12 bytes of
+    // memory per pixel to make.
+    let (width, height) = (size.0 * opts.scale, size.1 * opts.scale);
+    if width.max(height) > u16::MAX as usize || width * height > MAX_PIXELS {
+        eprintln!("snapshot: a {width}x{height} image is too large: use a smaller --scale, or --view");
+        return ExitCode::FAILURE;
+    }
     let mut canvas = render(&arena, opts.scale, origin, size);
     if opts.view {
         draw_target_arrows(&mut canvas, &arena, opts.scale, origin, size);
