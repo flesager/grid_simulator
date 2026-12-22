@@ -8,8 +8,11 @@
 //! The ship has two cannons. The left button holds the left cannon's
 //! trigger (blue), the right button the right cannon's (red); both, or the
 //! middle button, hold both, whose waves blend into green. A held trigger
-//! fires continuously. Keys 1, 2 and 3 hold the left, both and the right.
+//! fires continuously. The keyboard's keys are the player's to choose (see
+//! `game::keys`): by default ZQSD, WASD or the arrows move, 1, 2 and 3
+//! hold the left, both and the right, P pauses, R restarts.
 
+use game::keys::{Action, Keys};
 use macroquad::prelude::*;
 
 /// Where the player aims.
@@ -88,7 +91,7 @@ struct Triggers {
     left_button: bool,
     right_button: bool,
     middle_button: bool,
-    /// Keys 1, 2, 3.
+    /// The keys of fire left, both, right.
     keys: [bool; 3],
 }
 
@@ -116,6 +119,8 @@ pub struct MenuCommands {
     pub pointer: Option<Vec2>,
     /// The pointer clicked this frame, where it is.
     pub click: Option<Vec2>,
+    /// A key pressed this frame, if any (to choose a key in the settings).
+    pub key: Option<KeyCode>,
 }
 
 /// Reads the devices.
@@ -127,6 +132,8 @@ pub struct Controls {
     fire_held_over: bool,
     /// Where the pointer was last frame, in a menu.
     last_pointer: Option<Vec2>,
+    /// The keys of each action, as the settings have them.
+    keys: Keys,
 }
 
 impl Controls {
@@ -134,6 +141,17 @@ impl Controls {
     /// a game starts or resumes from a menu).
     pub fn ignore_held_fire(&mut self) {
         self.fire_held_over = true;
+    }
+
+    /// Forgets how far into the Konami code the keys typed so far go (a
+    /// new game).
+    pub fn reset_konami(&mut self) {
+        self.konami = Konami::default();
+    }
+
+    /// Uses these keys from now on.
+    pub fn set_keys(&mut self, keys: Keys) {
+        self.keys = keys;
     }
 
     /// A menu opens: the pointer's last place is forgotten, so that it
@@ -157,19 +175,32 @@ impl Controls {
             back: any(&[KeyCode::Escape]),
             pointer: moved.then_some(pointer),
             click: is_mouse_button_pressed(MouseButton::Left).then_some(pointer),
+            key: get_last_key_pressed(),
         }
+    }
+
+    /// Whether a key of `action` was pressed this frame.
+    fn pressed(&self, action: Action) -> bool {
+        self.keys.of(action).iter().any(|&k| is_key_pressed(k))
+    }
+
+    /// Movement direction from the keyboard.
+    fn move_dir(&self) -> (f32, f32) {
+        let down = |action| self.keys.of(action).iter().any(|&k| is_key_down(k)) as i32 as f32;
+        let right = down(Action::MoveRight) - down(Action::MoveLeft);
+        let south = down(Action::MoveDown) - down(Action::MoveUp);
+        (right, south)
     }
 
     /// What the player asks for in a game this frame.
     pub fn read(&mut self) -> Commands {
         let button = |b| is_mouse_button_down(b) || is_mouse_button_pressed(b);
-        let key = |pair: [KeyCode; 2]| pair.into_iter().any(|k| is_key_down(k) || is_key_pressed(k));
+        let held = |action| self.keys.of(action).iter().any(|&k| is_key_down(k) || is_key_pressed(k));
         let triggers = Triggers {
             left_button: button(MouseButton::Left),
             right_button: button(MouseButton::Right),
             middle_button: button(MouseButton::Middle),
-            keys: [[KeyCode::Key1, KeyCode::Kp1], [KeyCode::Key2, KeyCode::Kp2], [KeyCode::Key3, KeyCode::Kp3]]
-                .map(key),
+            keys: [Action::FireLeft, Action::FireBoth, Action::FireRight].map(held),
         };
         let mut fire = triggers.cannons();
         if self.fire_held_over {
@@ -180,24 +211,15 @@ impl Controls {
             }
         }
         Commands {
-            move_dir: move_dir(),
+            move_dir: self.move_dir(),
             aim: Aim::Pointer(mouse_position().into()),
             fire,
-            pause: is_key_pressed(KeyCode::P),
-            restart: is_key_pressed(KeyCode::R),
+            pause: self.pressed(Action::Pause),
+            restart: self.pressed(Action::Restart),
             menu: is_key_pressed(KeyCode::Escape),
             konami: get_last_key_pressed().is_some_and(|key| self.konami.feed(key)),
         }
     }
-}
-
-/// Movement direction from the keyboard. Both WASD and ZQSD work, so
-/// QWERTY and AZERTY players are both at home; arrows too.
-fn move_dir() -> (f32, f32) {
-    let down = |keys: &[KeyCode]| keys.iter().any(|&k| is_key_down(k)) as i32 as f32;
-    let right = down(&[KeyCode::D, KeyCode::Right]) - down(&[KeyCode::A, KeyCode::Q, KeyCode::Left]);
-    let south = down(&[KeyCode::S, KeyCode::Down]) - down(&[KeyCode::W, KeyCode::Z, KeyCode::Up]);
-    (right, south)
 }
 
 #[cfg(test)]

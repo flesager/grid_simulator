@@ -31,7 +31,7 @@ pub const SOLVER_THREADS: usize = 4;
 /// about two screens across. Where the view reaches the map's edge, the
 /// map's own absorbing margin does that job instead.
 pub const WAVE_REACH: f32 = 0.5;
-/// Velocity damping per tick at the far edge of that ramp.
+/// Velocity damping per solver step at the far edge of that ramp.
 pub const WAVE_REACH_DAMPING: f32 = 0.08;
 
 /// The ship's two cannons, left and right of its aim: the wavelength each
@@ -53,10 +53,17 @@ pub const LEVEL_STRENGTH: [f32; 3] = [1.0, 1.0, 0.5];
 /// (negative: to the right).
 pub const CANNON_MOUNTS: [f32; 2] = [1.5, -1.5];
 
+/// Solver steps per game tick (user's decision: a nervous game). The waves
+/// move `SPEED` (0.5 cells) a step, so 1 cell a tick at 2 steps: faster
+/// than the ship, which never outruns its shots. Bursts and reloads, set
+/// in periods of the waves, take half as many ticks; what a shot does is
+/// the same, it just happens twice as fast.
+pub const WAVE_STEPS_PER_TICK: u64 = 2;
+
 /// The ship's top speed, in cells per tick (0.6: about 108 cells a
-/// second, 3 s to cross a screen). Faster than the waves (0.5): flying on
-/// at full speed, the ship can overtake its own shots (user's decision:
-/// faster again).
+/// second, 3 s to cross a screen; user's decision: faster again). The
+/// waves go faster still (1 cell a tick, see `WAVE_STEPS_PER_TICK`): the
+/// ship never overtakes its own shots.
 pub const UNIT_SPEED: f32 = 0.6;
 /// The ship's inertia: the ticks it takes to cover about two thirds of the
 /// way to a new velocity (30 ticks: a sixth of a second), speeding up or
@@ -64,7 +71,7 @@ pub const UNIT_SPEED: f32 = 0.6;
 pub const UNIT_INERTIA: f32 = 30.0;
 
 /// How much of a wave a breakable structure's surface absorbs at its own
-/// color's wavelength: velocity damping per tick of its skin, at the
+/// color's wavelength: velocity damping per solver step of its skin, at the
 /// structure's edge. The rest is reflected.
 pub const SKIN_ABSORPTION: f32 = 0.3;
 /// Thickness of that skin, in cells per cell of the structure's color:

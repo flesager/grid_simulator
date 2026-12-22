@@ -204,8 +204,9 @@ tuning. All values are in `tuning.rs`.
   (`LEVEL_STRENGTH`: half). Holding both on a red target still ruins it:
   left for the player to learn (user's decision).
 - The ship has inertia (`UNIT_INERTIA`, a sixth of a second) and a higher
-  top speed, 0.6 cells per tick, now faster than the waves (0.5): flying
-  on, it can overtake its own shots.
+  top speed, 0.6 cells per tick, at first faster than the waves (0.5):
+  flying on, it could overtake its own shots (since then, the waves move
+  1 cell per tick: see below).
 - Random maps (`map_gen.rs`), 4 by 4 screens, a new one each game: rocks
   of random shapes on an 8-cell grid, walls, and mirrors (thin plates at
   any angle, pale cyan: scenery that bounces shots around). No enemies on
@@ -262,33 +263,30 @@ tuning. All values are in `tuning.rs`.
   saved in `~/.config/grid_simulator/settings.txt`.
 - The aim cones are gone: a light dashed trace from the ship's nose shows
   where it fires.
+- Keys (user's request): each action (moving, the three ways to fire,
+  pause, restart) has its keys, to choose in Settings, Keys. A key does
+  one thing: given to another action, it leaves the first, and if that
+  one is left with none, the two swap, so every action keeps a key.
+  "Default keys" goes back to ZQSD/WASD/arrows, 1 2 3, P, R. Esc stays
+  the menu's, the mouse buttons fire, the menus' own keys and the Konami
+  code are fixed (a key bound to pause or restart that is also in the
+  code pauses or restarts while typing it).
 - The Konami code (up, up, down, down, left, right, left, right, B, A;
   Q for A on AZERTY) adds 5 hull points, once per game.
-- Asked: shots taking the ship's speed (the slowest being today's, fired
-  backward). Not done, for a reason of physics: the waves' speed belongs
-  to the medium, 0.5 cells per tick for every wave; a shot cannot have
-  its own (like sound: a plane's engine noise does not go faster because
-  the plane does). A source carried along by the ship was tried and
-  dropped:
-  - its wave front still leaves at 0.5, so the ship (0.6) catches up
-    with it within about 30 ticks anyway; at 0.6 the ship outruns even
-    the source's own waves (a sonic boom, not a shot ahead);
-  - a moving source changes the pitch of its waves (an ambulance's
-    siren): a red shot (λ 44) fired forward at 0.3 cells per tick
-    arrives at about λ 18, between blue and green, which breaks the
-    color rule; blue would drop to λ 4, below what the grid can carry.
-
-  The ways out, for the user to choose:
-  1. faster waves for all: two solver steps a tick, waves at 1 cell per
-     tick (to be measured: about 0.1 ms more per tick). The ship never
-     outruns its shots, but reloads and bursts, counted in ticks, would
-     halve, and the damage done per second double: all to retune;
-  2. one step at a higher wave speed, about 0.65 to 0.7 cells per tick
-     (the solver's limit is 0.707): just faster than the ship, at no
-     cost, with more distortion of the waves and an absorbing edge to
-     retune, to be measured;
-  3. a top speed for the ship below the waves' (0.45), with its inertia,
-     which goes against the user's wish for a faster ship.
+- Asked: shots taking the ship's speed. A shot cannot have its own
+  speed: the waves' speed belongs to the medium, like sound (a plane's
+  noise does not go faster because the plane does), and a source carried
+  along by the ship changes the shot's color (like an ambulance's siren),
+  so it was tried and dropped. Instead (user's decision, "the game must be
+  nervous"): faster waves for all, two solver steps a tick
+  (`WAVE_STEPS_PER_TICK`), so 1 cell per tick, faster than the ship
+  (0.6), which never overtakes its shots any more. Bursts and reloads, set
+  in periods of the waves, take half as many ticks: each cannon fires
+  twice as often, and a shot does the same damage, so the damage per
+  second doubles (to retune by playing: strengths, `DAMAGE_PER_ENERGY`).
+  Cost: a tick goes from about 0.26 to 0.44 ms on 4 threads (8% of the
+  time available), the same on 8 by 8 screens; results are the same
+  whatever the number of threads.
 
 ### V3: a squad on a larger map
 

@@ -19,6 +19,8 @@ pub use sources::{Burst, Shape};
 use spectrum::Spectrum;
 pub use wave::{MIN_PERIOD, MIN_WAVELENGTH, SPEED, WaveField, solver_threads};
 
-/// Rate the game runs at, in ticks per second. Times and frequencies the
-/// player sees (reloads, hertz, structure frequencies) follow from it.
+/// Rate the game runs at, in ticks per second. With
+/// `tuning::WAVE_STEPS_PER_TICK` solver steps a tick, the times and
+/// frequencies the player sees (wave speed, reloads, bursts) follow from
+/// it.
 pub const TICKS_PER_SECOND: f64 = 180.0;

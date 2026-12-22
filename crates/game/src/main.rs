@@ -15,7 +15,7 @@ use game::MapSource;
 use game::colors;
 use game::settings::Settings;
 use macroquad::prelude::*;
-use menu::{Menu, MenuChoice, SettingsScreen};
+use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen};
 use view::BACKGROUND;
 
 /// The window, as the settings want it.
@@ -70,13 +70,15 @@ fn main() -> ExitCode {
 enum Screen {
     Menu,
     Settings,
+    Keys,
     Game,
 }
 
 /// The welcome menu first; then games, the settings, back to the menu with
 /// Esc (the game waits, paused), until the player quits.
 async fn play(source: MapSource, mut settings: Settings) {
-    let (mut menu, mut settings_screen) = (Menu::default(), SettingsScreen::default());
+    let (mut menu, mut settings_screen, mut keys_screen) =
+        (Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
     let mut screen = Screen::Menu;
     let mut game: Option<ArenaView> = None;
@@ -87,16 +89,16 @@ async fn play(source: MapSource, mut settings: Settings) {
             Screen::Menu => {
                 let input = controls.read_menu();
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
-                match menu.frame(&input, can_continue, best_wave) {
+                match menu.frame(&input, can_continue, best_wave, &settings.keys) {
                     Some(MenuChoice::Play) => {
                         // A new map each time, after the last game's.
                         let source = game.as_ref().map_or_else(|| source.clone(), ArenaView::next_source);
-                        game = Some(ArenaView::new(source, best_wave));
+                        game = Some(ArenaView::new(source, best_wave, &settings.keys));
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Continue) => {
                         if let Some(g) = game.as_mut() {
-                            g.resume_from_menu();
+                            g.resume_from_menu(&settings.keys);
                         }
                         screen = Screen::Game;
                     }
@@ -107,10 +109,24 @@ async fn play(source: MapSource, mut settings: Settings) {
             }
             Screen::Settings => {
                 let input = controls.read_menu();
-                if settings_screen.frame(&input, &mut settings) {
-                    menu.open();
+                match settings_screen.frame(&input, &mut settings) {
+                    Some(SettingsExit::Back) => {
+                        menu.open();
+                        controls.open_menu();
+                        screen = Screen::Menu;
+                    }
+                    Some(SettingsExit::Keys) => {
+                        controls.open_menu();
+                        screen = Screen::Keys;
+                    }
+                    None => {}
+                }
+            }
+            Screen::Keys => {
+                let input = controls.read_menu();
+                if keys_screen.frame(&input, &mut settings) {
                     controls.open_menu();
-                    screen = Screen::Menu;
+                    screen = Screen::Settings;
                 }
             }
             Screen::Game => {

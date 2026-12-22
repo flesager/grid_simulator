@@ -26,7 +26,7 @@ use crate::map::{Map, MapError, SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::structure::{self, Motion, Rect, Structure};
 use crate::tuning::{
     BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS, PLAYER_HULL, UNIT_INERTIA,
-    UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING,
+    UNIT_SPEED, WAVE_REACH, WAVE_REACH_DAMPING, WAVE_STEPS_PER_TICK,
 };
 use crate::wave::Window;
 use crate::waves::Waves;
@@ -92,7 +92,7 @@ pub struct Shot {
     pub wavelength: f32,
     /// Unit vector of its aim.
     pub aim: (f32, f32),
-    /// How long it is emitted, in ticks: the reload it causes.
+    /// How long it is emitted, in game ticks.
     pub duration: u64,
 }
 
@@ -194,6 +194,12 @@ impl Unit {
     }
 }
 
+/// Game ticks that `steps` solver steps take, rounded up (see
+/// `WAVE_STEPS_PER_TICK`).
+fn ticks_for(steps: u64) -> u64 {
+    steps.div_ceil(WAVE_STEPS_PER_TICK)
+}
+
 /// The unit vector along `v`, if it has a usable direction (finite, not 0).
 fn unit((x, y): (f32, f32)) -> Option<(f32, f32)> {
     let len = x.hypot(y);
@@ -222,6 +228,8 @@ pub struct Arena {
     skin_cells: Vec<(usize, usize)>,
     /// Waves of enemies, if the game is played in waves (see `start_waves`).
     waves: Option<Waves>,
+    /// Game ticks so far (the field counts its own steps, more of them).
+    tick: u64,
     /// The way to the player's ship, for the enemies heading for it, and
     /// how many times obstacles' cells changed (for it to follow).
     flow: FlowField,
@@ -266,6 +274,7 @@ impl Arena {
             window: None,
             skin_cells: Vec::new(),
             waves: None,
+            tick: 0,
             flow: FlowField::new((width, height)),
             obstacle_changes: 0,
         };
@@ -293,7 +302,7 @@ impl Arena {
 
     /// Ticks since the game started.
     pub fn tick(&self) -> u64 {
-        self.field.tick()
+        self.tick
     }
 
     /// The structures on the map.
@@ -406,9 +415,17 @@ impl Arena {
             }
         }
         self.follow_player();
-        let absorbed = self.apply_skins();
-        self.field.step();
-        self.spectrum.step(&self.field);
+        // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
+        // structure absorbs over them adds up.
+        let mut absorbed = vec![0.0; self.structures.len()];
+        for _ in 0..WAVE_STEPS_PER_TICK {
+            for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
+                *total += step;
+            }
+            self.field.step();
+            self.spectrum.step(&self.field);
+        }
+        self.tick += 1;
         for (i, energy) in absorbed.into_iter().enumerate() {
             if self.structures[i].absorb(energy) {
                 self.break_structure(i, &mut events);
@@ -576,12 +593,14 @@ impl Arena {
             cycles: BURST_CYCLES,
             ..Burst::beam(x + MARGIN, y + MARGIN, wavelength, aim, beam_aperture(wavelength))
         };
-        // Ready again after its reload, in whole periods of its wave.
+        // Ready again after its reload: whole periods of its wave, in solver
+        // steps, rounded up to whole ticks.
         let c = &mut self.player.cannons[cannon];
-        c.reload = ((wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
+        let steps = ((wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
+        c.reload = ticks_for(steps);
         c.ready_at = tick + c.reload;
         self.emit(burst);
-        Shot { cannon, at: (x, y), wavelength, aim, duration: burst.duration() }
+        Shot { cannon, at: (x, y), wavelength, aim, duration: ticks_for(burst.duration()) }
     }
 
     /// Sends a burst into the field and its spectrum alike: the only way
@@ -660,6 +679,12 @@ mod tests {
 
     fn v1_arena() -> Arena {
         Arena::with_layout(V1_START, &v1())
+    }
+
+    /// Game ticks for `steps` solver steps (waves move on several steps a
+    /// tick): for tests that wait for waves to get somewhere.
+    fn ticks(steps: usize) -> usize {
+        ticks_for(steps as u64) as usize
     }
 
     /// Sets the left cannon to `wavelength` (tests fire any wavelength,
@@ -845,7 +870,7 @@ mod tests {
         // included.
         let mut a = v1_arena();
         fire_with(&mut a, 16.0, (1.0, 0.0));
-        for _ in 0..600 {
+        for _ in 0..ticks(600) {
             a.step(Input::default());
         }
         let mut checked = 0;
@@ -866,7 +891,8 @@ mod tests {
         let mut a = v1_arena();
         let first = fire_with(&mut a, 16.0, (0.0, 0.0));
         let [fired] = first.fired[..] else { panic!("ready: one shot should fire, not {:?}", first.fired) };
-        assert_eq!((fired.cannon, fired.wavelength, fired.duration), (0, 16.0, 96));
+        // 3 periods of 32 solver steps, 2 steps a tick.
+        assert_eq!((fired.cannon, fired.wavelength, fired.duration), (0, 16.0, 48));
         assert_eq!(fired.at, (51, 98), "from the ship's nose, left of its axis (aiming right), in map cells");
         let held = fire_with(&mut a, 16.0, (0.0, 0.0));
         assert!(held.fired.is_empty(), "reloading: no second shot");
@@ -896,7 +922,7 @@ mod tests {
     fn hit(target: &Structure, wavelength: f32) -> (f32, f32) {
         let mut a = target_arena(target);
         fire_with(&mut a, wavelength, (1.0, 0.0));
-        for _ in 0..(6.0 * wavelength) as usize + 520 {
+        for _ in 0..ticks((6.0 * wavelength) as usize + 520) {
             a.step(Input::default());
         }
         let echo =
@@ -982,7 +1008,7 @@ mod tests {
         // The skin damps the real field and its spectrum alike.
         let mut a = target_arena(&Structure::breakable(TARGET, TARGET_COLOR));
         fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
-        for _ in 0..400 {
+        for _ in 0..ticks(400) {
             a.step(Input::default());
         }
         let mut checked = 0;
@@ -1071,7 +1097,7 @@ mod tests {
         let pair = [Structure::breakable(a_rect, TARGET_COLOR), Structure::breakable(b_rect, TARGET_COLOR)];
         let mut a = Arena::with_layout((60.0, 100.0), &pair);
         fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
-        for _ in 0..300 {
+        for _ in 0..ticks(300) {
             a.step(Input::default());
             let mut cells = a.skin_cells.clone();
             cells.sort_unstable();
@@ -1162,9 +1188,9 @@ mod tests {
         };
         let (both, shots) = hold([true, true]);
         let ((left, _), (right, _)) = (hold([true, false]), hold([false, true]));
-        // Reloads: 3 periods for λ 10 (60 ticks), 2 for λ 44 (176), so 15
-        // and 6 shots in 900 ticks.
-        assert_eq!(shots, [15, 6]);
+        // Reloads: 3 periods for λ 10 (30 ticks), 2 for λ 44 (88), so 30
+        // and 11 shots in 900 ticks.
+        assert_eq!(shots, [30, 11]);
         assert!(both > 5.0 * (left + right), "both {both}, left {left}, right {right}");
     }
 
@@ -1562,7 +1588,7 @@ mod tests {
     fn firing_waits_for_the_reload() {
         let mut a = v1_arena();
         let reload = fire_with(&mut a, 16.0, (0.0, 0.0)).fired[0].duration;
-        assert_eq!(reload, 96);
+        assert_eq!(reload, 48);
         let ready = |a: &Arena| a.player().cannons()[0].ready(a.tick());
         assert!(!ready(&a));
         for _ in 1..reload {
@@ -1572,6 +1598,27 @@ mod tests {
         assert!(ready(&a));
         fire_with(&mut a, 16.0, (0.0, 0.0));
         assert!(!ready(&a), "held, it fires again as soon as it can");
+    }
+
+    #[test]
+    fn the_ship_never_overtakes_its_shots() {
+        // At full speed to the right, firing forward: the wave front stays
+        // ahead of the ship and draws away from it.
+        let mut a = Arena::with_layout((20.0, 100.0), &[]);
+        for _ in 0..200 {
+            a.step(moving((1.0, 0.0)));
+        }
+        let mut ahead = Vec::new();
+        a.step(Input { move_dir: (1.0, 0.0), fire: [true, false], aim: (1.0, 0.0) });
+        for t in 1..=100 {
+            a.step(moving((1.0, 0.0)));
+            if t % 20 == 0 {
+                let x = a.player().x as usize;
+                let front = (x..SCREEN_WIDTH).rev().find(|&c| a.value(c, 100).abs() > 0.01).unwrap_or(x);
+                ahead.push(front as f32 - a.player().x);
+            }
+        }
+        assert!(ahead[0] > 0.0 && ahead.windows(2).all(|w| w[1] > w[0]), "front ahead of the ship by {ahead:?}");
     }
 
     #[test]
@@ -1585,11 +1632,12 @@ mod tests {
 
     #[test]
     fn reload_lasts_the_shot_and_wavelength_is_clamped() {
-        // Reload = BURST_CYCLES periods = 3 · (λ / speed) = 6λ ticks.
+        // Reload = BURST_CYCLES periods = 3 · (λ / speed) = 6λ solver
+        // steps, 3λ ticks.
         for (asked, fired) in [(1.0, MIN_WAVELENGTH), (16.0, 16.0), (1000.0, MAX_SHOT_WAVELENGTH)] {
             let shot = fire_with(&mut v1_arena(), asked, (0.0, 0.0)).fired[0];
             assert_eq!(shot.wavelength, fired, "asked {asked}");
-            assert_eq!(shot.duration, (6.0 * fired) as u64, "asked {asked}");
+            assert_eq!(shot.duration, (3.0 * fired) as u64, "asked {asked}");
         }
     }
 

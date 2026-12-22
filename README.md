@@ -20,9 +20,11 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Game controls
 
 The game opens on a welcome menu: Play, Settings (window size, full
-screen, color-blind friendly colors; saved in
-`~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back
+screen, color-blind friendly colors, and the keys of each action; saved
+in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back
 to it, the game waiting, paused (Continue).
+
+The keys below are the defaults: each can be changed in Settings, Keys.
 
 | Input | Action |
 |---|---|
@@ -123,6 +125,9 @@ which makes them perfect reflectors. Absorbing edges are a damping layer
 ("sponge") along the border that soaks up outgoing waves, ending on a border
 that lets what is left pass out (Mur boundary). In the game, the sponge is a
 hidden margin around the map, so the whole map behaves like open ground.
+The waves move half a cell per solver step, and the game runs two steps a
+tick (180 ticks a second): 1 cell a tick, 180 cells a second, faster than
+the ship (`WAVE_STEPS_PER_TICK` in `tuning.rs`).
 
 A shot is a beam: a line of sources across the aim, doubled by a second
 line one cell behind that plays the same signal inverted and delayed by the

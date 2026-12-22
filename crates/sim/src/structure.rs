@@ -18,7 +18,7 @@ use std::sync::Arc;
 use crate::footprint::Footprint;
 use crate::tuning::{
     ABSORPTION_BAND, DAMAGE_PER_ENERGY, LEVEL_STRENGTH, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH,
-    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+    STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH, WAVE_STEPS_PER_TICK,
 };
 use crate::weapon::MAX_SHOT_WAVELENGTH;
 use crate::{MIN_WAVELENGTH, SPEED};
@@ -29,8 +29,9 @@ pub type Rect = (usize, usize, usize, usize);
 
 /// How fast the stress gauge (recent absorption) fades, per tick.
 const STRESS_DECAY: f32 = 0.95;
-/// Recent absorption shown as full stress.
-const FULL_STRESS: f32 = 0.02;
+/// Recent absorption shown as full stress (it takes in all the solver
+/// steps of a tick).
+const FULL_STRESS: f32 = 0.02 * WAVE_STEPS_PER_TICK as f32;
 /// Fastest patrol, in cells per tick: one cell at a time, so that a
 /// structure never jumps a wall.
 pub const MAX_PATROL_SPEED: f32 = 1.0;

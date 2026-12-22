@@ -22,7 +22,7 @@ pub struct Burst {
     pub x: usize,
     /// Row of the source cell.
     pub y: usize,
-    /// Oscillation period in ticks (clamped to `MIN_PERIOD` when simulated).
+    /// Oscillation period in solver steps (clamped to `MIN_PERIOD` when simulated).
     pub period: f32,
     /// Peak value of the source signal.
     pub amplitude: f32,
@@ -69,7 +69,7 @@ impl Burst {
         self.period.max(MIN_PERIOD) * SPEED
     }
 
-    /// Length of the packet in ticks.
+    /// Length of the packet in solver steps.
     pub fn duration(&self) -> u64 {
         (self.period.max(MIN_PERIOD) * self.cycles.max(0.0)).ceil() as u64
     }
@@ -86,7 +86,7 @@ impl Burst {
         self.amplitude * (carrier * envelope) as f32
     }
 
-    /// How long the burst drives the field, in ticks: a beam's back line
+    /// How long the burst drives the field, in solver steps: a beam's back line
     /// lags behind by `BEAM_LAG`.
     pub(crate) fn lifetime(&self) -> u64 {
         self.duration() + if matches!(self.shape, Shape::Beam { .. }) { BEAM_LAG } else { 0 }

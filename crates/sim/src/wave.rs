@@ -2,7 +2,8 @@
 //! 2D scalar wave propagation, explicit finite differences (leapfrog).
 //!
 //! Solves `u_tt = c² ∇²u` on a regular grid, in grid units: distances in
-//! cells, time in ticks. Walls are fixed at `u = 0` (perfect reflectors).
+//! cells, time in solver steps (the game runs several a tick: see
+//! `tuning::WAVE_STEPS_PER_TICK`). Walls are fixed at `u = 0` (perfect reflectors).
 //! The outer border is either reflective too, or absorbing: a "sponge"
 //! layer damps outgoing waves, and the border cells themselves let what is
 //! left pass out (Mur boundary), so the domain behaves as if it were open.
@@ -42,7 +43,7 @@ pub(crate) fn solver_pool() -> Option<&'static ThreadPool> {
     .as_ref()
 }
 
-/// Wave speed in cells per tick. The scheme is stable (CFL condition) for
+/// Wave speed in cells per solver step. The scheme is stable (CFL condition) for
 /// speeds up to 1/√2 in 2D; staying well below keeps dispersion low.
 pub const SPEED: f32 = 0.5;
 const C2: f32 = SPEED * SPEED;
@@ -50,11 +51,11 @@ const C2: f32 = SPEED * SPEED;
 /// Shortest wavelength the grid resolves cleanly. Below ~8 cells per
 /// wavelength the wave visibly breaks up.
 pub const MIN_WAVELENGTH: f32 = 8.0;
-/// Period of `MIN_WAVELENGTH`, in ticks: the fastest oscillation allowed.
+/// Period of `MIN_WAVELENGTH`, in solver steps: the fastest oscillation allowed.
 pub const MIN_PERIOD: f32 = MIN_WAVELENGTH / SPEED;
 
 /// Default absorbing layer: thickness along each edge in cells, and
-/// velocity damping per tick at its outermost cell. See `set_sponge`.
+/// velocity damping per solver step at its outermost cell. See `set_sponge`.
 const DEFAULT_SPONGE_WIDTH: usize = 24;
 const DEFAULT_SPONGE_DAMPING: f32 = 0.12;
 /// Mur's first-order absorbing boundary: a border cell takes the value its
@@ -65,7 +66,7 @@ const MUR: f32 = (SPEED - 1.0) / (SPEED + 1.0);
 /// A region of attention: only there do waves live. Inside `inner`,
 /// nothing changes. Around it, a ramp damps the waves more and more, up to
 /// `edge_damping` at its outer edge, so they fade out before reaching it.
-/// Beyond the ramp, cells are not computed at all: the cost of a tick
+/// Beyond the ramp, cells are not computed at all: the cost of a step
 /// depends on the window, not on the field. A side with no ramp (0)
 /// extends `inner` to the field's border.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +76,7 @@ pub(crate) struct Window {
     /// Thickness of the ramp on each side, in cells: left, top, right,
     /// bottom.
     pub(crate) ramp: [usize; 4],
-    /// Velocity damping per tick at the ramp's outer edge, 0 to 1.
+    /// Velocity damping per solver step at the ramp's outer edge, 0 to 1.
     pub(crate) edge_damping: f32,
 }
 
@@ -187,7 +188,9 @@ impl WaveField {
         self.height
     }
 
-    pub fn tick(&self) -> u64 {
+    /// Solver steps taken so far (the game runs several a tick: see
+    /// `WAVE_STEPS_PER_TICK`).
+    pub fn steps(&self) -> u64 {
         self.tick
     }
 
@@ -224,7 +227,7 @@ impl WaveField {
     }
 
     /// Shapes the absorbing layer: `width` cells along each edge, with
-    /// velocity damping rising to `damping` per tick at the border. A thick,
+    /// velocity damping rising to `damping` per solver step at the border. A thick,
     /// gentle layer reflects less, long wavelengths especially, but waves
     /// inside it are damped and distorted: keep gameplay out of it.
     pub fn set_sponge(&mut self, width: usize, damping: f32) {
@@ -238,7 +241,7 @@ impl WaveField {
         self.sponge_width
     }
 
-    /// Velocity damping per tick at the absorbing layer's outer edge.
+    /// Velocity damping per solver step at the absorbing layer's outer edge.
     pub fn sponge_damping(&self) -> f32 {
         self.sponge_damping
     }
@@ -272,7 +275,7 @@ impl WaveField {
         }
     }
 
-    /// Cells a tick computes: the window's, or the whole interior (left,
+    /// Cells a step computes: the window's, or the whole interior (left,
     /// top, right, bottom), exclusive.
     pub(crate) fn active_cells(&self) -> (usize, usize, usize, usize) {
         let (w, h) = (self.width, self.height);
@@ -292,7 +295,7 @@ impl WaveField {
         )
     }
 
-    /// Velocity damping per tick at a cell: the share of its motion it
+    /// Velocity damping per solver step at a cell: the share of its motion it
     /// loses each tick, turning wave energy into nothing (absorption). For
     /// surfaces that absorb, such as a structure's skin. It replaces the
     /// absorbing layer's damping at that cell, and `set_sponge` or
@@ -620,7 +623,7 @@ mod tests {
         f.fire(Burst::beam(108, 80, 24.0, (0.0, 1.0), 12.0));
         for _ in 0..200 {
             f.step();
-            assert_eq!(at_rest_outside(&f, f.live_cells()), Ok(()), "at tick {}", f.tick());
+            assert_eq!(at_rest_outside(&f, f.live_cells()), Ok(()), "at step {}", f.steps());
         }
     }
 

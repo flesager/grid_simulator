@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The player's settings: window size, full screen, colors. Kept in a
+//! The player's settings: window size, full screen, colors, keys. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
 
 use std::path::PathBuf;
 
 use crate::colors::Palette;
+use crate::keys::Keys;
 
 /// Window sizes offered, in pixels (width, height).
 pub const RESOLUTIONS: [(u32, u32); 6] =
     [(1280, 800), (1440, 900), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440)];
 
 /// The player's settings.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// Window size, in pixels, when not full screen.
     pub resolution: (u32, u32),
@@ -20,11 +21,13 @@ pub struct Settings {
     pub fullscreen: bool,
     /// The colors waves and structures use.
     pub palette: Palette,
+    /// The keys of each action.
+    pub keys: Keys,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { resolution: RESOLUTIONS[0], fullscreen: false, palette: Palette::Classic }
+        Self { resolution: RESOLUTIONS[0], fullscreen: false, palette: Palette::Classic, keys: Keys::default() }
     }
 }
 
@@ -48,7 +51,7 @@ impl Settings {
                 ("fullscreen", v) => s.fullscreen = v == "true",
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
-                _ => {}
+                (key, value) => s.keys.read_line(key, value),
             }
         }
         s
@@ -61,8 +64,11 @@ impl Settings {
             Palette::ColorBlind => "color-blind",
         };
         format!(
-            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\n",
-            self.resolution.0, self.resolution.1, self.fullscreen
+            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\n{}",
+            self.resolution.0,
+            self.resolution.1,
+            self.fullscreen,
+            self.keys.to_text()
         )
     }
 
@@ -111,7 +117,13 @@ mod tests {
 
     #[test]
     fn settings_read_back_what_they_write() {
-        let s = Settings { resolution: (1920, 1080), fullscreen: true, palette: Palette::ColorBlind };
+        let mut s = Settings {
+            resolution: (1920, 1080),
+            fullscreen: true,
+            palette: Palette::ColorBlind,
+            ..Settings::default()
+        };
+        s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);
         assert_eq!(Settings::from_text(&s.to_text()), s);
         assert_eq!(Settings::from_text(""), Settings::default());
         // Bad lines are left out.

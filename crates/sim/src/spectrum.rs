@@ -24,7 +24,7 @@ use rayon::prelude::*;
 use crate::wave::ROWS_PER_TASK;
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
-/// How fast the per-cell strength envelopes fade, per tick. They hold each
+/// How fast the per-cell strength envelopes fade, per solver step. They hold each
 /// channel's recent peak so the ratio stays steady through zero crossings.
 const ENVELOPE_DECAY: f32 = 0.95;
 /// Below this envelope, a cell has no wave worth coloring.
@@ -132,7 +132,7 @@ impl Spectrum {
     /// right after `field.step()`), and updates the envelopes.
     pub(crate) fn step(&mut self, field: &WaveField) {
         self.high.step();
-        debug_assert_eq!(self.high.tick(), field.tick(), "spectrum out of step with its field");
+        debug_assert_eq!(self.high.steps(), field.steps(), "spectrum out of step with its field");
         // Only where waves are computed: elsewhere they are at rest, and so
         // are the envelopes (see `set_window`).
         let (ox, oy) = self.origin;

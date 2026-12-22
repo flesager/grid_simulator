@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The welcome menu and the settings screen. Both are lists of items: up
-//! and down (or moving the mouse) pick one, Enter, Space or a click uses
-//! it; on a setting, left and right change it too. Their input comes from
-//! `controls` (`MenuCommands`), like the game's.
+//! The welcome menu, the settings screen and the keys screen. All three are
+//! lists of items: up and down (or moving the mouse) pick one, Enter, Space
+//! or a click uses it; on a setting, left and right change it too. Their
+//! input comes from `controls` (`MenuCommands`), like the game's.
 
 use game::colors::{self, Palette};
+use game::keys::{ALL_KEYS, Action, Keys, key_name};
 use game::settings::Settings;
 use macroquad::miniquad;
 use macroquad::prelude::*;
@@ -41,7 +42,13 @@ impl Menu {
     /// Draws the menu and reads `input`: the player's choice, if any.
     /// `can_continue`: a game is under way, not over, and can be taken up
     /// again. Esc goes back to it, or picks Quit.
-    pub fn frame(&mut self, input: &MenuCommands, can_continue: bool, best_wave: u32) -> Option<MenuChoice> {
+    pub fn frame(
+        &mut self,
+        input: &MenuCommands,
+        can_continue: bool,
+        best_wave: u32,
+        keys: &Keys,
+    ) -> Option<MenuChoice> {
         let mut items = vec![(MenuChoice::Play, if can_continue { "New game" } else { "Play" })];
         if can_continue {
             items.insert(0, (MenuChoice::Continue, "Continue"));
@@ -57,7 +64,9 @@ impl Menu {
             Palette::ColorBlind => "both: the middle color",
         };
         draw_footer(&format!(
-            "{best}move ZQSD/WASD/arrows   aim mouse   fire left/right buttons ({both})   P pause   Esc menu"
+            "{best}{} move   aim mouse   fire left/right buttons ({both})   {} pause   Esc menu",
+            keys.moves_text(),
+            keys.text(Action::Pause)
         ));
         if input.back {
             if can_continue {
@@ -75,11 +84,21 @@ enum SettingItem {
     WindowSize,
     FullScreen,
     Colors,
+    Keys,
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 4] =
-    [SettingItem::WindowSize, SettingItem::FullScreen, SettingItem::Colors, SettingItem::Back];
+const SETTING_ITEMS: [SettingItem; 5] =
+    [SettingItem::WindowSize, SettingItem::FullScreen, SettingItem::Colors, SettingItem::Keys, SettingItem::Back];
+
+/// Where the settings screen leads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SettingsExit {
+    /// Back to the menu.
+    Back,
+    /// On to the keys.
+    Keys,
+}
 
 /// The settings screen.
 #[derive(Default)]
@@ -89,8 +108,9 @@ pub struct SettingsScreen {
 
 impl SettingsScreen {
     /// Draws the settings and reads `input`, changing `settings`, applying
-    /// and saving each change at once. True when the player goes back.
-    pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> bool {
+    /// and saving each change at once. Where the player goes, if they
+    /// leave.
+    pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> Option<SettingsExit> {
         let (w, h) = settings.resolution;
         let labels: Vec<(String, bool)> = SETTING_ITEMS
             .iter()
@@ -109,6 +129,7 @@ impl SettingsScreen {
                     };
                     (format!("Colors: {colors}"), true)
                 }
+                SettingItem::Keys => ("Keys...".to_owned(), true),
                 SettingItem::Back => ("Back".to_owned(), true),
             })
             .collect();
@@ -123,9 +144,12 @@ impl SettingsScreen {
         } else {
             None
         };
-        let sided = side.map(|f| (SETTING_ITEMS[self.selected], f)).filter(|&(item, _)| item != SettingItem::Back);
+        let sided = side
+            .map(|f| (SETTING_ITEMS[self.selected], f))
+            .filter(|&(item, _)| !matches!(item, SettingItem::Back | SettingItem::Keys));
         let change = picked.map(|k| (SETTING_ITEMS[k], true)).or(sided);
-        let Some((item, forward)) = change else { return input.back };
+        let back = input.back.then_some(SettingsExit::Back);
+        let Some((item, forward)) = change else { return back };
         match item {
             SettingItem::WindowSize if !settings.fullscreen => {
                 settings.resolution = if forward { settings.next_resolution() } else { settings.previous_resolution() };
@@ -148,10 +172,77 @@ impl SettingsScreen {
                 };
                 colors::set_palette(settings.palette);
             }
-            SettingItem::Back => return true,
+            SettingItem::Keys => return Some(SettingsExit::Keys),
+            SettingItem::Back => return Some(SettingsExit::Back),
         }
-        if let Err(e) = settings.save() {
-            eprintln!("game: settings not saved: {e}");
+        save(settings);
+        back
+    }
+}
+
+/// Saves the settings, saying so in the terminal if it fails.
+fn save(settings: &Settings) {
+    if let Err(e) = settings.save() {
+        eprintln!("game: settings not saved: {e}");
+    }
+}
+
+/// The keys screen: each action and its keys; Enter or a click on one
+/// waits for a key, which then does it alone (Esc cancels).
+#[derive(Default)]
+pub struct KeysScreen {
+    selected: usize,
+    /// The action waiting for its key.
+    waiting: Option<Action>,
+}
+
+impl KeysScreen {
+    /// Draws the keys and reads `input`, changing and saving `settings`.
+    /// True when the player goes back.
+    pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> bool {
+        if let Some(action) = self.waiting {
+            draw_title("KEYS", "");
+            let text = format!("Press a key for: {}   (Esc: cancel)", action.label());
+            let width = measure_text(&text, None, ITEM_SIZE as u16, 1.0).width;
+            draw_text(&text, (screen_width() - width) / 2.0, screen_height() * 0.5, ITEM_SIZE, WHITE);
+            if input.back {
+                self.waiting = None;
+            } else if let Some(key) = input.key.filter(|k| ALL_KEYS.contains(k)) {
+                settings.keys.bind(action, key);
+                save(settings);
+                self.waiting = None;
+            }
+            return false;
+        }
+        let mut labels: Vec<(String, bool)> = Action::ALL
+            .iter()
+            .map(|&a| {
+                let keys: Vec<String> = settings.keys.of(a).iter().map(|&k| key_name(k)).collect();
+                let keys = if keys.is_empty() { "(none)".to_owned() } else { keys.join(", ") };
+                let color = match (a, colors::palette()) {
+                    (Action::FireLeft, _) => " (blue)",
+                    (Action::FireBoth, Palette::Classic) => " (green)",
+                    (Action::FireBoth, Palette::ColorBlind) => " (gray)",
+                    (Action::FireRight, Palette::Classic) => " (red)",
+                    (Action::FireRight, Palette::ColorBlind) => " (orange)",
+                    _ => "",
+                };
+                (format!("{}{color}: {keys}", a.label()), true)
+            })
+            .collect();
+        labels.push(("Default keys".to_owned(), true));
+        labels.push(("Back".to_owned(), true));
+        draw_title("KEYS", "Esc stays the menu's, the mouse buttons fire");
+        let picked = list_at(&mut self.selected, &labels, screen_height() * 0.36, input, KEY_ITEM_SIZE);
+        draw_footer("up/down pick   Enter or click: choose its key   Esc back");
+        match picked {
+            Some(k) if k < Action::ALL.len() => self.waiting = Some(Action::ALL[k]),
+            Some(k) if k == Action::ALL.len() => {
+                settings.keys = Keys::default();
+                save(settings);
+            }
+            Some(_) => return true,
+            None => {}
         }
         input.back
     }
@@ -164,15 +255,28 @@ fn apply_window_size(settings: &Settings) {
     miniquad::window::set_window_size(w, h);
 }
 
-/// Size of the menus' text, in pixels.
+/// Size of the menus' text, in pixels; the keys screen's, smaller (it has
+/// more items).
 const ITEM_SIZE: f32 = 34.0;
-const ITEM_GAP: f32 = 52.0;
+const KEY_ITEM_SIZE: f32 = 24.0;
 
 /// Draws `labels` as a list (each with whether it can be used; others are
 /// dimmed), the selected one framed, starting at height `top`; reads up
 /// and down, the mouse moving or clicking, and Enter or Space. The item
 /// used this frame, if any.
 fn list(selected: &mut usize, labels: &[(String, bool)], top: f32, input: &MenuCommands) -> Option<usize> {
+    list_at(selected, labels, top, input, ITEM_SIZE)
+}
+
+/// `list`, its text `size` pixels high.
+fn list_at(
+    selected: &mut usize,
+    labels: &[(String, bool)],
+    top: f32,
+    input: &MenuCommands,
+    size: f32,
+) -> Option<usize> {
+    let gap = size * 1.53;
     *selected = (*selected).min(labels.len() - 1);
     if input.down {
         *selected = (*selected + 1) % labels.len();
@@ -182,9 +286,9 @@ fn list(selected: &mut usize, labels: &[(String, bool)], top: f32, input: &MenuC
     }
     let mut clicked = None;
     for (k, (label, usable)) in labels.iter().enumerate() {
-        let size = measure_text(label, None, ITEM_SIZE as u16, 1.0);
-        let (x, y) = ((screen_width() - size.width) / 2.0, top + k as f32 * ITEM_GAP);
-        let area = Rect::new(x - 24.0, y - ITEM_SIZE, size.width + 48.0, ITEM_SIZE * 1.4);
+        let width = measure_text(label, None, size as u16, 1.0).width;
+        let (x, y) = ((screen_width() - width) / 2.0, top + k as f32 * gap);
+        let area = Rect::new(x - 24.0, y - size, width + 48.0, size * 1.4);
         if input.pointer.is_some_and(|p| area.contains(p)) {
             *selected = k;
         }
@@ -200,7 +304,7 @@ fn list(selected: &mut usize, labels: &[(String, bool)], top: f32, input: &MenuC
             (true, true) => WHITE,
             (false, true) => GRAY,
         };
-        draw_text(label, x, y, ITEM_SIZE, color);
+        draw_text(label, x, y, size, color);
     }
     clicked.or(input.confirm.then_some(*selected))
 }

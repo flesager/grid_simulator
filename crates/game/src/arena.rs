@@ -5,6 +5,7 @@
 use game::MapSource;
 use game::colors;
 use game::hud::{self, BARREL_WIDTH, OUTLINE_ALPHA};
+use game::keys::Keys;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input};
@@ -47,6 +48,8 @@ pub struct ArenaView {
     konami_at: Option<u64>,
     grid: GridImage,
     controls: Controls,
+    /// The help line of the HUD, naming the keys in use.
+    help: String,
     /// The cannons' triggers held this frame (left, right): the HUD shows
     /// them.
     triggers: [bool; 2],
@@ -79,7 +82,7 @@ const DEBRIS_SPREAD: f32 = 4.0;
 impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
     /// `Map::check`).
-    pub fn new(source: MapSource, best_wave: u32) -> Self {
+    pub fn new(source: MapSource, best_wave: u32, keys: &Keys) -> Self {
         let arena = Self::start(&source);
         Self {
             source,
@@ -89,9 +92,11 @@ impl ArenaView {
             konami_at: None,
             grid: GridImage::default(),
             arena,
+            help: keys.help(),
             controls: {
                 // The click on Play does not fire.
                 let mut controls = Controls::default();
+                controls.set_keys(keys.clone());
                 controls.ignore_held_fire();
                 controls
             },
@@ -116,9 +121,12 @@ impl ArenaView {
         self.pressed = [false; 2];
     }
 
-    /// Takes the game up again after the menu, paused if it was. The
-    /// triggers held (the click on Continue) are ignored until let go.
-    pub fn resume_from_menu(&mut self) {
+    /// Takes the game up again after the menu, paused if it was, with the
+    /// keys as the settings now have them. The triggers held (the click on
+    /// Continue) are ignored until let go.
+    pub fn resume_from_menu(&mut self, keys: &Keys) {
+        self.controls.set_keys(keys.clone());
+        self.help = keys.help();
         self.paused = self.paused_before_menu;
         self.controls.ignore_held_fire();
     }
@@ -181,6 +189,7 @@ impl ArenaView {
             self.hit_at = None;
             self.wave_came = None;
             self.konami_at = None;
+            self.controls.reset_konami();
             self.arena = Self::start(&self.source);
             self.debris.clear();
             self.pressed = [false; 2];
@@ -269,8 +278,7 @@ impl ArenaView {
             ".".repeat(PLAYER_HULL.saturating_sub(hull) as usize),
             get_fps(),
         );
-        let help = "ZQSD/WASD/arrows move  mouse aim  hold buttons to fire (see right, or keys 1-3)  \
-                    P pause  R restart  Esc menu";
+        let help = &self.help;
         draw_rectangle(0.0, 0.0, screen_width(), HUD_HEIGHT, Color::new(0.0, 0.0, 0.0, HUD_SHADE));
         draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
         draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
