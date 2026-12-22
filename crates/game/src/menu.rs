@@ -18,8 +18,10 @@ use crate::controls::MenuCommands;
 pub enum MenuChoice {
     /// Go back to the game under way.
     Continue,
-    /// Start a new game.
-    Play,
+    /// Start the adventure at this level.
+    Adventure(u32),
+    /// Start a new game in waves of enemies.
+    Survival,
     /// Open the settings.
     Settings,
     /// Leave.
@@ -30,41 +32,57 @@ pub enum MenuChoice {
 #[derive(Default)]
 pub struct Menu {
     selected: usize,
+    /// How many levels before the highest one reached the adventure starts.
+    levels_back: u32,
 }
 
 impl Menu {
     /// Opens the menu with its first item picked: Continue when a game is
-    /// under way, Play otherwise.
+    /// under way, the adventure otherwise.
     pub fn open(&mut self) {
         self.selected = 0;
     }
 
     /// Draws the menu and reads `input`: the player's choice, if any.
     /// `can_continue`: a game is under way, not over, and can be taken up
-    /// again. Esc goes back to it, or picks Quit.
+    /// again. Esc goes back to it, or picks Quit. Left and right choose the
+    /// level the adventure starts at, up to `reached_level`.
     pub fn frame(
         &mut self,
         input: &MenuCommands,
         can_continue: bool,
         best_wave: u32,
-        keys: &Keys,
+        settings: &Settings,
     ) -> Option<MenuChoice> {
-        let mut items = vec![(MenuChoice::Play, if can_continue { "New game" } else { "Play" })];
+        let keys = &settings.keys;
+        let reached = settings.reached_level;
+        self.levels_back = self.levels_back.min(reached - 1);
+        let level = reached - self.levels_back;
+        let label = if reached > 1 { format!("Adventure: < level {level} >") } else { "Adventure".to_owned() };
+        let mut items = vec![(MenuChoice::Adventure(level), label), (MenuChoice::Survival, "Survival".to_owned())];
         if can_continue {
-            items.insert(0, (MenuChoice::Continue, "Continue"));
+            items.insert(0, (MenuChoice::Continue, "Continue".to_owned()));
         }
-        items.push((MenuChoice::Settings, "Settings"));
-        items.push((MenuChoice::Quit, "Quit"));
-        draw_title("GRID SIMULATOR", "a ship with two cannons, waves of enemies, and the waves it fires");
-        let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.to_string(), true)).collect();
+        items.push((MenuChoice::Settings, "Settings".to_owned()));
+        items.push((MenuChoice::Quit, "Quit".to_owned()));
+        draw_title("GRID SIMULATOR", "Echo: two heads, two voices, and the waves they sing");
+        let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.clone(), true)).collect();
         let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
+        if let MenuChoice::Adventure(_) = items[self.selected].0 {
+            if input.left {
+                self.levels_back += 1;
+            } else if input.right {
+                self.levels_back = self.levels_back.saturating_sub(1);
+            }
+        }
         let best = if best_wave > 0 { format!("best wave: {best_wave}      ") } else { String::new() };
         let both = match colors::palette() {
             Palette::Classic => "both: green",
             Palette::ColorBlind => "both: the middle color",
         };
+        let level_help = if reached > 1 { "left/right choose the level      " } else { "" };
         draw_footer(&format!(
-            "{best}{} move   aim mouse   fire left/right buttons ({both})   {} pause   Esc menu",
+            "{best}{level_help}{} move   aim mouse   fire left/right buttons ({both})   {} pause   Esc menu",
             keys.moves_text(),
             keys.text(Action::Pause)
         ));
@@ -181,7 +199,7 @@ impl SettingsScreen {
 }
 
 /// Saves the settings, saying so in the terminal if it fails.
-fn save(settings: &Settings) {
+pub fn save(settings: &Settings) {
     if let Err(e) = settings.save() {
         eprintln!("game: settings not saved: {e}");
     }

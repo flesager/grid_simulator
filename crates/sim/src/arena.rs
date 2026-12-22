@@ -409,6 +409,23 @@ impl Arena {
         }
     }
 
+    /// Puts the player's ship at a free place (map cells), as at the start
+    /// of a game: hull full, at rest, ready to fire. The waves are gone; the
+    /// structures stay as they are, doors open and triggers on.
+    pub(crate) fn put_player(&mut self, at: (f32, f32)) {
+        debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
+        self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
+        self.medium = Medium::new((self.width, self.height), at);
+        self.skin_cells.clear();
+        self.restore_walls();
+    }
+
+    /// Takes hull points off the player's ship.
+    #[cfg(test)]
+    pub(crate) fn wound_player(&mut self, points: u32) {
+        self.player.hull = self.player.hull.saturating_sub(points);
+    }
+
     /// Whether the game is over: the ship's hull is gone. Nothing moves or
     /// fires any more; the waves under way still travel, fade, and may
     /// still break what they reach.
@@ -618,7 +635,7 @@ impl Arena {
     /// Whether a unit's body fits at (x, y): on the map, off the walls.
     /// Samples one point per cell across the body, so even one-cell walls
     /// are caught.
-    fn fits(&self, x: f32, y: f32) -> bool {
+    pub(crate) fn fits(&self, x: f32, y: f32) -> bool {
         let r = UNIT_RADIUS;
         if x - r < 0.0 || y - r < 0.0 || x + r >= self.width as f32 || y + r >= self.height as f32 {
             return false;

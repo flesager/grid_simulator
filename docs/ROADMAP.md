@@ -432,8 +432,20 @@ The steps:
      puzzle (levels 3 and 4 are alike, so are 5 and 6). By playing: whether a
      door out of view needs a sign when it opens, or its missing trigger an
      arrow.
-5. Start, checkpoints (user's decision: death takes the player back to the
-   last one) and the final boss; the choice of mode in the menu.
+5. The mode itself, in two parts.
+   - **Playable from the menu: done** (`adventure.rs` in the simulation,
+     `play.rs` in the frontend). The menu offers the adventure and the
+     survival mode. Reaching the last room completes the level (the boss,
+     once there is one), and the next one follows, up to level 10. The
+     highest level reached is saved with the settings: the menu starts from
+     any level up to it.
+   - Checkpoints (rings on the ground): at the start, in the room after each
+     door, and at least one every three rooms; passed as soon as the player
+     is in the room. Dying takes the player back to
+     the last one passed (user's decision); by default, not confirmed yet:
+     hull full, doors open and triggers on as they were. R goes back to it
+     too, whenever the player wants: no level can hold them.
+   - Enemies on the way, and the final boss: to do. Until then nothing hurts.
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's
      decision): small colored bodies, dodged or broken in flight by a wave

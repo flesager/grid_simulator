@@ -31,8 +31,9 @@ fn window_conf(settings: &Settings) -> Conf {
     }
 }
 
-const USAGE: &str =
-    "usage: game [MAP_FILE]   (a map drawn as text, see maps/first.map; default: a new random map each game)";
+const USAGE: &str = "usage: game [MAP_FILE]\n\
+    MAP_FILE: a map drawn as text for the survival mode, see maps/first.map\n\
+    (default: a new random map each game)";
 
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
@@ -76,7 +77,7 @@ enum Screen {
 
 /// The welcome menu first; then games, the settings, back to the menu with
 /// Esc (the game waits, paused), until the player quits.
-async fn play(source: MapSource, mut settings: Settings) {
+async fn play(mut source: MapSource, mut settings: Settings) {
     let (mut menu, mut settings_screen, mut keys_screen) =
         (Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
@@ -89,11 +90,15 @@ async fn play(source: MapSource, mut settings: Settings) {
             Screen::Menu => {
                 let input = controls.read_menu();
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
-                match menu.frame(&input, can_continue, best_wave, &settings.keys) {
-                    Some(MenuChoice::Play) => {
-                        // A new map each time, after the last game's.
-                        let source = game.as_ref().map_or_else(|| source.clone(), ArenaView::next_source);
-                        game = Some(ArenaView::new(source, best_wave, &settings.keys));
+                match menu.frame(&input, can_continue, best_wave, &settings) {
+                    Some(MenuChoice::Adventure(level)) => {
+                        source = after(game.as_ref(), source);
+                        game = Some(ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys));
+                        screen = Screen::Game;
+                    }
+                    Some(MenuChoice::Survival) => {
+                        source = after(game.as_ref(), source);
+                        game = Some(ArenaView::new(source.clone(), best_wave, &settings.keys));
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Continue) => {
@@ -131,7 +136,12 @@ async fn play(source: MapSource, mut settings: Settings) {
             }
             Screen::Game => {
                 let g = game.as_mut().expect("a game under way");
-                if !g.frame() {
+                let go_on = g.frame();
+                if g.reached_level() > settings.reached_level {
+                    settings.reached_level = g.reached_level();
+                    menu::save(&settings);
+                }
+                if !go_on {
                     g.pause_for_menu();
                     best_wave = best_wave.max(g.best_wave());
                     menu.open();
@@ -142,4 +152,10 @@ async fn play(source: MapSource, mut settings: Settings) {
         }
         next_frame().await;
     }
+}
+
+/// Where the next survival game's map comes from, after `game`: a new map
+/// each time, if that one was a survival game; else still `source`.
+fn after(game: Option<&ArenaView>, source: MapSource) -> MapSource {
+    game.filter(|g| !g.is_adventure()).map_or(source, ArenaView::next_source)
 }

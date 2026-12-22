@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Simulation core. Deterministic, headless, no graphics dependencies.
 
+pub mod adventure;
 pub mod arena;
 pub mod footprint;
 pub mod map;

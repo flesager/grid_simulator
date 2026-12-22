@@ -106,9 +106,15 @@ const MUZZLE_FROM: f32 = 0.42;
 /// of its cannon's reload.
 const SINGING: f32 = 0.55;
 
-/// How Echo looks at `tick`, first part first.
+/// The body of a dead Echo: only its two mouths keep their color.
+const GONE: [u8; 4] = [70, 70, 80, 255];
+
+/// How Echo looks at `tick`, first part first. Dead (no hull left), its body
+/// fades and its two voices are left.
 pub fn look(p: &Unit, tick: u64) -> Vec<Part> {
     let mut parts = Vec::new();
+    let gone = p.hull() == 0;
+    let skin = if gone { GONE } else { PLAYER };
     let t = tick as f32 / 180.0;
     // One point left: it trembles.
     let shiver = if p.hull() == 1 { 0.25 * (t * 60.0).sin() } else { 0.0 };
@@ -143,14 +149,14 @@ pub fn look(p: &Unit, tick: u64) -> Vec<Part> {
         add(disc(at, r), PLAYER);
     }
     for fin in &fins {
-        add(fan(fin), PLAYER);
+        add(fan(fin), skin);
     }
-    add(fan(&body), PLAYER);
+    add(fan(&body), skin);
     for (head, cannon) in HEADS.iter().zip(p.cannons()) {
         let left = cannon.reload_left(tick);
-        let singing = left > SINGING;
+        let singing = gone || left > SINGING;
         add(fan(&grown(&head.outline, OUTLINE_WIDTH * 0.6)), OUTLINE);
-        add(fan(&head.outline), PLAYER);
+        add(fan(&head.outline), skin);
         // The muzzle, dark, filled with its color as the cannon reloads.
         let muzzle = |upto: f32| slice(&head.outline, head.mouth, MUZZLE_FROM, MUZZLE_FROM + upto);
         add(fan(&muzzle(1.0)), BARREL);

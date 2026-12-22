@@ -189,15 +189,17 @@ impl Keys {
     }
 
     /// The help of the game, on two lines: moving and the game's keys,
-    /// then firing and its colors.
-    pub fn help(&self) -> [String; 2] {
+    /// then firing and its colors. In the adventure, the restart key goes
+    /// back to the last checkpoint.
+    pub fn help(&self, adventure: bool) -> [String; 2] {
         let [left, both, right] = crate::colors::level_names();
         [
             format!(
-                "{} move   mouse aim   {} pause   {} restart   Esc menu",
+                "{} move   mouse aim   {} pause   {} {}   Esc menu",
                 self.moves_text(),
                 self.text(Action::Pause),
-                self.text(Action::Restart)
+                self.text(Action::Restart),
+                if adventure { "last checkpoint" } else { "restart" }
             ),
             format!(
                 "hold to fire: left button {left}, both {both}, right {right} (or {}, {}, {})",

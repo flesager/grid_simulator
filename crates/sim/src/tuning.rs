@@ -137,6 +137,14 @@ pub const EXCHANGER_APERTURE: f32 = 0.8;
 /// Hits the player's ship takes before the game is over: an enemy that
 /// rams it breaks, and takes one.
 pub const PLAYER_HULL: u32 = 5;
+/// How near the middle of the last room the player completes the level, in
+/// cells (until a boss waits there).
+pub const END_RADIUS: f32 = 40.0;
+/// Most rooms of the adventure's way from a checkpoint to the next.
+pub const CHECKPOINT_EVERY: usize = 3;
+/// Ticks between the player's death and its return at the last checkpoint
+/// (1.5 s).
+pub const RESPAWN_PAUSE: u64 = 270;
 /// Hull points the Konami code adds, once per game (user's decision).
 pub const KONAMI_HULL: u32 = 5;
 /// A breaking enemy sends out a wave all around (user's decision): its

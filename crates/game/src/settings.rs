@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The player's settings: window size, full screen, colors, keys. Kept in a
+//! The player's settings: window size, full screen, colors, keys; and how far
+//! in the adventure they went. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
 
 use std::path::PathBuf;
+
+use sim::path_gen::MAX_LEVEL;
 
 use crate::colors::Palette;
 use crate::keys::Keys;
@@ -23,11 +26,20 @@ pub struct Settings {
     pub palette: Palette,
     /// The keys of each action.
     pub keys: Keys,
+    /// The highest level of the adventure reached: the player starts from
+    /// any level up to it.
+    pub reached_level: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { resolution: RESOLUTIONS[0], fullscreen: false, palette: Palette::Classic, keys: Keys::default() }
+        Self {
+            resolution: RESOLUTIONS[0],
+            fullscreen: false,
+            palette: Palette::Classic,
+            keys: Keys::default(),
+            reached_level: 1,
+        }
     }
 }
 
@@ -51,6 +63,7 @@ impl Settings {
                 ("fullscreen", v) => s.fullscreen = v == "true",
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
+                ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, MAX_LEVEL),
                 (key, value) => s.keys.read_line(key, value),
             }
         }
@@ -64,10 +77,11 @@ impl Settings {
             Palette::ColorBlind => "color-blind",
         };
         format!(
-            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\n{}",
+            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\nreached_level = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
+            self.reached_level,
             self.keys.to_text()
         )
     }
@@ -121,6 +135,7 @@ mod tests {
             resolution: (1920, 1080),
             fullscreen: true,
             palette: Palette::ColorBlind,
+            reached_level: 7,
             ..Settings::default()
         };
         s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);

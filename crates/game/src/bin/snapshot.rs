@@ -33,8 +33,10 @@
 use std::process::ExitCode;
 
 use game::echo::{self, Part, Shape};
+use game::play::Play;
 use game::{MapSource, colors, hud};
 use macroquad::texture::Image;
+use sim::adventure::Adventure;
 use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
@@ -248,7 +250,8 @@ fn fill_disc(canvas: &mut Canvas, (cx, cy): (f32, f32), radius: f32, color: [u8;
 
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
-fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize)) -> Canvas {
+fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -> Canvas {
+    let arena = play.arena();
     let (w, h) = (size.0 * s, size.1 * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
     // Map cells (continuous) to canvas pixels.
@@ -285,6 +288,17 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize))
                 }
             }
         };
+    // The adventure's checkpoints, under them.
+    for (at, passed) in play.adventure().into_iter().flat_map(|a| a.checkpoints()) {
+        for (radius, alpha) in hud::checkpoint_rings(passed) {
+            let points = (radius * s as f32 * std::f32::consts::TAU).ceil() as usize;
+            for k in 0..points {
+                let angle = std::f32::consts::TAU * k as f32 / points as f32;
+                let (x, y) = (px(at.0 + radius * angle.cos()), py(at.1 + radius * angle.sin()));
+                canvas.blend(x, y, hud::CHECKPOINT, alpha);
+            }
+        }
+    }
     for st in arena.structures() {
         let Some(look) = hud::structure_look(arena, st) else { continue };
         let (ox, oy) = look.origin;
@@ -401,10 +415,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut arena = Arena::from_map(&map);
-    if let Some(seed) = opts.waves.or(random.map(|source| source.wave_seed())) {
-        arena.start_waves(seed);
-    }
+    let waves = opts.waves.or(random.map(|source| source.wave_seed()));
+    let mut play = match (opts.path, waves) {
+        (Some((seed, level)), None) => Play::Adventure(Box::new(Adventure::new(seed, level))),
+        _ => {
+            let mut arena = Arena::from_map(&map);
+            if let Some(seed) = waves {
+                arena.start_waves(seed);
+            }
+            Play::Survival(Box::new(arena))
+        }
+    };
     let mut shots = [0; 2];
     let mut aim = opts.aim;
     for tick in 0..opts.ticks {
@@ -415,11 +436,12 @@ fn main() -> ExitCode {
             aim = a;
         }
         let fire = [0, 1].map(|k| opts.hold[k] || pressed.iter().any(|s| s.cannons[k]));
-        for shot in arena.step(Input { move_dir: opts.move_dir, fire, aim }).fired {
+        for shot in play.step(Input { move_dir: opts.move_dir, fire, aim }).0.fired {
             shots[shot.cannon] += 1;
         }
     }
 
+    let arena = play.arena();
     let map = (arena.width(), arena.height());
     let (origin, size) = if opts.view {
         let p = arena.player();
@@ -434,9 +456,9 @@ fn main() -> ExitCode {
         eprintln!("snapshot: a {width}x{height} image is too large: use a smaller --scale, or --view");
         return ExitCode::FAILURE;
     }
-    let mut canvas = render(&arena, opts.scale, origin, size);
+    let mut canvas = render(&play, opts.scale, origin, size);
     if opts.view {
-        draw_target_arrows(&mut canvas, &arena, opts.scale, origin, size);
+        draw_target_arrows(&mut canvas, arena, opts.scale, origin, size);
     }
     let mut image = Image::gen_image_color(canvas.w as u16, canvas.h as u16, macroquad::color::BLACK);
     // export_png flips rows (it expects GPU order), so hand it bottom-up rows.

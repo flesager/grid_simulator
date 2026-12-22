@@ -7,7 +7,7 @@ break.
 ## Run
 
 ```sh
-cargo run --release                     # a new random map each game, in waves of enemies
+cargo run --release                     # the game: adventure or survival, from the menu
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -21,10 +21,10 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Game controls
 
-The game opens on a welcome menu: Play, Settings (window size, full
-screen, color-blind friendly colors, and the keys of each action; saved
-in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back
-to it, the game waiting, paused (Continue).
+The game opens on a welcome menu: Adventure, Survival (see below), Settings
+(window size, full screen, color-blind friendly colors, and the keys of each
+action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
+game goes back to it, the game waiting, paused (Continue).
 
 The keys below are the defaults: each can be changed in Settings, Keys.
 
@@ -37,7 +37,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
-| R | Restart (a new random map; the last one's seed is on the game-over screen and in the terminal) |
+| R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
 | Esc | Back to the menu |
 | F3 | Show or hide the frame rate |
 | ↑ ↑ ↓ ↓ ← → ← → B A | The Konami code: 5 more hull points, once per game (P first, so that the arrows do not move the ship) |
@@ -51,7 +51,16 @@ the same source spreads long waves more. Low frequencies are also weaker
 long wavelengths (low frequencies) fire more slowly; red reloads in two
 periods, blue in three.
 
-### Waves of enemies
+### Adventure
+
+A path through solid rock, from room to room, longer and more winding with
+the level (1 to 10): open its doors by setting off their triggers (see
+"Structures"), and reach the last room. Rings on the ground are checkpoints:
+dying, or R, takes you back to the last one passed, the doors staying open.
+The menu starts from any level you reached (left and right to choose). No
+enemies nor bosses there yet.
+
+### Survival: waves of enemies
 
 The game is played in waves: survive as many as you can. The HUD shows
 the wave, the best wave reached, the enemies left and the ship's hull.
@@ -178,6 +187,7 @@ whatever the number.
   - `map.rs`: maps as data (size, start, structures), the view rule.
   - `map_text.rs`: maps drawn as text (see `maps/`).
   - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
+  - `adventure.rs`: a level of the adventure: checkpoints, coming back, its end.
   - `path_gen.rs`: random maps of the adventure mode, by level: rooms and
     passages through solid rock.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.

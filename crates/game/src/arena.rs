@@ -7,10 +7,12 @@ use game::colors;
 use game::echo::{self, Part, Shape};
 use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::Keys;
+use game::play::Play;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
+use sim::path_gen::MAX_LEVEL;
 use sim::tuning::{KONAMI_HULL, PLAYER_HULL};
 
 use crate::controls::{Aim, Commands, Controls};
@@ -28,6 +30,8 @@ const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
 /// new wave's banner stays, in ticks.
 const HIT_FLASH_TICKS: u64 = 30;
 const WAVE_BANNER_TICKS: u64 = 360;
+/// How long a completed level stays on screen before the next, in ticks.
+const COMPLETED_TICKS: u64 = 540;
 
 /// Room between the overlay and the view's edges, and the size of a hull
 /// icon, in pixels.
@@ -41,9 +45,19 @@ pub struct ArenaView {
     /// Where the map comes from: a restart draws a new random one, or
     /// plays the same file again.
     source: MapSource,
-    arena: Arena,
+    play: Play,
     /// The highest wave reached since the game window opened.
     best_wave: u32,
+    /// The ticks the last checkpoint was passed at, and the adventure's
+    /// level completed.
+    checkpoint_at: Option<u64>,
+    completed_at: Option<u64>,
+    /// The adventure's last level was completed: nothing left to play.
+    finished: bool,
+    /// The player was put elsewhere this frame, or on another map.
+    jumped: bool,
+    /// Most hull points the player had since it last had a full hull.
+    most_hull: u32,
     /// The tick the ship was last rammed at, for a red flash.
     hit_at: Option<u64>,
     /// The wave that came last and when, for its banner.
@@ -87,16 +101,22 @@ impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
     /// `Map::check`).
     pub fn new(source: MapSource, best_wave: u32, keys: &Keys) -> Self {
-        let arena = Self::start(&source);
+        let play = Self::start(&source);
+        let help = keys.help(matches!(source, MapSource::Adventure { .. }));
         Self {
             source,
             best_wave,
             hit_at: None,
+            checkpoint_at: None,
+            completed_at: None,
+            finished: false,
+            most_hull: PLAYER_HULL,
+            jumped: false,
             wave_came: None,
             konami_at: None,
             grid: GridImage::default(),
-            arena,
-            help: keys.help(),
+            play,
+            help,
             show_fps: false,
             controls: {
                 // The click on Play does not fire.
@@ -130,14 +150,15 @@ impl ArenaView {
     /// Continue) are ignored until let go.
     pub fn resume_from_menu(&mut self, keys: &Keys) {
         self.controls.set_keys(keys.clone());
-        self.help = keys.help();
+        self.help = keys.help(self.is_adventure());
         self.paused = self.paused_before_menu;
         self.controls.ignore_held_fire();
     }
 
-    /// Whether the game is over (the ship's hull is gone).
+    /// Whether the game is over: lost for good (see `Play::is_over`), or the
+    /// whole adventure completed.
     pub fn is_over(&self) -> bool {
-        self.arena.is_over()
+        self.finished || self.play.is_over()
     }
 
     /// Where the next game's map comes from (see `MapSource::next`).
@@ -148,7 +169,7 @@ impl ArenaView {
     /// Runs one frame: input, simulation, drawing. The view is placed once,
     /// at the start of the frame, so that aiming and drawing agree. Returns
     /// false when the player asks for the menu (Esc): the frame is drawn
-    /// still, without a tick.
+    /// still, without a tick; or when the adventure is finished.
     pub fn frame(&mut self) -> bool {
         let commands = self.controls.read();
         let layout = self.layout();
@@ -159,26 +180,64 @@ impl ArenaView {
         }
         self.apply(&commands);
         self.update(commands.move_dir, aim, commands.fire);
+        // On another map, or elsewhere on it: the view placed above is not
+        // the right one any more, and may not even be on the new map.
+        let layout = if std::mem::take(&mut self.jumped) { self.layout() } else { layout };
         self.draw(&layout, aim);
-        true
+        !self.finished
     }
 
-    /// A new game on `source`'s map, in waves of enemies.
-    fn start(source: &MapSource) -> Arena {
-        // To play the same game again (see the snapshot tool's --generate).
-        eprintln!("game: seed {}", source.seed());
-        let mut arena = Arena::from_map(&source.map());
-        arena.start_waves(source.wave_seed());
-        arena
+    /// A new game from `source`.
+    fn start(source: &MapSource) -> Play {
+        // To play the same game again (see the snapshot tool's --generate and
+        // --path).
+        match source {
+            MapSource::Adventure { seed, level } => eprintln!("game: adventure, seed {seed}, level {level}"),
+            _ => eprintln!("game: seed {}", source.seed()),
+        }
+        source.start()
+    }
+
+    fn arena(&self) -> &Arena {
+        self.play.arena()
+    }
+
+    /// Plays the next game: nothing of the last one carries over, but the
+    /// best wave.
+    fn play_next(&mut self) {
+        self.source = self.source.next();
+        self.play = Self::start(&self.source);
+        self.hit_at = None;
+        self.wave_came = None;
+        self.konami_at = None;
+        self.checkpoint_at = None;
+        self.completed_at = None;
+        self.most_hull = PLAYER_HULL;
+        self.controls.reset_konami();
+        self.debris.clear();
+        self.pressed = [false; 2];
+        self.paused = false;
+        self.jumped = true;
+    }
+
+    /// Whether it is a game of the adventure.
+    pub fn is_adventure(&self) -> bool {
+        self.play.adventure().is_some()
+    }
+
+    /// The highest level of the adventure this game opened: the next one as
+    /// soon as the one under way is completed.
+    pub fn reached_level(&self) -> u32 {
+        self.play.adventure().map_or(1, |a| (a.level() + a.is_completed() as u32).min(MAX_LEVEL))
     }
 
     /// The view: one screen of the map, following the player.
     fn layout(&self) -> Layout {
-        let p = self.arena.player();
-        Layout::following((self.arena.width(), self.arena.height()), (p.x, p.y))
+        let p = self.arena().player();
+        Layout::following((self.arena().width(), self.arena().height()), (p.x, p.y))
     }
 
-    /// Pause, restart and the triggers.
+    /// Pause, restart (or back to the last checkpoint) and the triggers.
     fn apply(&mut self, commands: &Commands) {
         if commands.pause {
             self.paused = !self.paused;
@@ -187,24 +246,22 @@ impl ArenaView {
             self.pressed = [false; 2];
         }
         if commands.restart {
-            // A new game: nothing of the old one carries over, but the
-            // best wave.
-            self.source = self.source.next();
-            self.hit_at = None;
-            self.wave_came = None;
-            self.konami_at = None;
-            self.controls.reset_konami();
-            self.arena = Self::start(&self.source);
-            self.debris.clear();
-            self.pressed = [false; 2];
-            self.paused = false;
+            match &mut self.play {
+                // Back to the last checkpoint, whenever the player wants.
+                Play::Adventure(a) if !a.is_completed() => {
+                    a.come_back();
+                    self.came_back();
+                }
+                _ => self.play_next(),
+            }
         }
         if commands.toggle_fps {
             self.show_fps = !self.show_fps;
         }
-        if commands.konami && self.konami_at.is_none() && !self.arena.is_over() {
-            self.arena.add_hull(KONAMI_HULL);
-            self.konami_at = Some(self.arena.tick());
+        if commands.konami && self.konami_at.is_none() && !self.arena().is_over() {
+            self.play.add_hull(KONAMI_HULL);
+            self.most_hull += KONAMI_HULL;
+            self.konami_at = Some(self.arena().tick());
         }
         if !self.paused {
             self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
@@ -215,22 +272,47 @@ impl ArenaView {
         for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
             let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
             self.pressed = [false; 2];
-            let events = self.arena.step(Input { move_dir, fire, aim });
+            let (events, progress) = self.play.step(Input { move_dir, fire, aim });
+            let now = self.arena().tick();
+            if progress.checkpoint.is_some() {
+                self.checkpoint_at = Some(now);
+            }
+            if progress.came_back {
+                self.came_back();
+            }
+            if progress.completed {
+                self.completed_at = Some(now);
+            }
+            if self.completed_at.is_some_and(|at| now >= at + COMPLETED_TICKS) {
+                // After the last level, back to the menu.
+                self.finished = self.play.adventure().is_some_and(|a| a.level() == MAX_LEVEL);
+                if !self.finished {
+                    self.play_next();
+                }
+                return;
+            }
             if let Some(n) = events.wave {
                 self.best_wave = self.best_wave.max(n);
-                self.wave_came = Some((n, self.arena.tick()));
+                self.wave_came = Some((n, now));
             }
             if events.hit {
-                self.hit_at = Some(self.arena.tick());
+                self.hit_at = Some(now);
             }
-            let now = self.arena.tick();
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for i in events.broken.into_iter().chain(events.opened) {
-                let s = &self.arena.structures()[i];
-                let (shape, at_cell, at) = (s.shape().clone(), s.position(), self.arena.tick());
-                self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at });
+                let s = &self.play.arena().structures()[i];
+                let (shape, at_cell) = (s.shape().clone(), s.position());
+                self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at: now });
             }
         }
+    }
+
+    /// The player is back at a checkpoint, as new.
+    fn came_back(&mut self) {
+        self.hit_at = None;
+        self.pressed = [false; 2];
+        self.paused = false;
+        self.jumped = true;
     }
 
     /// The aim as a direction from the player, in map cells. (0, 0) when
@@ -239,7 +321,7 @@ impl ArenaView {
         match aim {
             Aim::Direction(d) => d,
             Aim::Pointer(pointer) => {
-                let p = self.arena.player();
+                let p = self.arena().player();
                 let d = layout.screen_to_grid(pointer) - vec2(p.x, p.y);
                 if d.length() < 0.5 { (0.0, 0.0) } else { (d.x, d.y) }
             }
@@ -249,16 +331,17 @@ impl ArenaView {
     fn draw(&mut self, layout: &Layout, aim: (f32, f32)) {
         // Only the view is shown: the rest of the map, and the absorbing
         // margin around it, stay hidden.
-        let arena = &self.arena;
+        let arena = self.play.arena();
         self.grid.draw(layout, |x, y| {
             colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
         });
+        self.draw_checkpoints(layout);
         self.draw_structures(layout);
         self.draw_debris(layout);
 
         // A light trace where the ship fires, following the mouse even
         // while paused, then the ship.
-        for (from, to, alpha) in hud::aim_trace(&self.arena, aim) {
+        for (from, to, alpha) in hud::aim_trace(self.arena(), aim) {
             let (from, to) = (layout.grid_to_screen(from), layout.grid_to_screen(to));
             draw_line(from.x, from.y, to.x, to.y, 3.5, rgba(hud::OUTLINE, OUTLINE_ALPHA * alpha));
             draw_line(from.x, from.y, to.x, to.y, 1.5, rgba(hud::TRACE, alpha));
@@ -282,9 +365,8 @@ impl ArenaView {
         let (left, top, right) = (view.x + margin, view.y + margin, view.right() - margin);
         // The hull: a bead per point left, as on Echo's tail, an outline per
         // point lost (out of the most it has had: 5, or 10 after the Konami code).
-        let most = PLAYER_HULL + if self.konami_at.is_some() { KONAMI_HULL } else { 0 };
         let icon = HULL_ICON * k;
-        for (n, left_point) in hud::hull_slots(self.arena.player().hull(), most).into_iter().enumerate() {
+        for (n, left_point) in hud::hull_slots(self.arena().player().hull(), self.most_hull).into_iter().enumerate() {
             let x = left + n as f32 * (icon + 8.0 * k);
             let (cx, cy, r) = (x + icon / 2.0, top + icon / 2.0, icon / 2.0);
             if left_point {
@@ -297,14 +379,20 @@ impl ArenaView {
         }
         // The wave (once the first has come), and under it the best wave
         // and the enemies left.
-        let wave = self.arena.waves().map_or(0, |w| w.number());
+        let wave = self.arena().waves().map_or(0, |w| w.number());
         if wave > 0 {
             shadowed_right(&format!("WAVE {wave}"), right, top + 28.0 * k, 36.0 * k, WHITE);
         }
-        let detail = format!("best {}   enemies {}", self.best_wave, self.arena.enemies_left());
+        let detail = if let Some(a) = self.play.adventure() {
+            shadowed_right(&format!("LEVEL {}", a.level()), right, top + 28.0 * k, 36.0 * k, WHITE);
+            let (open, doors) = a.doors();
+            format!("doors {open} / {doors}")
+        } else {
+            format!("best {}   enemies {}", self.best_wave, self.arena().enemies_left())
+        };
         shadowed_right(&detail, right, top + 54.0 * k, 20.0 * k, LIGHTGRAY);
         // Paused: below the ship (in the middle of the view), not on it.
-        if self.paused && !self.arena.is_over() {
+        if self.paused && !self.arena().is_over() {
             let (center, y) = (view.center().x, view.y + view.h * 0.66);
             shadowed_centered("PAUSED", center, y, 48.0 * k, WHITE);
             for (n, line) in self.help.iter().enumerate() {
@@ -319,24 +407,39 @@ impl ArenaView {
     /// In the middle of the view: the countdown to the next wave, or the
     /// end of the game.
     fn draw_wave_banner(&self, layout: &Layout) {
-        let tick = self.arena.tick();
+        let tick = self.arena().tick();
         // Rammed: the view flashes red for a moment.
         if let Some(at) = self.hit_at.filter(|&at| tick < at + HIT_FLASH_TICKS) {
             let fade = 1.0 - (tick - at) as f32 / HIT_FLASH_TICKS as f32;
             let view = layout.view_rect();
             draw_rectangle(view.x, view.y, view.w, view.h, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
         }
-        let text = if self.arena.is_over() {
-            let wave = self.arena.waves().map_or(0, |w| w.number());
+        let recent = |at: Option<u64>| at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS);
+        let text = if let Some(a) = self.play.adventure() {
+            if a.is_completed() && a.level() == MAX_LEVEL {
+                "ADVENTURE COMPLETE".to_owned()
+            } else if a.is_completed() {
+                format!("LEVEL {} COMPLETE", a.level())
+            } else if recent(self.konami_at) {
+                format!("KONAMI!  +{KONAMI_HULL} hull")
+            } else if recent(self.checkpoint_at) {
+                "CHECKPOINT".to_owned()
+            } else if tick < WAVE_BANNER_TICKS {
+                format!("LEVEL {}", a.level())
+            } else {
+                return;
+            }
+        } else if self.arena().is_over() {
+            let wave = self.arena().waves().map_or(0, |w| w.number());
             let seed = self.source.seed();
             format!("GAME OVER  -  wave {wave}  -  best {}  -  seed {seed}  -  R to play again", self.best_wave)
-        } else if self.konami_at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS) {
+        } else if recent(self.konami_at) {
             format!("KONAMI!  +{KONAMI_HULL} hull")
         } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
             format!("WAVE {n}")
-        } else if let Some(at) = self.arena.waves().and_then(|w| w.next_at()) {
-            let n = self.arena.waves().map_or(1, |w| w.number() + 1);
-            let seconds = at.saturating_sub(self.arena.tick()) as f64 / TICKS_PER_SECOND;
+        } else if let Some(at) = self.arena().waves().and_then(|w| w.next_at()) {
+            let n = self.arena().waves().map_or(1, |w| w.number() + 1);
+            let seconds = at.saturating_sub(self.arena().tick()) as f64 / TICKS_PER_SECOND;
             format!("wave {n} in {:.0}", seconds.ceil())
         } else {
             return;
@@ -345,9 +448,20 @@ impl ArenaView {
         shadowed_centered(&text, view.center().x, view.y + view.h * 0.3, 32.0 * layout.overlay_scale(), WHITE);
     }
 
+    /// The adventure's checkpoints, as rings on the ground: lit once passed.
+    fn draw_checkpoints(&self, layout: &Layout) {
+        let Some(a) = self.play.adventure() else { return };
+        for (at, passed) in a.checkpoints() {
+            let center = layout.grid_to_screen(at);
+            for (radius, alpha) in hud::checkpoint_rings(passed) {
+                draw_circle_lines(center.x, center.y, radius * layout.cell, 2.0, rgba(hud::CHECKPOINT, alpha));
+            }
+        }
+    }
+
     /// What the player steers (see `echo`).
     fn draw_player(&self, layout: &Layout) {
-        for Part { shape, color } in echo::look(self.arena.player(), self.arena.tick()) {
+        for Part { shape, color } in echo::look(self.arena().player(), self.arena().tick()) {
             let color = rgba(color, 1.0);
             match shape {
                 Shape::Disc(center, radius) => {
@@ -381,12 +495,12 @@ impl ArenaView {
             left + layout.view.0 + 1 + more,
             top + layout.view.1 + 1 + more,
         );
-        for s in self.arena.structures() {
+        for s in self.arena().structures() {
             let (x0, y0, x1, y1) = s.bounds();
             if x1 <= seen.0 || y1 <= seen.1 || x0 >= seen.2 || y0 >= seen.3 {
                 continue;
             }
-            let Some(look) = hud::structure_look(&self.arena, s) else { continue };
+            let Some(look) = hud::structure_look(self.arena(), s) else { continue };
             let shake = (look.origin.0 - x0 as f32, look.origin.1 - y0 as f32);
             for (y, x0, x1) in s.spans_in(seen) {
                 let (x, y, w, h) = rect((shake.0 + x0 as f32, shake.1 + y as f32, (x1 - x0) as f32, 1.0));
@@ -425,12 +539,12 @@ impl ArenaView {
 
     /// Arrows at the view's edge toward targets out of view, in their color.
     fn draw_target_arrows(&self, layout: &Layout) {
-        let p = self.arena.player();
+        let p = self.arena().player();
         // The view below the overlay's top lines, where arrows show.
         let hidden = ((OVERLAY_TOP * layout.overlay_scale() / layout.cell).ceil() as usize).min(layout.view.1 / 2);
         let corner = (layout.camera.0, layout.camera.1 + hidden as f32);
         let size = (layout.view.0, layout.view.1 - hidden);
-        for s in self.arena.structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
+        for s in self.arena().structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
             let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), s.bounds()) else { continue };
             let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
             draw_triangle(tip, left, right, rgba(colors::structure_color(s), 1.0));
@@ -440,7 +554,7 @@ impl ArenaView {
 
     /// Breaking structures: a flash of their color that spreads and fades.
     fn draw_debris(&self, layout: &Layout) {
-        let now = self.arena.tick();
+        let now = self.arena().tick();
         for d in &self.debris {
             let t = now.saturating_sub(d.at) as f32 / DEBRIS_TICKS as f32;
             let origin = (d.at_cell.0 as f32, d.at_cell.1 as f32);
@@ -506,9 +620,12 @@ fn shadowed_centered(text: &str, center: f32, y: f32, size: f32, color: Color) {
 }
 
 /// Draws `text` at (`x`, `y`, its baseline) with a dark shadow, on whole
-/// pixels so that it stays sharp.
+/// pixels so that it stays sharp. Over a dark veil: the rock of the
+/// adventure is as light as the text with the color-blind palette.
 fn shadowed(text: &str, x: f32, y: f32, size: f32, color: Color) {
     let (x, y) = (x.round(), y.round());
+    let width = measure_text(text, None, size as u16, 1.0).width;
+    draw_rectangle(x - 0.3 * size, y - 0.8 * size, width + 0.6 * size, 1.1 * size, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_text(text, x + 2.0, y + 2.0, size, Color::new(0.0, 0.0, 0.0, 0.8));
     draw_text(text, x, y, size, color);
 }

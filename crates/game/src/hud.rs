@@ -47,6 +47,15 @@ const DOOR_EDGE: f32 = 0.2;
 /// Least dark space between two of its lights, in cells.
 const LIGHT_GAP: f32 = 1.0;
 
+/// A checkpoint's color: near-white, like the player.
+pub const CHECKPOINT: [u8; 4] = PLAYER;
+
+/// The rings of a checkpoint on the ground: radius (cells) and opacity.
+/// Faint until it is passed, then two of them, bright.
+pub fn checkpoint_rings(passed: bool) -> Vec<(f32, f32)> {
+    if passed { vec![(12.0, 0.8), (7.0, 0.5)] } else { vec![(12.0, 0.3)] }
+}
+
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
 /// Strength bar over breakable structures: what is left, light on dark,
