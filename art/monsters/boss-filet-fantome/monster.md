@@ -1,39 +1,39 @@
-# Le Filet fantôme
+# The Ghost Net
 
-![Le Filet fantôme](concept.png)
+![The Ghost Net](concept.png)
 
-## Idée
+## Idea
 
-Un filet de pêche perdu en mer, qui continue de pêcher tout seul. Pour toucher sa poche, il faut entrer dans sa gueule.
+A fishing net lost at sea that goes on fishing by itself. To reach its bag, the player must go into its mouth.
 
 ## Inspiration
 
-Thème contemporain : la pollution des mers. Les pêcheurs et les scientifiques appellent vraiment « filets fantômes » les filets perdus ou abandonnés, qui dérivent et attrapent encore des années après. La forme est celle d'un chalut vu de dessus : deux ailes, des flotteurs, des panneaux d'acier qui tiennent la gueule ouverte, une poche au fond.
+Contemporary theme: the pollution of the seas. Fishermen and scientists really call "ghost nets" the nets that were lost or abandoned, and that drift and still catch things years later. The shape is that of a trawl seen from above: two wings, floats, steel doors that hold the mouth open, a bag at the end.
 
-De moi : le filet comme une bête, ses prises qui dessinent par hasard un visage (deux pneus, une arête), la gueule qui est à la fois le piège et le chemin. Je n'ai trouvé aucun boss de ce genre dans un jeu ; des monstres faits de déchets existent, mais pas un filet.
+Mine: the net as a beast, its catch that happens to draw a face (two tires, a fishbone), the mouth that is both the trap and the way in. I found no boss of this kind in a game; monsters made of waste exist, but not a net.
 
-## Combat
+## Fight
 
-- **Déplacement** : il dérive vers le joueur, gueule en avant, en se balançant. Lent, il ne recule jamais.
-- **Tir** : il recrache ce qu'il a avalé. Des **bouées bleues** (8 cases), lentes, qui ondulent ; des **bouteilles vertes** (6 x 11), droites et plus rapides. Chacune se casse avec sa couleur.
-- **Piège** : dans la gueule, le vaisseau est freiné. Si les ailes ont le temps de se refermer (trois secondes), un point de coque.
-- **Points faibles** : six flotteurs **bleus** ; deux ailes de mailles couvertes d'algues, **vertes** ; la poche, **rouge**, à l'abri de partout sauf par la gueule.
-- **Étapes** :
-  1. Tout flotte : la gueule s'ouvre et se referme sur ce qui entre.
-  2. Trois flotteurs cassés d'un côté : cette aile coule, ne se referme plus, et on peut entrer de ce côté sans risque.
-  3. Une aile verte cassée : il tourne sur lui-même et tire de tous les côtés, mais la poche se voit de plus loin.
-- **Raccourci** : un joueur sûr de lui peut entrer dès le début et tirer en rouge dans la poche, sans rien casser d'autre.
-- **Ce que le joueur doit comprendre** : le danger est aussi le chemin ; on peut le réduire d'abord, ou l'affronter tout de suite.
+- **Movement**: it drifts toward the player, mouth first, swaying. Slow, it never moves back.
+- **Shots**: it spits out what it has swallowed. **Blue buoys** (8 cells), slow, that sway; **green bottles** (6 by 11), straight and faster. Each breaks to its color.
+- **Trap**: inside the mouth, the ship is slowed down. If the wings have time to close (three seconds), one hull point.
+- **Weak points**: six **blue** floats; two wings of mesh covered in seaweed, **green**; the bag, **red**, sheltered from everywhere except through the mouth.
+- **Stages**:
+  1. Everything floats: the mouth opens, and closes on what comes in.
+  2. Three floats broken on one side: that wing sinks, no longer closes, and the player can enter from that side safely.
+  3. A green wing broken: it spins and fires in every direction, but the bag shows from farther away.
+- **Shortcut**: a confident player can go in from the start and fire red into the bag, breaking nothing else.
+- **What the player must understand**: the danger is also the way in; it can be reduced first, or faced at once.
 
-## Niveau
+## Level
 
-Niveaux 3 et 4. Les trois couleurs, chacune sur une partie bien séparée, et un vrai choix : prudence ou vitesse. Au niveau 4 : les ailes se referment plus vite, et des hameçons blancs, qui ne cassent pas, s'ajoutent aux tirs.
+Levels 3 and 4. The three colors, each on a clearly separate part, and a real choice: caution or speed. At level 4: the wings close faster, and white hooks, which do not break, join the shots.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : formes à trous, couleurs, corps bleus et verts qui avancent.
-- **Manque** : les tirs de boss ; un monstre en plusieurs parties ; un ralentissement du vaisseau dans une zone ; deux ou trois positions des ailes (ouvertes, fermées).
-- **À mesurer** : les mailles. Leurs trous font 4 à 5 cases, moins que la plus courte des ondes : elles devraient arrêter presque tout, comme un mur plein. Si c'est le cas, on peut remplir les trous dans la simulation et les garder dans le dessin.
-- La gueule fait 74 cases à l'entrée mais 34 au fond, devant la poche : c'est la limite pour le rouge (onde de 66). À essayer ; s'il passe mal, écarter les ailes au fond.
-- Flotteurs de 13 cases, le minimum pour un boss.
-- Forme : 126 x 108 cases, symétrique.
+- **Already there**: shapes with holes, colors, blue and green bodies that move.
+- **Missing**: shots from a boss; a monster in several parts; an area that slows the ship; two or three positions of the wings (open, closed).
+- **To be measured**: the mesh. Its holes are 4 to 5 cells, smaller than the shortest wave: it should stop nearly everything, like a solid wall. If so, the holes can be filled in the simulation and kept in the drawing.
+- The mouth is 74 cells wide at the entrance but 34 at the back, in front of the bag: that is the limit for red (a wave of 66). To be tried; if it passes badly, spread the wings at the back.
+- Floats of 13 cells, the minimum for a boss.
+- Shape: 126 by 108 cells, symmetrical.

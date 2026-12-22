@@ -71,23 +71,23 @@ One folder per monster in `art/monsters/`, `boss-NAME` or `enemy-NAME`
   a mouth) that is only drawn. Lines starting with `;` are comments. For a
   large shape, write a small script in `target/art/` that generates it
   rather than typing it, and mirror it exactly where it is symmetrical.
-- `monster.md`, in French, and `monster.en.md`, the same in English (keep the
-  two in step whenever you change one):
-  - **Idée**: one or two sentences.
+- `monster.md`, in English:
+  - **Idea**: one or two sentences.
   - **Inspiration**: the myth or theme, its source, and what is your own.
     If there is a famous modern version, how yours differs.
-  - **Combat**: how it moves and attacks, its weak points by color, its
+  - **Fight**: how it moves and attacks, its weak points by color, its
     stages as it is damaged, what the player must understand.
-  - **Niveau**: for which levels, and why.
-  - **Pour l'intégrer**: what the game already has for it, what it lacks.
+  - **Level**: for which levels, and why.
+  - **To integrate it**: what the game already has for it, what it lacks.
 
 What embodies the player goes the same way in `art/player/NAME`, at most 13
-by 13 cells, `player.md` and `player.en.md` in place of the monster's cards.
+by 13 cells, `player.md` in place of the monster's card.
 It turns to aim in any direction: draw it facing up, readable at every
 angle; the game draws it with polygons, not cells, so also give in the card
 its outline as a short list of points.
 
-Then update `art/monsters/README.md`, in French: a table of the monsters
+Then update `art/monsters/README.md`, in English like all that goes in the
+repository: a table of the monsters
 (name, kind, levels, colors, one line), bosses first by level.
 
 Draw with `python3 art/monsters/render.py [NAME]`: it writes `concept.png`,

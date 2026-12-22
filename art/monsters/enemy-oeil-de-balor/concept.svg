@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
-  <title>L'Œil de Balor</title>
+  <title>The Eye of Balor</title>
   <defs>
     <radialGradient id="night" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#171826"/><stop offset="1" stop-color="#08080d"/></radialGradient>
     <radialGradient id="gb" cx=".45" cy=".35" r=".75"><stop offset="0" stop-color="#7fb4ff"/><stop offset=".45" stop-color="#286eff"/><stop offset="1" stop-color="#123a9e"/></radialGradient>

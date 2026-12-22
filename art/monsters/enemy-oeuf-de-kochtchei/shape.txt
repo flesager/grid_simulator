@@ -1,6 +1,6 @@
-; L'œuf de Kochtcheï
-; Ennemi mobile, 15 x 15 : passages larges.
-; r : le coffre ; g : le lievre (ses oreilles depassent) ; b : l'oeuf ; o : l'aiguille ; # : coins de fer, pattes de canard.
+; Koschei's egg
+; Mobile enemy, 15 x 15: wide passages.
+; r: the chest; g: the hare (its ears stick out); b: the egg; o: the needle; #: iron corners, duck's feet.
 ...gg.....gg...
 ...gg.....gg...
 ...ggg...ggg...

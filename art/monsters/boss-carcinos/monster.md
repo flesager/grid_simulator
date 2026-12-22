@@ -1,35 +1,35 @@
-# Carcinos, le crabe de Lerne
+# Carcinos, the crab of Lerna
 
-![Carcinos, le crabe de Lerne](concept.png)
+![Carcinos, the crab of Lerna](concept.png)
 
-## Idée
+## Idea
 
-Un crabe géant qui se cache derrière ses deux pinces bleues. Sans elles, sa carapace s'ouvre et montre son dos vert.
+A giant crab that hides behind its two blue claws. Without them, its shell opens and shows its green back.
 
 ## Inspiration
 
-Mythe grec : pendant le combat d'Héraclès contre l'Hydre de Lerne, un crabe énorme sort du marais et lui mord le pied ; Héraclès le tue (Apollodore, *Bibliothèque*, II, 5, 2). Une autre tradition ajoute qu'Héra le place dans le ciel : c'est la constellation du Cancer, dont les étoiles sont dessinées sur son dos.
+Greek myth: while Heracles fights the Hydra of Lerna, a huge crab comes out of the marsh and bites his foot; Heracles kills it (Apollodorus, *Library*, 2.5.2). Another tradition adds that Hera places it in the sky: it is the constellation Cancer, whose stars are drawn on its back.
 
-De moi : les pinces comme bouclier, la carapace qui s'ouvre, les couleurs. Le crabe géant est un motif très courant dans les jeux ; celui-ci part d'un crabe réel vu de dessus et du mythe, pas d'un personnage existant.
+Mine: the claws as a shield, the shell that opens, the colors. The giant crab is a very common motif in games; this one starts from a real crab seen from above and from the myth, not from an existing character.
 
-## Combat
+## Fight
 
-- **Déplacement** : en crabe, de côté seulement, toujours face au joueur. Lent, avec de courtes accélérations.
-- **Attaque** : il pince droit devant lui quand le joueur est trop près ; les pinces s'ouvrent une seconde avant.
-- **Points faibles** : les deux pinces, **bleues** ; puis le dos, **vert**. Le reste est une armure qui réfléchit.
-- **Étapes** :
-  1. Deux pinces : le dos est fermé par l'armure, rien ne l'atteint.
-  2. Une pince en moins : il ne garde plus que l'autre côté, et va plus vite.
-  3. Plus de pinces : le bord avant de la carapace tombe et le dos vert est à découvert.
-- **Ce que le joueur doit comprendre** : une partie, une couleur ; ce qui est enfermé dans l'armure est à l'abri jusqu'à ce qu'elle tombe.
+- **Movement**: like a crab, sideways only, always facing the player. Slow, with short bursts of speed.
+- **Attack**: it snaps straight ahead when the player is too close; the claws open one second before.
+- **Weak points**: the two claws, **blue**; then the back, **green**. The rest is armor that reflects.
+- **Stages**:
+  1. Two claws: the back is closed in by the armor, nothing reaches it.
+  2. One claw less: it guards only the other side, and moves faster.
+  3. No claws left: the front edge of the shell falls and the green back is in the open.
+- **What the player must understand**: one part, one color; what is closed in by armor is safe until the armor falls.
 
-## Niveau
+## Level
 
-Niveaux 1 et 2. Deux couleurs, une seule idée, de grandes cibles. C'est la leçon qui sert à tous les autres boss. Au niveau 2 : il pince plus vite, ou les pinces se referment entre deux attaques.
+Levels 1 and 2. Two colors, a single idea, large targets. It is the lesson all the other bosses build on. At level 2: it snaps faster, or the claws close between two attacks.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : formes quelconques, couleurs, armure (décor), mouvement de va-et-vient (`patrolling`).
-- **Manque** : un monstre fait de plusieurs structures qui bougent ensemble ; une armure qui disparaît quand d'autres parties sont cassées ; l'attaque au contact d'une partie.
-- **À découper** : dans `shape.txt`, `#` est d'un seul bloc. Il faut séparer le bord avant de la carapace (entre les deux bras), qui doit tomber.
-- Forme : 126 x 95 cases, symétrique.
+- **Already there**: shapes of any kind, colors, armor (scenery), back-and-forth movement (`patrolling`).
+- **Missing**: a monster made of several structures that move together; armor that goes away when other parts are broken; an attack when a part touches the ship.
+- **To be cut up**: in `shape.txt`, `#` is a single block. The front edge of the shell (between the two arms), which must fall, has to be separated.
+- Shape: 126 by 95 cells, symmetrical.

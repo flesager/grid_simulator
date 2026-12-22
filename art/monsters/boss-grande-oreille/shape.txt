@@ -1,8 +1,8 @@
-; La Grande Oreille
-; Boss, niveaux 7-8. Avant vers le bas.
-; r, b, g : les trois capteurs, chacun au foyer de sa parabole ; v : le limacon, son coeur ;
-; m : les paraboles, qui concentrent les ondes sur les capteurs ; # : charpente et anneau.
-; A droite et a gauche les formes sont les memes, pas les couleurs.
+; The Great Ear
+; Boss, levels 7-8. Front downward.
+; r, b, g: the three sensors, each at the focus of its dish; v: the cochlea, its heart;
+; m: the dishes, which focus the waves on the sensors; #: frame and ring.
+; Right and left have the same shapes, not the same colors.
 ..............................................m....................m..............................................
 ..............................................mm..................mm..............................................
 ..............................................mm..................mm..............................................

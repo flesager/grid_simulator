@@ -1,35 +1,35 @@
-# L'œuf de Kochtcheï
+# Koschei's egg
 
-![L'œuf de Kochtcheï](concept.png)
+![Koschei's egg](concept.png)
 
-## Idée
+## Idea
 
-Un coffre sur pattes de canard, d'où dépassent des oreilles de lièvre. Dedans, le lièvre ; dedans encore, l'œuf ; dans l'œuf, une aiguille.
+A chest on duck feet, with a hare's ears sticking out. Inside, the hare; inside again, the egg; in the egg, a needle.
 
 ## Inspiration
 
-Conte russe : la mort de Kochtcheï l'Immortel est cachée loin de lui, dans un œuf, dans un canard, dans un lièvre, et selon les versions dans un coffre enterré sous un chêne ; l'aiguille dans l'œuf vient d'autres versions du conte. Alexandre Afanassiev en a publié plusieurs au XIXe siècle (domaine public).
+Russian tale: the death of Koschei the Deathless is hidden far from him, in an egg, in a duck, in a hare, and in some versions in a chest buried under an oak; the needle in the egg comes from other versions of the tale. Alexander Afanasyev published several of them in the 19th century (public domain).
 
-De moi : les boîtes emboîtées devenues une seule petite bête, une couleur par couche.
+Mine: the nested boxes turned into a single small beast, one color for each layer.
 
-Kochtcheï lui-même, le vieillard décharné, souvent repris par les jeux et les romans, n'apparaît pas.
+Koschei himself, the gaunt old man often used by games and novels, does not appear.
 
-## Combat
+## Fight
 
-- **Déplacement** : il trottine en ligne droite, fait demi-tour contre les murs. Il n'attaque pas : il gêne le passage.
-- **Points faibles**, du dehors au dedans : le coffre **rouge**, le lièvre **vert**, l'œuf **bleu**.
-- **Étapes** : chaque couche cassée découvre la suivante, plus petite et plus rapide. Le lièvre fuit le joueur ; l'œuf roule.
-- L'œuf cassé, l'aiguille se brise et l'onde de sa mort part tout autour : elle blesse les ennemis bleus voisins.
-- **Ce que le joueur doit comprendre** : l'ordre des couleurs, écrit sur l'ennemi. C'est l'entraînement au boss final.
+- **Movement**: it trots in a straight line and turns back at the walls. It does not attack: it gets in the way.
+- **Weak points**, from the outside in: the **red** chest, the **green** hare, the **blue** egg.
+- **Stages**: each broken layer uncovers the next, smaller and faster. The hare flees from the player; the egg rolls.
+- With the egg broken, the needle snaps and the wave of its death goes out all around: it hurts the blue enemies nearby.
+- **What the player must understand**: the order of the colors, written on the enemy. It is training for the final boss.
 
-## Niveau
+## Level
 
-Niveaux 5 à 10, dans les passages larges. Avec deux couches seulement (lièvre et œuf), il peut venir dès le niveau 3.
+Levels 5 to 10, in wide passages. With only two layers (hare and egg), it can come as early as level 3.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : une structure enfermée dans une autre n'est touchée par rien tant que l'autre tient ; l'onde de mort des ennemis.
-- **Manque** : trois structures emboîtées qui bougent ensemble, et la vitesse qui change à chaque couche.
-- **À régler** : les couches sont minces (3, 2, puis 5 cases). Le rouge, onde longue, passe autour sans trop s'arrêter : donner peu de résistance au coffre.
-- Les coins de fer et les pattes (`#`) tombent avec le coffre. Les oreilles (`g`) dépassent : tant que le coffre tient, elles doivent être seulement dessinées, comme `o`, sinon on blesserait le lièvre à travers le coffre.
-- Forme : 15 x 15 cases, symétrique.
+- **Already there**: a structure closed inside another is reached by nothing as long as the other one holds; the death wave of enemies.
+- **Missing**: three nested structures that move together, and a speed that changes with each layer.
+- **To be tuned**: the layers are thin (3, 2, then 5 cells). Red, a long wave, goes around without stopping much: give the chest little strength.
+- The iron corners and the feet (`#`) fall with the chest. The ears (`g`) stick out: as long as the chest holds, they must be drawn only, like `o`, or the hare could be hurt through the chest.
+- Shape: 15 by 15 cells, symmetrical.

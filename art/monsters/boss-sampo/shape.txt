@@ -1,7 +1,7 @@
-; Le Sampo
-; Boss, niveaux 5-6. Pas d'avant : il tourne sur son axe, par tiers.
-; b : la meule a sel ; g : la meule a farine ; r : la meule a monnaie ;
-; # : les trois racines et le moyeu etoile.
+; The Sampo
+; Boss, levels 5-6. No front: it turns on its axis, by thirds.
+; b: the salt mill; g: the flour mill; r: the coin mill;
+; #: the three roots and the starry hub.
 .........................................................##..................................................
 ........................................................###..................................................
 .......................................................###...................................................

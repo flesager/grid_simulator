@@ -1,7 +1,7 @@
-; Houmbaba aux sept éclats
-; Boss final, niveaux 9-10. Avant vers le bas.
-; Les sept eclats, en forme de cedres : b b, g g, r r, v ; le feu dans sa bouche : v ;
-; # : la tete, lovee comme des entrailles, troncs, pattes de lion.
+; Humbaba of the seven radiances
+; Last boss, levels 9-10. Front downward.
+; The seven radiances, shaped like cedars: b b, g g, r r, v; the fire in its mouth: v;
+; #: the head, coiled like entrails, trunks, lion's paws.
 ..........................................................vv..........................................................
 ..........................................................vv..........................................................
 .........................................................vvvv.........................................................

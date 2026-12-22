@@ -1,7 +1,7 @@
-; Le Filet fantôme
-; Boss, niveaux 3-4. Avant vers le bas : la gueule du filet.
-; b : les flotteurs ; g : les ailes, des mailles couvertes d'algues (les trous laissent passer) ;
-; r : la poche et ses prises, ouverte seulement cote gueule ; # : cordages, chaine, panneaux d'acier.
+; The Ghost Net
+; Boss, levels 3-4. Front downward: the mouth of the net.
+; b: the floats; g: the wings, meshes covered with weed (the holes let waves through);
+; r: the bag and its catch, open on the mouth side only; #: ropes, chain, steel doors.
 ............................................................######............................................................
 .............................................................####.............................................................
 .............................................................####.............................................................

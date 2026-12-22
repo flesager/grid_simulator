@@ -1,7 +1,7 @@
-; Bakunawa, l'avaleur de lunes
-; Boss, niveaux 7-8. Le corps tourne en anneau autour de la derniere lune.
-; b b, g g, r r : les six lunes avalees, dans son ventre ; v : sa gorge ;
-; m : la derniere lune, un echangeur (rouge vers violet), a part du corps ; # : ecailles, tete, nageoires.
+; Bakunawa, the swallower of moons
+; Boss, levels 7-8. The body turns in a ring around the last moon.
+; b b, g g, r r: the six moons it swallowed, in its belly; v: its throat;
+; m: the last moon, an exchanger (red to violet), apart from the body; #: scales, head, fins.
 .................................................##........................##.................................................
 ................................................##..#.............#########.##................................................
 ...............................................###.##...........###############...............................................

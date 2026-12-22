@@ -1,41 +1,41 @@
-# Bakunawa, l'avaleur de lunes
+# Bakunawa, the Swallower of Moons
 
-![Bakunawa, l'avaleur de lunes](concept.png)
+![Bakunawa, the Swallower of Moons](concept.png)
 
-## Idée
+## Idea
 
-Un serpent de mer enroulé autour de la dernière lune. Les six autres brillent dans son ventre ; il faut les lui faire rendre, puis se servir de la septième.
+A sea serpent coiled around the last moon. The other six shine in its belly; the player must make it give them back, then use the seventh.
 
 ## Inspiration
 
-Folklore des Philippines (Visayas) : le ciel avait sept lunes, et le Bakunawa, un serpent de mer, en a avalé six. Pendant les éclipses, les gens tapaient sur des tambours et des casseroles pour qu'il recrache la dernière. Le conte des sept lunes est publié par Fernando Buyser en 1913 ; un récit espagnol de 1731 décrit déjà le vacarme.
+Folklore of the Philippines (Visayas): the sky had seven moons, and the Bakunawa, a sea serpent, swallowed six of them. During eclipses, people beat drums and pans to make it spit out the last one. The tale of the seven moons was published by Fernando Buyser in 1913; a Spanish account of 1731 already describes the din.
 
-De moi : les lunes visibles à travers la peau, le corps comme un cadran autour de la dernière, et surtout la lune qui réfléchit : elle reçoit une lumière et en renvoie une autre, c'est un **échangeur**. Le bruit du conte devient ici ce qu'il est : des ondes.
+Mine: the moons that show through its skin, the body as a dial around the last one, and above all the moon that reflects: it receives one light and sends back another, it is an **exchanger**. The noise of the tale becomes here what it is: waves.
 
-Versions modernes connues : on le trouve dans quelques jeux, le plus souvent en dragon ou en arme. Le nôtre part du conte, l'anneau et les lunes en couleur ne viennent d'aucun d'eux. À savoir : ce n'est pas un dieu qu'on prie, mais le conte est bien vivant aux Philippines ; il est traité ici avec respect, en gardant son nom et son histoire.
+Well-known modern versions: it appears in a few games, most often as a dragon or a weapon. Ours starts from the tale, and the ring and the colored moons come from none of them. Worth knowing: it is not a god people pray to, but the tale is very much alive in the Philippines; it is treated here with respect, keeping its name and its story.
 
-## Combat
+## Fight
 
-- **Déplacement** : l'anneau tourne lentement autour de la lune, dans le sens de la tête. Le centre ne bouge pas.
-- **Tir** : sa gueule passe devant le joueur et crache des **croissants** (5 x 11), **bleus** ou **verts**, qui volent en courbe. Une onde de leur couleur les casse. Il en tire un par lune encore avalée.
-- **La marée** : tous les deux tours, la lune tire l'eau : une grande vague pâle traverse la salle et pousse le vaisseau, sans blesser.
-- **Points faibles** : six lunes, deux **bleues**, deux **vertes**, deux **rouges**, dans n'importe quel ordre ; puis sa gorge, **violette**.
-- **Étapes** :
-  1. Les six lunes. Chacune, libérée, rejoint celle du centre, qui grandit un peu. Il s'agite et tourne plus vite.
-  2. Ventre vide, son corps tombe en écailles. Il ne reste que la tête, qui tourne autour de la lune, devenue grande et pleine : un échangeur du **rouge vers le violet**.
-  3. Il ouvre la gueule pour avaler la lune. Il faut tirer en rouge sur la face plate de la lune pour que le violet reparte de l'autre côté, au même angle, dans sa gorge.
-- **Ce que le joueur doit comprendre** : la lune est un miroir. Se placer à gauche de sa face quand la tête est à droite, et l'inverse.
+- **Movement**: the ring turns slowly around the moon, head first. The center does not move.
+- **Shots**: its mouth passes in front of the player and spits **crescents** (5 by 11), **blue** or **green**, that fly in a curve. A wave of their color breaks them. It fires one for each moon still in its belly.
+- **The tide**: every two turns, the moon pulls the water: a great pale wave crosses the room and pushes the ship, without wounding.
+- **Weak points**: six moons, two **blue**, two **green**, two **red**, in any order; then its throat, **violet**.
+- **Stages**:
+  1. The six moons. Each one, once freed, joins the one in the center, which grows a little. The serpent grows restless and turns faster.
+  2. Its belly empty, its body falls away in scales. Only the head is left, circling the moon, now large and full: an exchanger from **red to violet**.
+  3. It opens its mouth to swallow the moon. The player must fire red at the flat face of the moon, so that violet leaves on the other side, at the same angle, into its throat.
+- **What the player must understand**: the moon is a mirror. Stand to the left of its face when the head is to the right, and the other way round.
 
-## Niveau
+## Level
 
-Niveaux 7 et 8. Le violet et l'échangeur, comme la Grande Oreille, mais ici c'est la cible qui bouge : il faut choisir le moment, pas seulement l'endroit. Au niveau 8 : la tête change de sens, et les croissants viennent par paires.
+Levels 7 and 8. Violet and the exchanger, as with the Great Ear, but here the target is what moves: the player must choose the moment, not only the place. At level 8: the head changes direction, and the crescents come in pairs.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : formes, couleurs, violet, échangeur du rouge vers le violet, tirs réfléchis.
-- **Manque** : les tirs de boss, en courbe ; la vague qui pousse ; des parties qui glissent sur un cercle ; un échangeur au milieu de la salle, qui apparaît ou grandit en cours de combat.
-- **Astuce** : lunes et tronçons sont presque ronds. Ils peuvent glisser le long du cercle sans jamais tourner ; seule la tête a besoin de quelques orientations.
-- **Pourquoi le corps doit tomber** : le rouge (onde de 66 cases) passe mal par une ouverture étroite. À travers l'anneau, il n'atteindrait pas la lune.
-- **À mesurer** : la face de la lune fait 20 cases dans `shape.txt`. C'est petit pour un échangeur (l'essai connu en fait 96, et une face étroite renvoie dans tous les sens). Prévoir au moins 50 à 60 cases à l'étape 3 : l'anneau n'est plus là, il y a la place.
-- La lune ne touche pas le corps : c'est voulu, elle n'en fait pas partie. Dans `shape.txt`, le trait sombre en bas est sa face active.
-- Forme : 126 x 109 cases, en deux morceaux, non symétrique.
+- **Already there**: shapes, colors, violet, the exchanger from red to violet, reflected shots.
+- **Missing**: shots from a boss, in a curve; the wave that pushes; parts that slide along a circle; an exchanger in the middle of the room, that appears or grows during the fight.
+- **A trick**: moons and segments are nearly round. They can slide along the circle without ever turning; only the head needs a few orientations.
+- **Why the body must fall away**: red (a wave of 66 cells) hardly passes through a narrow opening. Through the ring, it would not reach the moon.
+- **To be measured**: the face of the moon is 20 cells wide in `shape.txt`. That is small for an exchanger (the known test is 96 wide, and a narrow face sends in every direction). Plan at least 50 to 60 cells at stage 3: the ring is gone, there is room.
+- The moon does not touch the body: this is meant, it is not part of it. In `shape.txt`, the dark line at the bottom is its active face.
+- Shape: 126 by 109 cells, in two pieces, not symmetrical.

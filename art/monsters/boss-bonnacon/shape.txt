@@ -1,7 +1,7 @@
-; Le Bonnacon
-; Boss, niveaux 1-2. Avant vers le HAUT : il fuit, et tire derriere lui.
-; b : les deux cuisses ; g : la croupe, d'ou partent les boules de feu ;
-; # : cornes enroulees, tete, criniere, dos, pattes, queue.
+; The Bonnacon
+; Boss, levels 1-2. Front UPWARD: it runs away, and shoots behind it.
+; b: the two thighs; g: the rump, where the fireballs come from;
+; #: curled horns, head, mane, back, legs, tail.
 ..........................................########..........................................
 ........................................############........................................
 .......................................##############.......................................

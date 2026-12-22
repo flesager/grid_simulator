@@ -1,7 +1,7 @@
-; L'Aigle du bout du ciel
-; Boss, niveaux 5-6. Avant vers le bas.
-; b : les remiges des mains ; g : les plumes des bras ; r : le corps et la queue ;
-; # : bord d'attaque des ailes, tete, bec, serres.
+; The Eagle at the End of the Sky
+; Boss, levels 5-6. Front downward.
+; b: the primaries of the wing tips; g: the feathers of the arms; r: the body and the tail;
+; #: leading edge of the wings, head, beak, talons.
 ...........................................................rrr......rrr...........................................................
 ..........................................................rrrrr....rrrrr..........................................................
 ......................bbbb...............................rrrrrrr..rrrrrrr...............................bbbb......................

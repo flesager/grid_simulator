@@ -1,7 +1,7 @@
-; Ullikummi, le sourd
-; Boss final, niveaux 9-10. Avant vers le bas.
-; r : les colonnes qui viennent de pousser, encore brulantes (en refroidissant elles deviennent #) ;
-; v : la couture de ses pieds, a couper ; # : le basalte ; o : joints, et l'arete de son visage.
+; Ullikummi, the deaf
+; Last boss, levels 9-10. Front downward.
+; r: the columns that just grew, still burning (as they cool they turn into #);
+; v: the seam of its feet, to be cut; #: the basalt; o: joints, and the ridge of its face.
 ...........................................................oo...........................................................
 .....................................................oooooooooooooo.....................................................
 ...................rrr.........oo#oo.............ooooooo########ooooooo.............oo#oo.........rrr...................

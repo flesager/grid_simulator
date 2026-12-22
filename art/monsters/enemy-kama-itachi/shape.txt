@@ -1,6 +1,6 @@
-; Kama-itachi, la belette-faucille
-; Ennemi mobile, 11 x 11 : passe partout.
-; b : le corps (g et r pour les deux autres du trio) ; # : la faucille.
+; Kama-itachi, the sickle weasel
+; Mobile enemy, 11 x 11: passes everywhere.
+; b: the body (g and r for the other two of the trio); #: the sickle.
 ...######..
 ..##...###.
 .bb......##

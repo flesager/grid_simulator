@@ -1,7 +1,7 @@
-; Ammout, la Dévoreuse
-; Boss, niveaux 3-4. Avant vers le bas.
-; g : la gueule de crocodile ; r : la criniere de lion ; b : le ventre aux coeurs, derriere ses cotes ;
-; # : croupe d'hippopotame, pattes, cotes, dents.
+; Ammout, the Devourer
+; Boss, levels 3-4. Front downward.
+; g: the crocodile's jaws; r: the lion's mane; b: the belly full of hearts, behind its ribs;
+; #: hippopotamus rump, legs, ribs, teeth.
 ...............................##################...............................
 ...........................##########################...........................
 ........................################################........................

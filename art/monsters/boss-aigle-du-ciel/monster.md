@@ -1,39 +1,39 @@
-# L'Aigle du bout du ciel
+# The Eagle at the End of the Sky
 
-![L'Aigle du bout du ciel](concept.png)
+![The Eagle at the End of the Sky](concept.png)
 
-## Idée
+## Idea
 
-Un aigle immense dont les ailes font le vent. De face, il n'est qu'armure ; ses plumes de couleur ne se touchent que par derrière.
+A huge eagle whose wings make the wind. From the front it is all armor; its colored feathers can only be hit from behind.
 
 ## Inspiration
 
-Mythe nordique : Hræsvelgr, « l'avaleur de cadavres », est un géant en forme d'aigle assis au bout du ciel ; le vent qui passe sur les hommes vient de ses ailes (*Vafþrúðnismál*, strophe 37, repris par Snorri).
+Norse myth: Hræsvelgr, "corpse swallower", is a giant in the shape of an eagle who sits at the end of the sky; the wind that passes over men comes from his wings (*Vafþrúðnismál*, stanza 37, taken up by Snorri).
 
-De moi : le bord d'attaque des ailes en os blanc gravé d'entrelacs, les plumes par couleur, le vent qui pousse le vaisseau.
+Mine: the leading edge of the wings in white bone carved with knotwork, the feathers by color, the wind that pushes the ship.
 
-Versions modernes connues : un jeu d'action nordique récent montre un oiseau géant du nom de Hræsvelgr, à quatre ailes d'après ses joueurs, et d'autres jeux donnent ce nom à un dragon ou à un démon. Le nôtre ne porte donc pas ce nom. C'est un aigle à deux ailes, vu de dessus, aux plumes vives : seul le mythe est commun.
+Well-known modern versions: a recent Norse action game shows a giant bird called Hræsvelgr, with four wings according to its players, and other games give the name to a dragon or a demon. So ours does not bear that name. It is an eagle with two wings, seen from above, with bright feathers: only the myth is shared.
 
-## Combat
+## Fight
 
-- **Déplacement** : il plane en grands cercles autour de la salle, puis s'arrête face au joueur.
-- **Attaque** : il bat des ailes ; la rafale pousse le vaisseau vers le mur du fond, pendant deux secondes. Il baisse la tête juste avant.
-- **Points faibles** : le bout des ailes, **bleu** ; les plumes des bras, **vertes** ; le corps et la queue, **rouges**.
-- **L'armure** : la tête et le bord avant des ailes réfléchissent tout. Un tir de face revient.
-- **Étapes** :
-  1. En vol : il faut le contourner, ou faire rebondir les tirs sur les miroirs de la salle, placés derrière lui.
-  2. Une aile sans plumes bleues : il vole de travers, vers ce côté-là, et ses rafales sont moitié moins fortes.
-  3. Plus de plumes vertes ni bleues : il tombe et ne vole plus. Le corps rouge reste à prendre par derrière, sous les coups de bec.
-- **Ce que le joueur doit comprendre** : ce n'est pas la couleur qui manque, c'est l'angle.
+- **Movement**: it glides in wide circles around the room, then stops facing the player.
+- **Attack**: it beats its wings; the gust pushes the ship toward the far wall for two seconds. It lowers its head just before.
+- **Weak points**: the wing tips, **blue**; the arm feathers, **green**; the body and the tail, **red**.
+- **The armor**: the head and the front edge of the wings reflect everything. A shot from the front comes back.
+- **Stages**:
+  1. In flight: the player must go around it, or bounce shots off the mirrors of the room, placed behind it.
+  2. A wing without its blue feathers: it flies askew, toward that side, and its gusts are half as strong.
+  3. No green or blue feathers left: it falls and flies no more. The red body is still to be taken from behind, under the blows of its beak.
+- **What the player must understand**: it is not the color that is missing, it is the angle.
 
-## Niveau
+## Level
 
-Niveaux 5 et 6. Les trois couleurs sont connues ; la nouveauté est la position et le rebond. Au niveau 6 : il se retourne plus vite, et le miroir devient le meilleur chemin.
+Levels 5 and 6. The three colors are known; what is new is position and bouncing shots. At level 6: it turns around faster, and the mirror becomes the best way.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : armure et miroirs qui réfléchissent, formes, couleurs. Des tirs qui rebondissent, sans rien changer aux ondes.
-- **Manque** : un monstre en plusieurs parties qui bougent ensemble ; une force qui pousse le vaisseau ; quatre directions au moins (la forme regarde vers le bas : par quarts de tour et en miroir, on la garde exacte).
-- **La salle** : deux ou trois miroirs sur le mur du fond, inclinés vers le centre.
-- **À régler** : avec ses 130 cases il est à la taille limite ; dans une salle de 300 x 240, il faut lui laisser de quoi tourner, ou le réduire.
-- Forme : 130 x 98 cases, symétrique.
+- **Already there**: armor and mirrors that reflect, shapes, colors. Shots that bounce, with no change to the waves.
+- **Missing**: a monster in several parts that move together; a force that pushes the ship; four directions at least (the shape faces down: by quarter turns and mirroring, it stays exact).
+- **The room**: two or three mirrors on the far wall, tilted toward the center.
+- **To be tuned**: at 130 cells it is at the size limit; in a room of 300 by 240 it needs space to turn, or must be made smaller.
+- Shape: 130 by 98 cells, symmetrical.

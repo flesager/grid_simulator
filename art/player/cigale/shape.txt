@@ -1,5 +1,5 @@
-; La Cigale : le joueur, vers le haut
-; b et r : les membranes sous les ailes ; # : le corps ; o : les yeux, et les bandes de la coque.
+; The Cicada: the player, facing up
+; b and r: the membranes under the wings; #: the body; o: the eyes, and the bands of the hull.
 ....#####....
 ..#########..
 ..oo##o##oo..

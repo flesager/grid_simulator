@@ -1,42 +1,42 @@
-# La Rainette
+# The Tree Frog
 
-![La Rainette](concept.png)
+![The Tree Frog](concept.png)
 
-Le dessin, à droite, de gauche à droite et de haut en bas : avance, recharge, vu dans l'autre sens ; tire à gauche, à droite, des deux ; blessé, presque mort, meurt. En bas à gauche : à la taille du jeu.
+The drawing, on the right, from left to right and top to bottom: moving, reloading, seen the other way round; firing left, right, both; hurt, nearly dead, dying. Bottom left: at the game's own size.
 
-## Idée
+## Idea
 
-Une petite grenouille blanche avec un sac à voix sur chaque joue : le petit, bleu, chante aigu ; le gros, rouge, chante grave.
+A small white frog with a voice sac on each cheek: the small one, blue, sings high; the big one, red, sings low.
 
 ## Inspiration
 
-La nature : chez les grenouilles vertes, le mâle a vraiment deux sacs vocaux, un à chaque coin de la bouche, qu'il gonfle pour chanter. Un animal qui vit de ses ondes, et que l'on voit de dessus.
+Nature: in green frogs, the male really has two vocal sacs, one at each corner of the mouth, which he inflates to sing. An animal that lives by its waves, and that one sees from above.
 
-De moi : les deux sacs inégaux et colorés, le blanc, les cinq taches du dos qui comptent la coque.
+Mine: the two unequal, colored sacs, the white, the five spots on the back that count the hull.
 
-À savoir : un très vieux jeu connu fait traverser une route à une grenouille vue de dessus, verte. Seuls l'animal et la vue sont communs. Pas de mythe ici, mais elle va bien avec des monstres venus des eaux.
+Worth knowing: a very old, well-known game has a green frog, seen from above, cross a road. Only the animal and the view are shared. No myth here, but it goes well with monsters that come from the water.
 
-## Comment il se montre
+## How it shows
 
-- **Avance** : les pattes arrière s'allongent, elle nage plus qu'elle ne saute.
-- **Tire** : le sac du côté qui tire se vide d'un coup, avec l'onde ; des deux côtés pour le vert.
-- **Recharge** : le sac se regonfle et reprend sa couleur. C'est le canon le plus lisible des trois propositions : plein, il est prêt.
-- **Blessée** : cinq taches grises sur le dos, une par point de coque. À chaque coup, une tache noircit. À un point, elle ferme les yeux et tremble.
-- **Meurt** : les deux sacs éclatent, elle coule ; trois bulles et un rond dans l'eau. Au point de passage, elle remonte à la surface.
+- **Moving**: the hind legs stretch out; it swims more than it jumps.
+- **Firing**: the sac on the firing side empties at once, with the wave; both sides for green.
+- **Reloading**: the sac swells again and takes back its color. It is the most readable cannon of the three proposals: when full, it is ready.
+- **Hurt**: five gray spots on its back, one per hull point. At each hit, a spot turns black. At one point, it closes its eyes and trembles.
+- **Dying**: both sacs burst, it sinks; three bubbles and a ring in the water. At the checkpoint, it comes back to the surface.
 
-## Contour
+## Outline
 
-En cases, nez vers le haut, centre en (0, 0), `y` vers le bas, contour sombre de 0,3 :
+In cells, nose up, center at (0, 0), `y` downward, with a dark outline of 0.3:
 
-- pattes arrière, traits de 1,15 : (1,6, 2,6) (4,7, 1,7) (2,9, 4,1) (4,7, 6,1), et le miroir ; pattes avant, traits de 0,95 : (2,2, -0,7) (4,1, 0,1) (4,9, -1)
-- sac gauche, bleu : rond en (-4, -2,6), rayon 1,75 ; sac droit, rouge : rond en (4,4, -2,6), rayon 2,35 (rayon à 42 % quand il est vide)
-- corps : (0, -5,7) (1,9, -5,2) (3,3, -3,2) (3, -1) (2,5, 1) (2,3, 3) (1,1, 4,2) (0, 4,4), et son miroir
-- yeux : ronds blancs en (±1,75, -3,9), rayon 1,2 ; pupilles, rayon 0,7
-- taches, rayon 0,4 : (0, -1,5) (±1,15, -0,1) (±0,75, 1,7)
+- hind legs, strokes of 1.15: (1.6, 2.6) (4.7, 1.7) (2.9, 4.1) (4.7, 6.1), and the mirror image; front legs, strokes of 0.95: (2.2, -0.7) (4.1, 0.1) (4.9, -1)
+- left sac, blue: disc at (-4, -2.6), radius 1.75; right sac, red: disc at (4.4, -2.6), radius 2.35 (42% of the radius when empty)
+- body: (0, -5.7) (1.9, -5.2) (3.3, -3.2) (3, -1) (2.5, 1) (2.3, 3) (1.1, 4.2) (0, 4.4), and its mirror image
+- eyes: white discs at (±1.75, -3.9), radius 1.2; pupils, radius 0.7
+- spots, radius 0.4: (0, -1.5) (±1.15, -0.1) (±0.75, 1.7)
 
-## Pour l'intégrer
+## To integrate it
 
-- **Taille** : 12 x 13 cases avec les pattes, 7 x 10 sans elles. Lisible à 80 %.
-- **Existe déjà** : `loaded` donne directement la taille du sac ; tout est en ronds, polygones et traits.
-- **Manque** : l'allongement des pattes selon la vitesse ; l'animation de mort.
-- L'onde part ici des joues : faire naître le tir à l'avant du sac, ou laisser les canons où ils sont, l'écart se verra peu.
+- **Size**: 12 by 13 cells with its legs, 7 by 10 without them. Readable at 80%.
+- **Already there**: `loaded` gives the size of the sac directly; everything is discs, polygons and strokes.
+- **Missing**: legs that stretch with speed; the death animation.
+- The wave leaves from the cheeks here: start the shot at the front of the sac, or leave the cannons where they are, the gap will hardly show.

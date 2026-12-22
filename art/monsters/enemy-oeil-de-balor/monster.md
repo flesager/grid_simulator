@@ -1,35 +1,35 @@
-# L'Œil de Balor
+# The Eye of Balor
 
-![L'Œil de Balor](concept.png)
+![The Eye of Balor](concept.png)
 
-## Idée
+## Idea
 
-Un œil énorme sous une paupière de pierre, planté dans une salle. Quatre pierres levées tirent la paupière ; quand il s'ouvre, tout ce qu'il regarde est frappé.
+A huge eye under a stone lid, planted in a room. Four standing stones pull the lid; when it opens, everything it looks at is struck.
 
 ## Inspiration
 
-Mythe irlandais : Balor, chef des Fomoires, a un œil funeste qui ne s'ouvre qu'au combat ; il faut quatre hommes pour en soulever la paupière, par un anneau poli (*Cath Maige Tuired*, la seconde bataille de Mag Tuired). Lug l'abat en lui perçant l'œil.
+Irish myth: Balor, chief of the Fomorians, has a baleful eye that opens only in battle; it takes four men to raise its lid, by a polished ring (*Cath Maige Tuired*, the second battle of Mag Tuired). Lug brings him down by piercing the eye.
 
-De moi : l'œil seul, sans le géant ; les quatre hommes devenus quatre pierres levées, l'anneau et les chaînes.
+Mine: the eye alone, without the giant; the four men turned into four standing stones, the ring and the chains.
 
-Un œil rouge fait vite penser à l'œil de feu d'une célèbre trilogie de films : celui-ci n'a ni flammes ni pupille fendue, il est lourd, rond, coiffé de pierre. Les démons nommés « balor » des jeux de rôle n'ont rien de commun avec lui.
+A red eye quickly brings to mind the eye of fire of a famous film trilogy: this one has no flames and no slit pupil, it is heavy, round, hooded with stone. The demons called "balor" in role-playing games have nothing in common with it.
 
-## Combat
+## Fight
 
-- **Déplacement** : aucun. Dos au mur, il garde la salle devant lui.
-- **Attaque** : la paupière met deux secondes à se lever, puis l'œil envoie une large onde **rouge** droit devant, pendant une seconde ; le vaisseau touché perd un point de coque. S'abriter derrière un rocher suffit.
-- **Point faible** : l'iris, **rouge**, seulement quand il est ouvert. Fermé, tout réfléchit.
-- **Étapes** : à la moitié de sa résistance, il s'ouvre plus souvent, mais la paupière se referme plus lentement.
-- **Ce que le joueur doit comprendre** : il n'est fragile qu'au moment où il est dangereux. Se cacher, sortir, tirer long.
+- **Movement**: none. With its back to the wall, it guards the room in front of it.
+- **Attack**: the lid takes two seconds to rise, then the eye sends a wide **red** wave straight ahead for one second; a ship that is hit loses a hull point. Taking cover behind a rock is enough.
+- **Weak point**: the iris, **red**, only when it is open. Closed, everything reflects.
+- **Stages**: at half its strength, it opens more often, but the lid closes more slowly.
+- **What the player must understand**: it is only fragile when it is dangerous. Hide, come out, fire long waves.
 
-## Niveau
+## Level
 
-Niveaux 4 à 9, un par salle ; deux face à face au niveau 9.
+Levels 4 to 9, one per room; two facing each other at level 9.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : l'ennemi fixe ; le bouclier qui va et vient (`Shield`), qui joue le rôle de la paupière.
-- **Manque** : un tir ennemi, large, dans une direction ; un avertissement avant ce tir.
-- La forme est dessinée ouverte, regard vers le bas. Fermée : remplacer tous les `r` et `o` de l'iris par `#`. Pour les autres murs, tourner par quarts de tour.
-- Son onde rouge blesserait les autres ennemis rouges de la salle : une bonne ruse à laisser au joueur.
-- Forme : 30 x 25 cases, symétrique.
+- **Already there**: the enemy that stays where it is; the shield that comes and goes (`Shield`), which plays the part of the lid.
+- **Missing**: an enemy shot, wide, in one direction; a warning before that shot.
+- The shape is drawn open, looking down. Closed: replace every `r` and `o` of the iris with `#`. For the other walls, turn it by quarter turns.
+- Its red wave would hurt the other red enemies of the room: a good trick to leave to the player.
+- Shape: 30 by 25 cells, symmetrical.

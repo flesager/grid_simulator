@@ -1,5 +1,5 @@
-; La Rainette : le joueur, vers le haut
-; b et r : les deux sacs vocaux ; # : le corps ; o : les yeux, et les cinq taches de la coque.
+; The Tree Frog: the player, facing up
+; b and r: the two vocal sacs; #: the body; o: the eyes, and the five spots of the hull.
 ....#####....
 ...#o###o#...
 bb.#o###o#rrr

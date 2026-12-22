@@ -1,5 +1,5 @@
-; Écho : le joueur, vers le haut
-; b : la petite bouche ; r : la grande ; # : le corps ; o : bouches et yeux.
+; Echo: the player, facing up
+; b: the small mouth; r: the big one; #: the body; o: mouths and eyes.
 .oo......ooo.
 bbbb....rrrrr
 bbbb....rrrrr

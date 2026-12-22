@@ -1,36 +1,36 @@
-# Kama-itachi, la belette-faucille
+# Kama-itachi, the sickle weasel
 
-![Kama-itachi, la belette-faucille](concept.png)
+![Kama-itachi, the sickle weasel](concept.png)
 
-## Idée
+## Idea
 
-Une belette en tourbillon, la queue en lame de faucille. Elles viennent par trois : la première pousse, la deuxième coupe, la troisième soigne.
+A weasel in a whirl, its tail a sickle blade. They come in threes: the first pushes, the second cuts, the third heals.
 
 ## Inspiration
 
-Folklore japonais : le *kama-itachi*, « belette-faucille », est un yōkai du vent, qui laisse des coupures sans douleur. Dans la région de Hida, elles sont trois : l'une fait tomber, l'autre coupe, la dernière pose un baume. Toriyama Sekien l'a dessinée en 1776 (domaine public).
+Japanese folklore: the *kama-itachi*, "sickle weasel", is a yōkai of the wind that leaves painless cuts. In the Hida region there are three of them: one knocks down, another cuts, the last applies an ointment. Toriyama Sekien drew it in 1776 (public domain).
 
-De moi : le corps et la lame qui forment un seul cercle, les trois couleurs, et le fait que la troisième soigne ses sœurs, et non la victime.
+Mine: the body and the blade forming a single circle, the three colors, and the third healing its sisters rather than the victim.
 
-Le nom sert aussi à des attaques et à des créatures de séries et de jeux japonais. La nôtre a une forme propre (une belette roulée en anneau) ; elle ne reprend aucune d'elles.
+The name is also used for attacks and creatures in Japanese series and games. Ours has a shape of its own (a weasel curled into a ring); it takes after none of them.
 
-## Combat
+## Fight
 
-- **Déplacement** : en file, vite, par petits arcs ; elles passent partout.
-- **La rouge** ouvre la file : elle bouscule le vaisseau sans lui faire de dégâts.
-- **La bleue** suit : c'est elle qui retire un point de coque.
-- **La verte** ferme la file et reste loin : elle rend de la résistance aux deux autres.
-- **Points faibles** : le corps, de la couleur de chacune. La faucille réfléchit, mais elle est trop mince pour couvrir la belette.
-- **Ce que le joueur doit comprendre** : casser la verte d'abord, donc tirer des deux canons à la fois.
+- **Movement**: in a line, fast, in small arcs; they pass everywhere.
+- **The red one** leads the line: it shoves the ship without damaging it.
+- **The blue one** follows: it is the one that takes a hull point.
+- **The green one** closes the line and stays far back: it gives strength back to the other two.
+- **Weak points**: the body, in each one's color. The sickle reflects, but it is too thin to cover the weasel.
+- **What the player must understand**: break the green one first, so fire both cannons together.
 
-## Niveau
+## Level
 
-Seule et bleue dès le niveau 1. En trio à partir du niveau 4. C'est l'ennemi des passages étroits.
+Alone and blue from level 1. As a trio from level 4. It is the enemy of narrow passages.
 
-## Pour l'intégrer
+## To integrate it
 
-- **Existe déjà** : le petit vaisseau ennemi (même taille, même recherche du chemin, choc avec le joueur). Pour une première version, il suffit de changer sa forme.
-- **Manque** : le trio (se suivre en file), pousser le vaisseau, soigner une voisine.
-- `shape.txt` montre la bleue ; pour les deux autres, remplacer `b` par `r` ou `g`.
-- Un tour sur elle-même serait joli : quatre dessins, par quarts de tour, suffisent.
-- Forme : 11 x 11 cases.
+- **Already there**: the small enemy ship (same size, same search for a way, ramming the player). For a first version, changing its shape is enough.
+- **Missing**: the trio (following one another in a line), pushing the ship, healing a neighbor.
+- `shape.txt` shows the blue one; for the other two, replace `b` with `r` or `g`.
+- A spin would look good: four drawings, by quarter turns, are enough.
+- Shape: 11 by 11 cells.

@@ -1,6 +1,6 @@
-; Ahuizotl, le chien d'eau a la main
-; Ennemi mobile, 15 x 15 : passages larges. Avant vers le bas.
-; g : le corps ; b : la main au bout de la queue ; # : les piquants du dos.
+; Ahuizotl, the water dog with a hand
+; Mobile enemy, 15 x 15: wide passages. Front downward.
+; g: the body; b: the hand at the end of the tail; #: the spikes on its back.
 .....gggggg....
 ...gggggggggg..
 ..ggg.....ggg..
