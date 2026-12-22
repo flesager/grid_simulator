@@ -3,11 +3,12 @@
 //! to targets) and the HUD's wording, shared by the game window and the
 //! `snapshot` tool.
 
+use crate::echo::{Part, Shape};
 use sim::arena::{Arena, Cannon, Projectile, UNIT_RADIUS};
 use sim::boss::{Boss, Role, Warning};
 use sim::footprint::Footprint;
 use sim::structure::{Exchanger, Structure, outward};
-use sim::tuning::PROJECTILE_RADIUS;
+use sim::tuning::{PROJECTILE_RADIUS, SHOT_LEVELS};
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -230,11 +231,73 @@ fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
         Some(Warning::Part(part)) => is(part),
         Some(Warning::Outermost) if is_plate_up(arena, boss) => boss.parts(Role::Plate).any(is),
         Some(Warning::Outermost) => boss.parts(Role::Core).any(is),
+        Some(Warning::Limbs) if boss.parts(Role::Limb).any(|i| !arena.structures()[i].is_broken()) => {
+            boss.parts(Role::Limb).any(is)
+        }
+        Some(Warning::Limbs) => boss.parts(Role::Armor).any(is),
     }
 }
 
 fn is_plate_up(arena: &Arena, boss: &Boss) -> bool {
     boss.parts(Role::Plate).any(|i| !arena.structures()[i].is_broken())
+}
+
+/// The scales over Ammout: half the length of their beam, how high over her
+/// box, the size of their pans, in cells, and how far they lean, in degrees,
+/// when a limb starts to heal.
+const BEAM: f32 = 26.0;
+const BEAM_OVER: f32 = 20.0;
+const PAN: f32 = 4.5;
+const LEAN: f32 = 18.0;
+/// The sparks turning over a stunned boss: how many, and how far from its
+/// middle, in cells.
+const SPARKS: usize = 5;
+const SPARKS_AWAY: f32 = 22.0;
+
+/// What shows over a boss, first part first: the scales of Ammout, the pan of
+/// the limb more hurt the lower, blinking while it heals; sparks when it is
+/// stunned.
+/// `view`: the part of the map shown (left, top, right, bottom), which the
+/// scales never leave.
+pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
+    let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return Vec::new() };
+    let boxes = boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken()).map(Structure::bounds);
+    let Some((x0, y0, x1, y1)) = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))) else {
+        return Vec::new();
+    };
+    let (x, y) = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
+    let mut signs = Vec::new();
+    let t = arena.tick() as f32;
+    if boss.is_stunned() {
+        for k in 0..SPARKS {
+            let angle = t * 0.03 + k as f32 * std::f32::consts::TAU / SPARKS as f32;
+            let at = (x + SPARKS_AWAY * angle.cos(), y + SPARKS_AWAY * angle.sin());
+            signs.push(Part { shape: Shape::Disc(at, 3.2), color: OUTLINE });
+            signs.push(Part { shape: Shape::Disc(at, 2.2), color: WARNING });
+        }
+    }
+    if let Some(lean) = arena.scales() {
+        let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
+        let pivot =
+            (within(x, (view.0, view.2), BEAM + 2.0 * PAN), within(y0 as f32 - BEAM_OVER, (view.1, view.3), BEAM_OVER));
+        let (sin, cos) = (lean.clamp(-1.4, 1.4) * LEAN).to_radians().sin_cos();
+        let end = |side: f32| (pivot.0 + side * BEAM * cos, pivot.1 + side * BEAM * sin);
+        let beam = |half: f32| {
+            let (nx, ny) = (-sin * half, cos * half);
+            let ((ax, ay), (bx, by)) = (end(-1.0), end(1.0));
+            Shape::Fan(vec![(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)])
+        };
+        signs.push(Part { shape: beam(1.6), color: OUTLINE });
+        signs.push(Part { shape: beam(0.8), color: PLAYER });
+        signs.push(Part { shape: Shape::Disc(pivot, 2.0), color: PLAYER });
+        for (side, level) in [(-1.0, SHOT_LEVELS[1]), (1.0, SHOT_LEVELS[2])] {
+            let heals = arena.limb_heals() && lean * side > 1.0 && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
+            let color = if heals { PLAYER } else { crate::colors::shot_color(level) };
+            signs.push(Part { shape: Shape::Disc(end(side), PAN + 0.8), color: OUTLINE });
+            signs.push(Part { shape: Shape::Disc(end(side), PAN), color });
+        }
+    }
+    signs
 }
 
 /// How a projectile looks: discs, first one first (radius in cells, color).
@@ -394,7 +457,6 @@ pub fn target_arrow(
 mod tests {
     use super::*;
     use sim::arena::Arena;
-    use sim::tuning::SHOT_LEVELS;
 
     #[test]
     fn a_doors_lights_stay_on_it_and_apart() {

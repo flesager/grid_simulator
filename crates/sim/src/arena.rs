@@ -458,6 +458,13 @@ impl Arena {
         self.player.hull = self.player.hull.saturating_sub(points);
     }
 
+    /// Breaks a structure at once, as waves would.
+    #[cfg(test)]
+    pub(crate) fn break_part(&mut self, i: usize) {
+        self.structures[i].fall();
+        self.break_structure(i, &mut Events::default());
+    }
+
     /// Damages a structure by this share of its strength.
     #[cfg(test)]
     pub(crate) fn wound_structure(&mut self, i: usize, share: f32) {
@@ -517,8 +524,9 @@ impl Arena {
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
         let safe_boss = !self.in_the_lair();
+        let too_hurt = self.too_hurt();
         for (i, absorbed) in absorbed.into_iter().enumerate() {
-            if safe_boss && self.structures[i].is_of_a_boss() {
+            if (safe_boss && self.structures[i].is_of_a_boss()) || too_hurt == Some(i) {
                 continue;
             }
             if self.structures[i].absorb(absorbed) {

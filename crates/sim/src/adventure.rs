@@ -26,6 +26,7 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
     match level {
         2 => Some(BossKind::Carcinos),
         4 => Some(BossKind::Bonnacon),
+        6 => Some(BossKind::Ammout),
         _ => None,
     }
 }
@@ -351,8 +352,7 @@ mod tests {
                 assert!(!boss.is_awake());
                 // In front of it, room to fly.
                 let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap();
-                let boxes =
-                    Role::ALL.into_iter().flat_map(|role| boss.parts(role)).map(|i| a.arena.structures()[i].bounds());
+                let boxes = boss.every_part().map(|i| a.arena.structures()[i].bounds());
                 let b = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap();
                 let front = match boss.facing() {
                     Side::Left => b.0 - end.bounds.0,
@@ -388,6 +388,24 @@ mod tests {
         levels_with_a_boss().for_each(loses_in_order);
     }
 
+    /// Puts the player where the part of Ammout of this color shows: her jaws
+    /// from the front, her mane from a side, her belly from behind.
+    fn go_round(a: &mut Adventure, color: f32) {
+        let boss = a.arena.boss().unwrap();
+        let ((x, y), (w, h)) = (boss.corner, boss.kind().size(boss.facing()));
+        let (cx, cy) = (x as f32 + w as f32 / 2.0, y as f32 + h as f32 / 2.0);
+        let (ox, oy) = outward(boss.facing());
+        let ways = match SHOT_LEVELS.iter().position(|&l| l == color) {
+            Some(1) => [(ox, oy); 2],
+            Some(2) => [(oy, ox), (-oy, -ox)],
+            _ => [(-ox, -oy); 2],
+        };
+        let places = (62..100).flat_map(|far| ways.map(|(dx, dy)| (cx + dx * far as f32, cy + dy * far as f32)));
+        if let Some(at) = places.into_iter().find(|&(x, y)| a.arena.fits(x, y)) {
+            a.arena.move_player_to(at);
+        }
+    }
+
     fn loses_in_order(level: u32) {
         let (mut a, _) = facing_boss(1, level);
         let from = (a.arena.player().x, a.arena.player().y);
@@ -407,10 +425,14 @@ mod tests {
             let target =
                 boss.parts(Role::Limb).chain(boss.parts(Role::Core)).find(|&i| !a.arena.structures()[i].is_broken());
             let Some(i) = target else { break };
+            let color = a.arena.structures()[i].color().unwrap();
+            if a.arena.boss().unwrap().kind() == BossKind::Ammout {
+                go_round(&mut a, color);
+            }
             let (x, y) = a.arena.structures()[i].center();
             let p = a.arena.player();
-            let green = a.arena.structures()[i].color() == Some(SHOT_LEVELS[1]);
-            let input = Input { fire: [true, green], aim: (x - p.x, y - p.y), ..Input::default() };
+            let fire = [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]];
+            let input = Input { fire, aim: (x - p.x, y - p.y), ..Input::default() };
             let (_, progress) = a.step(input);
             let stage = (standing(&a, Role::Limb), standing(&a, Role::Plate), standing(&a, Role::Core));
             if stages.last() != Some(&stage) {
@@ -487,13 +509,13 @@ mod tests {
     fn a_boss_stays_whole_as_it_moves_and_never_walls_the_player_in() {
         // The player flies into it at random: parts keep together, walls go
         // with them, and the player is never in one.
-        for (seed, level) in [(0, 2), (1, 4)] {
+        for (seed, level) in [(0, 2), (1, 4), (1, 6)] {
             let mut rng = crate::rng::Rng::new(seed);
             let mut a = Adventure::new(seed, level);
             a.go_to_boss();
             let places = |a: &Adventure| {
                 let boss = a.arena.boss().unwrap();
-                let parts = Role::ALL.into_iter().flat_map(|role| boss.parts(role));
+                let parts = boss.every_part();
                 parts.map(|i| a.arena.structures()[i].position()).collect::<Vec<_>>()
             };
             let (mut first, mut facing) = (places(&a), a.arena.boss().unwrap().facing());
@@ -515,8 +537,7 @@ mod tests {
                 assert!(a.arena.fits(p.x, p.y), "seed {seed}, tick {t}: the player is in a wall");
                 if t % 90 == 0 {
                     let boss = a.arena.boss().unwrap();
-                    let cells =
-                        Role::ALL.into_iter().flat_map(|r| boss.parts(r)).flat_map(|i| a.arena.structures()[i].cells());
+                    let cells = boss.every_part().flat_map(|i| a.arena.structures()[i].cells());
                     assert!(cells.into_iter().all(|(x, y)| a.arena.is_wall(x, y)), "seed {seed}, tick {t}");
                 }
             }
@@ -525,7 +546,7 @@ mod tests {
 
     #[test]
     fn a_boss_turns_to_the_player_instead_of_shutting_them_in() {
-        for (seed, level) in [(0, 2), (1, 2), (0, 4), (1, 4)] {
+        for (seed, level) in [(0, 2), (0, 4), (1, 4), (1, 6)] {
             for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
                 let mut a = Adventure::new(seed, level);
                 a.go_to_boss();
@@ -534,8 +555,7 @@ mod tests {
                 // Next to it on that side, or in a corner between its legs.
                 let boxes = |a: &Adventure| {
                     let boss = a.arena.boss().unwrap();
-                    let parts =
-                        Role::ALL.into_iter().flat_map(|r| boss.parts(r)).map(|i| a.arena.structures()[i].bounds());
+                    let parts = boss.every_part().map(|i| a.arena.structures()[i].bounds());
                     parts.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap()
                 };
                 let (x0, y0, x1, y1) = boxes(&a);
@@ -721,5 +741,174 @@ mod tests {
             });
             assert!(shoved, "level {level}");
         }
+    }
+
+    /// The jaws and the mane of Ammout, by number.
+    fn jaws_and_mane(a: &Adventure) -> [usize; 2] {
+        let limb = |level: usize| {
+            let color = Some(SHOT_LEVELS[level]);
+            a.arena.boss().unwrap().parts(Role::Limb).find(|&i| a.arena.structures()[i].color() == color).unwrap()
+        };
+        [limb(1), limb(2)]
+    }
+
+    #[test]
+    fn ammout_heals_the_limb_that_is_too_hurt() {
+        let (mut a, _) = facing_boss(1, 6);
+        a.step(Input::default());
+        let [jaws, mane] = jaws_and_mane(&a);
+        let hurt = |a: &Adventure, i: usize| a.arena.structures()[i].damage();
+        // A little more hurt: it stays so. Much more: it heals, down to
+        // where it stops mattering.
+        a.arena.wound_structure(jaws, 0.2);
+        (0..180).for_each(|_| drop(a.step(Input::default())));
+        assert!((hurt(&a, jaws) - 0.2).abs() < 1e-3 && a.arena.scales().is_some_and(|l| (-1.0..0.0).contains(&l)));
+        a.arena.wound_structure(jaws, 0.4);
+        (0..180).for_each(|_| drop(a.step(Input::default())));
+        assert!((0.45..0.5).contains(&hurt(&a, jaws)), "{}", hurt(&a, jaws));
+        // Balanced again by hurting the other one: it heals no more.
+        a.arena.wound_structure(mane, 0.4);
+        let before = hurt(&a, jaws);
+        (0..90).for_each(|_| drop(a.step(Input::default())));
+        assert_eq!(hurt(&a, jaws), before);
+    }
+
+    /// A tick with the player held there, alive, whatever hits them.
+    fn stay(a: &mut Adventure, at: (f32, f32)) {
+        a.step(Input::default());
+        a.arena.add_hull(1);
+        if !a.arena.in_the_lair() {
+            a.arena.move_player_to(at);
+        }
+    }
+
+    #[test]
+    fn a_limb_of_ammout_broken_alone_grows_back() {
+        let (mut a, _) = facing_boss(1, 6);
+        a.step(Input::default());
+        let [jaws, mane] = jaws_and_mane(&a);
+        a.arena.break_part(jaws);
+        a.step(Input::default());
+        let trims = || a.arena.boss().unwrap().parts(Role::Trim('g'));
+        assert!(trims().all(|i| a.arena.structures()[i].is_broken()), "the teeth go with the jaws");
+        let at = (a.arena.player().x, a.arena.player().y);
+        let back = (0..180 * 20).find(|_| {
+            stay(&mut a, at);
+            !a.arena.structures()[jaws].is_broken()
+        });
+        assert!(back.is_some_and(|t| t > 180 * 10), "{back:?}");
+        // In its place, with the others: all apart, all walls.
+        let boss = a.arena.boss().unwrap();
+        let cells: Vec<_> = boss.every_part().flat_map(|i| a.arena.structures()[i].cells()).collect();
+        let mut once = cells.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), cells.len(), "parts on one another");
+        assert!(cells.iter().all(|&(x, y)| a.arena.is_wall(x, y)));
+        // Both broken: they stay so, and the plate falls.
+        a.arena.break_part(jaws);
+        a.arena.break_part(mane);
+        (0..180 * 14).for_each(|_| stay(&mut a, at));
+        let boss = a.arena.boss().unwrap();
+        let broken = |role| boss.parts(role).all(|i| a.arena.structures()[i].is_broken());
+        assert!(broken(Role::Limb) && broken(Role::Plate) && !broken(Role::Core));
+    }
+
+    #[test]
+    fn a_wall_stuns_ammout() {
+        let (mut a, _) = facing_boss(1, 6);
+        let mut stunned = 0;
+        let at = (a.arena.player().x, a.arena.player().y);
+        for _ in 0..180 * 15 {
+            stay(&mut a, at);
+            stunned += a.arena.boss().unwrap().is_stunned() as u32;
+        }
+        assert!(stunned > 300, "stunned {stunned} ticks in 15 seconds");
+    }
+
+    #[test]
+    fn ammout_cannot_be_rushed_by_one_limb() {
+        // Her jaws fired at from the front, alone, for long: they never break.
+        let (mut a, _) = facing_boss(1, 6);
+        a.step(Input::default());
+        let [jaws, _] = jaws_and_mane(&a);
+        let mut most = 0.0f32;
+        for _ in 0..180 * 20 {
+            go_round(&mut a, SHOT_LEVELS[1]);
+            let ((x, y), p) = (a.arena.structures()[jaws].center(), a.arena.player());
+            let input = Input { fire: [true, true], aim: (x - p.x, y - p.y), ..Input::default() };
+            a.step(input);
+            a.arena.add_hull(1);
+            most = most.max(a.arena.structures()[jaws].damage());
+        }
+        assert!((0.2..0.4).contains(&most), "{most}");
+    }
+
+    #[test]
+    fn nobody_is_left_in_peace_next_to_a_boss() {
+        // Between its limbs, or 12 cells from its flank: within ten seconds
+        // it hits the player, shoves them off, or turns to them.
+        for level in levels_with_a_boss() {
+            for beside in [true, false] {
+                let (mut a, _) = facing_boss(1, level);
+                a.step(Input::default());
+                let boss = a.arena.boss().unwrap();
+                let ((x, y), (w, h), facing) = (boss.corner, boss.kind().size(boss.facing()), boss.facing());
+                let places: Vec<(f32, f32)> = (x.saturating_sub(13)..x + w + 13)
+                    .step_by(3)
+                    .flat_map(|px| (y.saturating_sub(13)..y + h + 13).step_by(3).map(move |py| (px as f32, py as f32)))
+                    .filter(|&(px, py)| {
+                        let inside = |v: f32, from: usize, size: usize| v > from as f32 && v < (from + size) as f32;
+                        let (in_x, in_y) = (inside(px, x, w), inside(py, y, h));
+                        let along =
+                            if matches!(facing, Side::Top | Side::Bottom) { in_y && !in_x } else { in_x && !in_y };
+                        (if beside { along } else { in_x && in_y }) && a.arena.fits(px, py)
+                    })
+                    .collect();
+                let Some(&at) = places.get(places.len() / 2) else { continue };
+                a.arena.move_player_to(at);
+                let left_in_peace = (0..180 * 10).all(|_| {
+                    let hit = a.step(Input::default()).0.hit;
+                    let v = a.arena.player().velocity();
+                    !hit && v.0.hypot(v.1) < 1.5 && a.arena.boss().unwrap().facing() == facing
+                });
+                assert!(!left_in_peace, "level {level}, beside: {beside}, at {at:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ammout_fights_on_with_the_player_where_her_jaws_grow_back() {
+        // Kept in the gap from before they are due: hit, shoved off, or they
+        // are back.
+        let (mut a, _) = facing_boss(1, 6);
+        a.step(Input::default());
+        let [jaws, _] = jaws_and_mane(&a);
+        a.arena.break_part(jaws);
+        let gap = |a: &Adventure| {
+            let boss = a.arena.boss().unwrap();
+            let ((x, y), (w, h)) = (boss.corner, boss.kind().size(boss.facing()));
+            let (ox, oy) = outward(boss.facing());
+            let (cx, cy) = (x as f32 + w as f32 / 2.0, y as f32 + h as f32 / 2.0);
+            (cx + ox * 40.0, cy + oy * 40.0)
+        };
+        let (mut hits, mut back) = (0, false);
+        for t in 0..180 * 30 {
+            if t > 180 * 11 {
+                let at = gap(&a);
+                if a.arena.fits(at.0, at.1) {
+                    a.arena.move_player_to(at);
+                }
+            } else {
+                let at = (a.arena.player().x, a.arena.player().y);
+                stay(&mut a, at);
+            }
+            let hit = a.step(Input::default()).0.hit;
+            let v = a.arena.player().velocity();
+            hits += ((hit || v.0.hypot(v.1) > 1.5) && t > 180 * 12) as u32;
+            a.arena.add_hull(1);
+            back |= !a.arena.structures()[jaws].is_broken();
+        }
+        assert!(hits > 0 || back, "she gave up the fight");
     }
 }

@@ -389,8 +389,12 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
         }
     }
     // What the player steers, as in the game.
+    let (left, top) = (origin.0 as f32, origin.1 as f32);
+    let view = (left, top, left + size.0 as f32, top + size.1 as f32);
     let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
-    for Part { shape, color } in echo::look(arena.player(), arena.tick()) {
+    for Part { shape, color } in
+        hud::boss_signs(arena, view).into_iter().chain(echo::look(arena.player(), arena.tick()))
+    {
         match shape {
             Shape::Disc(center, radius) => fill_disc(&mut canvas, to_pixels(center), radius * s as f32, color),
             Shape::Fan(points) => {

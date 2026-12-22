@@ -7,7 +7,7 @@ use crate::arena::{Arena, Events};
 use crate::boss::carcinos::Act;
 use crate::tuning::{
     BOSS_HURRY, BOSS_REST, BOSS_RETREAT_SPEED, BOSS_SPEED, BOSS_STRIKE_MORE, BOSS_STRIKE_RANGE, BOSS_STRIKE_SPEED,
-    BOSS_TURNING, BOSS_TURNS_FROM, BOSS_WARNING,
+    BOSS_TURNING, BOSS_WARNING,
 };
 
 impl Arena {
@@ -15,7 +15,7 @@ impl Arena {
     pub(super) fn run_carcinos(&mut self, act: Act, tick: u64, inside: bool, events: &mut Events) -> Act {
         let (forward, limbs) = (self.forward(), self.limbs_left());
         let (side, away) = self.player_side();
-        let in_front = side == self.boss.as_ref().expect("a boss").facing;
+        let in_front = self.is_in_front((side, away));
         match act {
             // Beside or behind it: it makes room, never shutting the player
             // in against a wall, then turns to face them.
@@ -48,11 +48,9 @@ impl Arena {
             }
             Act::Turning { until, .. } if tick >= until => Act::Following { next: tick },
             Act::Turning { side, until } => {
-                let away = self.sides().into_iter().find(|s| s.0 == side).expect("four sides").1;
-                if away >= BOSS_TURNS_FROM && self.turn_boss(side) {
+                if self.come_from(side, events) {
                     Act::Following { next: tick + BOSS_WARNING / 2 }
                 } else {
-                    self.make_room(side, true, events);
                     Act::Turning { side, until }
                 }
             }

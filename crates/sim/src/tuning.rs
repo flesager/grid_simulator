@@ -170,6 +170,9 @@ pub const BOSS_HOME_SPEED: f32 = 0.6;
 /// them (0.7 s), and how far from it, in cells.
 pub const BOSS_TURNS_AFTER: u32 = 126;
 pub const BOSS_TURNS_FROM: f32 = 5.0;
+/// Nearer than this, in cells, a player who keeps it from turning is shoved
+/// off.
+pub const BOSS_SHOVES: f32 = 45.0;
 /// Ticks between two turns at least (1.5 s).
 pub const BOSS_TURNS_EVERY: u64 = 270;
 /// Ticks between two strikes at least (2.5 s), and a strike's warning (0.9 s).
@@ -200,6 +203,35 @@ pub const BONNACON_SPEED: f32 = 0.4;
 pub const BONNACON_KEEPS: f32 = 90.0;
 pub const BONNACON_SWAY: f32 = 45.0;
 pub const BONNACON_SWAYS_EVERY: u64 = 400;
+/// How much stronger the parts of Ammout are than breakable blocks of their
+/// size. Her jaws take five times as much from the front as her mane from the
+/// side, the only place it shows: her front legs hide it.
+pub const AMMOUT_JAWS: f32 = 10.0;
+pub const AMMOUT_MANE: f32 = 2.2;
+pub const AMMOUT_BELLY: f32 = 12.0;
+/// Ammout: her speed walking to the player and charging, in cells per tick
+/// (the player: 0.9); ticks between two charges (2.5 s), a charge's warning
+/// (0.8 s), and how long a wall stuns her (2 s).
+pub const AMMOUT_SPEED: f32 = 0.35;
+pub const AMMOUT_CHARGE_SPEED: f32 = 1.0;
+pub const AMMOUT_REST: u64 = 450;
+pub const AMMOUT_WARNING: u64 = 150;
+pub const AMMOUT_STUNNED: u64 = 360;
+/// How far she then steps back, in cells.
+pub const AMMOUT_BACKS: u32 = 30;
+/// How far from the player she stops walking, in cells, and the ticks before
+/// she turns to someone behind her (1.5 s).
+pub const AMMOUT_NEAR: f32 = 60.0;
+pub const AMMOUT_TURNS_AFTER: u32 = 270;
+/// The weighing: how much more hurt one of her two limbs can be than the
+/// other, as a share of its strength, before waves do nothing more to it and
+/// it heals; and what it then gets back each tick (an eighth a second).
+pub const AMMOUT_BALANCE: f32 = 0.25;
+pub const AMMOUT_HEALING: f32 = 0.125 / 180.0;
+/// Ticks before a limb broken alone grows back (12 s), and how hurt it is
+/// then.
+pub const AMMOUT_GROWS_AFTER: u64 = 2160;
+pub const AMMOUT_GROWN_HURT: f32 = 0.5;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

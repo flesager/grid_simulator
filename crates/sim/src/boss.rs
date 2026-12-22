@@ -9,8 +9,10 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::footprint::{Footprint, Side};
-use crate::structure::Structure;
-use crate::tuning::{BALLS_REST, BOSS_REST, BOSS_STRENGTH, SHOT_LEVELS};
+use crate::structure::{Rect, Structure};
+use crate::tuning::{
+    AMMOUT_BELLY, AMMOUT_JAWS, AMMOUT_MANE, BALLS_REST, BOSS_REST, BOSS_STRENGTH, SHOT_LEVELS, VIOLET,
+};
 
 /// The bosses there are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,45 +22,84 @@ pub enum BossKind {
     /// The bull of the bestiaries: it flees, and fires behind it. Two blue
     /// haunches, then its green rump. Its front, here, is its rear.
     Bonnacon,
+    /// The Devourer of the Egyptian scales: green jaws and a red mane, to be
+    /// hurt evenly, then its blue belly, from behind.
+    Ammout,
 }
 
 /// What a boss is drawn from.
 struct Blueprint {
     /// Its shape as text, front downward (see art/monsters/README.md).
     shape: &'static str,
-    /// The color, by letter, of its limbs and of its core.
-    limbs: char,
-    core: char,
-    plate: Plate,
+    /// What its cells are for: the first piece that fits. Other white cells
+    /// (`#`) are armor.
+    pieces: Vec<Piece>,
+    /// A plate that is not drawn, this many cells thick: all around where the
+    /// core is open or next to a limb, which may break first.
+    plate_around: Option<usize>,
+    /// How strong its parts are, next to breakable blocks of their size, by
+    /// letter.
+    strength: fn(char) -> f32,
 }
 
-/// The armor that shuts a boss's core in.
-enum Plate {
-    /// The armor drawn in this part of the drawing (left, top, right,
-    /// bottom, exclusive).
-    Drawn((usize, usize, usize, usize)),
-    /// Not drawn: this many cells thick, all around where the core is open or
-    /// next to a limb, which may break first.
-    Around(usize),
+/// Some of the cells of a drawing.
+struct Piece {
+    /// Those with this letter...
+    letter: char,
+    /// ...in this part of the drawing (left, top, right, bottom, exclusive).
+    within: Rect,
+    role: Role,
 }
+
+/// All of a drawing.
+const ALL: Rect = (0, 0, usize::MAX, usize::MAX);
 
 impl BossKind {
     fn blueprint(self) -> Blueprint {
-        match self {
-            BossKind::Carcinos => Blueprint {
-                shape: include_str!("../../../art/monsters/boss-carcinos/shape.txt"),
-                limbs: 'b',
-                core: 'g',
-                // The front edge of the shell between the arms, and the eyes.
-                plate: Plate::Drawn((42, 36, 84, 72)),
-            },
-            BossKind::Bonnacon => Blueprint {
-                shape: include_str!("../../../art/monsters/boss-bonnacon/shape.txt"),
-                limbs: 'b',
-                core: 'g',
-                plate: Plate::Around(3),
-            },
-        }
+        let piece = |letter, within, role| Piece { letter, within, role };
+        let (shape, pieces, plate_around, strength): (_, Vec<Piece>, _, fn(char) -> f32) = match self {
+            BossKind::Carcinos => (
+                include_str!("../../../art/monsters/boss-carcinos/shape.txt"),
+                vec![
+                    piece('b', ALL, Role::Limb),
+                    piece('g', ALL, Role::Core),
+                    // The front edge of the shell between the arms, and the
+                    // eyes.
+                    piece('#', (42, 36, 84, 72), Role::Plate),
+                ],
+                None,
+                |_| BOSS_STRENGTH,
+            ),
+            BossKind::Bonnacon => (
+                include_str!("../../../art/monsters/boss-bonnacon/shape.txt"),
+                vec![piece('b', ALL, Role::Limb), piece('g', ALL, Role::Core)],
+                Some(3),
+                |_| BOSS_STRENGTH,
+            ),
+            BossKind::Ammout => (
+                include_str!("../../../art/monsters/boss-ammout/shape.txt"),
+                vec![
+                    piece('g', ALL, Role::Limb),
+                    piece('r', ALL, Role::Limb),
+                    piece('b', ALL, Role::Core),
+                    // The ribs, drawn on the belly.
+                    piece('#', (26, 7, 54, 27), Role::Core),
+                    // The back of the rump.
+                    piece('#', (22, 0, 58, 12), Role::Plate),
+                    // The eyes and the teeth go with the jaws, the front legs
+                    // with the mane.
+                    piece('#', (26, 44, 54, 113), Role::Trim('g')),
+                    piece('#', (0, 44, 80, 113), Role::Trim('r')),
+                ],
+                None,
+                |letter| match letter {
+                    'g' => AMMOUT_JAWS,
+                    'r' => AMMOUT_MANE,
+                    _ => AMMOUT_BELLY,
+                },
+            ),
+        };
+        Blueprint { shape, pieces, plate_around, strength }
     }
 
     /// Its name, as the player reads it.
@@ -66,6 +107,7 @@ impl BossKind {
         match self {
             BossKind::Carcinos => "CARCINOS",
             BossKind::Bonnacon => "THE BONNACON",
+            BossKind::Ammout => "AMMOUT",
         }
     }
 
@@ -75,6 +117,7 @@ impl BossKind {
         match self {
             BossKind::Carcinos => Act::Carcinos(carcinos::Act::Following { next }),
             BossKind::Bonnacon => Act::Bonnacon(bonnacon::Act::Fleeing { next: tick + BALLS_REST }),
+            BossKind::Ammout => Act::Ammout(ammout::Act::Stalking { next }),
         }
     }
 
@@ -90,19 +133,20 @@ impl BossKind {
     fn rows(self) -> Vec<String> {
         let blueprint = self.blueprint();
         let drawn = rows(blueprint.shape);
-        let Plate::Around(thick) = blueprint.plate else { return drawn.into_iter().map(str::to_owned).collect() };
+        let Some(thick) = blueprint.plate_around else { return drawn.into_iter().map(str::to_owned).collect() };
         let width = drawn[0].len();
-        let is_core = |x: usize, y: usize| {
-            let row = |y: usize| drawn.get(y).map(|r| r.as_bytes());
+        let is = |c: char, role: Role| blueprint.pieces.iter().any(|p| p.letter == c && p.role == role);
+        let near_core = |x: usize, y: usize| {
             let near = |v: usize| v.saturating_sub(thick)..=v + thick;
-            near(y).any(|y| near(x).any(|x| row(y).and_then(|r| r.get(x)) == Some(&(blueprint.core as u8))))
+            let cell = |x: usize, y: usize| drawn.get(y).and_then(|r| r.as_bytes().get(x)).map(|&c| c as char);
+            near(y).any(|y| near(x).any(|x| cell(x, y).is_some_and(|c| is(c, Role::Core))))
         };
         // Below the drawing too: the plate may go past it.
         (0..drawn.len() + thick)
             .map(|y| {
                 let cell = |x: usize| drawn.get(y).map_or('.', |r| r.as_bytes()[x] as char);
-                let open = |c: char| c == '.' || c == blueprint.limbs;
-                (0..width).map(|x| if open(cell(x)) && is_core(x, y) { PLATE } else { cell(x) }).collect()
+                let open = |c: char| c == '.' || is(c, Role::Limb);
+                (0..width).map(|x| if open(cell(x)) && near_core(x, y) { PLATE } else { cell(x) }).collect()
             })
             .collect()
     }
@@ -120,20 +164,23 @@ impl BossKind {
             Side::Right => (y, w - 1 - x),
             Side::Left => (h - 1 - y, x),
         };
-        let role = |c: char, (x, y): (usize, usize)| match (c, &blueprint.plate) {
-            (c, _) if c == blueprint.limbs => Role::Limb,
-            (c, _) if c == blueprint.core => Role::Core,
-            (PLATE, _) => Role::Plate,
-            (_, &Plate::Drawn((left, top, right, bottom)))
-                if (left..right).contains(&x) && (top..bottom).contains(&y) =>
-            {
-                Role::Plate
-            }
-            _ => Role::Armor,
+        // What a cell is for, and its color's letter if that breaks it.
+        let role = |c: char, (x, y): (usize, usize)| {
+            let fits = |p: &&Piece| {
+                let (left, top, right, bottom) = p.within;
+                p.letter == c && (left..right).contains(&x) && (top..bottom).contains(&y)
+            };
+            let role = match c {
+                PLATE => Role::Plate,
+                _ => blueprint.pieces.iter().find(fits).map_or(Role::Armor, |p| p.role),
+            };
+            // All of the core is of one color, armor drawn on it included.
+            let core = || blueprint.pieces.iter().find(|p| p.role == Role::Core).expect("a boss has a core").letter;
+            (role, if role == Role::Core { core() } else { c })
         };
         // Each cell's role; a dark detail (`o`) belongs to the part around
         // it: it is only drawn.
-        let mut roles: BTreeMap<(usize, usize), Role> = BTreeMap::new();
+        let mut roles: BTreeMap<(usize, usize), (Role, char)> = BTreeMap::new();
         let mut details = Vec::new();
         let mut near = VecDeque::new();
         for (y, row) in rows.iter().enumerate() {
@@ -162,13 +209,23 @@ impl BossKind {
                 }
             }
         }
-        // A part: touching cells of the same role.
+        // A part: touching cells of the same role and color; or apart, when
+        // what lies between them is drawn on it (the core), or when there is
+        // one limb of each color.
+        let limbs = blueprint.pieces.iter().filter(|p| p.role == Role::Limb).count();
+        let whole =
+            |role: Role| role == Role::Core || (role == Role::Limb && limbs > 1) || matches!(role, Role::Trim(_));
         let mut parts = Vec::new();
-        while let Some((&first, &role)) = roles.iter().next() {
+        while let Some((&first, &(role, letter))) = roles.iter().next() {
             let mut cells = Vec::new();
-            let mut todo = vec![first];
+            let same = |c: &(Role, char)| *c == (role, letter);
+            let mut todo = if whole(role) {
+                roles.iter().filter(|(_, c)| same(c)).map(|(&cell, _)| cell).collect()
+            } else {
+                vec![first]
+            };
             while let Some(cell) = todo.pop() {
-                if roles.get(&cell) == Some(&role) {
+                if roles.get(&cell).is_some_and(same) {
                     roles.remove(&cell);
                     cells.push(cell);
                     todo.extend(around(cell));
@@ -181,9 +238,8 @@ impl BossKind {
             let (shape, corner) = Footprint::from_cells(cells.iter().map(place)).expect("a part has cells");
             let marks = Footprint::from_cells(details.iter().filter(|d| cells.contains(d)).map(place));
             let structure = match role {
-                Role::Limb => breakable(corner, shape, blueprint.limbs),
-                Role::Core => breakable(corner, shape, blueprint.core),
-                Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
+                Role::Limb | Role::Core => breakable(corner, shape, letter, (blueprint.strength)(letter)),
+                Role::Armor | Role::Plate | Role::Trim(_) => Structure::scenery_shaped(corner, shape),
             };
             parts.push((role, structure.of_a_boss(marks)));
         }
@@ -191,11 +247,23 @@ impl BossKind {
     }
 }
 
-/// A breakable part of the color this letter stands for.
-fn breakable(at: (usize, usize), shape: Footprint, color: char) -> Structure {
-    let level = "bgr".find(color).expect("a color's letter");
-    let part = Structure::breakable_shaped(at, shape, SHOT_LEVELS[level]);
-    let strength = part.strength().expect("it is breakable") * BOSS_STRENGTH;
+/// The wavelength a color's letter stands for, in the drawings.
+pub(crate) fn color_of(letter: char) -> Option<f32> {
+    match letter {
+        'b' => Some(SHOT_LEVELS[0]),
+        'g' => Some(SHOT_LEVELS[1]),
+        'r' => Some(SHOT_LEVELS[2]),
+        'v' => Some(VIOLET),
+        _ => None,
+    }
+}
+
+/// A breakable part of the color this letter stands for, so many times as
+/// strong as a block of its size.
+fn breakable(at: (usize, usize), shape: Footprint, letter: char, strength: f32) -> Structure {
+    let color = color_of(letter).expect("a color's letter");
+    let part = Structure::breakable_shaped(at, shape, color);
+    let strength = part.strength().expect("it is breakable") * strength;
     part.with_strength(strength)
 }
 
@@ -218,10 +286,8 @@ pub enum Role {
     Limb,
     /// Breaks to its color; then the boss is beaten.
     Core,
-}
-
-impl Role {
-    pub const ALL: [Role; 4] = [Role::Armor, Role::Plate, Role::Limb, Role::Core];
+    /// Armor that goes with the limb of this color, by letter.
+    Trim(char),
 }
 
 /// Whether a boss fights, and what it is doing.
@@ -239,6 +305,7 @@ pub enum Mood {
 pub enum Act {
     Carcinos(carcinos::Act),
     Bonnacon(bonnacon::Act),
+    Ammout(ammout::Act),
 }
 
 pub mod carcinos {
@@ -276,6 +343,28 @@ pub mod bonnacon {
     }
 }
 
+pub mod ammout {
+    use crate::footprint::Side;
+
+    /// What the Devourer is doing.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Act {
+        /// Walks to the player until `next`, the tick she can charge again
+        /// from.
+        Stalking { next: u64 },
+        /// Comes from another side, as the crab does.
+        Turning { side: Side, until: u64 },
+        /// About to charge, at tick `at`: it shows.
+        Warning { at: u64 },
+        /// Charges straight on, `left` cells at most.
+        Charging { left: u32 },
+        /// Stunned by a wall, until this tick.
+        Stunned { until: u64 },
+        /// Steps back from it, `left` cells to go.
+        Backing { left: u32 },
+    }
+}
+
 /// What of a boss shows that it is about to act.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
@@ -283,6 +372,8 @@ pub enum Warning {
     Part(usize),
     /// Its plate, or its core once the plate has fallen.
     Outermost,
+    /// Its limbs, or its armor once they are broken.
+    Limbs,
 }
 
 /// A boss on the map.
@@ -301,6 +392,8 @@ pub struct Boss {
     pub(crate) flanked: u32,
     /// The tick it can turn again from.
     pub(crate) turns_from: u64,
+    /// Since when one limb of Ammout is broken and not the other.
+    pub(crate) alone_since: Option<u64>,
 }
 
 impl Boss {
@@ -322,13 +415,20 @@ impl Boss {
         match self.mood {
             Mood::Fighting(Act::Carcinos(carcinos::Act::Warning { part, .. })) => Some(Warning::Part(part)),
             Mood::Fighting(Act::Bonnacon(bonnacon::Act::Warning { .. })) => Some(Warning::Outermost),
+            Mood::Fighting(Act::Ammout(ammout::Act::Warning { .. })) => Some(Warning::Limbs),
             _ => None,
         }
     }
 
     /// Whether it is rushing at the player.
     pub(crate) fn is_striking(&self) -> bool {
-        matches!(self.mood, Mood::Fighting(Act::Carcinos(carcinos::Act::Striking { .. })))
+        use {ammout::Act::Charging, carcinos::Act::Striking};
+        matches!(self.mood, Mood::Fighting(Act::Carcinos(Striking { .. }) | Act::Ammout(Charging { .. })))
+    }
+
+    /// Whether it cannot do anything for a while.
+    pub fn is_stunned(&self) -> bool {
+        matches!(self.mood, Mood::Fighting(Act::Ammout(ammout::Act::Stunned { .. })))
     }
 
     pub fn is_beaten(&self) -> bool {
@@ -338,6 +438,11 @@ impl Boss {
     /// Whether the fight is on.
     pub fn is_awake(&self) -> bool {
         !matches!(self.mood, Mood::Asleep | Mood::Beaten)
+    }
+
+    /// All its parts, by number among the structures.
+    pub fn every_part(&self) -> impl Iterator<Item = usize> + '_ {
+        self.parts.iter().map(|p| p.1)
     }
 
     /// Its parts of this role, by number among the structures.
@@ -350,7 +455,7 @@ impl Boss {
 mod tests {
     use super::*;
 
-    const KINDS: [BossKind; 2] = [BossKind::Carcinos, BossKind::Bonnacon];
+    const KINDS: [BossKind; 3] = [BossKind::Carcinos, BossKind::Bonnacon, BossKind::Ammout];
 
     #[test]
     fn a_boss_is_cut_into_two_limbs_a_core_a_plate_and_its_armor() {
@@ -381,7 +486,8 @@ mod tests {
             let (w, h) = kind.size(Side::Bottom);
             let (w, h) = (w + 2, h + 2);
             let mut wall = vec![false; w * h];
-            let standing = parts.iter().filter(|p| p.0 != Role::Limb && (plate || p.0 != Role::Plate));
+            let gone = |role| matches!(role, Role::Limb | Role::Trim(_)) || (role == Role::Plate && !plate);
+            let standing = parts.iter().filter(|p| !gone(p.0));
             standing.flat_map(|p| p.1.cells()).for_each(|(x, y)| wall[y * w + x] = true);
             let core: Vec<_> = parts.iter().find(|p| p.0 == Role::Core).unwrap().1.cells().collect();
             let mut seen = vec![false; w * h];

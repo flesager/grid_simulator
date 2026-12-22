@@ -467,8 +467,8 @@ The steps:
      fights of simulated players, 10 won in 34 to 52 seconds: 0 or 1 hit for
      those who watch the balls, 2 to 4 for one who does not. Values:
      `BALL*`, `BONNACON_*`.
-   - A player who leans on a boss is shoved off, unhurt, so that its flank is
-     no shelter.
+   - A player who leans on a boss, or keeps it from turning, is shoved off,
+     unhurt, so that its flank is no shelter.
    - Projectiles (`arena/projectiles.rs`) are not structures: waves pass them
      as if they were not there, and wear them according to their color.
      Blue and red break theirs; both cannons do little to a green one: to
@@ -476,7 +476,17 @@ The steps:
    - What a boss does in a fight is in a file of its own
      (`arena/bosses/*.rs`); waking, turning, wearing, mending and going home
      are common to all.
-   - Next: Ammout (level 6), then the others in the order of
+   - **Ammout: done** (level 6). Her front legs hide her mane from the front:
+     the player alternates colors and places, and sidesteps her charges.
+     A crash into a wall hits whoever is between her limbs, and she steps
+     back from it: no one is shut in. Simulated players won 9 fights of 10,
+     most in 31 to 43 seconds, 0 to 4 hits taken. Values: `AMMOUT_*`.
+   - A boss is described by pieces of its drawing (letter, place, role), any
+     number of colors, armor that goes with a limb (`Role::Trim`).
+   - Before the Ghost Net (architecture review): limbs of one color cut into
+     several parts, armor that goes with a group of limbs rather than a
+     color, parts sheltered for a while asked of each boss in one way.
+   - Next: the Ghost Net (level 8), then the others in the order of
      `art/monsters/README.md`; enemies on the way.
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's

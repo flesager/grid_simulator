@@ -392,6 +392,12 @@ impl Structure {
         }
     }
 
+    /// Grows back, with this share of its strength gone, after it broke.
+    pub(crate) fn grow_back(&mut self, damage: f32) {
+        self.damage = damage * self.strength().unwrap_or(0.0);
+        self.broken = false;
+    }
+
     /// Falls with the boss it is a part of, armor or not.
     pub(crate) fn fall(&mut self) {
         self.broken = true;

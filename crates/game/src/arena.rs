@@ -358,6 +358,9 @@ impl ArenaView {
         self.draw_checkpoints(layout);
         self.draw_structures(layout);
         self.draw_debris(layout);
+        let (left, top) = layout.camera;
+        let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
+        draw_parts(layout, hud::boss_signs(self.arena(), view));
         for p in self.arena().projectiles() {
             let center = layout.grid_to_screen(p.at);
             for (radius, color) in hud::projectile_look(p, self.arena().tick()) {
@@ -489,21 +492,7 @@ impl ArenaView {
 
     /// What the player steers (see `echo`).
     fn draw_player(&self, layout: &Layout) {
-        for Part { shape, color } in echo::look(self.arena().player(), self.arena().tick()) {
-            let color = rgba(color, 1.0);
-            match shape {
-                Shape::Disc(center, radius) => {
-                    let center = layout.grid_to_screen(center);
-                    draw_circle(center.x, center.y, radius * layout.cell, color);
-                }
-                Shape::Fan(points) => {
-                    let points: Vec<Vec2> = points.into_iter().map(|p| layout.grid_to_screen(p)).collect();
-                    for pair in points[1..].windows(2) {
-                        draw_triangle(points[0], pair[0], pair[1], color);
-                    }
-                }
-            }
-        }
+        draw_parts(layout, echo::look(self.arena().player(), self.arena().tick()));
     }
 
     /// Structures over the grid: their color, its strength bar showing damage, and a
@@ -638,6 +627,25 @@ fn draw_outline(layout: &Layout, shape: &Footprint, origin: (f32, f32), out: f32
             continue;
         }
         draw_line(a.x, a.y, b.x, b.y, OUTLINE_WIDTH, color);
+    }
+}
+
+/// Draws flat shapes, first one first.
+fn draw_parts(layout: &Layout, parts: Vec<Part>) {
+    for Part { shape, color } in parts {
+        let color = rgba(color, 1.0);
+        match shape {
+            Shape::Disc(center, radius) => {
+                let center = layout.grid_to_screen(center);
+                draw_circle(center.x, center.y, radius * layout.cell, color);
+            }
+            Shape::Fan(points) => {
+                let points: Vec<Vec2> = points.into_iter().map(|p| layout.grid_to_screen(p)).collect();
+                for pair in points[1..].windows(2) {
+                    draw_triangle(points[0], pair[0], pair[1], color);
+                }
+            }
+        }
     }
 }
 

@@ -19,7 +19,7 @@ impl Arena {
         let haunches = self.limbs_left();
         let (side, away) = self.player_side();
         // With no haunch left it sits: it only turns.
-        if side != self.boss.as_ref().expect("a boss").facing {
+        if !self.is_in_front((side, away)) {
             self.face_player(side, away, events);
         } else {
             self.boss.as_mut().expect("a boss").flanked = 0;
@@ -50,7 +50,11 @@ impl Arena {
         let off = if fx == 0 { self.player.x + sway - cx } else { self.player.y + sway - cy };
         if off.abs() > 2.0 {
             let step = off.signum() as i64;
-            self.move_boss(if fx == 0 { (step, 0) } else { (0, step) }, BONNACON_SPEED, false, events);
+            let aside = if fx == 0 { (step, 0) } else { (0, step) };
+            if self.move_boss(aside, BONNACON_SPEED, false, events) == Moved::Blocked && away > BONNACON_KEEPS / 2.0 {
+                // Its horns and legs held by the rock: a step out of it.
+                self.move_boss((fx, fy), BONNACON_SPEED, false, events);
+            }
         }
     }
 

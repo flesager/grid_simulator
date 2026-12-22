@@ -8,7 +8,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2)
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -71,6 +71,13 @@ breaking to its color; the white ones are armor, and reflect. For now:
   fires balls behind it: dodge them, or break them in flight with a wave of
   their color (the red one in the middle, too). Break its two blue haunches;
   the plate over its green rump falls, and it sits down.
+
+- **Ammout** (level 6), the Devourer of the scales: her green jaws, from the
+  front, and her red mane, from the side, must be worn evenly. The scales
+  over her show which one is ahead; too far ahead, nothing hurts it any more
+  and it heals. Broken alone, a limb grows back. She charges straight on: a
+  wall she runs into stuns her. Both broken, go round to her blue belly, open
+  from behind.
 
 No other enemies on the way yet.
 
