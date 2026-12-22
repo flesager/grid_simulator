@@ -457,14 +457,27 @@ The steps:
    - No place in its room is safe for long: when the walls keep it from
      lining up with the player or stop its rush, it turns to come from
      another side. With nobody in its room, it goes home.
-   - Measured on simulated players, 0.3 s and 0.6 s to react to the warning,
-     aiming up to 4° and 12° off: 16 fights of 16 won, in 20 to 31 seconds,
-     0 to 3 hits taken of the 5 that kill. Standing still and firing does
-     not win. To tune by playing: `BOSS_*`.
-   - Before the second boss: a boss's own behavior in a file of its own, what
-     they share staying in `arena/bosses.rs` (architecture review).
-   - Next: the Bonnacon (level 4) and projectiles, then the others in the
-     order of `art/monsters/README.md`; enemies on the way.
+   - The user found Carcinos rather easy: a little stronger since. Of 10
+     fights of simulated players, 9 won in 27 to 81 seconds, 1 to 4 hits
+     taken as a rule, a death now and then. To tune by playing: `BOSS_*`.
+   - **The Bonnacon: done** (level 4). It keeps its rump to the player and its
+     distance, trotting from side to side, and fires fans of five balls
+     (three once it lost a haunch), blue but for a red one in the middle;
+     once both haunches are gone, it sits and fires twice as often. Of 10
+     fights of simulated players, 10 won in 34 to 52 seconds: 0 or 1 hit for
+     those who watch the balls, 2 to 4 for one who does not. Values:
+     `BALL*`, `BONNACON_*`.
+   - A player who leans on a boss is shoved off, unhurt, so that its flank is
+     no shelter.
+   - Projectiles (`arena/projectiles.rs`) are not structures: waves pass them
+     as if they were not there, and wear them according to their color.
+     Blue and red break theirs; both cannons do little to a green one: to
+     tune before a boss fires some.
+   - What a boss does in a fight is in a file of its own
+     (`arena/bosses/*.rs`); waking, turning, wearing, mending and going home
+     are common to all.
+   - Next: Ammout (level 6), then the others in the order of
+     `art/monsters/README.md`; enemies on the way.
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's
      decision): small colored bodies, dodged or broken in flight by a wave

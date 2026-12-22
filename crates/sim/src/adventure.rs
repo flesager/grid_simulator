@@ -25,6 +25,7 @@ pub fn difficulty(level: u32) -> u32 {
 pub fn boss_of(level: u32) -> Option<BossKind> {
     match level {
         2 => Some(BossKind::Carcinos),
+        4 => Some(BossKind::Bonnacon),
         _ => None,
     }
 }
@@ -245,7 +246,7 @@ fn checkpoints(path: &PathMap) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tuning::{PLAYER_HULL, SHOT_LEVELS};
+    use crate::tuning::{BONNACON_SPEED, BOSS_HURRY, BOSS_SPEED, PLAYER_HULL, SHOT_LEVELS};
 
     /// Puts the player there, as if it had flown.
     fn go(a: &mut Adventure, at: (f32, f32)) -> Progress {
@@ -366,15 +367,29 @@ mod tests {
 
     /// The level with Carcinos, the player in front of it.
     fn facing_carcinos(seed: u64) -> (Adventure, (f32, f32)) {
-        let mut a = Adventure::new(seed, 2);
+        facing_boss(seed, 2)
+    }
+
+    /// The levels that have a boss.
+    fn levels_with_a_boss() -> impl Iterator<Item = u32> {
+        (1..=LEVELS).filter(|&l| boss_of(l).is_some())
+    }
+
+    /// This level, the player in front of its boss.
+    fn facing_boss(seed: u64, level: u32) -> (Adventure, (f32, f32)) {
+        let mut a = Adventure::new(seed, level);
         assert!(a.go_to_boss());
         let out = outward(a.arena.boss().unwrap().facing());
         (a, out)
     }
 
     #[test]
-    fn carcinos_loses_its_claws_then_its_plate_then_the_fight() {
-        let (mut a, _) = facing_carcinos(1);
+    fn a_boss_loses_its_limbs_then_its_plate_then_the_fight() {
+        levels_with_a_boss().for_each(loses_in_order);
+    }
+
+    fn loses_in_order(level: u32) {
+        let (mut a, _) = facing_boss(1, level);
         let from = (a.arena.player().x, a.arena.player().y);
         let standing = |a: &Adventure, role| {
             let boss = a.arena.boss().unwrap();
@@ -410,7 +425,7 @@ mod tests {
                 a.arena.move_player_to(from);
             }
         }
-        assert_eq!(stages, [(2, 1, 1), (1, 1, 1), (0, 0, 1), (0, 0, 0)]);
+        assert_eq!(stages, [(2, 1, 1), (1, 1, 1), (0, 0, 1), (0, 0, 0)], "level {level}");
         assert!(a.is_completed() && a.arena.boss().unwrap().is_beaten());
         assert_eq!(standing(&a, Role::Armor), 0, "all of it is gone");
     }
@@ -449,14 +464,14 @@ mod tests {
     #[test]
     fn a_boss_cannot_be_hurt_from_out_of_its_room() {
         // Blue held on it from the way in, for longer than its claws take.
-        let mut a = Adventure::new(1, 2);
+        let mut a = Adventure::new(1, 4);
         a.go_to_boss();
         let facing = a.arena.boss().unwrap().facing();
         let (out_x, out_y) = outward(facing);
         let p = a.arena.player();
         let outside = (1..60).map(|k| (p.x + out_x * k as f32, p.y + out_y * k as f32)).find(|&(x, y)| {
             let (left, top, right, bottom) = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
-            let inside = x > left as f32 && x < right as f32 && y > top as f32 && y < bottom as f32;
+            let inside = x >= left as f32 && x < right as f32 && y >= top as f32 && y < bottom as f32;
             !inside && a.arena.fits(x, y)
         });
         a.arena.put_player(outside.expect("a way in"));
@@ -472,9 +487,9 @@ mod tests {
     fn a_boss_stays_whole_as_it_moves_and_never_walls_the_player_in() {
         // The player flies into it at random: parts keep together, walls go
         // with them, and the player is never in one.
-        for seed in 0..2 {
+        for (seed, level) in [(0, 2), (1, 4)] {
             let mut rng = crate::rng::Rng::new(seed);
-            let mut a = Adventure::new(seed, 2);
+            let mut a = Adventure::new(seed, level);
             a.go_to_boss();
             let places = |a: &Adventure| {
                 let boss = a.arena.boss().unwrap();
@@ -510,9 +525,9 @@ mod tests {
 
     #[test]
     fn a_boss_turns_to_the_player_instead_of_shutting_them_in() {
-        for seed in 0..3 {
+        for (seed, level) in [(0, 2), (1, 2), (0, 4), (1, 4)] {
             for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
-                let mut a = Adventure::new(seed, 2);
+                let mut a = Adventure::new(seed, level);
                 a.go_to_boss();
                 a.step(Input::default());
                 let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap();
@@ -616,5 +631,95 @@ mod tests {
 
     fn middle_of((x0, y0, x1, y1): Rect) -> (f32, f32) {
         ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
+    }
+
+    #[test]
+    fn the_bonnacon_flees_and_fires_at_the_player() {
+        let (mut a, _) = facing_boss(1, 4);
+        let away = |a: &Adventure| {
+            let core = a.arena.boss().unwrap().parts(Role::Core).next().unwrap();
+            let ((x, y), p) = (a.arena.structures()[core].center(), a.arena.player());
+            (x - p.x).hypot(y - p.y)
+        };
+        let (mut most, mut hits) = (0, 0);
+        for _ in 0..180 * 12 {
+            hits += a.step(Input::default()).0.hit as u32;
+            most = most.max(a.arena.projectiles().len());
+        }
+        assert!(most == 5 && hits > 0, "{most} balls at once, {hits} hits on a still player");
+        assert!(away(&a) > 80.0, "it lets the player come at {}", away(&a));
+        // Dying clears what is in flight.
+        a.come_back();
+        assert!(a.arena.projectiles().is_empty());
+    }
+
+    #[test]
+    fn a_boss_held_by_the_walls_gathers_no_speed() {
+        // The player flies about it, in corners too: over any half second,
+        // it never goes faster than its own pace.
+        let (mut a, _) = facing_boss(1, 4);
+        let mut rng = crate::rng::Rng::new(5);
+        let (mut dir, mut places) = ((0.0, 0.0), Vec::new());
+        for t in 0..180 * 25 {
+            if t % 80 == 0 {
+                dir = (rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
+            }
+            a.step(Input { move_dir: dir, ..Input::default() });
+            a.arena.add_hull(1);
+            let boss = a.arena.boss().unwrap();
+            // A turn moves its corner: not a step.
+            places.push(a.arena.in_the_lair().then_some((boss.facing(), boss.corner)));
+        }
+        let fastest = BONNACON_SPEED.max(BOSS_SPEED * BOSS_HURRY);
+        for pair in places.windows(91) {
+            let (Some((f0, a)), Some((f1, b))) = (pair[0], pair[90]) else { continue };
+            if pair.iter().all(|p| p.is_some_and(|p| p.0 == f0)) && f0 == f1 {
+                let gone = a.0.abs_diff(b.0) + a.1.abs_diff(b.1);
+                assert!(gone as f32 <= fastest * 90.0 * 1.3, "{gone} cells in half a second");
+            }
+        }
+    }
+
+    #[test]
+    fn the_bonnacon_trots_even_with_its_back_to_the_wall() {
+        // The player near its rump, which it cannot flee: it still moves
+        // aside.
+        let (mut a, out) = facing_boss(1, 4);
+        let core = a.arena.boss().unwrap().parts(Role::Core).next().unwrap();
+        let (x, y) = a.arena.structures()[core].center();
+        let near = (x + out.0 * 75.0, y + out.1 * 75.0);
+        let mut moved = 0;
+        for _ in 0..180 * 8 {
+            a.arena.move_player_to(near);
+            let before = a.arena.boss().unwrap().corner;
+            a.step(Input::default());
+            a.arena.add_hull(1);
+            moved += (a.arena.boss().unwrap().corner != before) as u32;
+        }
+        assert!(moved > 60, "{moved} steps in 8 seconds");
+    }
+
+    #[test]
+    fn a_boss_does_not_let_the_player_lean_on_it() {
+        // Kept against its flank: shoved off within a few seconds.
+        for level in levels_with_a_boss() {
+            let (mut a, _) = facing_boss(1, level);
+            a.step(Input::default());
+            let (x, y) = a.arena.boss().unwrap().corner;
+            let (w, h) = a.arena.boss().unwrap().kind().size(a.arena.boss().unwrap().facing());
+            let sides = [(x as f32 - 4.0, y as f32 + h as f32 / 2.0), (x as f32 + w as f32 / 2.0, y as f32 - 4.0)];
+            let facing = a.arena.boss().unwrap().facing();
+            let at = if matches!(facing, Side::Top | Side::Bottom) { sides[0] } else { sides[1] };
+            if !a.arena.fits(at.0, at.1) {
+                continue;
+            }
+            a.arena.move_player_to(at);
+            let shoved = (0..180 * 4).any(|_| {
+                a.step(Input::default());
+                let v = a.arena.player().velocity();
+                v.0.hypot(v.1) > 1.5 || a.arena.boss().unwrap().facing() != facing
+            });
+            assert!(shoved, "level {level}");
+        }
     }
 }

@@ -8,7 +8,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 2         # straight to the boss of level 2
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -66,6 +66,11 @@ breaking to its color; the white ones are armor, and reflect. For now:
   opens on its green back. A claw that blinks is about to strike: get out of
   its way. It turns to face you, mends while you are out of its room, and is
   whole again if you die.
+
+- **The Bonnacon** (level 4), a bull that runs away with its back to you and
+  fires balls behind it: dodge them, or break them in flight with a wave of
+  their color (the red one in the middle, too). Break its two blue haunches;
+  the plate over its green rump falls, and it sits down.
 
 No other enemies on the way yet.
 

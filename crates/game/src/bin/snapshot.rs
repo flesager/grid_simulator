@@ -365,6 +365,12 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             });
         }
     }
+    for p in arena.projectiles() {
+        let center = ((p.at.0 - origin.0 as f32) * s as f32, (p.at.1 - origin.1 as f32) * s as f32);
+        for (radius, color) in hud::projectile_look(p, arena.tick()) {
+            fill_disc(&mut canvas, center, radius * s as f32, color);
+        }
+    }
     // The aim trace, as in the game.
     for (from, to, alpha) in hud::aim_trace(arena, arena.player().aim()) {
         let steps = ((to.0 - from.0).hypot(to.1 - from.1) * s as f32 * 2.0).ceil().max(1.0) as usize;

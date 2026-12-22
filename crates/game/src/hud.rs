@@ -3,10 +3,11 @@
 //! to targets) and the HUD's wording, shared by the game window and the
 //! `snapshot` tool.
 
-use sim::arena::{Arena, Cannon, UNIT_RADIUS};
-use sim::boss::{Mood, Role};
+use sim::arena::{Arena, Cannon, Projectile, UNIT_RADIUS};
+use sim::boss::{Boss, Role, Warning};
 use sim::footprint::Footprint;
 use sim::structure::{Exchanger, Structure, outward};
+use sim::tuning::PROJECTILE_RADIUS;
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -220,18 +221,34 @@ const WARNING: [u8; 4] = [255, 245, 170, 255];
 const WARNING_BLINK: u64 = 14;
 const WARNING_SHAKE: f32 = 1.5;
 
-/// Whether this structure is the part the boss is about to strike with.
+/// Whether this structure is the part that shows what the boss is about to do.
 fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
-    let Some(Mood::Warning { part, .. }) = arena.boss().map(|b| b.mood()) else { return false };
-    std::ptr::eq(&arena.structures()[part], s)
+    let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
+    let Some(boss) = arena.boss() else { return false };
+    match boss.warning_part() {
+        None => false,
+        Some(Warning::Part(part)) => is(part),
+        Some(Warning::Outermost) if is_plate_up(arena, boss) => boss.parts(Role::Plate).any(is),
+        Some(Warning::Outermost) => boss.parts(Role::Core).any(is),
+    }
+}
+
+fn is_plate_up(arena: &Arena, boss: &Boss) -> bool {
+    boss.parts(Role::Plate).any(|i| !arena.structures()[i].is_broken())
+}
+
+/// How a projectile looks: discs, first one first (radius in cells, color).
+pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
+    // It throbs, to be seen among waves of its color.
+    let throb = 0.5 * (tick as f32 * 0.12).sin();
+    let r = PROJECTILE_RADIUS;
+    [(r + 1.2, OUTLINE), (r, crate::colors::shot_color(p.color)), (0.5 * r + throb, PLAYER)]
 }
 
 /// Whether this structure is the core of a boss, its plate standing.
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
     let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
-    arena.boss().is_some_and(|b| {
-        b.parts(Role::Core).any(is) && b.parts(Role::Plate).any(|i| !arena.structures()[i].is_broken())
-    })
+    arena.boss().is_some_and(|b| b.parts(Role::Core).any(is) && is_plate_up(arena, b))
 }
 
 fn warning_shake(tick: u64) -> (f32, f32) {

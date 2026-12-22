@@ -871,6 +871,13 @@ pub(crate) fn absorbed(velocity: f32, wavelength: f32, damping: f32) -> f32 {
     damping * (2.0 - damping) * height * height * MIN_WAVELENGTH / wavelength
 }
 
+/// How much a small body of this color takes from the waves at a cell, from
+/// how fast the cell moves: like a skin (see `absorbed`), without weakening
+/// them.
+pub(crate) fn exposure(velocity: f32, wavelength: f32, color: f32) -> f32 {
+    absorbed(velocity, wavelength, 1.0) * sensitivity(color, wavelength)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

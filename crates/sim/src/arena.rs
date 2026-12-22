@@ -39,6 +39,9 @@ mod bosses;
 mod enemies;
 mod flow;
 mod medium;
+mod projectiles;
+
+pub use projectiles::Projectile;
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
 use crate::{Burst, MIN_PERIOD, SPEED, WaveField};
@@ -83,6 +86,8 @@ pub struct Events {
     pub triggered: Vec<usize>,
     /// Doors that opened this tick, by index too.
     pub opened: Vec<usize>,
+    /// Projectiles that a wave broke in flight this tick, as they were.
+    pub shot_down: Vec<Projectile>,
     /// The boss woke this tick: the player came into its room.
     pub boss_woke: bool,
     /// The boss was beaten this tick.
@@ -237,6 +242,8 @@ pub struct Arena {
     /// The boss of the map, if any, and what it was before the fight.
     boss: Option<Boss>,
     lair: Option<bosses::Lair>,
+    /// What the boss fired, in flight.
+    projectiles: Vec<Projectile>,
     /// The tick until which the player takes no other hit from a boss.
     safe_until: u64,
     /// Waves of enemies, if the game is played in waves (see `start_waves`).
@@ -280,6 +287,7 @@ impl Arena {
             skin_cells: Vec::new(),
             boss: None,
             lair: None,
+            projectiles: Vec::new(),
             safe_until: 0,
             waves: None,
             tick: 0,
@@ -431,6 +439,7 @@ impl Arena {
         debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
         self.restore_boss();
+        self.projectiles.clear();
         self.safe_until = 0;
         self.medium = Medium::new((self.width, self.height), at);
         self.skin_cells.clear();
@@ -485,6 +494,9 @@ impl Arena {
             self.move_structures(tick, &mut events);
             if !self.is_over() {
                 self.run_boss(tick, &mut events);
+            }
+            if !self.is_over() {
+                self.run_projectiles(&mut events);
             }
             // Rammed to the end just now: no more ships nor waves.
             if !self.is_over() {

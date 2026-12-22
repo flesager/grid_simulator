@@ -13,7 +13,7 @@ use sim::TICKS_PER_SECOND;
 use sim::adventure::LEVELS;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::tuning::{KONAMI_HULL, PLAYER_HULL};
+use sim::tuning::{KONAMI_HULL, PLAYER_HULL, PROJECTILE_RADIUS};
 
 use crate::controls::{Aim, Commands, Controls};
 use crate::view::{BACKGROUND, FixedStep, GridImage, Layout};
@@ -312,6 +312,13 @@ impl ArenaView {
                 self.hit_at = Some(now);
             }
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
+            for p in events.shot_down {
+                let side = 2.0 * PROJECTILE_RADIUS;
+                let corner = |v: f32| (v - PROJECTILE_RADIUS).max(0.0) as usize;
+                let shape = Footprint::rect(side as usize, side as usize);
+                let color = colors::shot_color(p.color);
+                self.debris.push(Debris { shape, at_cell: (corner(p.at.0), corner(p.at.1)), color, at: now });
+            }
             for i in events.broken.into_iter().chain(events.opened) {
                 let s = &self.play.arena().structures()[i];
                 let (shape, at_cell) = (s.shape().clone(), s.position());
@@ -351,6 +358,12 @@ impl ArenaView {
         self.draw_checkpoints(layout);
         self.draw_structures(layout);
         self.draw_debris(layout);
+        for p in self.arena().projectiles() {
+            let center = layout.grid_to_screen(p.at);
+            for (radius, color) in hud::projectile_look(p, self.arena().tick()) {
+                draw_circle(center.x, center.y, radius * layout.cell, rgba(color, 1.0));
+            }
+        }
 
         // A light trace where the ship fires, following the mouse even
         // while paused, then the ship.

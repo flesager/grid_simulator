@@ -155,7 +155,7 @@ pub const DEATH_BURST_AMPLITUDE: f32 = 1.0;
 pub const DEATH_BURST_CYCLES: f32 = 2.0;
 
 /// How much stronger a part of a boss is than a breakable block of its size.
-pub const BOSS_STRENGTH: f32 = 14.0;
+pub const BOSS_STRENGTH: f32 = 17.0;
 /// Speed of a boss following the player sideways, in cells per tick (the
 /// player: 0.9), and how much faster once it lost a limb.
 pub const BOSS_SPEED: f32 = 0.25;
@@ -170,9 +170,11 @@ pub const BOSS_HOME_SPEED: f32 = 0.6;
 /// them (0.7 s), and how far from it, in cells.
 pub const BOSS_TURNS_AFTER: u32 = 126;
 pub const BOSS_TURNS_FROM: f32 = 5.0;
-/// Ticks between two strikes at least (3 s), and a strike's warning (1.1 s).
-pub const BOSS_REST: u64 = 540;
-pub const BOSS_WARNING: u64 = 200;
+/// Ticks between two turns at least (1.5 s).
+pub const BOSS_TURNS_EVERY: u64 = 270;
+/// Ticks between two strikes at least (2.5 s), and a strike's warning (0.9 s).
+pub const BOSS_REST: u64 = 450;
+pub const BOSS_WARNING: u64 = 170;
 /// How far past the player a strike goes, in cells, how fast, and how fast
 /// it goes back.
 pub const BOSS_STRIKE_MORE: u32 = 12;
@@ -184,6 +186,24 @@ pub const BOSS_STRIKE_RANGE: f32 = 200.0;
 /// Share of its strength a part of a boss gets back each tick the player is
 /// out of its room (a tenth a second); nor can it be hurt from there.
 pub const BOSS_MENDING: f32 = 0.1 / 180.0;
+/// The Bonnacon: ticks between two fans of balls (2.3 s), their warning
+/// (0.9 s), the angle between two balls, in degrees, their speed in cells per
+/// tick (the player: 0.9), and how far behind it they start, in cells.
+pub const BALLS_REST: u64 = 420;
+pub const BALLS_WARNING: u64 = 160;
+pub const BALLS_FAN: f32 = 17.0;
+pub const BALL_SPEED: f32 = 0.85;
+pub const BALLS_FIRST_AWAY: f32 = 6.0;
+/// Its speed, in cells per tick, how far from the player it likes to be, and
+/// how far to each side of them it trots, changing side this often.
+pub const BONNACON_SPEED: f32 = 0.4;
+pub const BONNACON_KEEPS: f32 = 90.0;
+pub const BONNACON_SWAY: f32 = 45.0;
+pub const BONNACON_SWAYS_EVERY: u64 = 400;
+/// Radius of a projectile, in cells, and what it takes from waves before it
+/// breaks: one blue shot at point-blank, two from afar.
+pub const PROJECTILE_RADIUS: f32 = 4.0;
+pub const PROJECTILE_STRENGTH: f32 = 2.0;
 /// Speed the player is thrown at by a strike, in cells per tick, and the
 /// ticks it then takes no other hit from the boss (1.5 s).
 pub const THROWN_SPEED: f32 = 2.5;
