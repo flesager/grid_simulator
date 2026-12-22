@@ -188,17 +188,24 @@ impl Keys {
         if names.is_empty() { "-".to_owned() } else { names.join("/") }
     }
 
-    /// The help line of the game: every action and its keys.
-    pub fn help(&self) -> String {
-        format!(
-            "{} move   mouse aim   hold buttons to fire (or {}, {}, {})   {} pause   {} restart   Esc menu",
-            self.moves_text(),
-            self.text(Action::FireLeft),
-            self.text(Action::FireBoth),
-            self.text(Action::FireRight),
-            self.text(Action::Pause),
-            self.text(Action::Restart),
-        )
+    /// The help of the game, on two lines: moving and the game's keys,
+    /// then firing and its colors.
+    pub fn help(&self) -> [String; 2] {
+        let [left, both, right] = crate::colors::level_names();
+        [
+            format!(
+                "{} move   mouse aim   {} pause   {} restart   Esc menu",
+                self.moves_text(),
+                self.text(Action::Pause),
+                self.text(Action::Restart)
+            ),
+            format!(
+                "hold to fire: left button {left}, both {both}, right {right} (or {}, {}, {})",
+                self.text(Action::FireLeft),
+                self.text(Action::FireBoth),
+                self.text(Action::FireRight)
+            ),
+        ]
     }
 }
 
@@ -220,7 +227,8 @@ fn key_named(name: &str) -> Option<KeyCode> {
     ALL_KEYS.iter().copied().find(|k| format!("{k:?}") == name)
 }
 
-/// Every key a player can choose (Esc, which opens the menu, aside).
+/// Every key a player can choose (Esc, which opens the menu, and F3, which
+/// shows the frame rate, aside).
 pub const ALL_KEYS: &[KeyCode] = &[
     KeyCode::Space,
     KeyCode::Apostrophe,
@@ -292,7 +300,6 @@ pub const ALL_KEYS: &[KeyCode] = &[
     KeyCode::Pause,
     KeyCode::F1,
     KeyCode::F2,
-    KeyCode::F3,
     KeyCode::F4,
     KeyCode::F5,
     KeyCode::F6,
@@ -413,6 +420,11 @@ mod tests {
         keys.bind(Action::MoveUp, KeyCode::I);
         // Up has one key now: it stands in every set.
         assert_eq!(keys.moves_text(), "IASD/IQSD");
+    }
+
+    #[test]
+    fn esc_and_f3_are_the_games_own() {
+        assert!(!ALL_KEYS.contains(&KeyCode::Escape) && !ALL_KEYS.contains(&KeyCode::F3));
     }
 
     #[test]

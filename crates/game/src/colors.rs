@@ -38,6 +38,15 @@ pub fn palette() -> Palette {
     if COLOR_BLIND_ON.load(Ordering::Relaxed) { Palette::ColorBlind } else { Palette::Classic }
 }
 
+/// The names of the three levels' colors in the palette in use, from high
+/// to low frequency.
+pub fn level_names() -> [&'static str; 3] {
+    match palette() {
+        Palette::Classic => ["blue", "green", "red"],
+        Palette::ColorBlind => ["blue", "gray", "orange"],
+    }
+}
+
 /// Uses this palette from now on.
 pub fn set_palette(palette: Palette) {
     COLOR_BLIND_ON.store(palette == Palette::ColorBlind, Ordering::Relaxed);

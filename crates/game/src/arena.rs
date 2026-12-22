@@ -10,11 +10,10 @@ use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::tuning::SHOT_LEVELS;
 use sim::tuning::{KONAMI_HULL, PLAYER_HULL};
 
 use crate::controls::{Aim, Commands, Controls};
-use crate::view::{BACKGROUND, FixedStep, GridImage, HUD_HEIGHT, HUD_SHADE, Layout};
+use crate::view::{BACKGROUND, FixedStep, GridImage, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
@@ -29,8 +28,13 @@ const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
 const HIT_FLASH_TICKS: u64 = 30;
 const WAVE_BANNER_TICKS: u64 = 360;
 
-/// HUD wavelength bar: width in pixels.
-const SCALE_WIDTH: f32 = 170.0;
+/// Room between the overlay and the view's edges, and the size of a hull
+/// icon, in pixels.
+const OVERLAY_MARGIN: f32 = 16.0;
+const HULL_ICON: f32 = 20.0;
+/// How far down the overlay's top lines reach, in cells (its sizes grow
+/// with the cells): target arrows stay below.
+const OVERLAY_TOP_CELLS: usize = 20;
 
 pub struct ArenaView {
     /// Where the map comes from: a restart draws a new random one, or
@@ -48,11 +52,10 @@ pub struct ArenaView {
     konami_at: Option<u64>,
     grid: GridImage,
     controls: Controls,
-    /// The help line of the HUD, naming the keys in use.
-    help: String,
-    /// The cannons' triggers held this frame (left, right): the HUD shows
-    /// them.
-    triggers: [bool; 2],
+    /// The help shown while paused, naming the keys in use: two lines.
+    help: [String; 2],
+    /// Whether the frame rate shows (F3).
+    show_fps: bool,
     /// Triggers pressed since the last tick, kept until a tick sees them
     /// so that a click is never lost on a frame that runs no tick.
     pressed: [bool; 2],
@@ -93,6 +96,7 @@ impl ArenaView {
             grid: GridImage::default(),
             arena,
             help: keys.help(),
+            show_fps: false,
             controls: {
                 // The click on Play does not fire.
                 let mut controls = Controls::default();
@@ -100,7 +104,6 @@ impl ArenaView {
                 controls.ignore_held_fire();
                 controls
             },
-            triggers: [false; 2],
             pressed: [false; 2],
             paused: false,
             paused_before_menu: false,
@@ -195,12 +198,14 @@ impl ArenaView {
             self.pressed = [false; 2];
             self.paused = false;
         }
+        if commands.toggle_fps {
+            self.show_fps = !self.show_fps;
+        }
         if commands.konami && self.konami_at.is_none() && !self.arena.is_over() {
             self.arena.add_hull(KONAMI_HULL);
             self.konami_at = Some(self.arena.tick());
         }
         if !self.paused {
-            self.triggers = commands.fire;
             self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
         }
     }
@@ -264,25 +269,51 @@ impl ArenaView {
         self.draw_target_arrows(layout);
 
         self.draw_wave_banner(layout);
-        let left = self.arena.enemies_left();
+        self.draw_overlay(layout);
+    }
+
+    /// The overlay over the map: the ship's hull top left, the wave top
+    /// right, the pause under the ship, and the frame rate when asked (F3).
+    /// Its sizes grow with the window's cells.
+    fn draw_overlay(&self, layout: &Layout) {
+        let (view, k) = (layout.view_rect(), layout.overlay_scale());
+        let margin = OVERLAY_MARGIN * k;
+        let (left, top, right) = (view.x + margin, view.y + margin, view.right() - margin);
+        // The hull: one small ship per point left, an outline per point
+        // lost (out of the most it has had: 5, or 10 after the Konami code).
+        let most = PLAYER_HULL + if self.konami_at.is_some() { KONAMI_HULL } else { 0 };
+        let icon = HULL_ICON * k;
+        for (n, left_point) in hud::hull_slots(self.arena.player().hull(), most).into_iter().enumerate() {
+            let x = left + n as f32 * (icon + 8.0 * k);
+            let (nose, back) = (vec2(x + icon / 2.0, top), top + icon);
+            let (rear_left, rear_right) = (vec2(x, back), vec2(x + icon, back));
+            if left_point {
+                draw_triangle(nose, rear_left, rear_right, PLAYER);
+                draw_triangle_lines(nose, rear_left, rear_right, 2.0, OUTLINE);
+            } else {
+                draw_triangle_lines(nose, rear_left, rear_right, 4.0, OUTLINE);
+                draw_triangle_lines(nose, rear_left, rear_right, 2.0, LIGHTGRAY);
+            }
+        }
+        // The wave (once the first has come), and under it the best wave
+        // and the enemies left.
         let wave = self.arena.waves().map_or(0, |w| w.number());
-        let hull = self.arena.player().hull();
-        let [left_cannon, right_cannon] =
-            self.arena.player().cannons().map(|c| hud::cannon_status(&c, self.arena.tick()));
-        // Kept short enough to end before the level scale on the right.
-        let status = format!(
-            "{}wave {wave} (best {})  |  enemies {left}  |  hull {}{}  |  {left_cannon}  |  {right_cannon}  |  {} fps",
-            if self.paused { "PAUSED  |  " } else { "" },
-            self.best_wave,
-            "#".repeat(hull as usize),
-            ".".repeat(PLAYER_HULL.saturating_sub(hull) as usize),
-            get_fps(),
-        );
-        let help = &self.help;
-        draw_rectangle(0.0, 0.0, screen_width(), HUD_HEIGHT, Color::new(0.0, 0.0, 0.0, HUD_SHADE));
-        draw_text(&status, 10.0, HUD_HEIGHT - 28.0, 18.0, LIGHTGRAY);
-        draw_text(help, 10.0, HUD_HEIGHT - 8.0, 18.0, GRAY);
-        self.draw_wavelength_scale(screen_width() - SCALE_WIDTH - 40.0, HUD_HEIGHT - 42.0);
+        if wave > 0 {
+            shadowed_right(&format!("WAVE {wave}"), right, top + 28.0 * k, 36.0 * k, WHITE);
+        }
+        let detail = format!("best {}   enemies {}", self.best_wave, self.arena.enemies_left());
+        shadowed_right(&detail, right, top + 54.0 * k, 20.0 * k, LIGHTGRAY);
+        // Paused: below the ship (in the middle of the view), not on it.
+        if self.paused && !self.arena.is_over() {
+            let (center, y) = (view.center().x, view.y + view.h * 0.66);
+            shadowed_centered("PAUSED", center, y, 48.0 * k, WHITE);
+            for (n, line) in self.help.iter().enumerate() {
+                shadowed_centered(line, center, y + (36.0 + 22.0 * n as f32) * k, 18.0 * k, LIGHTGRAY);
+            }
+        }
+        if self.show_fps {
+            shadowed_right(&format!("{} fps", get_fps()), right, view.bottom() - margin, 18.0 * k, GRAY);
+        }
     }
 
     /// In the middle of the view: the countdown to the next wave, or the
@@ -292,8 +323,8 @@ impl ArenaView {
         // Rammed: the view flashes red for a moment.
         if let Some(at) = self.hit_at.filter(|&at| tick < at + HIT_FLASH_TICKS) {
             let fade = 1.0 - (tick - at) as f32 / HIT_FLASH_TICKS as f32;
-            let size = vec2(layout.view.0 as f32, layout.view.1 as f32) * layout.cell;
-            draw_rectangle(layout.origin.x, layout.origin.y, size.x, size.y, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
+            let view = layout.view_rect();
+            draw_rectangle(view.x, view.y, view.w, view.h, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
         }
         let text = if self.arena.is_over() {
             let wave = self.arena.waves().map_or(0, |w| w.number());
@@ -310,12 +341,8 @@ impl ArenaView {
         } else {
             return;
         };
-        let size = 32.0;
-        let width = measure_text(&text, None, size as u16, 1.0).width;
-        let view = vec2(layout.view.0 as f32, layout.view.1 as f32) * layout.cell;
-        let (x, y) = (layout.origin.x + (view.x - width) / 2.0, layout.origin.y + view.y * 0.3);
-        draw_text(&text, x + 2.0, y + 2.0, size, BLACK);
-        draw_text(&text, x, y, size, WHITE);
+        let view = layout.view_rect();
+        shadowed_centered(&text, view.center().x, view.y + view.h * 0.3, 32.0 * layout.overlay_scale(), WHITE);
     }
 
     /// The player's ship: its hull, and a cannon on each side whose barrel
@@ -368,10 +395,10 @@ impl ArenaView {
     /// Arrows at the view's edge toward targets out of view, in their color.
     fn draw_target_arrows(&self, layout: &Layout) {
         let p = self.arena.player();
-        // The view below the HUD's band, where arrows show.
-        let hidden = ((HUD_HEIGHT - layout.origin.y).max(0.0) / layout.cell).ceil();
-        let corner = (layout.camera.0, layout.camera.1 + hidden);
-        let size = (layout.view.0, layout.view.1.saturating_sub(hidden as usize));
+        // The view below the overlay's top lines, where arrows show.
+        let hidden = OVERLAY_TOP_CELLS.min(layout.view.1 / 2);
+        let corner = (layout.camera.0, layout.camera.1 + hidden as f32);
+        let size = (layout.view.0, layout.view.1 - hidden);
         for s in self.arena.structures().iter().filter(|s| s.is_breakable() && !s.is_broken()) {
             let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), s.bounds()) else { continue };
             let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
@@ -394,26 +421,6 @@ impl ArenaView {
             // Its outline spreads outward as it fades.
             draw_outline(layout, &d.shape, origin, DEBRIS_SPREAD * t, rgba(d.color, 1.0 - t));
         }
-    }
-
-    /// The three levels' colors, high frequency on the left, with what
-    /// fires each and a frame around the one firing: the key to the waves'
-    /// colors.
-    fn draw_wavelength_scale(&self, x: f32, y: f32) {
-        let width = SCALE_WIDTH / SHOT_LEVELS.len() as f32;
-        // What fires each level, under its color; framed while it fires.
-        let inputs = ["left", "both/mid", "right"];
-        let firing = hud::level_fired(self.arena.player().cannons(), &self.triggers);
-        for (k, &wavelength) in SHOT_LEVELS.iter().enumerate() {
-            let left = x + k as f32 * width;
-            draw_rectangle(left, y, width - 2.0, 12.0, rgba(colors::shot_color(wavelength), 1.0));
-            if firing == Some(k) {
-                draw_rectangle_lines(left - 2.0, y - 3.0, width + 2.0, 18.0, 2.0, WHITE);
-            }
-            draw_text(inputs[k], left, y + 30.0, 14.0, GRAY);
-        }
-        draw_text("high", x - 34.0, y + 11.0, 16.0, GRAY);
-        draw_text("low", x + SCALE_WIDTH + 6.0, y + 11.0, 16.0, GRAY);
     }
 }
 
@@ -444,4 +451,25 @@ fn draw_outline(layout: &Layout, shape: &Footprint, origin: (f32, f32), out: f32
         let (a, b) = (point(edge.from), point(edge.to));
         draw_line(a.x, a.y, b.x, b.y, OUTLINE_WIDTH, color);
     }
+}
+
+/// Draws `text` with a dark shadow, so that it reads over any wave, its
+/// right end at `right`, its baseline at `y`.
+fn shadowed_right(text: &str, right: f32, y: f32, size: f32, color: Color) {
+    let width = measure_text(text, None, size as u16, 1.0).width;
+    shadowed(text, right - width, y, size, color);
+}
+
+/// `shadowed`, centered on `center`.
+fn shadowed_centered(text: &str, center: f32, y: f32, size: f32, color: Color) {
+    let width = measure_text(text, None, size as u16, 1.0).width;
+    shadowed(text, center - width / 2.0, y, size, color);
+}
+
+/// Draws `text` at (`x`, `y`, its baseline) with a dark shadow, on whole
+/// pixels so that it stays sharp.
+fn shadowed(text: &str, x: f32, y: f32, size: f32, color: Color) {
+    let (x, y) = (x.round(), y.round());
+    draw_text(text, x + 2.0, y + 2.0, size, Color::new(0.0, 0.0, 0.0, 0.8));
+    draw_text(text, x, y, size, color);
 }

@@ -143,38 +143,23 @@ pub fn ship_look(p: &Unit, tick: u64) -> ShipLook {
     ShipLook { hull, cannons }
 }
 
-/// A cannon's state as the HUD says it: its color, and ready or
+/// A cannon's state as the snapshot tool says it: its color, and ready or
 /// reloading (its barrel shows how far along).
 pub fn cannon_status(cannon: &Cannon, tick: u64) -> String {
     let name = color_name(cannon.wavelength());
     format!("{name} {}", if cannon.ready(tick) { "ready" } else { "reloading" })
 }
 
-/// The level a set of held triggers fires, as an index into
-/// `SHOT_LEVELS`: one cannon, its own; both, the blend of their two levels
-/// (the one in between); none, `None`.
-pub fn level_fired(cannons: &[Cannon], held: &[bool]) -> Option<usize> {
-    let levels: Vec<usize> = cannons
-        .iter()
-        .zip(held)
-        .filter(|(_, h)| **h)
-        .filter_map(|(c, _)| SHOT_LEVELS.iter().position(|&l| l == c.wavelength()))
-        .collect();
-    match levels[..] {
-        [] => None,
-        [one] => Some(one),
-        _ => Some(levels.iter().sum::<usize>() / levels.len()),
-    }
-}
-
 /// The color a shot of this wavelength shows, by name, in the palette in
 /// use, if it is one of the three levels.
 fn color_name(wavelength: f32) -> &'static str {
-    let names = match crate::colors::palette() {
-        crate::colors::Palette::Classic => ["blue", "green", "red"],
-        crate::colors::Palette::ColorBlind => ["blue", "gray", "orange"],
-    };
-    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| names[k])
+    SHOT_LEVELS.iter().position(|&l| l == wavelength).map_or("shot", |k| crate::colors::level_names()[k])
+}
+
+/// The hull icons of the overlay: one per hull point the ship has had at
+/// most, each true while the point is left.
+pub fn hull_slots(hull: u32, most: u32) -> Vec<bool> {
+    (0..hull.max(most)).map(|k| k < hull).collect()
 }
 
 /// A dash of the aim trace: from, to (map cells), and its opacity.
@@ -286,15 +271,6 @@ mod tests {
     use sim::arena::Arena;
 
     #[test]
-    fn held_triggers_fire_their_level_or_the_one_between() {
-        let cannons = *Arena::new().player().cannons();
-        assert_eq!(level_fired(&cannons, &[false, false]), None);
-        assert_eq!(level_fired(&cannons, &[true, false]), Some(0), "left: blue");
-        assert_eq!(level_fired(&cannons, &[false, true]), Some(2), "right: red");
-        assert_eq!(level_fired(&cannons, &[true, true]), Some(1), "both: green");
-    }
-
-    #[test]
     fn arrows_point_from_the_player_to_targets_out_of_view() {
         let (corner, size) = ((100.0, 50.0), (320, 200));
         let player = (260.0, 150.0);
@@ -330,6 +306,14 @@ mod tests {
         let walled = Arena::with_layout((40.0, 100.0), &[sim::structure::Structure::scenery((60, 80, 64, 120))]);
         let end = aim_trace(&walled, (1.0, 0.0)).last().unwrap().1.0;
         assert!(end <= 60.0, "goes through the wall to {end}");
+    }
+
+    #[test]
+    fn lost_hull_points_stay_as_outlines() {
+        assert_eq!(hull_slots(3, 5), [true, true, true, false, false]);
+        // After the Konami code (10 at most), 7 left.
+        assert_eq!(hull_slots(7, 10).iter().filter(|&&left| !left).count(), 3);
+        assert_eq!(hull_slots(12, 10).len(), 12);
     }
 
     #[test]

@@ -4,18 +4,14 @@
 
 use macroquad::prelude::*;
 
-/// Height of the HUD's band, over the top of the window, in pixels.
-pub const HUD_HEIGHT: f32 = 48.0;
-/// How dark the HUD's band is over the map.
-pub const HUD_SHADE: f32 = 0.7;
 pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
 /// Upper bound on sim steps per frame, so a slow frame can't snowball
 /// into an ever-growing backlog ("spiral of death").
 const MAX_STEPS_PER_FRAME: u32 = 16;
 
 /// Where the map sits on screen: a view of `view` cells, its top-left at
-/// map point `camera`, scaled to fit below the HUD. Recomputed each frame,
-/// so window resizing just works.
+/// map point `camera`, scaled to fit the window (the overlay lies over it).
+/// Recomputed each frame, so window resizing just works.
 pub struct Layout {
     /// Screen position of the view's top-left corner.
     pub origin: Vec2,
@@ -35,9 +31,8 @@ impl Layout {
     /// see `sim::map::camera`.
     pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
         let (camera, view) = sim::map::camera(map, focus);
-        // The whole window (the HUD's band lies over the top of the map),
-        // at a whole number of pixels per cell when there is room for one,
-        // so that cells keep one size as the view glides.
+        // The whole window, at a whole number of pixels per cell when there
+        // is room for one, so that cells keep one size as the view glides.
         let avail = vec2(screen_width(), screen_height());
         let fit = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
         let cell = if fit >= 1.0 { fit.floor() } else { fit };
@@ -56,9 +51,21 @@ impl Layout {
         self.origin + (vec2(x, y) - vec2(self.camera.0, self.camera.1)) * self.cell
     }
 
+    /// The view on screen, in pixels.
+    pub fn view_rect(&self) -> Rect {
+        let size = vec2(self.view.0 as f32, self.view.1 as f32) * self.cell;
+        Rect::new(self.origin.x, self.origin.y, size.x, size.y)
+    }
+
+    /// The overlay's scale: 1 at 4 pixels a cell (1280x800), growing with
+    /// the cells, so that it keeps its size next to the map.
+    pub fn overlay_scale(&self) -> f32 {
+        (self.cell / 4.0).max(0.5)
+    }
+
     /// Covers everything around the view with `color`: what is drawn in
     /// map coordinates past the view's edges disappears. Call before
-    /// drawing the HUD.
+    /// drawing the overlay.
     pub fn mask_outside(&self, color: Color) {
         let size = vec2(self.view.0 as f32, self.view.1 as f32) * self.cell;
         let (left, top) = (self.origin.x, self.origin.y);

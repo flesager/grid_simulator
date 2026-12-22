@@ -255,9 +255,15 @@ tuning. All values are in `tuning.rs`.
 - A welcome menu (Play, Settings, Quit; with a game under way, Continue
   and New game); Esc in a game goes back to it, the game paused (a pause
   set with P is kept).
-- The map's cells are a whole number of pixels (4 at 1280x800), and the
-  HUD is a dark band over the top of the window. At the map's top edge
-  the ship can be under it (12 cells): to watch when playing.
+- The map's cells are a whole number of pixels (4 at 1280x800). The
+  waves are computed and drawn per cell (320 by 200 cells in view), not
+  per pixel; what is drawn over them (ship, structures, overlay) is drawn
+  per pixel.
+- A classic overlay over the map instead of the HUD's band (user's
+  request): the hull as small ships top left (an outline per point lost),
+  the wave, the best wave and the enemies left top right, PAUSED with the
+  keys and colors under the ship when paused, the frame rate with F3. It
+  grows with the window's cells. Target arrows stay below its top lines.
 - Settings: window size (1280x800 to 2560x1440), full screen, and the
   colors (classic, or the color-blind friendly palette kept since V1),
   saved in `~/.config/grid_simulator/settings.txt`.

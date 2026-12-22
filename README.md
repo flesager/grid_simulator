@@ -37,6 +37,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | P | Pause |
 | R | Restart (a new random map; the last one's seed is on the game-over screen and in the terminal) |
 | Esc | Back to the menu |
+| F3 | Show or hide the frame rate |
 | ↑ ↑ ↓ ↓ ← → ← → B A | The Konami code: 5 more hull points, once per game (P first, so that the arrows do not move the ship) |
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
@@ -99,8 +100,8 @@ fills with its color), and a held button fires again as soon as it can.
 There is no green cannon: green comes from both together, where the two
 waves overlap (see "superposition" below).
 
-Match a structure's color with your shot's (the HUD scale shows the three
-levels, what fires each, and frames the one firing). A larger
+Match a structure's color with your shot's (the pause screen recalls
+which button fires which color). A larger
 structure is stronger: its strength grows with its area. Arrows at the
 edge of the view point to the targets out of view, in their color. Every
 balance value is in `crates/sim/src/tuning.rs`.

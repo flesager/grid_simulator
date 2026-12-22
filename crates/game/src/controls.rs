@@ -42,6 +42,8 @@ pub struct Commands {
     pub menu: bool,
     /// The Konami code was just typed in full.
     pub konami: bool,
+    /// Show or hide the frame rate (F3).
+    pub toggle_fps: bool,
 }
 
 /// The Konami code: up, up, down, down, left, right, left, right, B, A
@@ -217,6 +219,7 @@ impl Controls {
             pause: self.pressed(Action::Pause),
             restart: self.pressed(Action::Restart),
             menu: is_key_pressed(KeyCode::Escape),
+            toggle_fps: is_key_pressed(KeyCode::F3),
             konami: get_last_key_pressed().is_some_and(|key| self.konami.feed(key)),
         }
     }
