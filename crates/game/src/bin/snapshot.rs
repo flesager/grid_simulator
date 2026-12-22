@@ -32,7 +32,7 @@
 
 use std::process::ExitCode;
 
-use game::hud::{BARREL, BARREL_WIDTH, PLAYER};
+use game::echo::{self, Part, Shape};
 use game::{MapSource, colors, hud};
 use macroquad::texture::Image;
 use sim::arena::{Arena, Input};
@@ -235,6 +235,17 @@ fn fill_triangle(canvas: &mut Canvas, corners: [(f32, f32); 3], color: [u8; 4]) 
     }
 }
 
+/// Fills a disc given in canvas pixels.
+fn fill_disc(canvas: &mut Canvas, (cx, cy): (f32, f32), radius: f32, color: [u8; 4]) {
+    for y in (cy - radius).floor() as i64..=(cy + radius).ceil() as i64 {
+        for x in (cx - radius).floor() as i64..=(cx + radius).ceil() as i64 {
+            if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= radius {
+                canvas.put(x, y, color);
+            }
+        }
+    }
+}
+
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
 fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize)) -> Canvas {
@@ -343,22 +354,15 @@ fn render(arena: &Arena, s: usize, origin: (usize, usize), size: (usize, usize))
             canvas.blend(x, y, hud::TRACE, alpha);
         }
     }
-    // The ship, as in the game: its hull, and its barrels filling with
-    // their color as they reload.
-    let look = hud::ship_look(arena.player(), arena.tick());
+    // What the player steers, as in the game.
     let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
-    fill_triangle(&mut canvas, look.hull.map(to_pixels), PLAYER);
-    let half = (BARREL_WIDTH * s as f32 / 2.0).max(1.0);
-    for cannon in &look.cannons {
-        let (from, to) = (to_pixels(cannon.from), to_pixels(cannon.to));
-        let steps = ((to.0 - from.0).hypot(to.1 - from.1) * 2.0).ceil().max(1.0) as usize;
-        for k in 0..=steps {
-            let t = k as f32 / steps as f32;
-            let (x, y) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-            let color = if t <= cannon.loaded { cannon.color } else { BARREL };
-            for dy in -(half as i64)..=(half as i64) {
-                for dx in -(half as i64)..=(half as i64) {
-                    canvas.put(x as i64 + dx, y as i64 + dy, color);
+    for Part { shape, color } in echo::look(arena.player(), arena.tick()) {
+        match shape {
+            Shape::Disc(center, radius) => fill_disc(&mut canvas, to_pixels(center), radius * s as f32, color),
+            Shape::Fan(points) => {
+                let points: Vec<_> = points.into_iter().map(to_pixels).collect();
+                for pair in points[1..].windows(2) {
+                    fill_triangle(&mut canvas, [points[0], pair[0], pair[1]], color);
                 }
             }
         }

@@ -3,7 +3,7 @@
 //! to targets) and the HUD's wording, shared by the game window and the
 //! `snapshot` tool.
 
-use sim::arena::{Arena, Cannon, UNIT_RADIUS, Unit};
+use sim::arena::{Arena, Cannon, UNIT_RADIUS};
 use sim::footprint::Footprint;
 use sim::structure::{Exchanger, Structure, outward};
 
@@ -202,51 +202,8 @@ pub fn structure_shake(s: &Structure, tick: u64) -> (f32, f32) {
     (amount * (t * 1.7).sin(), amount * (t * 2.3).cos())
 }
 
-/// The ship as drawn, in map cells: a hull pointing where it aims, and a
-/// cannon on each side.
-pub struct ShipLook {
-    /// The hull: nose, then the two rear corners.
-    pub hull: [(f32, f32); 3],
-    /// Left, right.
-    pub cannons: [CannonLook; 2],
-}
-
-/// A cannon as drawn: a barrel along the aim, filled with its color as it
-/// reloads (full when ready).
-pub struct CannonLook {
-    /// The barrel's back end.
-    pub from: (f32, f32),
-    /// Its front end.
-    pub to: (f32, f32),
-    /// The color of the waves it fires.
-    pub color: [u8; 4],
-    /// Share of the barrel filled with its color: 1 when ready.
-    pub loaded: f32,
-}
-
-/// Width of a barrel, in cells.
-pub const BARREL_WIDTH: f32 = 1.2;
-
-/// How the player's ship looks at `tick`.
-pub fn ship_look(p: &Unit, tick: u64) -> ShipLook {
-    let r = UNIT_RADIUS;
-    // The nose reaches past the barrels, so the way it points shows.
-    let hull = [p.along(1.9 * r, 0.0), p.along(-r, 1.1 * r), p.along(-r, -1.1 * r)];
-    // Each barrel on its cannon's line: where its shots start from.
-    let cannons = std::array::from_fn(|k| {
-        let cannon = &p.cannons()[k];
-        CannonLook {
-            from: p.along_cannon(k, -0.5 * r),
-            to: p.along_cannon(k, r),
-            color: crate::colors::shot_color(cannon.wavelength()),
-            loaded: 1.0 - cannon.reload_left(tick),
-        }
-    });
-    ShipLook { hull, cannons }
-}
-
 /// A cannon's state as the snapshot tool says it: its color, and ready or
-/// reloading (its barrel shows how far along).
+/// reloading (its mouth shows how far along).
 pub fn cannon_status(cannon: &Cannon, tick: u64) -> String {
     let name = crate::colors::color_name(cannon.wavelength()).unwrap_or("shot");
     format!("{name} {}", if cannon.ready(tick) { "ready" } else { "reloading" })

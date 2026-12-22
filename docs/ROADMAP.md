@@ -435,13 +435,16 @@ The steps:
 5. Start, checkpoints (user's decision: death takes the player back to the
    last one) and the final boss; the choice of mode in the menu.
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
-     accepted the first five, and wants more. They may shoot (user's
-     decision). How, as proposed to the user: not by waves that wound, which
-     would bounce everywhere and leave no safe place to see, but by small
-     colored bodies that a wave of their color breaks in flight, and by big
-     waves that push the ship.
-   - What embodies the player will be redrawn too (user's idea: something
-     with two mouths, for the two cannons).
+     keeps all ten, two for each pair of levels. They shoot (user's
+     decision): small colored bodies, dodged or broken in flight by a wave
+     of their color, and big waves that push the ship without wounding it.
+     Not waves that wound: they would bounce everywhere, and leave no place
+     one can see to be safe.
+   - What embodies the player: **done**, Echo (user's choice, from
+     `art/player/echo`), two heads for the two cannons, drawn by
+     `crates/game/src/echo.rs`. Its muzzles fill as the cannons reload, a
+     head that fires closes its eyes, the beads of its tail are the hull
+     points. To do with the checkpoints: how it dies and comes back.
 
 ### V3: a squad on a larger map
 

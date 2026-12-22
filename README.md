@@ -106,9 +106,10 @@ DY characters away and back. See [maps/first.map](maps/first.map), the
 game's map, and the doc of `crates/sim/src/map_text.rs` for the details. A
 mistake in a map is reported with its line.
 
-The player flies a ship with two cannons, one on each side of its aim:
-blue on the left, red on the right. Each reloads on its own (its barrel
-fills with its color), and a held button fires again as soon as it can.
+The player steers Echo, a creature with two heads on one tail (called "the
+ship" below and in the code): the small mouth on the left is the blue
+cannon, the big one on the right the red. Each reloads on its own (its
+muzzle fills with its color), and a held button fires again as soon as it can.
 There is no green cannon: green comes from both together, where the two
 waves overlap (see "superposition" below).
 
@@ -185,7 +186,8 @@ whatever the number.
     generators, waves of enemies, ramming; `arena/flow.rs`: the enemies'
     way to the ship.
 - `crates/game`: frontend.
-  - library (`lib.rs`): what the window and the snapshot tool share: `colors.rs`, `hud.rs`.
+  - library (`lib.rs`): what the window and the snapshot tool share:
+    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers).
   - `main.rs`: window and main loop; `arena.rs`: the game view;
     `controls.rs`: mouse and keyboard to commands (gamepads later);
     `view.rs`: layout, grid drawing, fixed timestep.

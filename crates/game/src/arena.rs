@@ -4,7 +4,8 @@
 
 use game::MapSource;
 use game::colors;
-use game::hud::{self, BARREL_WIDTH, OUTLINE_ALPHA};
+use game::echo::{self, Part, Shape};
+use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::Keys;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
@@ -262,7 +263,7 @@ impl ArenaView {
             draw_line(from.x, from.y, to.x, to.y, 3.5, rgba(hud::OUTLINE, OUTLINE_ALPHA * alpha));
             draw_line(from.x, from.y, to.x, to.y, 1.5, rgba(hud::TRACE, alpha));
         }
-        self.draw_ship(layout);
+        self.draw_player(layout);
 
         // Whatever was drawn past the view's edges goes under the frame.
         layout.mask_outside(BACKGROUND);
@@ -279,20 +280,19 @@ impl ArenaView {
         let (view, k) = (layout.view_rect(), layout.overlay_scale());
         let margin = OVERLAY_MARGIN * k;
         let (left, top, right) = (view.x + margin, view.y + margin, view.right() - margin);
-        // The hull: one small ship per point left, an outline per point
-        // lost (out of the most it has had: 5, or 10 after the Konami code).
+        // The hull: a bead per point left, as on Echo's tail, an outline per
+        // point lost (out of the most it has had: 5, or 10 after the Konami code).
         let most = PLAYER_HULL + if self.konami_at.is_some() { KONAMI_HULL } else { 0 };
         let icon = HULL_ICON * k;
         for (n, left_point) in hud::hull_slots(self.arena.player().hull(), most).into_iter().enumerate() {
             let x = left + n as f32 * (icon + 8.0 * k);
-            let (nose, back) = (vec2(x + icon / 2.0, top), top + icon);
-            let (rear_left, rear_right) = (vec2(x, back), vec2(x + icon, back));
+            let (cx, cy, r) = (x + icon / 2.0, top + icon / 2.0, icon / 2.0);
             if left_point {
-                draw_triangle(nose, rear_left, rear_right, PLAYER);
-                draw_triangle_lines(nose, rear_left, rear_right, 2.0, OUTLINE);
+                draw_circle(cx, cy, r, OUTLINE);
+                draw_circle(cx, cy, r - 2.0, PLAYER);
             } else {
-                draw_triangle_lines(nose, rear_left, rear_right, 4.0, OUTLINE);
-                draw_triangle_lines(nose, rear_left, rear_right, 2.0, LIGHTGRAY);
+                draw_circle_lines(cx, cy, r - 1.0, 4.0, OUTLINE);
+                draw_circle_lines(cx, cy, r - 1.0, 2.0, LIGHTGRAY);
             }
         }
         // The wave (once the first has come), and under it the best wave
@@ -345,20 +345,22 @@ impl ArenaView {
         shadowed_centered(&text, view.center().x, view.y + view.h * 0.3, 32.0 * layout.overlay_scale(), WHITE);
     }
 
-    /// The player's ship: its hull, and a cannon on each side whose barrel
-    /// fills with its color as it reloads.
-    fn draw_ship(&self, layout: &Layout) {
-        let look = hud::ship_look(self.arena.player(), self.arena.tick());
-        let [nose, rear_left, rear_right] = look.hull.map(|p| layout.grid_to_screen(p));
-        draw_triangle(nose, rear_left, rear_right, PLAYER);
-        draw_triangle_lines(nose, rear_left, rear_right, 2.0, OUTLINE);
-        let width = (BARREL_WIDTH * layout.cell).max(3.0);
-        for cannon in &look.cannons {
-            let (from, to) = (layout.grid_to_screen(cannon.from), layout.grid_to_screen(cannon.to));
-            draw_line(from.x, from.y, to.x, to.y, width + 2.0, OUTLINE);
-            draw_line(from.x, from.y, to.x, to.y, width, rgba(hud::BARREL, 1.0));
-            let filled = from + (to - from) * cannon.loaded;
-            draw_line(from.x, from.y, filled.x, filled.y, width, rgba(cannon.color, 1.0));
+    /// What the player steers (see `echo`).
+    fn draw_player(&self, layout: &Layout) {
+        for Part { shape, color } in echo::look(self.arena.player(), self.arena.tick()) {
+            let color = rgba(color, 1.0);
+            match shape {
+                Shape::Disc(center, radius) => {
+                    let center = layout.grid_to_screen(center);
+                    draw_circle(center.x, center.y, radius * layout.cell, color);
+                }
+                Shape::Fan(points) => {
+                    let points: Vec<Vec2> = points.into_iter().map(|p| layout.grid_to_screen(p)).collect();
+                    for pair in points[1..].windows(2) {
+                        draw_triangle(points[0], pair[0], pair[1], color);
+                    }
+                }
+            }
         }
     }
 
