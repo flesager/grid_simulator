@@ -2,7 +2,7 @@
 //! The Eagle at the End of the Sky: its drawing cut into parts, and what it does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Piece};
+use super::drawing::{ALL, Blueprint, Piece, filled};
 use crate::footprint::Side;
 use crate::tuning::{EAGLE_ARMS, EAGLE_BODY, EAGLE_TIPS};
 
@@ -48,5 +48,5 @@ pub(super) fn blueprint() -> Blueprint {
         'g' => EAGLE_ARMS,
         _ => EAGLE_BODY,
     };
-    Blueprint { fill_holes: true, ..Blueprint::new(shape, pieces, strength) }
+    Blueprint { reads: filled, ..Blueprint::new(shape, pieces, strength) }
 }

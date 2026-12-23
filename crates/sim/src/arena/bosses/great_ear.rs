@@ -13,7 +13,7 @@ use crate::tuning::{
 impl Arena {
     /// The station acts for one tick; what it does next.
     pub(super) fn run_great_ear(&mut self, act: Act, tick: u64, events: &mut Events) -> Act {
-        self.shake_off();
+        self.shake_off(self.is_by_its_box());
         let Act::Listening { mut side, mut turns, mut answers, mut quiet, mut answered } = act;
         // The last thing it heard this tick.
         if let Some(at) = self.noise(events) {

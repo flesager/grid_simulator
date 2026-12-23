@@ -4,7 +4,7 @@
 //! How each one fights is in a file of its own.
 
 use super::projectiles::around;
-use super::{Arena, Events};
+use super::{Arena, Events, UNIT_RADIUS};
 use crate::boss::{Act, Boss, BossKind, Cut, Mood, Part, Role};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward};
@@ -14,6 +14,7 @@ use crate::tuning::{
 };
 
 mod ammout;
+mod bakunawa;
 mod bonnacon;
 mod carcinos;
 mod eagle;
@@ -63,7 +64,7 @@ impl Arena {
         let cuts = kind.parts(at, facing);
         let (w, h) = kind.size(facing);
         let on_map = at.0 + w <= self.width && at.1 + h <= self.height;
-        if !on_map || !cuts.iter().all(|p| self.has_room(&p.structure)) {
+        if !on_map || !cuts.iter().all(|p| p.structure.is_broken() || self.has_room(&p.structure)) {
             return false;
         }
         let first = self.structures.len();
@@ -195,6 +196,7 @@ impl Arena {
             Act::Eagle(act) => Act::Eagle(self.run_eagle(act, tick, events)),
             Act::Sampo(act) => Act::Sampo(self.run_sampo(act, tick)),
             Act::GreatEar(act) => Act::GreatEar(self.run_great_ear(act, tick, events)),
+            Act::Bakunawa(act) => Act::Bakunawa(self.run_bakunawa(act, tick, events)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -209,7 +211,9 @@ impl Arena {
             BossKind::Carcinos | BossKind::Bonnacon | BossKind::GhostNet => false,
             // In flight, its body is out of reach; so is the heart of the
             // station in its ring.
-            BossKind::Eagle | BossKind::GreatEar => self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i),
+            BossKind::Eagle | BossKind::GreatEar | BossKind::Bakunawa => {
+                self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i)
+            }
             BossKind::Ammout => self.too_hurt() == Some(i),
             // Its stones at rest.
             BossKind::Sampo => {
@@ -224,7 +228,14 @@ impl Arena {
         match self.boss.as_ref().map(|b| b.kind) {
             Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
             Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
-            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout | BossKind::Sampo | BossKind::GreatEar)
+            Some(
+                BossKind::Carcinos
+                | BossKind::Bonnacon
+                | BossKind::Ammout
+                | BossKind::Sampo
+                | BossKind::GreatEar
+                | BossKind::Bakunawa,
+            )
             | None => (1.0, (0.0, 0.0)),
         }
     }
@@ -333,10 +344,27 @@ impl Arena {
         self.player.velocity = (x * THROWN_SPEED, y * THROWN_SPEED);
     }
 
-    /// For one that never moves, nor makes room: someone who leans on it, or
-    /// hides between its limbs, is thrown off, unhurt.
-    fn shake_off(&mut self) {
-        let near = self.sides().into_iter().all(|(_, away)| away < PLANTED_LEANS);
+    /// Whether the player leans on the boss's box, or hides between its limbs.
+    fn is_by_its_box(&self) -> bool {
+        self.sides().into_iter().all(|(_, away)| away < PLANTED_LEANS)
+    }
+
+    /// The box around the player, this many cells beyond it.
+    fn box_around_player(&self, beyond: f32) -> Rect {
+        let (x, y, r) = (self.player.x, self.player.y, UNIT_RADIUS + beyond);
+        ((x - r).max(0.0) as usize, (y - r).max(0.0) as usize, (x + r) as usize + 1, (y + r) as usize + 1)
+    }
+
+    /// Whether the player is this near to one of its parts, in cells.
+    fn is_by_its_parts(&self, near: f32) -> bool {
+        let around = self.box_around_player(near);
+        let boss = self.boss.as_ref().expect("a boss");
+        boss.every_part().any(|i| !self.structures[i].is_broken() && self.structures[i].covers_any(around))
+    }
+
+    /// For one that never moves, nor makes room: someone who stays `near` it is
+    /// thrown off, unhurt.
+    fn shake_off(&mut self, near: bool) {
         let boss = self.boss.as_mut().expect("a boss");
         boss.flanked = if near { boss.flanked + 1 } else { 0 };
         if boss.flanked >= BOSS_TURNS_AFTER {
@@ -427,7 +455,7 @@ impl Arena {
         let boss = self.boss.as_mut().expect("a boss");
         (boss.facing, boss.corner, boss.flanked) = (side, (x, y), 0);
         boss.turns_from = self.tick + BOSS_TURNS_EVERY;
-        boss.memory.turned();
+        boss.memory.faced_anew();
         true
     }
 

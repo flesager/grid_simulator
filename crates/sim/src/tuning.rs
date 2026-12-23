@@ -389,6 +389,30 @@ pub const EAR_LISTENS_DEAF: u64 = 300;
 /// landed.
 pub const STRIKE_RADIUS: f32 = 22.0;
 pub const STRIKE_LINGERS: u64 = 36;
+/// How much stronger the moons in the belly of Bakunawa and its throat are than
+/// breakable blocks of their size.
+pub const BAKUNAWA_BLUE: f32 = 17.0;
+pub const BAKUNAWA_GREEN: f32 = 16.0;
+pub const BAKUNAWA_RED: f32 = 17.0;
+pub const BAKUNAWA_THROAT: f32 = 3.0;
+/// Bakunawa: the ticks between two steps round the moon (a turn takes 13 s at
+/// first), and how much faster it goes for each moon it lost.
+pub const BAKUNAWA_STEPS: u64 = 10;
+pub const BAKUNAWA_HURRY: f32 = 0.08;
+/// The ticks between two times it spits (1.8 s), the warning (0.7 s), how long
+/// its crescents hang before they go (0.3 s); how far from the moon they can go
+/// round it, at least and at most, and how far each is from where the player is,
+/// in cells.
+pub const BAKUNAWA_RESTS: u64 = 330;
+pub const BAKUNAWA_WARNING: u64 = 126;
+pub const BAKUNAWA_WAITS: u32 = 54;
+pub const BAKUNAWA_REACH: (f32, f32) = (74.0, 120.0);
+pub const BAKUNAWA_LANES: [f32; 4] = [0.0, 16.0, -16.0, 30.0];
+/// How near its head bites, in cells.
+pub const BAKUNAWA_BITES: f32 = 2.0;
+/// Its crescents: how fast, in cells per tick, and how large, in cells.
+pub const CRESCENT_SPEED: f32 = 0.75;
+pub const CRESCENT_RADIUS: f32 = 4.0;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

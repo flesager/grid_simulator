@@ -141,6 +141,14 @@ breaking to its color; the white ones are armor, and reflect. For now:
   violet heart is left: no cannon makes violet, the exchangers on the walls do,
   when you fire red at them.
 
+- **Bakunawa** (level 16), the serpent coiled round the last moon, the six others
+  in its belly. It never stops turning, faster and faster: stay away from its
+  head, which bites, and break the moons as they go by, each with its color. Its
+  crescents go round the moon too, some one way, some the other; one flies
+  straight at you. Its belly empty, its body falls and the last moon is whole:
+  its flat face turns red into violet. Fire red at it when the violet throat goes
+  by; the moon is a mirror, stand on one side when the head is on the other.
+
 No other enemies on the way yet.
 
 ### Survival: waves of enemies

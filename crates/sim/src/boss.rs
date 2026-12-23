@@ -11,6 +11,7 @@ use crate::footprint::Side;
 use crate::tuning::{BALLS_REST, BOSS_REST, EAGLE_GLIDES, NET_RESTS};
 
 pub mod ammout;
+pub mod bakunawa;
 pub mod bonnacon;
 pub mod carcinos;
 mod drawing;
@@ -46,11 +47,14 @@ pub enum BossKind {
     /// The listening station: it answers where it hears. A sensor for each color
     /// of the cannons, then its heart, violet: only an exchanger can reach it.
     GreatEar,
+    /// The serpent coiled round the last moon, the six others in its belly;
+    /// then its throat, violet, which only that moon can light.
+    Bakunawa,
 }
 
 impl BossKind {
     /// All of them, in the order they are met.
-    pub const ALL: [BossKind; 7] = [
+    pub const ALL: [BossKind; 8] = [
         BossKind::Carcinos,
         BossKind::Bonnacon,
         BossKind::Ammout,
@@ -58,6 +62,7 @@ impl BossKind {
         BossKind::Eagle,
         BossKind::Sampo,
         BossKind::GreatEar,
+        BossKind::Bakunawa,
     ];
 
     /// Its drawing, and what its cells are for.
@@ -70,6 +75,7 @@ impl BossKind {
             BossKind::Eagle => eagle::blueprint(),
             BossKind::Sampo => sampo::blueprint(),
             BossKind::GreatEar => great_ear::blueprint(),
+            BossKind::Bakunawa => bakunawa::blueprint(),
         }
     }
 
@@ -83,12 +89,13 @@ impl BossKind {
             BossKind::Eagle => "THE EAGLE",
             BossKind::Sampo => "THE SAMPO",
             BossKind::GreatEar => "THE GREAT EAR",
+            BossKind::Bakunawa => "BAKUNAWA",
         }
     }
 
     /// Whether it stands in the middle of its room and never leaves it.
     pub(crate) fn is_planted(self) -> bool {
-        matches!(self, BossKind::Sampo | BossKind::GreatEar)
+        matches!(self, BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa)
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -102,6 +109,7 @@ impl BossKind {
             // First it shows its back.
             BossKind::Eagle => Act::Eagle(eagle::Act::Gliding { legs: 2, until: tick + EAGLE_GLIDES }),
             BossKind::Sampo => Act::Sampo(sampo::Act::Changing { stone: 0, at: tick + BOSS_REST / 2 }),
+            BossKind::Bakunawa => Act::Bakunawa(bakunawa::Act::Circling { spits: next }),
             BossKind::GreatEar => Act::GreatEar(great_ear::Act::Listening {
                 side: None,
                 turns: tick,
@@ -119,6 +127,7 @@ impl BossKind {
                 Memory::Nothing
             }
             BossKind::Ammout => Memory::AloneSince(None),
+            BossKind::Bakunawa => Memory::Turned(0),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
     }
@@ -157,11 +166,13 @@ pub(crate) enum Memory {
     /// How far each wing of the Ghost Net is shut, in steps: from 0, open, to
     /// `ghost_net::SHUT`.
     Shut([u32; 2]),
+    /// How far Bakunawa has turned, in steps (see `bakunawa::POSES`).
+    Turned(u32),
 }
 
 impl Memory {
     /// The boss just turned: its parts are where they are drawn.
-    pub(crate) fn turned(&mut self) {
+    pub(crate) fn faced_anew(&mut self) {
         if let Memory::Shut(shut) = self {
             *shut = [0; 2];
         }
@@ -188,6 +199,7 @@ pub enum Act {
     Eagle(eagle::Act),
     Sampo(sampo::Act),
     GreatEar(great_ear::Act),
+    Bakunawa(bakunawa::Act),
 }
 
 /// What of a boss shows that it is about to act.
@@ -248,6 +260,9 @@ impl Boss {
             },
             Mood::Fighting(Act::Eagle(eagle::Act::Warning { .. } | eagle::Act::Aiming { .. })) => {
                 self.named(eagle::BONE).next().map(Warning::Part)
+            }
+            Mood::Fighting(Act::Bakunawa(bakunawa::Act::Warning { .. })) => {
+                self.named(bakunawa::THROAT).next().map(Warning::Part)
             }
             Mood::Fighting(Act::Sampo(sampo::Act::Changing { stone, .. })) => {
                 self.named(sampo::STONES[stone]).next().map(Warning::Part)
@@ -444,5 +459,32 @@ mod tests {
         };
         let hands = [Side::Bottom, Side::Top, Side::Left, Side::Right].map(hand);
         assert!(hands.iter().all(|&h| h == hands[0]), "{hands:?}");
+    }
+
+    #[test]
+    fn only_the_head_and_the_moons_of_bakunawa_stay_once_its_body_falls() {
+        for p in BossKind::Bakunawa.parts((0, 0), Side::Bottom).iter().filter(|p| p.role == Role::Armor) {
+            let stays =
+                [bakunawa::HEAD, bakunawa::LAST_MOON].contains(&p.name) || bakunawa::FULL_MOON.contains(&p.name);
+            assert!(stays, "{} stays in the air", p.name);
+        }
+    }
+
+    #[test]
+    fn no_part_of_bakunawa_is_lost_however_it_is_turned() {
+        for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+            let cuts = BossKind::Bakunawa.parts((20, 20), side);
+            let moon = cuts.iter().find(|p| p.name == bakunawa::LAST_MOON).unwrap().structure.center();
+            let of_it = |p: &&drawing::Cut| p.name != bakunawa::LAST_MOON && !bakunawa::FULL_MOON.contains(&p.name);
+            let parts: Vec<_> = cuts.iter().filter(of_it).map(|p| p.structure.clone()).collect();
+            let sizes =
+                |parts: &[crate::structure::Structure]| parts.iter().map(|p| p.cells().count()).collect::<Vec<_>>();
+            let drawn = sizes(&parts);
+            for pose in 0..bakunawa::POSES {
+                for (now, then) in sizes(&bakunawa::turned_by(&parts, moon, pose)).iter().zip(&drawn) {
+                    assert!(now.abs_diff(*then) <= 4 + then / 40, "{side:?}, {pose}: {now} cells for {then}");
+                }
+            }
+        }
     }
 }

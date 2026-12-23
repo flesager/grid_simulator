@@ -3,7 +3,7 @@
 //! it does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Piece};
+use super::drawing::{ALL, Blueprint, Piece, filled};
 use crate::tuning::{SAMPO_FLOUR, SAMPO_MONEY, SAMPO_SALT};
 
 /// What the mill is doing.
@@ -35,5 +35,5 @@ pub(super) fn blueprint() -> Blueprint {
         'g' => SAMPO_FLOUR,
         _ => SAMPO_MONEY,
     };
-    Blueprint { fill_holes: true, ..Blueprint::new(shape, pieces, strength) }
+    Blueprint { reads: filled, ..Blueprint::new(shape, pieces, strength) }
 }

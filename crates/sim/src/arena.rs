@@ -795,9 +795,14 @@ impl Arena {
 
     /// Puts a structure on the map (checked by `Map::check`).
     fn add_structure(&mut self, structure: Structure) {
-        debug_assert!(!self.structures.iter().any(|s| !s.is_broken() && s.overlaps(&structure)), "unchecked map");
+        // A part of a boss may only come later: broken until then.
+        let stands = !structure.is_broken();
+        let taken = |s: &Structure| !s.is_broken() && s.overlaps(&structure);
+        debug_assert!(!stands || !self.structures.iter().any(taken), "unchecked map");
         self.structures.push(structure);
-        self.fill_cells(self.structures.len() - 1);
+        if stands {
+            self.fill_cells(self.structures.len() - 1);
+        }
     }
 
     /// Makes structure `i`'s cells walls, where it is now.

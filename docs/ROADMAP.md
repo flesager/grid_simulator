@@ -533,11 +533,16 @@ The steps:
      whole last stage costs 4 to 5 ms a tick on a busy machine: to watch. Not done from its
      card: a shot that bounces does not fool it. Values: `EAR_*`, `STRIKE_*`.
    - A boss's room can be furnished (`furnish`): exchangers on its walls.
-   - Before the bosses that need them (architecture review): parts added in a
-     fight, cut with the rest and broken until then (Bakunawa, Humbaba,
-     Ullikummi); parts sliding on a circle (Bakunawa).
-   - Next: Bakunawa (level 16), then the others in the order of
-     `art/monsters/README.md`.
+   - **Bakunawa: done** (level 16). Its drawing itself is turned, cell by cell,
+     in 240 steps a turn (`turned_by`); its six moons show through the scales
+     outward of them, else no wave reached them. The full moon is parts of the
+     boss broken until the belly is empty (`full_moon`); Humbaba and Ullikummi can
+     do the same. Simulated players win in 48 to 56 seconds when they play
+     the mirror; firing at the moon without following the head also wins,
+     by luck: in 4 seconds or in more than a minute. Not done from its card: the tide, the moons
+     that join the last one, the head that changes direction. Values:
+     `BAKUNAWA_*`, `CRESCENT_*`.
+   - Next: Humbaba (level 18), then Ullikummi (level 20).
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and

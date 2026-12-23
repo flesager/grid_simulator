@@ -1,9 +1,9 @@
 # The monsters
 
 Drawings of bosses and enemies for the game. The user keeps the ten bosses.
-In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the
-Eagle, the Sampo and the Great Ear, cut from their `shape.txt`
-when the game is built (`crates/sim/src/boss.rs`): a retouch of these files
+In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
+Sampo, the Great Ear and Bakunawa, cut from their `shape.txt` when the game is
+built (`crates/sim/src/boss.rs`): a retouch of these files
 changes the fights.
 
 ![All the monsters](sheet.png)

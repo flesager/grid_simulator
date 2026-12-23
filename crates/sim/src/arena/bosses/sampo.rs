@@ -33,7 +33,7 @@ const THROWS: [Throw; 3] = [
 impl Arena {
     /// The mill acts for one tick; what it does next.
     pub(super) fn run_sampo(&mut self, act: Act, tick: u64) -> Act {
-        self.shake_off();
+        self.shake_off(self.is_by_its_box());
         let left = STONES.iter().filter(|s| self.stands(s)).count();
         match act {
             // Broken while it was grinding, or about to.

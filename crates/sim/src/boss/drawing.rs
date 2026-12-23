@@ -9,6 +9,9 @@ use crate::footprint::{Footprint, Side};
 use crate::structure::{Rect, Structure};
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
+/// Makes parts round this point, facing this way.
+pub(super) type Later = fn((usize, usize), Side) -> Vec<Cut>;
+
 /// What a boss is drawn from.
 pub(super) struct Blueprint {
     /// Its shape as text, front downward (see art/monsters/README.md).
@@ -22,14 +25,18 @@ pub(super) struct Blueprint {
     /// How strong its parts are, next to breakable blocks of their size, by
     /// letter.
     pub(super) strength: fn(char) -> f32,
-    /// Holes too small for a wave are filled, and only drawn.
-    pub(super) fill_holes: bool,
+    /// How the rows of its shape are read: as they are, or with holes filled,
+    /// or colors spread.
+    pub(super) reads: fn(&[&str]) -> Vec<String>,
+    /// Parts that only come later in the fight, broken until then: made round
+    /// the middle of the part of this name, facing this way.
+    pub(super) later: Option<(&'static str, Later)>,
 }
 
 impl Blueprint {
-    /// With no plate but those drawn, and its holes left open.
+    /// With no plate but those drawn, and its shape read as it is.
     pub(super) fn new(shape: &'static str, pieces: Vec<Piece>, strength: fn(char) -> f32) -> Self {
-        Self { shape, pieces, plate_around: None, strength, fill_holes: false }
+        Self { shape, pieces, plate_around: None, strength, reads: as_drawn, later: None }
     }
 }
 
@@ -89,11 +96,8 @@ impl BossKind {
     /// a margin around for it then.
     pub(super) fn rows(self) -> Vec<String> {
         let blueprint = self.blueprint();
-        let drawn = rows(blueprint.shape);
-        if blueprint.fill_holes {
-            return filled(&drawn);
-        }
-        let Some(thick) = blueprint.plate_around else { return drawn.into_iter().map(str::to_owned).collect() };
+        let drawn = (blueprint.reads)(&rows(blueprint.shape));
+        let Some(thick) = blueprint.plate_around else { return drawn };
         let width = drawn[0].len();
         let is = |c: char, role: Role| blueprint.pieces.iter().any(|p| p.letter == c && p.role == role);
         let near_core = |x: usize, y: usize| {
@@ -112,8 +116,18 @@ impl BossKind {
     }
 
     /// Its parts, its box starting at `at`, facing that way: in the same
-    /// order whatever the way.
+    /// order whatever the way. Those that only come later in the fight are
+    /// broken, and last.
     pub(crate) fn parts(self, at: (usize, usize), facing: Side) -> Vec<Cut> {
+        let mut parts = self.drawn_parts(at, facing);
+        if let Some((around, later)) = self.blueprint().later {
+            let (x, y) = parts.iter().find(|p| p.name == around).expect("it is drawn").structure.center();
+            parts.extend(later((x as usize, y as usize), facing));
+        }
+        parts
+    }
+
+    fn drawn_parts(self, at: (usize, usize), facing: Side) -> Vec<Cut> {
         let blueprint = self.blueprint();
         let rows = self.rows();
         let (w, h) = (rows[0].len(), rows.len());
@@ -198,6 +212,13 @@ impl BossKind {
     }
 }
 
+/// The same part of a boss on other cells, some of them dark: its strength is
+/// kept.
+pub(super) fn cut_from_cells(part: &Structure, cells: Vec<(usize, usize)>, dark: Vec<(usize, usize)>) -> Structure {
+    let (shape, at) = Footprint::from_cells(cells).expect("a part has cells");
+    part.with_shape(at, shape).of_a_boss(Footprint::from_cells(dark))
+}
+
 /// Where a cell of a drawing of this size (width, height) goes once the boss
 /// faces that way: turned, never mirrored, its left claw stays its left one.
 pub(crate) fn turned((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
@@ -261,9 +282,14 @@ fn rows(shape: &str) -> Vec<&str> {
     shape.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).collect()
 }
 
+/// The rows of a drawing, as they are.
+fn as_drawn(drawn: &[&str]) -> Vec<String> {
+    drawn.iter().map(|&row| row.to_owned()).collect()
+}
+
 /// A drawing whose holes, the empty cells nothing outside of it reaches, are
 /// dark details (`o`).
-fn filled(drawn: &[&str]) -> Vec<String> {
+pub(super) fn filled(drawn: &[&str]) -> Vec<String> {
     let (w, h) = (drawn[0].len(), drawn.len());
     let empty = |x: usize, y: usize| drawn[y].as_bytes()[x] == b'.';
     let mut outside = vec![false; w * h];

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What bosses fire: small colored bodies that fly straight, sway, or bounce. One that
-//! touches the player hits them; a wave of its color breaks it in flight; it
+//! What bosses fire: small colored bodies that fly straight, sway, curve or
+//! bounce. One that touches the player hits them; a wave of its color breaks it in flight; it
 //! goes out against a wall. Waves pass it as if it were not there.
 
 use super::{Arena, Events, UNIT_RADIUS};
@@ -35,6 +35,10 @@ pub struct Projectile {
     tough: f32,
     /// The ticks it still hangs where it was thrown from, seen, before it goes.
     waits: u32,
+    /// How much it turns each tick, in radians.
+    curl: f32,
+    /// The ticks it flies at most.
+    lasts: u32,
 }
 
 impl Projectile {
@@ -50,6 +54,8 @@ impl Projectile {
             bounces: 0,
             tough: 1.0,
             waits: 0,
+            curl: 0.0,
+            lasts: u32::MAX,
         }
     }
 
@@ -66,6 +72,16 @@ impl Projectile {
     /// The same, that bounces so many times off the walls.
     pub(super) fn bouncing(self, bounces: u32) -> Self {
         Self { bounces, ..self }
+    }
+
+    /// The same, that goes out after so many ticks in flight.
+    pub(super) fn lasting(self, lasts: u32) -> Self {
+        Self { lasts, ..self }
+    }
+
+    /// The same, that turns by so much each tick, in radians.
+    pub(super) fn curling(self, curl: f32) -> Self {
+        Self { curl, ..self }
     }
 
     /// The same, that hangs so many ticks before it goes.
@@ -145,9 +161,17 @@ impl Arena {
                 self.projectiles.push(p);
                 continue;
             }
+            let (sin, cos) = p.curl.sin_cos();
+            let (vx, vy) = p.velocity;
+            if p.curl != 0.0 {
+                p.velocity = (vx * cos - vy * sin, vx * sin + vy * cos);
+            }
             let (dx, dy) = p.step();
             p.at = (p.at.0 + dx, p.at.1 + dy);
             p.age += 1;
+            if p.age > p.lasts {
+                continue;
+            }
             if !self.has_room_for(p.at, p.radius) && !self.bounce(&mut p, (dx, dy)) {
                 continue;
             }

@@ -3,7 +3,7 @@
 //! does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Piece};
+use super::drawing::{ALL, Blueprint, Piece, filled};
 use crate::footprint::Side;
 use crate::tuning::{NET_BAG, NET_FLOATS, NET_WINGS};
 
@@ -113,5 +113,5 @@ pub(super) fn blueprint() -> Blueprint {
         'g' => NET_WINGS,
         _ => NET_BAG,
     };
-    Blueprint { fill_holes: true, ..Blueprint::new(shape, pieces, strength) }
+    Blueprint { reads: filled, ..Blueprint::new(shape, pieces, strength) }
 }
