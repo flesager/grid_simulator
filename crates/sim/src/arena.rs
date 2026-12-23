@@ -366,7 +366,7 @@ impl Arena {
 
     /// Whether a map cell is a wall.
     pub fn is_wall(&self, x: usize, y: usize) -> bool {
-        let standing = |s: &Structure| !s.is_broken() && s.covers_any((x, y, x + 1, y + 1));
+        let standing = |s: &Structure| !s.is_broken() && !s.is_aloft() && s.covers_any((x, y, x + 1, y + 1));
         x < self.width
             && y < self.height
             // Far from the view, walls are not kept: ask the structures.
@@ -543,14 +543,16 @@ impl Arena {
                 s.update_shield();
             }
             self.move_structures(tick, &mut events);
+            // The blow first, then what comes down there: a boss that lands moves
+            // whoever is under it.
+            if !self.is_over() {
+                self.run_strikes(&mut events);
+            }
             if !self.is_over() {
                 self.run_boss(tick, &mut events);
             }
             if !self.is_over() {
                 self.run_projectiles(&mut events);
-            }
-            if !self.is_over() {
-                self.run_strikes(&mut events);
             }
             // Rammed to the end just now: no more ships nor waves.
             if !self.is_over() {
@@ -579,8 +581,11 @@ impl Arena {
             .collect();
         for (i, absorbed) in absorbed.into_iter().enumerate() {
             if sheltered[i] {
+                // Nothing more, but it no longer shakes from what it took.
+                self.structures[i].rest();
                 continue;
             }
+            let absorbed = self.felt_by_the_boss(i, absorbed);
             if self.structures[i].absorb(absorbed) {
                 self.break_structure(i, &mut events);
             }
@@ -647,7 +652,7 @@ impl Arena {
 
     /// Makes walls of the standing structures in the part of the map kept.
     fn restore_walls(&mut self) {
-        for s in self.structures.iter().filter(|s| !s.is_broken()) {
+        for s in self.structures.iter().filter(|s| !s.is_broken() && !s.is_aloft()) {
             self.medium.restore_walls(s);
         }
     }
@@ -815,9 +820,11 @@ impl Arena {
         }
     }
 
-    /// Makes structure `i`'s cells walls, where it is now.
+    /// Makes structure `i`'s cells walls, where it is now, unless it is aloft.
     fn fill_cells(&mut self, i: usize) {
-        self.set_walls(i, true);
+        if !self.structures[i].is_aloft() {
+            self.set_walls(i, true);
+        }
     }
 
     /// Frees structure `i`'s cells, where it is now.

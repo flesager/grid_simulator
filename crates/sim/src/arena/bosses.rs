@@ -9,11 +9,12 @@ use crate::boss::bakunawa::turned_by;
 use crate::boss::ullikummi::{COLUMN, Column};
 use crate::boss::{Act, Boss, BossKind, Cut, Memory, Mood, Part, Role};
 use crate::footprint::Side;
-use crate::structure::{Rect, Structure, outward, rects_overlap};
+use crate::structure::{Absorbed, Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
-    BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
-    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, HOLLOWS_EVERY, HOLLOWS_KEEP, PLANTED_LEANS,
-    SAFE_AFTER_HIT, SHOTS_MAKE, STRIKE_RADIUS, THROWN_SPEED, TURNING_BITES, ULLIKUMMI_COOLING,
+    BLENDED, BLENDS_FOR, BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED,
+    BOSS_TURNS_AFTER, BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, FLEES_AT, FLEES_FOR, HOLLOWS_EVERY,
+    HOLLOWS_KEEP, PLANTED_LEANS, SAFE_AFTER_HIT, SHOT_LEVELS, SHOTS_MAKE, STRIKE_RADIUS, THROWN_SPEED, TURNING_BITES,
+    ULLIKUMMI_COOLING,
 };
 
 mod ammout;
@@ -114,6 +115,7 @@ impl Arena {
             turns_from: 0,
             memory: kind.first_memory(),
             bombed: 0,
+            gone_at: 0,
         };
         structures.iter().for_each(|s| self.add_structure(s.clone()));
         let sides = [Side::Top, Side::Bottom, Side::Left, Side::Right].into_iter().filter(|_| kind.turns());
@@ -186,7 +188,12 @@ impl Arena {
                 || (p.role == Role::Plate && self.all_broken(boss.parts(Role::Limb)))
                 || p.hangs_on.is_some_and(|limb| self.all_broken(boss.named(limb)))
         };
-        let falling: Vec<usize> = boss.parts.iter().filter(falls).map(|p| p.number).collect();
+        let flees = beaten && boss.kind.flees();
+        let falling: Vec<usize> = boss.parts.iter().filter(falls).map(|p| p.number).filter(|_| !flees).collect();
+        if flees {
+            self.leave_the_ground();
+            self.boss.as_mut().expect("a boss").gone_at = self.tick + FLEES_FOR;
+        }
         for i in falling {
             if !self.structures[i].is_broken() {
                 self.structures[i].fall();
@@ -223,6 +230,7 @@ impl Arena {
                 events.boss_woke = true;
             }
         }
+        self.run_away_beaten(tick);
         if self.boss.as_ref().is_some_and(|b| b.is_awake()) && tick.is_multiple_of(HOLLOWS_EVERY) {
             // One that stays still has some too, shut on all sides.
             self.calm_hollows();
@@ -234,6 +242,9 @@ impl Arena {
             }
             // Nobody to fight: home, once its strike is over.
             if !boss.is_striking() {
+                if self.standing_parts().any(Structure::is_aloft) {
+                    self.land();
+                }
                 let boss = self.boss.as_mut().expect("a boss");
                 boss.mood = Mood::Fighting(boss.kind.first_act(tick));
                 self.go_home(events);
@@ -269,6 +280,9 @@ impl Arena {
 
     /// Whether waves do nothing for now to this structure, a part of a boss.
     pub fn is_sheltered(&self, i: usize) -> bool {
+        if self.structures[i].is_aloft() {
+            return true;
+        }
         self.boss.as_ref().is_some_and(|b| match b.kind {
             BossKind::Carcinos | BossKind::Bonnacon | BossKind::GhostNet => false,
             // In flight, its body is out of reach; so is the heart of the
@@ -470,7 +484,11 @@ impl Arena {
     /// Where the player will be in so many ticks if they go on round the boss as
     /// they do now: as far from it, farther along their circle.
     fn player_soon(&self, ticks: u64) -> (f32, f32) {
-        let (cx, cy) = middle(self.boss_box());
+        self.player_round(middle(self.boss_box()), ticks)
+    }
+
+    /// The same, round another point.
+    fn player_round(&self, (cx, cy): (f32, f32), ticks: u64) -> (f32, f32) {
         let (dx, dy) = (self.player.x - cx, self.player.y - cy);
         let (vx, vy) = self.player.velocity;
         let far = dx.hypot(dy).max(1.0);
@@ -523,6 +541,101 @@ impl Arena {
         } else {
             // Held against the rock by its body: thrown back over it.
             self.hit_player((-along.0, -along.1), events);
+        }
+    }
+
+    /// Moves a boss that is aloft so many cells at once: false, and nothing done, if
+    /// it cannot be there.
+    fn shift_boss(&mut self, (dx, dy): (i64, i64)) -> bool {
+        if (dx, dy) == (0, 0) {
+            return true;
+        }
+        let moved = |i: usize| {
+            let mut s = self.structures[i].clone();
+            let (x, y) = s.position();
+            s.move_to((x.checked_add_signed(dx as isize)?, y.checked_add_signed(dy as isize)?));
+            Some((i, s))
+        };
+        let Some(moved) = self.standing_numbers().into_iter().map(moved).collect::<Option<Vec<_>>>() else {
+            return false;
+        };
+        let there = self.place_parts(moved, None);
+        if there {
+            let boss = self.boss.as_mut().expect("a boss");
+            let (x, y) = boss.corner;
+            boss.corner = (x.saturating_add_signed(dx as isize), y.saturating_add_signed(dy as isize));
+        }
+        there
+    }
+
+    /// A boss that fled is a shadow that goes away from the player, over the rock,
+    /// and is gone.
+    fn run_away_beaten(&mut self, tick: u64) {
+        let Some(boss) = self.boss.as_ref().filter(|b| b.is_beaten() && b.kind.flees()) else { return };
+        let (gone, standing) = (tick >= boss.gone_at, self.standing_numbers());
+        if standing.is_empty() {
+            return;
+        }
+        let (cx, cy) = middle(self.boss_box());
+        let (dx, dy) = (cx - self.player.x, cy - self.player.y);
+        let far = dx.hypot(dy).max(1.0);
+        let by = |v: f32| (v / far * FLEES_AT).round() as isize;
+        for i in standing {
+            let (x, y) = self.structures[i].position();
+            match (x.checked_add_signed(by(dx)), y.checked_add_signed(by(dy))) {
+                (Some(x), Some(y)) if !gone => self.structures[i].move_to((x, y)),
+                _ => self.structures[i].fall(),
+            }
+        }
+    }
+
+    /// What a part of a boss of the kit takes in: both cannons at once make green,
+    /// and little of the two colors it is made of. Else holding both would do for
+    /// everything.
+    pub(super) fn felt_by_the_boss(&self, i: usize, absorbed: Absorbed) -> Absorbed {
+        let of_the_kit = self.boss.as_ref().is_some_and(|b| matches!(b.kind, BossKind::Kit(_)));
+        let pure = self.structures[i].color().is_some_and(|c| c == SHOT_LEVELS[0] || c == SHOT_LEVELS[2]);
+        if !of_the_kit || !pure || !self.structures[i].is_of_a_boss() {
+            return absorbed;
+        }
+        let lately = |k: usize| self.player.cannons()[k].fired_at().is_some_and(|at| self.tick < at + BLENDS_FOR);
+        let share = if lately(0) && lately(1) { BLENDED } else { 1.0 };
+        Absorbed { energy: absorbed.energy * share, ..absorbed }
+    }
+
+    /// The parts of the boss that stand, by number.
+    fn standing_numbers(&self) -> Vec<usize> {
+        let boss = self.boss.as_ref().expect("a boss");
+        boss.every_part().filter(|&i| !self.structures[i].is_broken()).collect()
+    }
+
+    /// The boss leaves the ground: neither the waves nor the player meet it.
+    fn leave_the_ground(&mut self) {
+        for i in self.standing_numbers() {
+            if !self.structures[i].is_aloft() {
+                self.clear_cells(i);
+                self.structures[i].lift(true);
+            }
+        }
+    }
+
+    /// The boss comes down where it is. Someone still under it is moved to the
+    /// nearest free place: the blow was the strike's to give.
+    fn land(&mut self) {
+        // Those broken on the way too.
+        let all: Vec<usize> = self.boss.as_ref().expect("a boss").every_part().collect();
+        all.into_iter().for_each(|i| self.structures[i].lift(false));
+        self.standing_numbers().into_iter().for_each(|i| self.fill_cells(i));
+        let (x, y) = (self.player.x, self.player.y);
+        // Nobody under it, or not in its room any more.
+        if self.fits(x, y) {
+            return;
+        }
+        let around =
+            (0..100).flat_map(|far| (0..24).map(move |k| (far as f32, k as f32 * std::f32::consts::TAU / 24.0)));
+        let mut places = around.map(|(far, angle)| (x + far * angle.cos(), y + far * angle.sin()));
+        if let Some(at) = places.find(|&(x, y)| self.fits(x, y) && self.is_in_the_lair(x, y)) {
+            (self.player.x, self.player.y) = at;
         }
     }
 
@@ -665,7 +778,8 @@ impl Arena {
         if !self.is_clear(&parts) {
             return false;
         }
-        let touches = |player: Rect| parts.iter().any(|(_, s)| s.covers_any(player));
+        // Aloft, it goes over them.
+        let touches = |player: Rect| parts.iter().any(|(_, s)| !s.is_aloft() && s.covers_any(player));
         if touches(self.player_cells()) {
             let Some((dx, dy)) = push else { return false };
             let was = (self.player.x, self.player.y);
@@ -698,7 +812,7 @@ impl Arena {
         let (x0, y0, x1, y1) = self.boss_box();
         // From the first to the last cell of it in each row, and in each column.
         let (mut rows, mut columns) = (vec![(usize::MAX, 0); y1 - y0], vec![(usize::MAX, 0); x1 - x0]);
-        for part in self.standing_parts() {
+        for part in self.standing_parts().filter(|s| !s.is_aloft()) {
             for (y, a, b) in part.spans_in((x0, y0, x1, y1)) {
                 let row = &mut rows[y - y0];
                 *row = (row.0.min(a), row.1.max(b));

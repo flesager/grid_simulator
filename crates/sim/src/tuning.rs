@@ -199,6 +199,14 @@ pub const BOSS_SHOVES: f32 = 45.0;
 pub const BOSS_TURNS_EVERY: u64 = 270;
 /// Ticks between two strikes at least (2.5 s), and a strike's warning (0.9 s).
 pub const BOSS_REST: u64 = 450;
+/// How long after a shot of each cannon a boss of the kit still takes them for green
+/// (0.7 s), and what its blue and red parts then feel of them.
+pub const BLENDS_FOR: u64 = 126;
+pub const BLENDED: f32 = 0.2;
+/// A boss that runs away once beaten: how fast, in cells per tick, and for how
+/// many ticks before it is gone (1.5 s).
+pub const FLEES_AT: f32 = 2.0;
+pub const FLEES_FOR: u64 = 270;
 /// The ticks a boss takes to wake up, the first time one meets it (3 s).
 pub const BOSS_WAKES: u64 = 540;
 pub const BOSS_WARNING: u64 = 170;

@@ -26,6 +26,8 @@ pub(crate) static WEATHERCOCK: Recipe = Recipe {
         Stage { standing: 2, pace: 1.0, steps: &[turns(0), CREAKS, STILL, turns(180), CREAKS, STILL] },
         Stage { standing: 0, pace: 1.15, steps: &[turns(0), CREAKS_TWICE, STILL, turns(180), CREAKS_TWICE, STILL] },
     ],
+    aside: &[],
+    flees: false,
     wants_room: false,
     rule: None,
 };
@@ -34,7 +36,11 @@ pub(crate) static WEATHERCOCK: Recipe = Recipe {
 const FEATHER: Timed = Timed {
     at: 72,
     every: 144,
-    does: Do::Shoot { from: "body", shot: Shot { color: 0, speed: 0.6, radius: 4.0, waits: 36 }, ahead: 150 },
+    does: Do::Shoot {
+        from: "body",
+        shot: Shot { color: 0, speed: 0.6, radius: 4.0, waits: 36, bounces: 0 },
+        ahead: 150,
+    },
 };
 
 /// It turns to the player, or to where they are going.
@@ -45,6 +51,7 @@ const fn turns(ahead: u64) -> Step {
         does: &[FEATHER],
         open: &[COMB],
         warns: false,
+        yields: false,
     }
 }
 
@@ -60,8 +67,15 @@ const fn blows(ground: Ground) -> Timed {
     Timed::first(Do::Wind { ground, after: 180, lasts: 180, strong: 0.9 })
 }
 
-const CREAKS: Step =
-    Step { lasts: 180, moves: Move::Still, does: &[strikes(AHEAD), blows(AHEAD)], open: &[TAIL, COMB], warns: true };
+const CREAKS: Step = Step {
+    lasts: 180,
+    moves: Move::Still,
+    does: &[strikes(AHEAD), blows(AHEAD)],
+    open: &[TAIL, COMB],
+    warns: true,
+    yields: false,
+};
 const CREAKS_TWICE: Step = Step { does: &[strikes(AHEAD), blows(AHEAD), strikes(ACROSS), blows(ACROSS)], ..CREAKS };
 /// The time to go round to its tail.
-const STILL: Step = Step { lasts: 400, moves: Move::Still, does: &[], open: &[TAIL, COMB], warns: false };
+const STILL: Step =
+    Step { lasts: 400, moves: Move::Still, does: &[], open: &[TAIL, COMB], warns: false, yields: false };

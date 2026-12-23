@@ -26,6 +26,8 @@ pub(crate) static CRACKED_BELL: Recipe = Recipe {
         Blueprint::new(shape, pieces, |letter| if letter == 'b' { 7.0 } else { 6.0 })
     },
     stages: &[Stage { standing: 2, pace: 1.0, steps: STEPS }, Stage { standing: 0, pace: 1.25, steps: STEPS }],
+    aside: &[],
+    flees: false,
     wants_room: false,
     rule: None,
 };
@@ -33,12 +35,17 @@ pub(crate) static CRACKED_BELL: Recipe = Recipe {
 /// A ring of ten, one at the player or where they are going. It hangs long enough
 /// for someone who takes 0.6 s to react: it is the first boss there is.
 const fn toll(ahead: u64) -> Timed {
-    Timed::first(Do::Ring { count: 10, shot: Shot { color: 0, speed: 0.5, radius: 4.0, waits: 140 }, ahead })
+    Timed::first(Do::Ring {
+        count: 10,
+        shot: Shot { color: 0, speed: 0.5, radius: 4.0, waits: 140, bounces: 0 },
+        ahead,
+    })
 }
 const TOLLS: &[Timed] = &[toll(0)];
 const TOLLS_AHEAD: &[Timed] = &[toll(260)];
 
-const SWINGS: Step = Step { lasts: 540, moves: Move::Swing { margin: 20.0 }, does: &[], open: BANDS, warns: false };
-const RAISES: Step = Step { lasts: 126, moves: Move::Still, does: &[], open: BANDS, warns: true };
-const RINGS: Step = Step { lasts: 180, moves: Move::Still, does: TOLLS, open: BANDS, warns: false };
+const SWINGS: Step =
+    Step { lasts: 540, moves: Move::Swing { margin: 20.0 }, does: &[], open: BANDS, warns: false, yields: false };
+const RAISES: Step = Step { lasts: 126, moves: Move::Still, does: &[], open: BANDS, warns: true, yields: false };
+const RINGS: Step = Step { lasts: 180, moves: Move::Still, does: TOLLS, open: BANDS, warns: false, yields: false };
 const STEPS: &[Step] = &[SWINGS, RAISES, RINGS, SWINGS, RAISES, Step { does: TOLLS_AHEAD, ..RINGS }];

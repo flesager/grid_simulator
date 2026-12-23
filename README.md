@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 4, and every other one after, end with a boss, a monster in several
+Levels 1 to 4, 11, 13 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. They are:
@@ -137,12 +137,24 @@ three seconds, when nothing hurts it nor you. They are:
   pecks who is before its beak. Only then can its red body be hurt, from
   behind.
 
+- **The Claw Machine** (level 11) hangs over the room: only its shadow is on the
+  ground, and it follows you. When it stops, a circle fills; get out of it, the
+  claw drops, and is stuck there for a while: that is the time to break its three
+  blue prongs, then its green motor. It gives gifts, that bounce once.
+
 - **The Sampo** (level 12), the mill that no one stops, planted in the middle of
   its room. One of its three millstones grinds at a time: it lights up, and
   throws salt (blue, fast, in bursts), flour (green, slow, in clouds) or money
   (red, it bounces off the walls once). Only that one can be broken; at rest,
   they reflect. What it throws hangs at its edge for an instant, a hollow
   ring, then goes to where you were. The last stone never stops, and is furious: choose the order.
+
+- **Nian** (level 13), the beast of the New Year, always faces you, all white, and
+  leaps on you: get out of the circles, and of the ring that shakes a moment after.
+  Red does not hurt it, it frightens it: it turns and runs, its blue tail and its
+  green back in reach. Three times
+  within ten seconds, and it gets used to it, red all over, for a while. Beaten, it runs
+  away.
 
 - **The Great Ear** (level 14), a listening station that sees nothing. It hears
   each shot, and strikes the place it was fired from a moment later: a circle

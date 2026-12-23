@@ -8,14 +8,18 @@
 use super::drawing::Blueprint;
 use crate::arena::{Arena, Events};
 
+mod claw_machine;
 mod cracked_bell;
+mod nian;
 mod weathercock;
 
+use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
+use nian::NIAN;
 use weathercock::WEATHERCOCK;
 
-/// All of them, in the order they are met: levels 1, 3, 5...
-pub(crate) const KIT: [&Recipe; 2] = [&CRACKED_BELL, &WEATHERCOCK];
+/// All of them, in the order they are met, and the level each one ends.
+pub(crate) const KIT: [(u32, &Recipe); 4] = [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (11, &CLAW_MACHINE), (13, &NIAN)];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -27,13 +31,21 @@ pub struct Recipe {
     /// From the first to the last: it is in the first that asks for no more
     /// colored parts than it has left.
     pub(crate) stages: &'static [Stage],
+    /// Steps only its own rule leads to (see `ASIDE`); the first of its stage comes
+    /// after.
+    pub(crate) aside: &'static [Step],
+    /// Whether it runs away in the end instead of breaking.
+    pub(crate) flees: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
     /// What it does besides, every tick.
     pub(crate) rule: Option<Rule>,
 }
 
-/// A rule of its own: it may write in `Play::notes`.
+/// The number of the first of the steps aside.
+pub(crate) const ASIDE: usize = 100;
+
+/// A rule of its own: it may write in `Play::notes`, and lead to a step aside.
 pub(crate) type Rule = fn(&mut Arena, &mut Play, u64, &mut Events);
 
 /// A part of the fight.
@@ -55,6 +67,9 @@ pub(crate) struct Step {
     pub(crate) open: &'static [&'static str],
     /// Whether it shows that it is about to act.
     pub(crate) warns: bool,
+    /// Whether a rule of its own may cut it short: on its feet, free to do something
+    /// else.
+    pub(crate) yields: bool,
 }
 
 /// Something done so many ticks after the step began, then again every so many
@@ -86,6 +101,27 @@ pub(crate) enum Move {
     Swing {
         margin: f32,
     },
+    /// Off the ground, its shadow slides over the player, or where they will be in
+    /// so many ticks, along one axis then the other: this fast, in cells per tick.
+    Stalk {
+        speed: f32,
+        ahead: u64,
+    },
+    /// Goes to where it aimed (`Do::Aim`), over everything, there by that tick of the
+    /// step.
+    Leap {
+        by: u64,
+    },
+    /// Faces the player, keeps that far from them and goes round them: this fast,
+    /// in cells per tick, then in cells.
+    Prowl {
+        speed: f32,
+        far: f32,
+    },
+    /// Turns its back to the player and runs.
+    Bolt {
+        speed: f32,
+    },
     /// Turns to the player, or to where they will be in so many ticks, one step
     /// of its drawing every so many ticks: what points at them is that far beside
     /// its pivot, in cells.
@@ -101,19 +137,51 @@ pub(crate) enum Move {
 pub(crate) enum Do {
     /// So many bodies all around it, one of them straight at the player, or at where
     /// they will be in so many ticks.
-    Ring { count: usize, shot: Shot, ahead: u64 },
+    Ring {
+        count: usize,
+        shot: Shot,
+        ahead: u64,
+    },
     /// One from this part, at the player or ahead of them too.
-    Shoot { from: &'static str, shot: Shot, ahead: u64 },
+    Shoot {
+        from: &'static str,
+        shot: Shot,
+        ahead: u64,
+    },
+    /// Aims at the player, or where they will be in so many ticks, as near as it can
+    /// land.
+    Aim {
+        ahead: u64,
+    },
+    /// Leaves the ground, or comes back to it where it is.
+    TakeOff,
+    Land,
     /// Strikes the ground there, in so many ticks.
-    Strike { ground: Ground, after: u64 },
+    Strike {
+        ground: Ground,
+        after: u64,
+    },
     /// A wind blows there, in so many ticks, for so many: that strong, in cells per
     /// tick, the way it points.
-    Wind { ground: Ground, after: u64, lasts: u64, strong: f32 },
+    Wind {
+        ground: Ground,
+        after: u64,
+        lasts: u64,
+        strong: f32,
+    },
 }
 
 /// Some ground, from where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Ground {
+    /// All round where it aimed, between two circles.
+    Shock { inner: f32, outer: f32 },
+    /// Round who it aimed at: in a corner, it cannot land on them itself.
+    Prey { radius: f32 },
+    /// Round where it aimed.
+    Aimed { radius: f32 },
+    /// Under it, round its middle.
+    Under { radius: f32 },
     /// From wall to wall where it points, that far on each side, so many cells
     /// beside its pivot; across it instead.
     Lane { half: f32, beside: f32, across: bool },
@@ -129,6 +197,8 @@ pub(crate) struct Shot {
     pub(crate) radius: f32,
     /// The ticks it hangs before it goes.
     pub(crate) waits: u32,
+    /// How many times it bounces off a wall.
+    pub(crate) bounces: u32,
 }
 
 /// Where it is in its fight.
@@ -142,6 +212,11 @@ pub struct Play {
     /// Which way it swings, and from how far to how far this time, in cells.
     pub(crate) way: i64,
     pub(crate) swings: f32,
+    /// Where it aimed, and from where, in map cells.
+    pub(crate) aimed: (f32, f32),
+    pub(crate) left: (f32, f32),
+    /// Where whom it aimed at was, or was going.
+    pub(crate) prey: (f32, f32),
     /// What its own rule keeps in mind.
     pub(crate) notes: [i32; 4],
 }
@@ -149,12 +224,26 @@ pub struct Play {
 impl Recipe {
     /// Its fight as it begins, at `tick`: a moment before its first step.
     pub(crate) fn first(&self, tick: u64) -> Play {
-        Play { stage: 0, step: usize::MAX, from: tick, until: tick + 180, way: 1, swings: 0.0, notes: [0; 4] }
+        Play {
+            stage: 0,
+            step: usize::MAX,
+            from: tick,
+            until: tick + 180,
+            way: 1,
+            swings: 0.0,
+            aimed: (0.0, 0.0),
+            left: (0.0, 0.0),
+            prey: (0.0, 0.0),
+            notes: [0; 4],
+        }
     }
 
     /// The step under way; none before the first.
     pub(crate) fn step(&self, play: Play) -> Option<&'static Step> {
-        self.stages[play.stage].steps.get(play.step)
+        match play.step.checked_sub(ASIDE) {
+            Some(k) => self.aside.get(k),
+            None => self.stages[play.stage].steps.get(play.step),
+        }
     }
 }
 
@@ -182,15 +271,15 @@ mod tests {
     /// opens can never be hurt.
     #[test]
     fn every_recipe_holds_together() {
-        for (k, recipe) in KIT.iter().enumerate() {
-            assert!(KIT[..k].iter().all(|r| r.name != recipe.name), "two {recipe:?}");
+        for (k, (level, recipe)) in KIT.iter().enumerate() {
+            assert!(KIT[..k].iter().all(|(l, r)| l < level && r.name != recipe.name), "two {recipe:?}");
             let parts = BossKind::Kit(recipe).parts((200, 200), Side::Bottom);
             let colored: Vec<&str> = parts.iter().filter(|p| p.structure.is_breakable()).map(|p| p.name).collect();
             assert!(parts.iter().any(|p| p.role == Role::Core), "{recipe:?} cannot be beaten");
             let last = recipe.stages.last().expect("a stage");
             assert_eq!(last.standing, 0, "{recipe:?}: no stage for the end");
             assert!(recipe.stages.windows(2).all(|s| s[0].standing > s[1].standing), "{recipe:?}: stages in order");
-            for step in recipe.stages.iter().flat_map(|s| s.steps) {
+            for step in recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside) {
                 assert!(step.lasts > 0, "{recipe:?}: a step without end");
                 for name in step.open {
                     assert!(colored.contains(name), "{recipe:?}: no part to open called {name}");
@@ -202,17 +291,33 @@ mod tests {
                     }
                 }
             }
+            assert_eq!(crate::adventure::boss_of(*level), Some(BossKind::Kit(recipe)), "{recipe:?}");
+            for stage in recipe.stages {
+                // Off the ground, then down with a blow, before anything is open.
+                let mut aloft = false;
+                for step in stage.steps {
+                    aloft |= step.does.iter().any(|t| t.does == Do::TakeOff);
+                    assert!(!aloft || step.open.is_empty(), "{recipe:?}: open while it is off the ground");
+                    for land in step.does.iter().filter(|t| t.does == Do::Land) {
+                        let falls = |t: &Timed| matches!(t.does, Do::Strike { after, .. } if t.at + after == land.at);
+                        assert!(aloft && step.does.iter().any(falls), "{recipe:?}: it lands without a warning");
+                        aloft = false;
+                    }
+                }
+                assert!(!aloft, "{recipe:?}: it never comes down");
+            }
             for core in parts.iter().filter(|p| p.role == Role::Core) {
                 let opened = last.steps.iter().any(|s| s.open.contains(&core.name));
                 assert!(opened, "{recipe:?}: {} is shut at the end", core.name);
             }
-            for timed in recipe.stages.iter().flat_map(|s| s.steps).flat_map(|s| s.does) {
+            for timed in recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside).flat_map(|s| s.does) {
                 if let Do::Strike { after, .. } = timed.does {
                     assert!(after >= 144, "{recipe:?}: struck in {after} ticks, too soon to get away");
                 }
             }
             for name in colored {
-                let opened = recipe.stages.iter().flat_map(|s| s.steps).any(|s| s.open.contains(&name));
+                let opened =
+                    recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside).any(|s| s.open.contains(&name));
                 assert!(opened, "{recipe:?}: nothing ever opens {name}");
             }
         }

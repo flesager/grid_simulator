@@ -35,9 +35,8 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
         16 => Some(BossKind::Bakunawa),
         18 => Some(BossKind::Humbaba),
         20 => Some(BossKind::Ullikummi),
-        // Those told as data, on the odd levels: as many as there are.
-        odd if odd % 2 == 1 => KIT.get(odd as usize / 2).map(|recipe| BossKind::Kit(recipe)),
-        _ => None,
+        // Those told as data.
+        _ => KIT.iter().find(|(l, _)| *l == level).map(|(_, recipe)| BossKind::Kit(recipe)),
     }
 }
 

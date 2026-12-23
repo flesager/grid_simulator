@@ -140,11 +140,13 @@ struct Fighter {
     was: (f32, f32),
     /// How long they take to see something, in ticks.
     reacts: u64,
+    /// The harm done to the boss, and when it last grew.
+    harm: (f32, u64),
 }
 
 impl Fighter {
     fn new(seed: u64, reacts: u64) -> Self {
-        Self { rng: Rng::new(seed), off: 0.0, way: 1.0, was: (0.0, 0.0), reacts }
+        Self { rng: Rng::new(seed), off: 0.0, way: 1.0, was: (0.0, 0.0), reacts, harm: (0.0, 0) }
     }
 
     /// What they fire at, with which cannons, and from where.
@@ -211,7 +213,17 @@ impl Fighter {
         if t.is_multiple_of(90) {
             self.off = (self.rng.unit() * 2.0 - 1.0) * 0.09;
         }
-        let (target, fire, (gx, gy)) = self.aims(a);
+        let (target, mut fire, (gx, gy)) = self.aims(a);
+        let boss = a.arena.boss().unwrap();
+        let harm = boss.every_part().map(|i| a.arena.structures()[i].damage()).sum::<f32>();
+        if harm > self.harm.0 + 0.02 || harm < self.harm.0 - 0.02 {
+            self.harm = (harm, t);
+        }
+        // Nothing gives way for a while: they try red, then blue, for a second.
+        let stuck = t - self.harm.1;
+        if stuck > 540 && stuck % 540 < 180 {
+            fire = if (stuck / 540).is_multiple_of(3) { [true, false] } else { [false, true] };
+        }
         let (p, room) = (*a.arena.player(), room_of(a));
         let goal =
             (gx.clamp(room.0 as f32 + 8.0, room.2 as f32 - 8.0), gy.clamp(room.1 as f32 + 8.0, room.3 as f32 - 8.0));
@@ -237,7 +249,18 @@ impl Fighter {
             (dx / far, dy / far)
         };
         let aim = (target.1 - p.y).atan2(target.0 - p.x) + self.off;
-        Input { move_dir: self.dodge(a).unwrap_or(toward), fire, aim: (aim.cos(), aim.sin()), ..Input::default() }
+        // Out of the way, but not out of the fight: along the wall or by the door,
+        // aside.
+        let stays = |(dx, dy): &(f32, f32)| {
+            let (x, y) = (p.x + 14.0 * dx, p.y + 14.0 * dy);
+            let within = |v: f32, low: usize, high: usize| v > low as f32 + 4.0 && v < high as f32 - 4.0;
+            within(x, room.0, room.2) && within(y, room.1, room.3)
+        };
+        let dodge = self.dodge(a).map(|(dx, dy)| {
+            let ways = [(dx, dy), (-dy, dx), (dy, -dx), (-dx, -dy)];
+            ways.into_iter().find(stays).unwrap_or((dx, dy))
+        });
+        Input { move_dir: dodge.unwrap_or(toward), fire, aim: (aim.cos(), aim.sin()), ..Input::default() }
     }
 }
 

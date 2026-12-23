@@ -87,3 +87,203 @@ fn the_first_boss_can_be_beaten_by_who_takes_their_time() {
     let won = fights.iter().filter(|f| f.is_won_at_once()).count();
     assert!(won >= 5, "{won} of 6: {fights:?}");
 }
+
+#[test]
+fn the_claw_comes_down_every_time_whatever_its_pace_and_is_only_hurt_there() {
+    for prongs in [true, false] {
+        let (mut a, _) = facing_boss(2, 11);
+        if !prongs {
+            break_named(&mut a, &["left prong", "right prong", "front prong"]);
+        }
+        let at = (a.arena.player().x, a.arena.player().y);
+        let part = named(&a, if prongs { "front prong" } else { "motor" })[0];
+        let (mut landed, mut was) = (0, false);
+        for _ in 0..180 * 30 {
+            stay(&mut a, at);
+            let aloft = a.arena.structures()[part].is_aloft();
+            landed += (was && !aloft) as u32;
+            was = aloft;
+            let (x, y) = a.arena.structures()[part].center();
+            assert!(!aloft || (a.arena.is_sheltered(part) && !a.arena.is_wall(x as usize, y as usize)));
+            let p = *a.arena.player();
+            assert!(a.arena.fits(p.x, p.y), "in a wall");
+        }
+        assert!(landed >= 4, "prongs {prongs}: down {landed} times in 30 s");
+    }
+}
+
+#[test]
+fn whoever_is_under_the_claw_as_it_lands_is_hit_wherever_they_stand() {
+    for k in 0..16 {
+        let (mut a, _) = facing_boss(2, 11);
+        let motor = named(&a, "motor")[0];
+        // In the disc, near its edge, as it comes down.
+        let (sin, cos) = (k as f32 * 0.39).sin_cos();
+        let mut hit = false;
+        for _ in 0..180 * 8 {
+            let under = a.arena.strikes().first().map(|s| (s.zone.center(), s.progress(a.arena.tick())));
+            if let Some(((x, y), _)) = under.filter(|u| u.1 > 0.98 && u.1 < 1.0) {
+                let at = (x + 42.0 * cos, y + 42.0 * sin);
+                if a.arena.fits(at.0, at.1) {
+                    a.arena.move_player_to(at);
+                }
+            }
+            hit |= a.step(Input::default()).0.hit;
+            a.arena.add_hull(1);
+            if hit && !a.arena.structures()[motor].is_aloft() {
+                break;
+            }
+        }
+        assert!(hit, "{k}");
+    }
+}
+
+/// How far Nian's back is turned to the player: 1, all of it shows; -1, none.
+fn shows_its_back(a: &Adventure) -> f32 {
+    let center = |name| a.arena.structures()[named(a, name)[0]].center();
+    let ((bx, by), (hx, hy), p) = (center("back"), middle_of(boss_box(a)), a.arena.player());
+    let ((ux, uy), (vx, vy)) = ((bx - hx, by - hy), (p.x - hx, p.y - hy));
+    (ux * vx + uy * vy) / (ux.hypot(uy) * vx.hypot(vy)).max(0.01)
+}
+
+#[test]
+fn nian_faces_the_player_until_red_frightens_it() {
+    let fight = |fire: [bool; 2]| {
+        let (mut a, _) = facing_boss(2, 13);
+        let mut back = 0;
+        for _ in 0..180 * 24 {
+            let (x, y) = middle_of(boss_box(&a));
+            let p = *a.arena.player();
+            a.step(Input { fire, aim: (x - p.x, y - p.y), ..Input::default() });
+            a.arena.add_hull(1);
+            let p = *a.arena.player();
+            assert!(a.arena.fits(p.x, p.y), "in a wall");
+            back += (shows_its_back(&a) > 0.6) as u32;
+        }
+        back
+    };
+    let (blue, red) = (fight([true, false]), fight([false, true]));
+    assert!(red > 180 * 2 && red > 4 * blue, "its back shown for {red} ticks to red, {blue} to blue");
+}
+
+#[test]
+fn nian_reaches_the_corners_and_who_goes_round_it() {
+    for k in 0..4 {
+        let (mut a, _) = facing_boss(1, 13);
+        let b = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+        let corner = [(b.0, b.1), (b.2, b.1), (b.0, b.3), (b.2, b.3)][k];
+        let mut hits = 0;
+        for _ in 0..180 * 20 {
+            let p = *a.arena.player();
+            let (dx, dy) = (corner.0 as f32 - p.x, corner.1 as f32 - p.y);
+            let far = dx.hypot(dy).max(1.0);
+            hits += a.step(Input { move_dir: (dx / far, dy / far), ..Input::default() }).0.hit as u32;
+            a.arena.add_hull(1);
+        }
+        assert!(hits >= 2, "corner {k}: {hits}");
+    }
+}
+
+#[test]
+fn nian_runs_away_once_beaten() {
+    let (mut a, _) = facing_boss(1, 13);
+    a.step(Input::default());
+    break_named(&mut a, &["tail", "back"]);
+    let body = named(&a, "body")[0];
+    assert!(a.step(Input::default()).1.completed);
+    let far = |a: &Adventure| {
+        let ((x, y), p) = (a.arena.structures()[body].center(), a.arena.player());
+        (x - p.x).hypot(y - p.y)
+    };
+    let from = far(&a);
+    for _ in 0..100 {
+        a.step(Input::default());
+    }
+    assert!(!a.arena.structures()[body].is_broken() && far(&a) > from + 100.0);
+    for _ in 0..200 {
+        a.step(Input::default());
+    }
+    assert!(a.arena.structures()[body].is_broken());
+}
+
+/// Whether it is in the air on a step where something of it is open, or walks.
+fn is_lost_in_the_air(a: &Adventure) -> bool {
+    let boss = a.arena.boss().unwrap();
+    let (BossKind::Kit(recipe), crate::boss::Mood::Fighting(crate::boss::Act::Kit(play))) = (boss.kind(), boss.mood())
+    else {
+        return false;
+    };
+    let aloft = boss.every_part().any(|i| a.arena.structures()[i].is_aloft());
+    aloft && recipe.step(play).is_some_and(|s| !s.open.is_empty())
+}
+
+#[test]
+fn nothing_keeps_nian_in_the_air() {
+    // Red held all along, in both stages.
+    for tail in [true, false] {
+        let (mut a, _) = facing_boss(2, 13);
+        a.step(Input::default());
+        if !tail {
+            break_named(&mut a, &["tail"]);
+        }
+        for t in 0..180 * 30 {
+            let (x, y) = middle_of(boss_box(&a));
+            let p = *a.arena.player();
+            a.step(Input { fire: [false, true], aim: (x - p.x, y - p.y), ..Input::default() });
+            a.arena.add_hull(1);
+            assert!(!is_lost_in_the_air(&a), "tail {tail}, tick {t}");
+        }
+    }
+    // Its tail broken in mid leap; the room left in mid leap.
+    for leaves in [false, true] {
+        let (mut a, _) = facing_boss(2, 13);
+        let inside = (a.arena.player().x, a.arena.player().y);
+        let outside = a.path.rooms[0].center;
+        let body = named(&a, "body")[0];
+        while !a.arena.structures()[body].is_aloft() {
+            a.step(Input::default());
+            a.arena.add_hull(1);
+        }
+        (0..60).for_each(|_| drop(a.step(Input::default())));
+        if leaves {
+            a.arena.move_player_to(outside);
+            a.step(Input::default());
+            assert!(!a.arena.structures()[body].is_aloft(), "it waits in the air");
+            let p = a.arena.player();
+            assert_eq!((p.x, p.y), outside, "brought back");
+            (0..60).for_each(|_| drop(a.step(Input::default())));
+            a.arena.move_player_to(inside);
+        } else {
+            break_named(&mut a, &["tail"]);
+        }
+        for t in 0..180 * 10 {
+            a.step(Input::default());
+            a.arena.add_hull(1);
+            assert!(!is_lost_in_the_air(&a), "leaves {leaves}, tick {t}");
+        }
+    }
+}
+
+#[test]
+fn holding_both_cannons_does_little_to_blue_and_to_red() {
+    for (level, name) in [(1, "lip"), (1, "shoulder"), (3, "comb"), (11, "front prong"), (13, "tail")] {
+        let hurt = |fire: [bool; 2]| {
+            let (mut a, _) = facing_boss(2, level);
+            a.step(Input::default());
+            if level == 3 {
+                break_named(&mut a, &["tail"]);
+            }
+            let part = named(&a, name)[0];
+            for _ in 0..180 * 14 {
+                let ((x, y), p) = (a.arena.structures()[part].center(), *a.arena.player());
+                a.step(Input { fire, aim: (x - p.x, y - p.y), ..Input::default() });
+                a.arena.add_hull(1);
+            }
+            a.arena.structures()[part].damage()
+        };
+        let own = if name == "shoulder" { [false, true] } else { [true, false] };
+        let (alone, both) = (hurt(own), hurt([true, true]));
+        // The tail is mostly turned away: red, with it, is what shows it.
+        assert!(level == 13 || both < 0.6 * alone, "{name}: {both} with both, {alone} with its own");
+    }
+}

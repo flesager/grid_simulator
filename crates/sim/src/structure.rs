@@ -221,6 +221,10 @@ pub struct Structure {
     surface: Arc<[SurfaceCell]>,
     /// Whether it is a part of a boss.
     of_a_boss: bool,
+    /// Whether it is off the ground: over the walls and the waves, a shadow. It keeps
+    /// its ground all the same: nothing else can be put or go there, so that it
+    /// can come down.
+    aloft: bool,
     /// Dark details drawn on it, and where their box starts from its own: for
     /// a part of a boss.
     marks: Option<(Arc<Footprint>, (usize, usize))>,
@@ -309,6 +313,7 @@ impl Structure {
             material: Material::Plain,
             surface: Arc::new([]),
             of_a_boss: false,
+            aloft: false,
             marks: None,
             enemy: None,
             charge: Charge::default(),
@@ -364,6 +369,15 @@ impl Structure {
     /// Whether it is a part of a boss.
     pub fn is_of_a_boss(&self) -> bool {
         self.of_a_boss
+    }
+
+    /// Whether it is off the ground: nothing meets it but the eye.
+    pub fn is_aloft(&self) -> bool {
+        self.aloft
+    }
+
+    pub(crate) fn lift(&mut self, aloft: bool) {
+        self.aloft = aloft;
     }
 
     /// The dark details drawn on it: their shape, and where its box starts
@@ -796,6 +810,11 @@ impl Structure {
             self.broken = true;
         }
         self.broken
+    }
+
+    /// Takes nothing this tick: its stress fades.
+    pub(crate) fn rest(&mut self) {
+        self.recent *= STRESS_DECAY;
     }
 
     /// Takes this share of its strength at once, whatever its color: a bomb. A

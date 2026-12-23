@@ -143,7 +143,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         None => structure_shake(s, arena.tick()),
     };
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
-    let bar = (s.is_breakable() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
+    let bar = (s.is_breakable() && !s.is_aloft() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         ((origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
     });
@@ -163,12 +163,17 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let (band, lights) = s.door_lock().map(|lock| door_look(s, &waited_for(arena, lock))).unzip();
     let lights = lights.unwrap_or_default();
     let marks = s.marks().map(|(shape, (x, y))| (shape, (origin.0 + x as f32, origin.1 + y as f32)));
+    let marks = marks.filter(|_| !s.is_aloft());
     let blinks = warns && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
     let fill = match crate::colors::structure_color(s) {
         [r, g, b, a] if let Some(rest) = rest => rest.lit([r, g, b, a]),
+        // Its shadow.
+        _ if s.is_aloft() => SHADOW,
         _ if blinks => WARNING,
         // Out of reach behind its armor: dull until it opens.
         [r, g, b, a] if is_shut_in(arena, s) => [r / 5 * 2, g / 5 * 2, b / 5 * 2, a],
+        // Red all over: red does nothing to it any more.
+        [r, g, b, a] if is_used_to_it(arena, s) => [r, g / 2, b / 2, a],
         // About to harden: paler.
         [r, g, b, a] if is_cooling(arena, s) => [r / 2 + 110, g / 2 + 110, b / 2 + 110, a],
         color => color,
@@ -228,6 +233,9 @@ fn exchanger_look(s: &Structure, e: Exchanger, (x, y): (f32, f32)) -> ExchangerL
     }
 }
 
+/// The shadow of a boss that is off the ground.
+const SHADOW: [u8; 4] = [62, 58, 88, 255];
+
 /// A part of a boss about to strike: it blinks in this color, every that
 /// many ticks, and shakes by that many cells.
 const WARNING: [u8; 4] = [255, 245, 170, 255];
@@ -245,6 +253,7 @@ fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
         Some(Warning::Part(part)) => is(part),
         Some(Warning::Outermost) if is_plate_up(arena, boss) => boss.parts(Role::Plate).any(is),
         Some(Warning::Outermost) => boss.parts(Role::Core).any(is),
+        Some(Warning::Everything) => s.is_of_a_boss() && boss.every_part().any(|i| is(i) && !boss.is_beside(i)),
         Some(Warning::Limbs) if boss.parts(Role::Limb).any(shows) => boss.parts(Role::Limb).any(|i| is(i) && shows(i)),
         Some(Warning::Limbs) => boss.parts(Role::Armor).any(|i| is(i) && !boss.is_beside(i)),
     }
@@ -445,6 +454,12 @@ pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     // It throbs, to be seen among waves of its color.
     let throb = 0.5 * (tick as f32 * 0.12).sin();
     [(r + 1.2, OUTLINE), (r, color), (0.5 * r + throb, PLAYER)]
+}
+
+/// Whether this is the white of a boss that got used to what frightened it.
+fn is_used_to_it(arena: &Arena, s: &Structure) -> bool {
+    let boss = arena.boss().filter(|b| s.is_of_a_boss() && s.color().is_none() && b.is_used_to_it(arena.tick()));
+    boss.is_some()
 }
 
 /// Whether this structure is about to harden.

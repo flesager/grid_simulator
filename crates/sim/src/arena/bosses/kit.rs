@@ -5,8 +5,9 @@ use super::NICHES;
 use crate::arena::projectiles::Projectile;
 use crate::arena::{Arena, Events, Zone};
 use crate::boss::bakunawa::POSES;
-use crate::boss::kit::{Do, Ground, Move, Play, Recipe, Shot, Stage};
+use crate::boss::kit::{ASIDE, Do, Ground, Move, Play, Recipe, Shot, Stage};
 use crate::boss::{Act, BossKind, Memory, Mood, Role};
+use crate::structure::Structure;
 use crate::tuning::{PLANTED_LEANS, SHOT_LEVELS};
 use std::f32::consts::{PI, TAU};
 
@@ -29,7 +30,8 @@ impl Arena {
 
     /// It acts for one tick; what it does next.
     pub(super) fn run_kit(&mut self, recipe: &'static Recipe, play: Play, tick: u64, events: &mut Events) -> Play {
-        self.shake_off(self.is_by_its_parts(PLANTED_LEANS));
+        let near = self.is_by_its_parts(PLANTED_LEANS) && !self.standing_parts().any(Structure::is_aloft);
+        self.shake_off(near);
         self.winds.retain(|w| tick < w.until);
         let mut play = self.next_step(recipe, play, tick);
         if let Some(rule) = recipe.rule {
@@ -42,7 +44,7 @@ impl Arena {
             // Each of its ticks at its own pace: none is skipped.
             let first = if tick == play.from { 0 } else { before as u64 + 1 };
             if (first..=since).any(|t| timed.is_due(t)) {
-                self.kit_does(timed.does);
+                self.kit_does(timed.does, recipe.stages[play.stage].pace, &mut play);
             }
         }
         match step.moves {
@@ -54,6 +56,47 @@ impl Arena {
                 let room = self.lair.as_ref().expect("a boss has a lair").room;
                 let way = if room.2 - room.0 >= room.3 - room.1 { (play.way, 0) } else { (0, play.way) };
                 self.move_boss(way, speed, false, events);
+            }
+            Move::Stalk { speed, ahead } => {
+                let ((x, y), (cx, cy)) = (self.player_in(ahead), super::middle(self.boss_box()));
+                let (dx, dy) = (x - cx, y - cy);
+                // The longer way first, by jerks, as such machines go.
+                let way = if dx.abs() > dy.abs().max(2.0) {
+                    (dx.signum() as i64, 0)
+                } else {
+                    (0, if dy.abs() > 2.0 { dy.signum() as i64 } else { 0 })
+                };
+                if way != (0, 0) {
+                    self.move_boss(way, speed, false, events);
+                }
+            }
+            Move::Leap { by } => {
+                let share = (since as f32 / by as f32).min(1.0);
+                let (from, to) = (play.left, play.aimed);
+                let at = (from.0 + (to.0 - from.0) * share, from.1 + (to.1 - from.1) * share);
+                let (cx, cy) = super::middle(self.boss_box());
+                self.shift_boss(((at.0 - cx).round() as i64, (at.1 - cy).round() as i64));
+            }
+            Move::Prowl { speed, far } => {
+                self.turn_by(3, 0, 0.0, false, events);
+                let ((x, y), (cx, cy)) = ((self.player.x, self.player.y), super::middle(self.boss_box()));
+                let (dx, dy) = (x - cx, y - cy);
+                let away = dx.hypot(dy).max(1.0);
+                // Round them, and nearer or farther.
+                let back = ((away - far) * 0.04).clamp(-1.0, 1.0);
+                let way = play.way as f32;
+                self.step_toward(
+                    (-dy / away * way + dx / away * back, dx / away * way + dy / away * back),
+                    speed,
+                    events,
+                );
+            }
+            Move::Bolt { speed } => {
+                self.turn_by(8, 0, 0.0, true, events);
+                let (cx, cy) = super::middle(self.boss_box());
+                let (dx, dy) = (cx - self.player.x, cy - self.player.y);
+                let away = dx.hypot(dy).max(1.0);
+                self.step_toward((dx / away, dy / away), speed, events);
             }
             Move::Turn { every, ahead, beside } => {
                 if (tick - play.from).is_multiple_of(every) {
@@ -71,9 +114,13 @@ impl Arena {
         let colored = boss.parts(Role::Limb).chain(boss.parts(Role::Core));
         let standing = colored.filter(|&i| !self.structures[i].is_broken()).count();
         let stage = recipe.stages.iter().position(|s| standing >= s.standing).unwrap_or(recipe.stages.len() - 1);
+        // Not in the air: it comes down first.
+        let aloft = self.standing_parts().any(Structure::is_aloft);
         let begins = |step: usize| {
+            let stage = if aloft { play.stage } else { stage };
             let Stage { steps, pace, .. } = &recipe.stages[stage];
-            let until = tick + (steps[step].lasts as f32 / pace).max(1.0) as u64;
+            // Long enough for all it has to do, down to its last tick.
+            let until = tick + sooner(steps[step].lasts - 1, *pace) + 1;
             // To the end it is the farther from.
             let (way, swings) = match steps[step].moves {
                 Move::Swing { margin } => self.swing_from_here(margin),
@@ -81,12 +128,19 @@ impl Arena {
             };
             Play { stage, step, from: tick, until, way, swings, ..play }
         };
-        if stage != play.stage {
+        if stage != play.stage && !aloft {
             begins(0)
         } else if tick < play.until {
             play
         } else {
-            begins(play.step.wrapping_add(1) % recipe.stages[stage].steps.len())
+            // After a step aside, from the first; it stays in its stage while it is
+            // in the air.
+            let next = play.step.wrapping_add(1);
+            begins(if next > ASIDE && play.step != usize::MAX {
+                0
+            } else {
+                next % recipe.stages[if aloft { play.stage } else { stage }].steps.len()
+            })
         }
     }
 
@@ -112,7 +166,9 @@ impl Arena {
         !(core && self.limbs_left() > 0) && open.iter().any(|name| boss.named(name).any(|n| n == i))
     }
 
-    fn kit_does(&mut self, does: Do) {
+    /// Does it, at that pace: what it calls comes as much sooner as its steps go
+    /// faster.
+    fn kit_does(&mut self, does: Do, pace: f32, play: &mut Play) {
         let (cx, cy) = super::middle(self.boss_box());
         match does {
             Do::Ring { count, shot, ahead } => {
@@ -127,12 +183,19 @@ impl Arena {
                     self.throw_shot((x, y), (py - y).atan2(px - x), shot);
                 }
             }
+            Do::Aim { ahead } => {
+                play.left = (cx, cy);
+                play.prey = self.player_in(ahead);
+                play.aimed = self.landing_near(play.prey);
+            }
+            Do::TakeOff => self.leave_the_ground(),
+            Do::Land => self.land(),
             Do::Strike { ground, after } => {
-                let zone = self.zone_of(ground);
-                self.call_strike(zone, after);
+                let zone = self.zone_of(ground, play);
+                self.call_strike(zone, sooner(after, pace));
             }
             Do::Wind { ground, after, lasts, strong } => {
-                let zone = self.zone_of(ground);
+                let zone = self.zone_of(ground, play);
                 let (dx, dy) = match zone {
                     Zone::Lane { from, to, .. } => (to.0 - from.0, to.1 - from.1),
                     _ => {
@@ -141,7 +204,7 @@ impl Arena {
                     }
                 };
                 let long = dx.hypot(dy).max(0.01);
-                let from = self.tick + after;
+                let from = self.tick + sooner(after, pace);
                 let push = (strong * dx / long, strong * dy / long);
                 self.winds.push(Wind { zone, push, from, until: from + lasts });
             }
@@ -150,15 +213,22 @@ impl Arena {
 
     /// Where the player is, or will be in so many ticks.
     fn player_in(&self, ahead: u64) -> (f32, f32) {
-        if ahead > 0 { self.player_soon(ahead) } else { (self.player.x, self.player.y) }
+        if ahead == 0 {
+            return (self.player.x, self.player.y);
+        }
+        // Round the middle of the room, wherever it is itself.
+        self.player_round(super::middle(self.lair.as_ref().expect("a boss has a lair").room), ahead)
     }
 
     /// Throws one that way from a point of the boss, once clear of it.
     fn throw_shot(&mut self, from: (f32, f32), angle: f32, shot: Shot) {
-        let Shot { color, speed, radius, waits } = shot;
-        if let Some(at) = self.way_out(from, angle, radius) {
+        let Shot { color, speed, radius, waits, bounces } = shot;
+        // Never right against the player.
+        const SPARES: f32 = 24.0;
+        let clear = |at: &(f32, f32)| (at.0 - self.player.x).hypot(at.1 - self.player.y) > SPARES;
+        if let Some(at) = self.way_out(from, angle, radius).filter(clear) {
             let thrown = Projectile::new(at, (speed * angle.cos(), speed * angle.sin()), SHOT_LEVELS[color]);
-            self.projectiles.push(thrown.of_radius(radius).waiting(waits));
+            self.projectiles.push(thrown.of_radius(radius).bouncing(bounces).waiting(waits));
         }
     }
 
@@ -174,8 +244,12 @@ impl Arena {
     }
 
     /// Some ground, now, on the map.
-    fn zone_of(&self, ground: Ground) -> Zone {
+    fn zone_of(&self, ground: Ground, play: &Play) -> Zone {
         match ground {
+            Ground::Aimed { radius } => Zone::Disc { at: play.aimed, radius },
+            Ground::Shock { inner, outer } => Zone::Ring { at: play.aimed, inner, outer },
+            Ground::Prey { radius } => Zone::Disc { at: play.prey, radius },
+            Ground::Under { radius } => Zone::Disc { at: super::middle(self.boss_box()), radius },
             Ground::Lane { half, beside, across } => {
                 let ((x, y), angle) = self.points();
                 let (x, y) = (x - beside * angle.sin(), y + beside * angle.cos());
@@ -209,17 +283,65 @@ impl Arena {
         if self.is_in_the_lair(at.0 + 10.0 * px, at.1 + 10.0 * py) { (px, py) } else { (0.0, 0.0) }
     }
 
+    /// One step at most in that direction, along the axis it is the farther behind
+    /// on.
+    fn step_toward(&mut self, (dx, dy): (f32, f32), speed: f32, events: &mut Events) {
+        let along = if ((self.tick % 1024) as f32 * 0.618_034).fract() * (dx.abs() + dy.abs()) < dx.abs() {
+            (dx.signum() as i64, 0)
+        } else {
+            (0, dy.signum() as i64)
+        };
+        if self.move_boss(along, speed, false, events) == super::Moved::Blocked {
+            // Along the wall, then.
+            let other = if along.0 == 0 { (dx.signum() as i64, 0) } else { (0, dy.signum() as i64) };
+            self.move_boss(other, speed, false, events);
+        }
+    }
+
+    /// The nearest place to a point where it could come down, its middle there.
+    fn landing_near(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        let ((x0, y0, x1, y1), room) = (self.boss_box(), self.lair.as_ref().expect("a boss has a lair").room);
+        let (w, h) = ((x1 - x0) as f32 / 2.0 + 2.0, (y1 - y0) as f32 / 2.0 + 2.0);
+        (x.clamp(room.0 as f32 + w, room.2 as f32 - w), y.clamp(room.1 as f32 + h, room.3 as f32 - h))
+    }
+
+    /// How much of the ground round it a wave of this color stirs: out of a few
+    /// dozen places.
+    pub(crate) fn feels(&self, wavelength: std::ops::RangeInclusive<f32>) -> usize {
+        const STRONG: f32 = 0.1;
+        let (x0, y0, x1, y1) = self.boss_box();
+        let (xs, ys) =
+            (x0.saturating_sub(8)..(x1 + 8).min(self.width), y0.saturating_sub(8)..(y1 + 8).min(self.height));
+        let cells = ys.step_by(12).flat_map(|y| xs.clone().step_by(12).map(move |x| (x, y)));
+        let stirred = |&(x, y): &(usize, usize)| {
+            self.value(x, y).abs() > STRONG && self.local_wavelength(x, y).is_some_and(|w| wavelength.contains(&w))
+        };
+        cells.filter(stirred).count()
+    }
+
     /// Turns one step toward the player, or where they will be.
     fn turn_toward(&mut self, ahead: u64, beside: f32, events: &mut Events) {
+        self.turn_by(1, ahead, beside, false, events);
+    }
+
+    /// The same, so many steps at a time; or its back to them.
+    fn turn_by(&mut self, steps: u32, ahead: u64, beside: f32, back: bool, events: &mut Events) {
         let (pivot, angle) = self.points();
         let (x, y) = self.player_in(ahead);
         let (dx, dy) = (x - pivot.0, y - pivot.1);
         let aims = dy.atan2(dx) - (beside / dx.hypot(dy).max(beside.abs() + 1.0)).asin();
+        let aims = if back { aims + PI } else { aims };
         let off = (aims - angle + PI).rem_euclid(TAU) - PI;
         let Memory::Turned(pose) = self.boss.as_ref().expect("a boss").memory else { return };
-        if off.abs() > TAU / POSES as f32 {
-            let next = if off > 0.0 { pose + 1 } else { pose + POSES - 1 } % POSES;
+        let steps = steps.min((off.abs() * POSES as f32 / TAU) as u32);
+        if steps > 0 {
+            let next = if off > 0.0 { pose + steps } else { pose + POSES - steps } % POSES;
             self.turn_round(pivot, next, |_| true, off > 0.0, None, events);
         }
     }
+}
+
+/// So many ticks at a pace of 1, at this one.
+fn sooner(ticks: u64, pace: f32) -> u64 {
+    (ticks as f32 / pace).ceil() as u64
 }

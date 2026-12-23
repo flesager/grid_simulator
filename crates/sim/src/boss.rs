@@ -158,6 +158,11 @@ impl BossKind {
         }
     }
 
+    /// Whether it runs away once beaten, instead of breaking.
+    pub fn flees(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.flees)
+    }
+
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
         !matches!(
@@ -299,6 +304,8 @@ pub enum Warning {
     Outermost,
     /// Its limbs, or its armor once they are broken.
     Limbs,
+    /// All of it.
+    Everything,
 }
 
 /// A boss on the map.
@@ -319,6 +326,8 @@ pub struct Boss {
     pub(crate) memory: Memory,
     /// How many bombs went off on it in this fight.
     pub(crate) bombed: usize,
+    /// The tick it is out of sight at, once it ran away.
+    pub(crate) gone_at: u64,
 }
 
 impl Boss {
@@ -339,7 +348,7 @@ impl Boss {
     pub fn warning_part(&self) -> Option<Warning> {
         match self.mood {
             Mood::Fighting(Act::Kit(play)) => match self.kind {
-                BossKind::Kit(recipe) if recipe.step(play).is_some_and(|s| s.warns) => Some(Warning::Limbs),
+                BossKind::Kit(recipe) if recipe.step(play).is_some_and(|s| s.warns) => Some(Warning::Everything),
                 _ => None,
             },
             Mood::Fighting(Act::Carcinos(carcinos::Act::Warning { part, .. })) => Some(Warning::Part(part)),
@@ -396,6 +405,12 @@ impl Boss {
     pub fn waking(&self, tick: u64) -> Option<f32> {
         let Mood::Waking { from, until } = self.mood else { return None };
         Some((tick.saturating_sub(from) as f32 / (until - from) as f32).min(1.0))
+    }
+
+    /// Whether it fears nothing for now, at `tick`: Nian, once it is used to red.
+    pub fn is_used_to_it(&self, tick: u64) -> bool {
+        matches!((self.kind, self.mood), (BossKind::Kit(r), Mood::Fighting(Act::Kit(play)))
+            if r.name == "NIAN" && (tick as i32) < play.notes[2])
     }
 
     /// Whether nobody met it yet, or came back.

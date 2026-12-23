@@ -574,7 +574,12 @@ The steps:
    - Shared blocks, so far: zones of any shape for strikes on the ground
      (`arena/strikes.rs`); the kit, a boss told as data, a list of steps
      (`boss/kit.rs`), whose first bosses are the Cracked Bell (level 1) and the Weathercock
-     (level 3), about 60 lines each; the trial, simple players
+     (level 3), about 60 lines each, then the Claw Machine (level 11), which
+     leaves the ground, a shadow, and lands (`Do::TakeOff`, `Move::Stalk`, `Do::Land`), and Nian (level 13), which prowls,
+     leaps where it aimed and fears red (`Move::Prowl`, `Move::Leap`, `feels`, the first rule
+     of its own), and flees at the end instead of breaking (user's decision);
+     both cannons held do little to the blue and the red parts of these bosses
+     (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it
      can be beaten, in a few minutes (`BOSS_LEVEL=20 cargo test --release trial -- --ignored
      --nocapture`). `BOSS_LEVEL` also limits `every_boss` to one.
