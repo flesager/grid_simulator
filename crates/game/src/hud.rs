@@ -84,9 +84,8 @@ pub struct StructureLook<'a> {
     /// Fill color (see `colors::structure_color`); the outline is
     /// `STRUCTURE_OUTLINE`.
     pub fill: [u8; 4],
-    /// For a breakable structure, its strength bar (left, top, width,
-    /// height) and the share of it still filled.
-    pub bar: Option<((f32, f32, f32, f32), f32)>,
+    /// For a breakable structure, its strength bar.
+    pub bar: Option<StrengthBar>,
     /// For a part of a boss, its dark details, their box starting there, in
     /// `BARREL`.
     pub marks: Option<(&'a Footprint, (f32, f32))>,
@@ -145,7 +144,14 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     let bar = (s.is_breakable() && !s.is_aloft() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
-        ((origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
+        // White would be lost on the white of a boss: in the color of its part.
+        let color = if s.is_of_a_boss() { crate::colors::structure_color(s) } else { STRENGTH_BAR };
+        StrengthBar {
+            at: (origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT),
+            filled: 1.0 - s.damage(),
+            color,
+            edged: false,
+        }
     });
     let (w, h) = s.shape().size();
     let center = (origin.0 + w as f32 / 2.0, origin.1 + h as f32 / 2.0);
@@ -171,7 +177,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         _ if s.is_aloft() => SHADOW,
         _ if blinks => WARNING,
         // Out of reach behind its armor: dull until it opens.
-        [r, g, b, a] if is_shut_in(arena, s) => [r / 5 * 2, g / 5 * 2, b / 5 * 2, a],
+        color if is_shut_in(arena, s) => dull(color),
         // Red all over: red does nothing to it any more.
         [r, g, b, a] if is_used_to_it(arena, s) => [r, g / 2, b / 2, a],
         // About to harden: paler.
@@ -371,6 +377,65 @@ fn lamp_halos(arena: &Arena) -> Vec<Part> {
             .map(|(radius, light)| Part { shape: Shape::Disc(s.center(), radius + breath), color: [r, g, b, light] })
     })
     .collect()
+}
+
+/// The strength bar of a structure: where (left, top, width, height), the share of it
+/// still filled, and its color.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StrengthBar {
+    pub at: (f32, f32, f32, f32),
+    pub filled: f32,
+    pub color: [u8; 4],
+    /// Whether waves can hurt it now, for the bar of a boss: edged then, not told by
+    /// its color alone.
+    pub edged: bool,
+}
+
+/// Where the bar of a boss goes, as shares of the view: left, top, width and height;
+/// and between two parts of it.
+pub const BOSS_BAR: (f32, f32, f32, f32) = (0.27, 0.955, 0.46, 0.014);
+const BOSS_BAR_GAP: f32 = 0.002;
+
+/// The strength of a boss that fights, in `BOSS_BAR`: a bar for each part to break,
+/// longer for a stronger one, dull while no wave can hurt it, off the ground included.
+/// Where they are is in shares of the view.
+pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
+    // Up to so many times the weakest only, for all of them to be seen: a longer bar is
+    // a stronger part, not in proportion. And so much of the whole for the core: the end
+    // of a fight is long, however weak it is.
+    const MOST: f32 = 3.0;
+    const CORE: f32 = 0.25;
+    let boss = arena.boss().filter(|b| b.is_awake() && arena.in_the_lair())?;
+    let of = |role: Role| -> Vec<&Structure> {
+        let mut parts: Vec<&Structure> = boss.parts(role).map(|i| &arena.structures()[i]).collect();
+        // Those of one color side by side.
+        parts.sort_by(|a, b| a.color().unwrap_or(0.0).total_cmp(&b.color().unwrap_or(0.0)));
+        parts
+    };
+    let (limbs, cores) = (of(Role::Limb), of(Role::Core));
+    let strength = |s: &Structure| s.strength().unwrap_or(1.0);
+    let weakest = limbs.iter().chain(&cores).map(|s| strength(s)).fold(f32::MAX, f32::min);
+    let long = |s: &Structure| (strength(s) / weakest).min(MOST);
+    let sum = |parts: &[&Structure]| parts.iter().map(|s| long(s)).sum::<f32>();
+    let (for_limbs, for_cores) = (sum(&limbs), sum(&cores));
+    let core = if limbs.is_empty() { 1.0 } else { (for_cores / (for_limbs + for_cores)).max(CORE) };
+    let shares = limbs.iter().map(|s| (*s, (1.0 - core) * long(s) / for_limbs));
+    let shares = shares.chain(cores.iter().map(|s| (*s, core * long(s) / for_cores)));
+    let (mut from, top, width, height) = BOSS_BAR;
+    let bar = |(s, share): (&Structure, f32)| {
+        let at = (from, top, share * width - BOSS_BAR_GAP, height);
+        from += share * width;
+        let color = crate::colors::structure_color(s);
+        let open = !is_shut_in(arena, s) && !s.is_aloft() && !s.is_broken();
+        let filled = if s.is_broken() { 0.0 } else { 1.0 - s.damage() };
+        StrengthBar { at, filled, color: if open { color } else { dull(color) }, edged: open }
+    };
+    Some(shares.map(bar).collect())
+}
+
+/// The color of what no wave can hurt for now.
+fn dull([r, g, b, a]: [u8; 4]) -> [u8; 4] {
+    [r / 5 * 2, g / 5 * 2, b / 5 * 2, a]
 }
 
 /// Streaks running with the winds of a boss's room, each in its lane.
@@ -781,5 +846,30 @@ mod tests {
     fn an_arrow_is_long_and_narrow() {
         let a = Arrow { tip: (10.0, 10.0), dir: (1.0, 0.0) };
         assert_eq!(a.corners(), [(10.0, 10.0), (1.0, 12.25), (1.0, 7.75)]);
+    }
+
+    #[test]
+    fn the_bar_of_a_boss_has_one_for_each_part_that_empties_with_it() {
+        let mut a = sim::adventure::Adventure::new(1, 2);
+        a.skip_introduction();
+        assert!(boss_bar(a.arena()).is_none(), "asleep");
+        assert!(a.go_to_boss());
+        a.step(sim::arena::Input::default());
+        let bars = boss_bar(a.arena()).expect("it fights");
+        // Two claws and a back.
+        assert_eq!(bars.len(), 3);
+        let (left, _, width, _) = BOSS_BAR;
+        assert_eq!(bars[0].at.0, left);
+        let ends = |b: &StrengthBar| b.at.0 + b.at.2 + BOSS_BAR_GAP;
+        assert!(bars.windows(2).all(|b| (ends(&b[0]) - b[1].at.0).abs() < 1e-4));
+        assert!((ends(&bars[2]) - left - width).abs() < 1e-4);
+        assert!(bars.iter().all(|b| b.filled == 1.0));
+        a.step(sim::arena::Input { bomb: true, ..Default::default() });
+        (0..400).for_each(|_| {
+            a.step(sim::arena::Input::default());
+            a.add_hull(1);
+        });
+        let filled: f32 = boss_bar(a.arena()).expect("it still fights").iter().map(|b| b.filled).sum();
+        assert!(filled < 3.0, "a bomb takes some of it: {filled}");
     }
 }

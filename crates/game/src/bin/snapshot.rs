@@ -308,6 +308,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             }
         }
     }
+    let mut bars = Vec::new();
     for st in arena.structures() {
         let Some(look) = hud::structure_look(arena, st) else { continue };
         let (ox, oy) = look.origin;
@@ -361,14 +362,15 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
                 canvas.put(px(cx + radius * angle.cos()), py(cy + radius * angle.sin()), hud::SHIELD);
             }
         }
-        if let Some((bar, filled)) = look.bar {
-            let ((x, y, w, h), edge) = (bar, hud::STRENGTH_BAR_EDGE);
-            let around = (x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge);
-            fill_rect(&mut canvas, around, &|_, _, _, _| hud::STRENGTH_BAR_BACK);
-            fill_rect(&mut canvas, bar, &|x, _, w, _| {
-                if (x as f32) < w as f32 * filled { hud::STRENGTH_BAR } else { hud::STRENGTH_BAR_BACK }
-            });
-        }
+        bars.extend(look.bar);
+    }
+    for hud::StrengthBar { at: bar, filled, color, .. } in bars {
+        let ((x, y, w, h), edge) = (bar, hud::STRENGTH_BAR_EDGE);
+        let around = (x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge);
+        fill_rect(&mut canvas, around, &|_, _, _, _| hud::STRENGTH_BAR_BACK);
+        fill_rect(&mut canvas, bar, &|x, _, w, _| {
+            if (x as f32) < w as f32 * filled { color } else { hud::STRENGTH_BAR_BACK }
+        });
     }
     for p in arena.projectiles() {
         let center = ((p.at.0 - origin.0 as f32) * s as f32, (p.at.1 - origin.1 as f32) * s as f32);
@@ -417,6 +419,16 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
                 }
             }
         }
+    }
+    // The boss's bar, without its name.
+    for hud::StrengthBar { at: (x, y, w, h), filled, color, edged } in hud::boss_bar(arena).into_iter().flatten() {
+        let (wide, high) = (size.0 as f32, size.1 as f32);
+        let (x, y, w, h) = (left + x * wide, top + y * high, w * wide, h * high);
+        if edged {
+            fill_rect(&mut canvas, (x - 0.5, y - 0.5, w + 1.0, h + 1.0), &|_, _, _, _| hud::STRENGTH_BAR);
+        }
+        fill_rect(&mut canvas, (x, y, w, h), &|_, _, _, _| hud::STRENGTH_BAR_BACK);
+        fill_rect(&mut canvas, (x, y, w * filled, h), &|_, _, _, _| color);
     }
     canvas
 }

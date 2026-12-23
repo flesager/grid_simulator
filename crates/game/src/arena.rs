@@ -446,6 +446,7 @@ impl ArenaView {
 
         self.draw_wave_banner(layout);
         self.draw_overlay(layout);
+        self.draw_boss_bar(layout);
         self.draw_introduction(layout);
     }
 
@@ -613,6 +614,7 @@ impl ArenaView {
             left + layout.view.0 + 1 + more,
             top + layout.view.1 + 1 + more,
         );
+        let mut bars = Vec::new();
         for s in self.arena().structures() {
             let (x0, y0, x1, y1) = s.bounds();
             if x1 <= seen.0 || y1 <= seen.1 || x0 >= seen.2 || y0 >= seen.3 {
@@ -653,12 +655,35 @@ impl ArenaView {
                 let center = layout.grid_to_screen(center);
                 draw_circle_lines(center.x, center.y, radius * layout.cell, 3.0, rgba(hud::SHIELD, 0.9));
             }
-            if let Some((bar, filled)) = look.bar {
-                let (x, y, w, h) = rect(bar);
-                let edge = hud::STRENGTH_BAR_EDGE * layout.cell;
-                draw_rectangle(x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 1.0));
-                draw_rectangle(x, y, w * filled, h, rgba(hud::STRENGTH_BAR, 1.0));
+            bars.extend(look.bar);
+        }
+        // Over all of them: a part of a boss that turns would hide another's.
+        for hud::StrengthBar { at: bar, filled, color, .. } in bars {
+            let (x, y, w, h) = rect(bar);
+            let edge = hud::STRENGTH_BAR_EDGE * layout.cell;
+            draw_rectangle(x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 1.0));
+            draw_rectangle(x, y, w * filled, h, rgba(color, 1.0));
+        }
+    }
+
+    /// The boss's strength, at the bottom of the view while it fights (see
+    /// `hud::boss_bar`), under its name.
+    fn draw_boss_bar(&self, layout: &Layout) {
+        let Some(bars) = hud::boss_bar(self.arena()) else { return };
+        let Some(boss) = self.arena().boss() else { return };
+        let (v, k) = (layout.view_rect(), layout.overlay_scale());
+        let place = |(x, y, w, h): (f32, f32, f32, f32)| (v.x + x * v.w, v.y + y * v.h, w * v.w, h * v.h);
+        let (left, top, w, h) = place(hud::BOSS_BAR);
+        shadowed_centered(boss.kind().name(), v.center().x, top - 8.0 * k, 18.0 * k, LIGHTGRAY);
+        let edge = 2.0 * k;
+        draw_rectangle(left - edge, top - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 0.85));
+        for hud::StrengthBar { at, filled, color, edged } in bars {
+            let (x, y, w, h) = place(at);
+            if edged {
+                draw_rectangle(x - k, y - k, w + 2.0 * k, h + 2.0 * k, rgba(hud::STRENGTH_BAR, 1.0));
+                draw_rectangle(x, y, w, h, rgba(hud::STRENGTH_BAR_BACK, 1.0));
             }
+            draw_rectangle(x, y, w * filled, h, rgba(color, 1.0));
         }
     }
 

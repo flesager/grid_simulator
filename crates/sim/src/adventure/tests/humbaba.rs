@@ -16,7 +16,7 @@ fn the_radiances_of_humbaba_light_up_a_pair_at_a_time() {
     let mut a = before_humbaba(1);
     let lit = |a: &Adventure| -> Vec<usize> {
         let boss = a.arena.boss().unwrap();
-        boss.parts(Role::Limb).chain(boss.parts(Role::Core)).filter(|&i| !a.arena.is_sheltered(i)).collect()
+        boss.to_break().filter(|&i| !a.arena.is_sheltered(i)).collect()
     };
     for pair in humbaba::PAIRS {
         assert_eq!(lit(&a), pair.iter().flat_map(|n| named(&a, n)).collect::<Vec<_>>(), "{pair:?}");

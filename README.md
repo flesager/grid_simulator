@@ -92,7 +92,8 @@ level, and takes its place once past it.
 Levels 1 to 4, 7, 11, 13 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
-three seconds, when nothing hurts it nor you. They are:
+three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
+each part you have to break, in its color: edged in white while waves can hurt it, dark otherwise. They are:
 
 - **The Cracked Bell** (level 1): it swings from one end of its room to the other,
   and tolls at each, a ring of blue bodies all around, one of them for you. One

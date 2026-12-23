@@ -129,7 +129,7 @@ impl Arena {
     /// it lost enough.
     fn next_step(&self, recipe: &'static Recipe, play: Play, tick: u64) -> Play {
         let boss = self.boss.as_ref().expect("a boss");
-        let colored = boss.parts(Role::Limb).chain(boss.parts(Role::Core));
+        let colored = boss.to_break();
         let standing = colored.filter(|&i| !self.structures[i].is_broken()).count();
         let stage = recipe.stages.iter().position(|s| standing >= s.standing).unwrap_or(recipe.stages.len() - 1);
         // Not in the air: it comes down first.

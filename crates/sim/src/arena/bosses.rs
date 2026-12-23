@@ -296,13 +296,11 @@ impl Arena {
             BossKind::Eagle | BossKind::GreatEar | BossKind::Bakunawa => {
                 self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i)
             }
-            BossKind::Kit(_) => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_open_now(i),
+            BossKind::Kit(_) => b.to_break().any(|c| c == i) && !self.is_open_now(i),
             BossKind::Ammout => self.too_hurt() == Some(i),
             // All that is not lit; not his trunks, which are the player's.
-            BossKind::Humbaba => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_lit(i),
-            BossKind::Ullikummi => {
-                b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_burning(i)
-            }
+            BossKind::Humbaba => b.to_break().any(|c| c == i) && !self.is_lit(i),
+            BossKind::Ullikummi => b.to_break().any(|c| c == i) && !self.is_burning(i),
             // Its stones at rest.
             BossKind::Sampo => {
                 b.parts(Role::Core).any(|c| c == i) && !self.grinding().is_some_and(|s| b.named(s).any(|n| n == i))

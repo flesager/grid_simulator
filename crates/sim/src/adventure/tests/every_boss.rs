@@ -51,8 +51,7 @@ fn loses_in_order(level: u32) {
     let mut stages = vec![(2, 1, 1)];
     for _ in 0..180 * 120 {
         let boss = a.arena.boss().unwrap();
-        let target =
-            boss.parts(Role::Limb).chain(boss.parts(Role::Core)).find(|&i| !a.arena.structures()[i].is_broken());
+        let target = boss.to_break().find(|&i| !a.arena.structures()[i].is_broken());
         let Some(i) = target else { break };
         let color = a.arena.structures()[i].color().unwrap();
         if a.arena.boss().unwrap().kind() == BossKind::Ammout {
@@ -383,7 +382,7 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         }
         let boss = a.arena.boss().unwrap();
         let hurt = |i: usize| a.arena.structures()[i].damage();
-        let parts: Vec<f32> = boss.parts(Role::Limb).chain(boss.parts(Role::Core)).map(hurt).collect();
+        let parts: Vec<f32> = boss.to_break().map(hurt).collect();
         let most = parts.iter().copied().fold(0.0, f32::max);
         assert!((0.25..0.45).contains(&most), "level {level}: {parts:?}");
         assert_eq!(a.arena.bombs(), before - 1);

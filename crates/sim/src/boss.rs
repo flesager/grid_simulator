@@ -445,6 +445,11 @@ impl Boss {
         self.parts.iter().filter(move |p| p.role == role).map(|p| p.number)
     }
 
+    /// What has to be broken to beat it: its limbs, then its core.
+    pub fn to_break(&self) -> impl Iterator<Item = usize> + '_ {
+        self.parts(Role::Limb).chain(self.parts(Role::Core))
+    }
+
     /// Its parts of this name, by number among the structures.
     pub(crate) fn named(&self, name: &'static str) -> impl Iterator<Item = usize> + '_ {
         self.parts.iter().filter(move |p| p.name == name).map(|p| p.number)
