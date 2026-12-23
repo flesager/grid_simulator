@@ -5,12 +5,11 @@
 
 use crate::arena::projectiles::Projectile;
 use crate::arena::{Arena, Events};
-use crate::boss::bakunawa::{Act, FULL_MOON, HEAD, LAST_MOON, MOONS, POSES, THROAT, turned_by};
+use crate::boss::bakunawa::{Act, FULL_MOON, HEAD, LAST_MOON, MOONS, POSES, THROAT};
 use crate::boss::{Memory, Role};
-use crate::structure::Structure;
 use crate::tuning::{
-    BAKUNAWA_BITES, BAKUNAWA_HURRY, BAKUNAWA_LANES, BAKUNAWA_REACH, BAKUNAWA_RESTS, BAKUNAWA_STEPS, BAKUNAWA_WAITS,
-    BAKUNAWA_WARNING, CRESCENT_RADIUS, CRESCENT_SPEED, PLANTED_LEANS, SHOT_LEVELS,
+    BAKUNAWA_HURRY, BAKUNAWA_LANES, BAKUNAWA_REACH, BAKUNAWA_RESTS, BAKUNAWA_STEPS, BAKUNAWA_WAITS, BAKUNAWA_WARNING,
+    CRESCENT_RADIUS, CRESCENT_SPEED, PLANTED_LEANS, SHOT_LEVELS,
 };
 
 /// How far from the moon the inside of its ring is, in cells.
@@ -51,45 +50,12 @@ impl Arena {
         self.structures[boss.named(LAST_MOON).next().expect("the last moon")].center()
     }
 
-    /// One step more round the moon. The player in its way is swept along; its
-    /// head bites.
+    /// One step more round the moon; its head bites.
     fn turn_on(&mut self, events: &mut Events) {
-        let (Some(boss), Some(lair)) = (self.boss.as_ref(), self.lair.as_ref()) else { return };
-        let Memory::Turned(pose) = boss.memory else { return };
-        let pose = (pose + 1) % POSES;
+        let Memory::Turned(pose) = self.boss.as_ref().expect("a boss").memory else { return };
         // All that turns: not the moon, nor what is not there yet.
         let turns = |name: &str| name != LAST_MOON && !FULL_MOON.contains(&name);
-        let (numbers, drawn): (Vec<usize>, Vec<Structure>) = (boss.parts.iter().zip(&lair.structures))
-            .filter(|(p, _)| turns(p.name) && !self.structures[p.number].is_broken())
-            .map(|(p, s)| (p.number, s.clone()))
-            .unzip();
-        let (mx, my) = self.moon();
-        let parts: Vec<(usize, Structure)> = numbers.into_iter().zip(turned_by(&drawn, (mx, my), pose)).collect();
-        // Rock in its way, never seen: it waits.
-        if !self.is_clear(&parts) {
-            return;
-        }
-        // The way the ring goes where the player is, and out of it.
-        let (dx, dy) = (self.player.x - mx, self.player.y - my);
-        let far = dx.hypot(dy).max(1.0);
-        let (out, along) = ((dx / far, dy / far), (-dy / far, dx / far));
-        let head: Vec<usize> = boss.named(HEAD).chain(boss.named(THROAT)).collect();
-        let near = self.box_around_player(BAKUNAWA_BITES);
-        if parts.iter().any(|(i, s)| head.contains(i) && s.covers_any(near)) {
-            self.hit_player((out.0 * 0.6 + along.0 * 0.8, out.1 * 0.6 + along.1 * 0.8), events);
-        }
-        // Along with it, or aside, a little more each time.
-        let pushes = [2.0f32, 3.0, 4.0, 6.0].into_iter().flat_map(|by| {
-            [(1.0f32, 0.0f32), (0.7, 0.7), (0.0, 1.0), (-0.7, 0.7)]
-                .map(|(a, o)| (by * (a * along.0 + o * out.0), by * (a * along.1 + o * out.1)))
-        });
-        let moved = pushes.into_iter().any(|push| self.place_parts(parts.clone(), Some(push)));
-        if moved {
-            self.boss.as_mut().expect("a boss").memory = Memory::Turned(pose);
-        } else {
-            // Held against the rock by its body: thrown back over it.
-            self.hit_player((-along.0, -along.1), events);
-        }
+        self.turn_round(self.moon(), (pose + 1) % POSES, turns, true, Some(&[HEAD, THROAT]), events);
     }
 
     /// Someone who slipped inside its ring is swallowed, and spat out on the

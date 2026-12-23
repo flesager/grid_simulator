@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use sim::adventure::LEVELS;
-use sim::tuning::BOMBS_AT_START;
+use sim::tuning::{BOMBS_AT_START, BOMBS_MOST};
 
 use crate::colors::Palette;
 use crate::keys::Keys;
@@ -39,9 +39,6 @@ pub struct Settings {
     pub reached_level: u32,
     pub adventure_bombs: u32,
 }
-
-/// The most bombs a settings file can give.
-const MOST_BOMBS: u32 = 30;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -90,7 +87,7 @@ impl Settings {
                 ("palette", _) => s.palette = Palette::Classic,
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
                 ("music_muted", v) => s.music_muted = v == "true",
-                ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(MOST_BOMBS),
+                ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(BOMBS_MOST),
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
                 (key, value) => s.keys.read_line(key, value),
             }

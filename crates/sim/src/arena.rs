@@ -45,7 +45,7 @@ mod strikes;
 
 pub use bomb::{Bolt, Bomb};
 pub use projectiles::Projectile;
-pub use strikes::Strike;
+pub use strikes::{Strike, Zone};
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
 use crate::{Burst, MIN_PERIOD, SPEED, WaveField};
@@ -96,6 +96,8 @@ pub struct Events {
     pub shot_down: Vec<Projectile>,
     /// The boss woke this tick: the player came into its room.
     pub boss_woke: bool,
+    /// The player entered the room of a boss for the first time: it wakes up.
+    pub boss_met: bool,
     /// The boss was beaten this tick.
     pub boss_beaten: bool,
     /// A bomb was dropped this tick; the one under way began to discharge.
@@ -262,6 +264,8 @@ pub struct Arena {
     projectiles: Vec<Projectile>,
     /// The places it strikes.
     strikes: Vec<Strike>,
+    /// Whether the player already met the boss: it wakes up only once.
+    knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
     safe_until: u64,
     /// The bombs left, and the one under way.
@@ -310,6 +314,7 @@ impl Arena {
             lair: None,
             projectiles: Vec::new(),
             strikes: Vec::new(),
+            knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,
             bomb: None,
@@ -563,7 +568,8 @@ impl Arena {
         }
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
-        let safe_boss = !self.in_the_lair();
+        // Nor before it is up.
+        let safe_boss = !self.in_the_lair() || self.boss.as_ref().is_some_and(|b| !b.is_awake());
         let sheltered: Vec<bool> = (0..self.structures.len())
             .map(|i| self.structures[i].is_of_a_boss() && (safe_boss || self.is_sheltered(i)))
             .collect();

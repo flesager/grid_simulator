@@ -1,21 +1,99 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Strikes on the ground: a place shows for a while, then whoever is there is
+//! Strikes on the ground: a zone shows for a while, then whoever is in it is
 //! hit. Walls do not stop them.
 
 use super::{Arena, Events, UNIT_RADIUS};
-use crate::tuning::{STRIKE_LINGERS, STRIKE_RADIUS};
+use crate::tuning::STRIKE_LINGERS;
 
-/// A place about to be struck.
+/// The ground a strike takes, in map cells.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Zone {
+    Disc {
+        at: (f32, f32),
+        radius: f32,
+    },
+    /// From one end to the other, that far on each side; its ends are square.
+    Lane {
+        from: (f32, f32),
+        to: (f32, f32),
+        half: f32,
+    },
+    /// Between two circles: who stands in the middle is safe.
+    Ring {
+        at: (f32, f32),
+        inner: f32,
+        outer: f32,
+    },
+}
+
+impl Zone {
+    /// Its middle.
+    pub fn center(&self) -> (f32, f32) {
+        match *self {
+            Zone::Disc { at, .. } | Zone::Ring { at, .. } => at,
+            Zone::Lane { from, to, .. } => ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0),
+        }
+    }
+
+    /// How deep a point is in it, in cells: below 0, out of it, by that far or
+    /// more.
+    pub fn depth(&self, (x, y): (f32, f32)) -> f32 {
+        match *self {
+            Zone::Disc { at, radius } => radius - (x - at.0).hypot(y - at.1),
+            Zone::Ring { at, inner, outer } => {
+                let far = (x - at.0).hypot(y - at.1);
+                (outer - far).min(far - inner)
+            }
+            Zone::Lane { from, to, half } => {
+                let ((ux, uy), long) = way(from, to);
+                let (dx, dy) = (x - from.0, y - from.1);
+                let (along, across) = (dx * ux + dy * uy, dx * -uy + dy * ux);
+                along.min(long - along).min(half - across.abs())
+            }
+        }
+    }
+
+    /// The shortest way out of it from a point.
+    pub(crate) fn way_out(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        match *self {
+            Zone::Disc { at, .. } => way(at, (x, y)).0,
+            Zone::Ring { at, inner, outer } => {
+                let ((ux, uy), far) = way(at, (x, y));
+                if far - inner < outer - far { (-ux, -uy) } else { (ux, uy) }
+            }
+            Zone::Lane { from, to, .. } => {
+                let ((ux, uy), _) = way(from, to);
+                let across = (x - from.0) * -uy + (y - from.1) * ux;
+                if across < 0.0 { (uy, -ux) } else { (-uy, ux) }
+            }
+        }
+    }
+}
+
+/// The way from a point to another, one cell long, and how far it is; downward if
+/// they are the same.
+fn way(from: (f32, f32), to: (f32, f32)) -> ((f32, f32), f32) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let far = dx.hypot(dy);
+    if far > 1.0 { ((dx / far, dy / far), far) } else { ((0.0, 1.0), far) }
+}
+
+/// A zone about to be struck.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strike {
-    /// Its middle, in map cells.
-    pub at: (f32, f32),
+    pub zone: Zone,
     /// The ticks it was called and lands at.
     called: u64,
     lands: u64,
 }
 
 impl Strike {
+    /// How long the player has seen it coming, in ticks.
+    #[cfg(test)]
+    pub(crate) fn seen_for(&self, tick: u64) -> u64 {
+        tick - self.called
+    }
+
     /// How near it is to landing at `tick`, from 0 to 1; above 1, it has, and
     /// fades until 2.
     pub fn progress(&self, tick: u64) -> f32 {
@@ -28,28 +106,51 @@ impl Strike {
 }
 
 impl Arena {
-    /// The places struck, or about to be.
+    /// The zones struck, or about to be.
     pub fn strikes(&self) -> &[Strike] {
         &self.strikes
     }
 
-    /// Calls a strike there, in so many ticks.
-    pub(super) fn call_strike(&mut self, at: (f32, f32), after: u64) {
+    /// Calls a strike on this zone, in so many ticks.
+    pub(super) fn call_strike(&mut self, zone: Zone, after: u64) {
         let called = self.tick;
-        self.strikes.push(Strike { at, called, lands: called + after });
+        self.strikes.push(Strike { zone, called, lands: called + after });
     }
 
     pub(super) fn run_strikes(&mut self, events: &mut Events) {
         let tick = self.tick;
         for k in 0..self.strikes.len() {
-            let Strike { at: (x, y), lands, .. } = self.strikes[k];
-            let (dx, dy) = (self.player.x - x, self.player.y - y);
-            let far = dx.hypot(dy);
-            if tick == lands && far < STRIKE_RADIUS + UNIT_RADIUS {
-                let way = if far > 1.0 { (dx / far, dy / far) } else { (0.0, 1.0) };
-                self.hit_player(way, events);
+            let Strike { zone, lands, .. } = self.strikes[k];
+            let at = (self.player.x, self.player.y);
+            if tick == lands && zone.depth(at) > -UNIT_RADIUS {
+                self.hit_player(zone.way_out(at), events);
             }
         }
         self.strikes.retain(|s| tick < s.lands + STRIKE_LINGERS);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_zone_takes_its_ground_and_throws_out_of_it() {
+        let disc = Zone::Disc { at: (50.0, 50.0), radius: 20.0 };
+        let lane = Zone::Lane { from: (10.0, 50.0), to: (90.0, 50.0), half: 8.0 };
+        let ring = Zone::Ring { at: (50.0, 50.0), inner: 20.0, outer: 40.0 };
+        for (zone, inside, outside) in [
+            (disc, [(50.0, 50.0), (50.0, 69.0)], [(50.0, 71.0), (71.0, 50.0)]),
+            (lane, [(11.0, 50.0), (60.0, 57.0)], [(9.0, 50.0), (60.0, 59.0)]),
+            (ring, [(50.0, 71.0), (11.0, 50.0)], [(50.0, 50.0), (9.0, 50.0)]),
+        ] {
+            assert!(inside.iter().all(|&p| zone.depth(p) > 0.0), "{zone:?}");
+            assert!(outside.iter().all(|&p| zone.depth(p) < 0.0), "{zone:?}");
+            for (x, y) in inside {
+                let (dx, dy) = zone.way_out((x, y));
+                assert!((dx.hypot(dy) - 1.0).abs() < 1e-3);
+                assert!(zone.depth((x + dx, y + dy)) < zone.depth((x, y)) + 1e-3, "{zone:?} at {x}, {y}");
+            }
+        }
     }
 }

@@ -4,15 +4,16 @@
 //! How each one fights is in a file of its own.
 
 use super::projectiles::around;
-use super::{Arena, Events, UNIT_RADIUS};
+use super::{Arena, Events, UNIT_RADIUS, Zone};
+use crate::boss::bakunawa::turned_by;
 use crate::boss::ullikummi::{COLUMN, Column};
 use crate::boss::{Act, Boss, BossKind, Cut, Memory, Mood, Part, Role};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
     BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
-    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, FALLS_AFTER, PLANTED_LEANS, SAFE_AFTER_HIT, STRIKE_RADIUS, THROWN_SPEED,
-    ULLIKUMMI_COOLING,
+    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, PLANTED_LEANS, SAFE_AFTER_HIT, STRIKE_RADIUS,
+    THROWN_SPEED, TURNING_BITES, ULLIKUMMI_COOLING,
 };
 
 mod ammout;
@@ -23,6 +24,7 @@ mod eagle;
 mod ghost_net;
 mod great_ear;
 mod humbaba;
+mod kit;
 mod sampo;
 mod ullikummi;
 
@@ -111,6 +113,7 @@ impl Arena {
             flanked: 0,
             turns_from: 0,
             memory: kind.first_memory(),
+            bombed: 0,
         };
         structures.iter().for_each(|s| self.add_structure(s.clone()));
         let sides = [Side::Top, Side::Bottom, Side::Left, Side::Right].into_iter().filter(|_| kind.turns());
@@ -132,6 +135,11 @@ impl Arena {
             self.add_structure(structure);
         }
         fits
+    }
+
+    /// The boss does not take its time to wake up, as if the player had met it.
+    pub(crate) fn know_the_boss(&mut self) {
+        self.knows_the_boss = true;
     }
 
     /// Whether the player is in the boss's room, the niches of its walls
@@ -190,17 +198,29 @@ impl Arena {
             self.strikes.clear();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
-            self.bombs += BOMBS_PER_BOSS;
-            events.bomb_won = true;
+            self.win_bombs(BOMBS_PER_BOSS, events);
         }
     }
 
     /// The boss acts for one tick.
     pub(super) fn run_boss(&mut self, tick: u64, events: &mut Events) {
         let inside = self.in_the_lair();
-        if let Some(b) = self.boss.as_mut().filter(|b| b.mood == Mood::Asleep && inside) {
-            b.mood = Mood::Fighting(b.kind.first_act(tick));
-            events.boss_woke = true;
+        if let Some(b) = self.boss.as_mut() {
+            let up = match b.mood {
+                Mood::Asleep if inside && !self.knows_the_boss => {
+                    self.knows_the_boss = true;
+                    b.mood = Mood::Waking { from: tick, until: tick + BOSS_WAKES };
+                    events.boss_met = true;
+                    false
+                }
+                Mood::Asleep => inside,
+                Mood::Waking { until, .. } => tick >= until,
+                Mood::Fighting(_) | Mood::Beaten => false,
+            };
+            if up {
+                b.mood = Mood::Fighting(b.kind.first_act(tick));
+                events.boss_woke = true;
+            }
         }
         let Some(boss) = self.boss.as_ref().filter(|b| b.is_awake()) else { return };
         if !inside {
@@ -217,7 +237,7 @@ impl Arena {
         }
         let act = match boss.mood {
             Mood::Fighting(act) => act,
-            Mood::Asleep | Mood::Beaten => return,
+            Mood::Asleep | Mood::Waking { .. } | Mood::Beaten => return,
         };
         let act = match act {
             Act::Carcinos(act) => Act::Carcinos(self.run_carcinos(act, tick, inside, events)),
@@ -229,6 +249,10 @@ impl Arena {
             Act::GreatEar(act) => Act::GreatEar(self.run_great_ear(act, tick, events)),
             Act::Bakunawa(act) => Act::Bakunawa(self.run_bakunawa(act, tick, events)),
             Act::Humbaba(act) => Act::Humbaba(self.run_humbaba(act, tick, events)),
+            Act::Kit(play) => match boss.kind {
+                BossKind::Kit(recipe) => Act::Kit(self.run_kit(recipe, play, tick, events)),
+                _ => act,
+            },
             Act::Ullikummi(act) => Act::Ullikummi(self.run_ullikummi(act, tick)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
@@ -247,6 +271,7 @@ impl Arena {
             BossKind::Eagle | BossKind::GreatEar | BossKind::Bakunawa => {
                 self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i)
             }
+            BossKind::Kit(_) => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_open_now(i),
             BossKind::Ammout => self.too_hurt() == Some(i),
             // All that is not lit; not his trunks, which are the player's.
             BossKind::Humbaba => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_lit(i),
@@ -264,8 +289,8 @@ impl Arena {
     /// later, a core out of reach or a radiance that is not lit.
     pub fn is_dark(&self, i: usize) -> bool {
         self.boss.as_ref().filter(|b| b.is_awake()).is_some_and(|b| {
-            let lights_up =
-                matches!(b.kind, BossKind::Humbaba | BossKind::Ullikummi) && b.parts(Role::Limb).any(|l| l == i);
+            let lights_up = matches!(b.kind, BossKind::Humbaba | BossKind::Ullikummi | BossKind::Kit(_))
+                && b.parts(Role::Limb).any(|l| l == i);
             (lights_up || b.parts(Role::Core).any(|c| c == i)) && self.is_sheltered(i)
         })
     }
@@ -290,6 +315,7 @@ impl Arena {
         match self.boss.as_ref().map(|b| b.kind) {
             Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
             Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
+            Some(BossKind::Kit(_)) => (1.0, self.squall().unwrap_or_default()),
             Some(
                 BossKind::Carcinos
                 | BossKind::Bonnacon
@@ -407,6 +433,11 @@ impl Arena {
         }
     }
 
+    /// Strikes the ground round a point, in so many ticks: a claw, a fist.
+    fn strike_at(&mut self, at: (f32, f32), after: u64) {
+        self.call_strike(Zone::Disc { at, radius: STRIKE_RADIUS }, after);
+    }
+
     /// An exchanger of the boss, by name, falls where the ground showed it, at
     /// tick `falls` once called; when it falls now. Someone under it, or just
     /// behind, where it would shut them in, is hit, and it waits for them to leave.
@@ -423,11 +454,11 @@ impl Arena {
         }
         // Where it is about to fall.
         let (x0, y0, x1, y1) = self.structures[i].bounds();
-        let (x, y) = self.structures[i].center();
-        let along = |long: usize| (long as f32 / 2.0 - STRIKE_RADIUS).max(0.0);
-        for way in [-1.0, 0.0, 1.0] {
-            self.call_strike((x + way * along(x1 - x0), y + way * along(y1 - y0)), FALLS_AFTER);
-        }
+        let ((x, y), (w, h)) = (self.structures[i].center(), ((x1 - x0) as f32, (y1 - y0) as f32));
+        // Its length, and behind it too.
+        let half = w.min(h) / 2.0 + WAY_BEHIND as f32 + 2.0;
+        let (dx, dy) = if w > h { (w / 2.0 + 4.0, 0.0) } else { (0.0, h / 2.0 + 4.0) };
+        self.call_strike(Zone::Lane { from: (x - dx, y - dy), to: (x + dx, y + dy), half }, FALLS_AFTER);
         Some(tick + FALLS_AFTER + 1)
     }
 
@@ -442,6 +473,52 @@ impl Arena {
         let turn = (dx * vy - dy * vx) / (far * far) * ticks as f32;
         let (sin, cos) = turn.sin_cos();
         (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+    }
+
+    /// Turns the parts of the boss of these names round a point, to this step of a
+    /// whole turn from how it is drawn. The player in the way is swept along;
+    /// some of its parts bite. Nothing done if rock is in the way.
+    fn turn_round(
+        &mut self,
+        (cx, cy): (f32, f32),
+        pose: u32,
+        turns: impl Fn(&str) -> bool,
+        clockwise: bool,
+        bites: Option<&[&'static str]>,
+        events: &mut Events,
+    ) {
+        let (Some(boss), Some(lair)) = (self.boss.as_ref(), self.lair.as_ref()) else { return };
+        let (numbers, drawn): (Vec<usize>, Vec<Structure>) = (boss.parts.iter().zip(&lair.structures))
+            .filter(|(p, _)| turns(p.name) && !self.structures[p.number].is_broken())
+            .map(|(p, s)| (p.number, s.clone()))
+            .unzip();
+        let parts: Vec<(usize, Structure)> = numbers.into_iter().zip(turned_by(&drawn, (cx, cy), pose)).collect();
+        // Rock in its way, never seen: it waits.
+        if !self.is_clear(&parts) {
+            return;
+        }
+        // The way it goes where the player is, and away from the middle.
+        let (dx, dy) = (self.player.x - cx, self.player.y - cy);
+        let far = dx.hypot(dy).max(1.0);
+        let way = if clockwise { 1.0 } else { -1.0 };
+        let (out, along) = ((dx / far, dy / far), (-dy / far * way, dx / far * way));
+        let near = self.box_around_player(TURNING_BITES);
+        let bitten = |i: usize| bites.is_some_and(|names| names.iter().any(|name| boss.named(name).any(|n| n == i)));
+        if parts.iter().any(|(i, s)| bitten(*i) && s.covers_any(near)) {
+            self.hit_player((out.0 * 0.6 + along.0 * 0.8, out.1 * 0.6 + along.1 * 0.8), events);
+        }
+        // Along with it, or aside, a little more each time.
+        let pushes = [2.0f32, 3.0, 4.0, 6.0].into_iter().flat_map(|by| {
+            [(1.0f32, 0.0f32), (0.7, 0.7), (0.0, 1.0), (-0.7, 0.7)]
+                .map(|(a, o)| (by * (a * along.0 + o * out.0), by * (a * along.1 + o * out.1)))
+        });
+        let moved = pushes.into_iter().any(|push| self.place_parts(parts.clone(), Some(push)));
+        if moved {
+            self.boss.as_mut().expect("a boss").memory = Memory::Turned(pose);
+        } else {
+            // Held against the rock by its body: thrown back over it.
+            self.hit_player((-along.0, -along.1), events);
+        }
     }
 
     /// Throws the player off, away from this side of the boss, unhurt.

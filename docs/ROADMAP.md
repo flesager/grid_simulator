@@ -499,6 +499,8 @@ The steps:
      any number of colors; a piece can hang on a limb, and falls with it. What
      a boss keeps in mind is its `Memory`; parts sheltered for a while are
      asked for in one place (`is_sheltered`).
+   - To mend: the Sampo leaves someone in peace in a hollow of its flank, and hits
+     who circles it too seldom, 0 to 3 times in a minute (found by the trial).
    - To mend: the fallen Eagle turns back and forth without pecking someone in
      a corner of its room; Carcinos without its claws hardly ever reaches someone who
      stays in a corner of its room (7 tries of 12 without a hit in 45 s).
@@ -565,7 +567,20 @@ The steps:
    - **A hundred levels, each with a boss** (user's goal, 2026-12-23, after the
      first players' feedback): about ninety more, to be built from shared blocks
      rather than one program each. The proposal, the blocks and the bosses:
-     `docs/HUNDRED_LEVELS.md`.
+     `docs/HUNDRED_LEVELS.md`. The user's decisions: ten bombs at most; released
+     as each is done; enemies on the way after the ten bosses of the odd levels
+     (their drawings are accepted); the Ankou, of Breton tradition, at level 30, in place
+     of the Labyrinth; larger rooms for some bosses.
+   - Shared blocks, so far: zones of any shape for strikes on the ground
+     (`arena/strikes.rs`); the kit, a boss told as data, a list of steps
+     (`boss/kit.rs`), whose first bosses come next; the trial, simple players
+     against any boss, who say where it leaves someone in peace and whether it
+     can be beaten (`BOSS_LEVEL=20 cargo test --release trial -- --ignored
+     --nocapture`). `BOSS_LEVEL` also limits `every_boss` to one.
+   - A boss is seen asleep from outside its room, dark and breathing, and wakes up
+     for 3 s the first time one comes in: its parts light up in turn, the view glides
+     toward it, its name shows (user's request). Then, after a death, it fights at
+     once.
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and
@@ -596,8 +611,9 @@ the start of a game, one more for each boss.
   it from ends drawn at random. The same tree says what is reached, and when.
 - `crates/game/src/bomb.rs`: its look, shared with `snapshot --bomb T`. On the
   discharge, a white flash, then the four colors wash over the view in turn.
-- A part of a boss loses 30% to one, sheltered from waves or not: three nearly
-  beat a boss that has no plate. The music builds up and drops with it.
+- Ten at most (user's decision, 2026-12-23). A part of a boss loses 30% to the first
+  of a fight, sheltered from waves or not, then 15%, then 5% each: the most they do
+  together is 85%. The music builds up and drops with it.
 - In the survival mode, which has no boss, one is won every five waves (user's
   decision).
 - A new adventure starts from the first level, with three (user's decision);

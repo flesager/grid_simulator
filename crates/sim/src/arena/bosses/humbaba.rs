@@ -25,7 +25,7 @@ impl Arena {
         match act {
             Act::Watching { roars, .. } if tick >= roars => Act::Warning { at: tick + HUMBABA_WARNING },
             Act::Watching { roars, claws: Some(at) } if tick >= at => {
-                self.call_strike((self.player.x, self.player.y), HUMBABA_CLAWS);
+                self.strike_at((self.player.x, self.player.y), HUMBABA_CLAWS);
                 Act::Watching { roars, claws: None }
             }
             Act::Warning { at } if tick >= at => {

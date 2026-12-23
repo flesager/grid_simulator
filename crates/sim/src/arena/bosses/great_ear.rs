@@ -26,7 +26,7 @@ impl Arena {
                 answered += 1;
                 // Now and then, not where they were but where they are going.
                 let ahead = answered.is_multiple_of(EAR_LEADS_EVERY);
-                self.call_strike(if ahead { self.player_soon(EAR_ANSWERS_AFTER) } else { at }, EAR_ANSWERS_AFTER);
+                self.strike_at(if ahead { self.player_soon(EAR_ANSWERS_AFTER) } else { at }, EAR_ANSWERS_AFTER);
                 answers = tick + EAR_ANSWERS_EVERY;
             }
         }
@@ -34,7 +34,7 @@ impl Arena {
         // three colors.
         let deaf = !SENSORS.iter().any(|s| self.stands(s));
         if tick >= quiet + if deaf { EAR_LISTENS_DEAF } else { EAR_LISTENS } {
-            self.call_strike((self.player.x, self.player.y), EAR_ANSWERS_AFTER);
+            self.strike_at((self.player.x, self.player.y), EAR_ANSWERS_AFTER);
             quiet = tick;
         }
         if let Some(to) = side.filter(|_| tick >= turns)

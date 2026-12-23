@@ -112,8 +112,7 @@ impl Arena {
         } else if waves.next_at().is_none() && left == 0 {
             waves.cleared(tick);
             if waves.number().is_multiple_of(BOMB_EVERY_WAVES) {
-                self.bombs += 1;
-                events.bomb_won = true;
+                self.win_bombs(1, events);
             }
         }
     }

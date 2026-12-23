@@ -42,7 +42,7 @@ impl Arena {
             Act::Standing { strikes, ground: true } if tick >= strikes => {
                 let ahead = growth.volleys.is_multiple_of(2);
                 let here = (self.player.x, self.player.y);
-                self.call_strike(if ahead { self.player_soon(ULLIKUMMI_FISTS) } else { here }, ULLIKUMMI_FISTS);
+                self.strike_at(if ahead { self.player_soon(ULLIKUMMI_FISTS) } else { here }, ULLIKUMMI_FISTS);
                 Act::Standing { strikes: tick + ULLIKUMMI_RESTS / 2, ground: false }
             }
             Act::Standing { strikes, .. } if tick >= strikes => Act::Warning { at: tick + ULLIKUMMI_WARNING },
@@ -117,7 +117,7 @@ impl Arena {
         let mut rising = column((x, y), true);
         rising.fall();
         self.structures[numbers[k]] = rising;
-        self.call_strike((x as f32, y as f32), ULLIKUMMI_RISES);
+        self.strike_at((x as f32, y as f32), ULLIKUMMI_RISES);
         growth.columns[k] = Column::Rising(tick + ULLIKUMMI_RISES + 1);
     }
 

@@ -71,13 +71,14 @@ periods, blue in three.
 ### The bomb
 
 Three at the start of a game, one more for each boss beaten, and, in the
-survival mode, one each time five waves are cleared; the discs under the hull
-show those left, and they are kept from level to level. Electricity of all the
+survival mode, one each time five waves are cleared; ten at most. The discs under
+the hull show those left, and they are kept from level to level. Electricity of all the
 colors crawls out of it for a second, round the rock, brighter and brighter;
 then all it reached discharges at once. It strikes on every frequency: whatever
 their color, enemies and blocks break, triggers go on, and what bosses fired
 burns. A boss loses a good part of its strength, even where waves do nothing to
-it for now; only a core behind its plate is safe. It does not hurt you.
+it for now, but gets used to them: half as much to the second, little to the
+next; only a core behind its plate is safe. It does not hurt you.
 
 ### Adventure
 
@@ -88,8 +89,10 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Every other level is to end with a boss, a monster in several parts, each
-breaking to its color; the white ones are armor, and reflect. For now:
+Every other level ends with a boss, a monster in several parts, each breaking to
+its color; the white ones are armor, and reflect. From outside its room one sees
+it asleep, breathing in the dark; the first time you come in, it wakes up for
+three seconds, when nothing hurts it nor you. The ten there are:
 
 - **Carcinos** (level 2), a giant crab: break its two blue claws, its shell
   opens on its green back. A claw that blinks is about to strike: get out of

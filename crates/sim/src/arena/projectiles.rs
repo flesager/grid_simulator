@@ -35,6 +35,8 @@ pub struct Projectile {
     tough: f32,
     /// The ticks it still hangs where it was thrown from, seen, before it goes.
     waits: u32,
+    /// The ticks it has been there, hanging or flying.
+    seen: u32,
     /// How much it turns each tick, in radians.
     curl: f32,
     /// The ticks it flies at most.
@@ -54,6 +56,7 @@ impl Projectile {
             bounces: 0,
             tough: 1.0,
             waits: 0,
+            seen: 0,
             curl: 0.0,
             lasts: u32::MAX,
         }
@@ -103,6 +106,11 @@ impl Projectile {
     /// Whether it still hangs where it was thrown from: it does no harm yet.
     pub fn is_waiting(&self) -> bool {
         self.waits > 0
+    }
+
+    /// How long it has been in view, in ticks: hanging counts.
+    pub fn seen_for(&self) -> u32 {
+        self.seen
     }
 
     pub fn radius(&self) -> f32 {
@@ -155,6 +163,7 @@ impl Arena {
     pub(super) fn run_projectiles(&mut self, events: &mut Events) {
         let flying = std::mem::take(&mut self.projectiles);
         for mut p in flying {
+            p.seen += 1;
             if p.waits > 0 {
                 // Nothing breaks it nor is hit by it yet.
                 p.waits -= 1;

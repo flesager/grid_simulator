@@ -4,11 +4,11 @@
 //! `snapshot` tool.
 
 use crate::echo::{Part, Shape};
-use sim::arena::{Arena, Cannon, Projectile, Strike, UNIT_RADIUS};
+use sim::arena::{Arena, Cannon, Projectile, Strike, UNIT_RADIUS, Zone};
 use sim::boss::{Boss, Role, Warning};
 use sim::footprint::{Footprint, Side};
 use sim::structure::{Exchanger, Structure, outward};
-use sim::tuning::{SHOT_LEVELS, STRIKE_RADIUS};
+use sim::tuning::SHOT_LEVELS;
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -136,7 +136,12 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     }
     let (x0, y0, x1, _) = s.bounds();
     let warns = is_about_to_strike(arena, s);
-    let (dx, dy) = if warns { warning_shake(arena.tick()) } else { structure_shake(s, arena.tick()) };
+    let rest = resting(arena, s);
+    let (dx, dy) = match rest {
+        Some(rest) => rest.moved,
+        None if warns => warning_shake(arena.tick()),
+        None => structure_shake(s, arena.tick()),
+    };
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     let bar = (s.is_breakable() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
@@ -160,6 +165,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let marks = s.marks().map(|(shape, (x, y))| (shape, (origin.0 + x as f32, origin.1 + y as f32)));
     let blinks = warns && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
     let fill = match crate::colors::structure_color(s) {
+        [r, g, b, a] if let Some(rest) = rest => rest.lit([r, g, b, a]),
         _ if blinks => WARNING,
         // Out of reach behind its armor: dull until it opens.
         [r, g, b, a] if is_shut_in(arena, s) => [r / 5 * 2, g / 5 * 2, b / 5 * 2, a],
@@ -346,28 +352,64 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
 const STRIKE_EDGE: f32 = 1.4;
 const STRIKE_PIECES: usize = 32;
 
-/// A place struck: its edge, and a disc that fills it as it is about to; then a
+/// A zone struck: its edge, and a light that fills it as it is about to; then a
 /// flash that fades.
 fn strike_look(strike: &Strike, tick: u64) -> Vec<Part> {
     let [r, g, b, _] = WARNING;
     let progress = strike.progress(tick);
     if progress >= 1.0 {
         let left = (2.0 - progress).clamp(0.0, 1.0);
-        let light = [255, 255, 255, (230.0 * left) as u8];
-        return vec![Part { shape: Shape::Disc(strike.at, STRIKE_RADIUS), color: light }];
+        return zone_filled(&strike.zone, 1.0, [255, 255, 255, (230.0 * left) as u8]);
     }
-    let filled = [r, g, b, (30.0 + 70.0 * progress) as u8];
-    let mut parts = vec![Part { shape: Shape::Disc(strike.at, STRIKE_RADIUS * progress), color: filled }];
-    let place = |k: usize, radius: f32| {
-        let angle = k as f32 * std::f32::consts::TAU / STRIKE_PIECES as f32;
-        (strike.at.0 + radius * angle.cos(), strike.at.1 + radius * angle.sin())
-    };
-    let inner = STRIKE_RADIUS - STRIKE_EDGE;
-    parts.extend((0..STRIKE_PIECES).map(|k| {
-        let corners = vec![place(k, inner), place(k, STRIKE_RADIUS), place(k + 1, STRIKE_RADIUS), place(k + 1, inner)];
-        Part { shape: Shape::Fan(corners), color: WARNING }
-    }));
+    let mut parts = zone_filled(&strike.zone, progress, [r, g, b, (30.0 + 70.0 * progress) as u8]);
+    match strike.zone {
+        Zone::Disc { at, radius } => parts.extend(band(at, radius - STRIKE_EDGE, radius, WARNING)),
+        Zone::Ring { at, inner, outer } => {
+            parts.extend(band(at, inner, inner + STRIKE_EDGE, WARNING));
+            parts.extend(band(at, outer - STRIKE_EDGE, outer, WARNING));
+        }
+        Zone::Lane { from, to, half } => {
+            let long = (to.0 - from.0).hypot(to.1 - from.1);
+            let e = STRIKE_EDGE;
+            let sides = [(0.0, long, -half, e - half), (0.0, long, half - e, half)];
+            let ends = [(0.0, e, -half, half), (long - e, long, -half, half)];
+            parts.extend(sides.into_iter().chain(ends).map(|b| along_a_lane(from, to, b, WARNING)));
+        }
+    }
     parts
+}
+
+/// A zone filled by this share: a disc from its middle, a ring from its inner
+/// edge, a lane from its middle line.
+fn zone_filled(zone: &Zone, share: f32, color: [u8; 4]) -> Vec<Part> {
+    match *zone {
+        Zone::Disc { at, radius } => vec![Part { shape: Shape::Disc(at, radius * share), color }],
+        Zone::Ring { at, inner, outer } => band(at, inner, inner + (outer - inner) * share, color).collect(),
+        Zone::Lane { from, to, half } => {
+            let long = (to.0 - from.0).hypot(to.1 - from.1);
+            vec![along_a_lane(from, to, (0.0, long, -half * share, half * share), color)]
+        }
+    }
+}
+
+/// What is between two circles, in pieces.
+fn band(at: (f32, f32), inner: f32, outer: f32, color: [u8; 4]) -> impl Iterator<Item = Part> {
+    let place = move |k: usize, radius: f32| {
+        let angle = k as f32 * std::f32::consts::TAU / STRIKE_PIECES as f32;
+        (at.0 + radius * angle.cos(), at.1 + radius * angle.sin())
+    };
+    (0..STRIKE_PIECES).map(move |k| {
+        let corners = vec![place(k, inner), place(k, outer), place(k + 1, outer), place(k + 1, inner)];
+        Part { shape: Shape::Fan(corners), color }
+    })
+}
+
+/// A box of a lane: from and to so far along it, then across it.
+fn along_a_lane(from: (f32, f32), to: (f32, f32), (a0, a1, b0, b1): (f32, f32, f32, f32), color: [u8; 4]) -> Part {
+    let long = (to.0 - from.0).hypot(to.1 - from.1).max(1.0);
+    let (ux, uy) = ((to.0 - from.0) / long, (to.1 - from.1) / long);
+    let place = |(a, b): (f32, f32)| (from.0 + a * ux - b * uy, from.1 + a * uy + b * ux);
+    Part { shape: Shape::Fan([(a0, b0), (a1, b0), (a1, b1), (a0, b1)].map(place).into()), color }
 }
 
 /// How a projectile looks: discs, first one first (radius in cells, color).
@@ -392,6 +434,85 @@ fn is_cooling(arena: &Arena, s: &Structure) -> bool {
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
     let Some(i) = arena.structures().iter().position(|o| std::ptr::eq(o, s)) else { return false };
     arena.is_dark(i) || arena.boss().is_some_and(|b| b.parts(Role::Core).any(|c| c == i) && is_plate_up(arena, b))
+}
+
+/// How a part of a boss that does not fight yet looks.
+#[derive(Clone, Copy)]
+struct Resting {
+    /// How much of its color shows, from 0 to 1; above, it is flashing.
+    light: f32,
+    /// How far it is from its cells.
+    moved: (f32, f32),
+}
+
+impl Resting {
+    fn lit(self, [r, g, b, a]: [u8; 4]) -> [u8; 4] {
+        let white = (self.light - 1.0).clamp(0.0, 1.0);
+        let shown = |c: u8| {
+            let c = c as f32 * self.light.min(1.0);
+            (c + (255.0 - c) * white) as u8
+        };
+        [shown(r), shown(g), shown(b), a]
+    }
+}
+
+/// How dark a boss asleep is, how much its breath lights it, how far that moves
+/// it, in cells, and how long a breath is, in ticks.
+const SLEEPS_AT: f32 = 0.26;
+const BREATH_LIGHT: f32 = 0.08;
+const BREATH_MOVES: f32 = 1.2;
+const BREATH: f32 = 520.0;
+/// Its parts light up one after the other between these shares of its waking;
+/// how long each one's flash lasts, as a share too.
+const LIGHTS_UP: (f32, f32) = (0.18, 0.72);
+const LIGHTING: f32 = 0.10;
+
+/// A part of a boss asleep, breathing in the dark; or waking, its parts lighting
+/// up one after the other.
+fn resting(arena: &Arena, s: &Structure) -> Option<Resting> {
+    let boss = arena.boss().filter(|_| s.is_of_a_boss())?;
+    let breath = (arena.tick() as f32 * std::f32::consts::TAU / BREATH).sin();
+    let asleep = Resting { light: SLEEPS_AT + BREATH_LIGHT * breath, moved: (0.0, BREATH_MOVES * breath) };
+    if boss.is_asleep() {
+        return Some(asleep);
+    }
+    let waking = boss.waking(arena.tick())?;
+    let (from, to) = LIGHTS_UP;
+    // Those that are there: some only come later in the fight.
+    let there = || boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken());
+    let count = there().count().max(1);
+    let k = there().position(|o| std::ptr::eq(o, s))?;
+    let lights = from + (to - from) * k as f32 / count as f32;
+    if waking < lights {
+        // Trembling more and more.
+        let (x, y) = warning_shake(arena.tick());
+        return Some(Resting {
+            moved: (0.6 * x * waking, asleep.moved.1 * (1.0 - waking) + 0.6 * y * waking),
+            ..asleep
+        });
+    }
+    let since = (waking - lights) / LIGHTING;
+    Some(Resting { light: 1.0 + (1.0 - since).max(0.0), moved: (0.0, 0.0) })
+}
+
+/// Where the view looks while a boss wakes up: from the player toward it, and
+/// back; and how far the bars of the introduction are in, from 0 to 1.
+pub fn introduction(arena: &Arena) -> Option<((f32, f32), f32)> {
+    // Not once the player has left: the view is theirs.
+    let boss = arena.boss().filter(|_| arena.in_the_lair())?;
+    let waking = boss.waking(arena.tick())?;
+    let ease = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let shown = ease(waking / 0.2) * ease((1.0 - waking) / 0.15);
+    let boxes = boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken()).map(|s| s.bounds());
+    let b = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))?;
+    let (bx, by) = ((b.0 + b.2) as f32 / 2.0, (b.1 + b.3) as f32 / 2.0);
+    let p = arena.player();
+    // Not all the way: the player stays in view.
+    let share = 0.65 * shown;
+    Some(((p.x + (bx - p.x) * share, p.y + (by - p.y) * share), shown))
 }
 
 fn warning_shake(tick: u64) -> (f32, f32) {

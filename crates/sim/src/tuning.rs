@@ -145,8 +145,9 @@ pub const CHECKPOINT_EVERY: usize = 3;
 /// Ticks between the player's death and its return at the last checkpoint
 /// (1.5 s).
 pub const RESPAWN_PAUSE: u64 = 270;
-/// Hull points the Konami code adds, once per game (user's decision).
+/// Hull points and bombs the Konami code adds, once per game (user's decision).
 pub const KONAMI_HULL: u32 = 5;
+pub const KONAMI_BOMBS: u32 = 5;
 /// A breaking enemy sends out a wave all around (user's decision): its
 /// height, as a source (weaker for long waves, like the cannons' shots).
 /// At 3, a red enemy breaking broke every red one within 120 cells.
@@ -158,6 +159,8 @@ pub const DEATH_BURST_CYCLES: f32 = 2.0;
 /// boss beaten.
 pub const BOMBS_AT_START: u32 = 3;
 pub const BOMBS_PER_BOSS: u32 = 1;
+/// The most the player can carry.
+pub const BOMBS_MOST: u32 = 10;
 /// In the survival mode, one more each time so many waves are cleared.
 pub const BOMB_EVERY_WAVES: u32 = 5;
 /// How far a bomb's electricity goes, in cells along its way: most of a boss's
@@ -165,9 +168,11 @@ pub const BOMB_EVERY_WAVES: u32 = 5;
 pub const BOMB_REACH: f32 = 170.0;
 pub const BOMB_GROWS: u64 = 160;
 pub const BOMB_BURNS: u64 = 108;
-/// The share of its strength each part of a boss loses to one, but for a core
-/// behind its plate: anything else breaks. Three do not quite beat one.
-pub const BOMB_BOSS_SHARE: f32 = 0.3;
+/// The share of its strength each part of a boss loses to the first bomb of a
+/// fight, to the second, and to each one after, but for a core behind its
+/// plate: anything else breaks. It gets used to them: ten together do not beat
+/// one.
+pub const BOMB_BOSS_SHARES: [f32; 3] = [0.3, 0.15, 0.05];
 /// The height of the waves it sends out, next to a cannon's.
 pub const BOMB_WAVES: f32 = 2.0;
 
@@ -194,6 +199,8 @@ pub const BOSS_SHOVES: f32 = 45.0;
 pub const BOSS_TURNS_EVERY: u64 = 270;
 /// Ticks between two strikes at least (2.5 s), and a strike's warning (0.9 s).
 pub const BOSS_REST: u64 = 450;
+/// The ticks a boss takes to wake up, the first time one meets it (3 s).
+pub const BOSS_WAKES: u64 = 540;
 pub const BOSS_WARNING: u64 = 170;
 /// How far past the player a strike goes, in cells, how fast, and how fast
 /// it goes back.
@@ -408,8 +415,8 @@ pub const BAKUNAWA_WARNING: u64 = 126;
 pub const BAKUNAWA_WAITS: u32 = 54;
 pub const BAKUNAWA_REACH: (f32, f32) = (74.0, 120.0);
 pub const BAKUNAWA_LANES: [f32; 4] = [0.0, 16.0, -16.0, 30.0];
-/// How near its head bites, in cells.
-pub const BAKUNAWA_BITES: f32 = 2.0;
+/// How near the parts that bite of a boss that turns do, in cells.
+pub const TURNING_BITES: f32 = 2.0;
 /// Its crescents: how fast, in cells per tick, and how large, in cells.
 pub const CRESCENT_SPEED: f32 = 0.75;
 pub const CRESCENT_RADIUS: f32 = 4.0;

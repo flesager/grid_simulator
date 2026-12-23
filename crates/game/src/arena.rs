@@ -15,7 +15,7 @@ use sim::TICKS_PER_SECOND;
 use sim::adventure::LEVELS;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
-use sim::tuning::{BOMBS_AT_START, KONAMI_HULL, PLAYER_HULL};
+use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
 use crate::controls::{Aim, Commands, Controls};
 use crate::view::{BACKGROUND, FixedStep, GridImage, Layout};
@@ -56,6 +56,8 @@ pub struct ArenaView {
     /// adventure's level was completed.
     checkpoint_at: Option<u64>,
     boss_at: Option<u64>,
+    /// Whether a boss is being introduced.
+    boss_met: bool,
     completed_at: Option<u64>,
     /// The adventure's last level was completed: nothing left to play.
     finished: bool,
@@ -122,6 +124,7 @@ impl ArenaView {
             hit_at: None,
             checkpoint_at: None,
             boss_at: None,
+            boss_met: false,
             completed_at: None,
             finished: false,
             most_hull: PLAYER_HULL,
@@ -245,6 +248,7 @@ impl ArenaView {
         self.konami_at = None;
         self.checkpoint_at = None;
         self.boss_at = None;
+        self.boss_met = false;
         self.completed_at = None;
         self.most_hull = PLAYER_HULL;
         self.controls.reset_konami();
@@ -285,7 +289,8 @@ impl ArenaView {
     /// The view: one screen of the map, following the player.
     fn layout(&self) -> Layout {
         let p = self.arena().player();
-        Layout::following((self.arena().width(), self.arena().height()), (p.x, p.y))
+        let focus = hud::introduction(self.arena()).map_or((p.x, p.y), |(focus, _)| focus);
+        Layout::following((self.arena().width(), self.arena().height()), focus)
     }
 
     /// Pause, restart (or back to the last checkpoint) and the triggers.
@@ -313,6 +318,7 @@ impl ArenaView {
         if commands.konami && self.konami_at.is_none() && !self.arena().is_over() {
             self.play.add_hull(KONAMI_HULL);
             self.most_hull += KONAMI_HULL;
+            self.play.set_bombs(self.arena().bombs() + KONAMI_BOMBS);
             self.konami_at = Some(self.arena().tick());
         }
         if !self.paused {
@@ -329,7 +335,9 @@ impl ArenaView {
             let (events, progress) = self.play.step(Input { move_dir, fire, aim, bomb });
             self.soundtrack.tick(&self.play, &events, &progress);
             let now = self.arena().tick();
-            if events.boss_woke {
+            // Its name was in its introduction, if there was one.
+            self.boss_met |= events.boss_met;
+            if events.boss_woke && !std::mem::take(&mut self.boss_met) {
                 self.boss_at = Some(now);
             }
             if progress.checkpoint.is_some() {
@@ -438,6 +446,32 @@ impl ArenaView {
 
         self.draw_wave_banner(layout);
         self.draw_overlay(layout);
+        self.draw_introduction(layout);
+    }
+
+    /// A boss wakes up: two bars, its name, and who it is.
+    fn draw_introduction(&self, layout: &Layout) {
+        let Some((_, shown)) = hud::introduction(self.arena()) else { return };
+        let Some(boss) = self.arena().boss() else { return };
+        let (v, k) = (layout.view_rect(), layout.overlay_scale());
+        let bar = 0.12 * v.h * shown;
+        draw_rectangle(v.x, v.y, v.w, bar, BLACK);
+        draw_rectangle(v.x, v.bottom() - bar, v.w, bar, BLACK);
+        // The letters come one after the other.
+        let waking = boss.waking(self.arena().tick()).unwrap_or(1.0);
+        let name = boss.kind().name();
+        let letters = ((waking - 0.2) / 0.3 * name.len() as f32).max(0.0) as usize;
+        let name: String = name.chars().take(letters).collect();
+        // Not over the ship.
+        let p = self.arena().player();
+        let low = layout.grid_to_screen((p.x, p.y)).y > v.y + 0.55 * v.h;
+        let (x, y) = (v.center().x, if low { v.y + 0.22 * v.h } else { v.bottom() - 0.2 * v.h });
+        if shown > 0.3 && !name.is_empty() {
+            shadowed_centered(&name, x, y, 64.0 * k, WHITE);
+        }
+        if waking > 0.55 && shown > 0.3 {
+            shadowed_centered(boss.kind().epithet(), x, y + 34.0 * k, 24.0 * k, LIGHTGRAY);
+        }
     }
 
     /// The overlay over the map: the ship's hull top left, the wave top
@@ -517,7 +551,7 @@ impl ArenaView {
             } else if a.is_completed() {
                 format!("LEVEL {} COMPLETE", a.level())
             } else if recent(self.konami_at) {
-                format!("KONAMI!  +{KONAMI_HULL} hull")
+                format!("KONAMI!  +{KONAMI_HULL} hull  +{KONAMI_BOMBS} bombs")
             } else if let Some(boss) = a.arena().boss().filter(|_| recent(self.boss_at)) {
                 boss.kind().name().to_owned()
             } else if recent(self.checkpoint_at) {
@@ -532,7 +566,7 @@ impl ArenaView {
             let seed = self.source.seed();
             format!("GAME OVER  -  wave {wave}  -  best {}  -  seed {seed}  -  R to play again", self.best_wave)
         } else if recent(self.konami_at) {
-            format!("KONAMI!  +{KONAMI_HULL} hull")
+            format!("KONAMI!  +{KONAMI_HULL} hull  +{KONAMI_BOMBS} bombs")
         } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
             format!("WAVE {n}")
         } else if let Some(at) = self.arena().waves().and_then(|w| w.next_at()) {
@@ -763,6 +797,8 @@ mod tests {
     #[test]
     fn the_music_of_a_game_ends_with_it() {
         let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, 0, &Keys::default());
+        let Play::Adventure(a) = &mut view.play else { unreachable!() };
+        a.skip_introduction();
         view.go_to_boss();
         for _ in 0..3 {
             let (events, progress) = view.play.step(Input::default());

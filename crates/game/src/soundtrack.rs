@@ -149,6 +149,9 @@ impl Soundtrack {
         self.outside = if arena.in_the_lair() { 0 } else { self.outside.saturating_add(1) };
         let state = if boss.is_beaten() {
             BossState::Beaten
+        } else if boss.waking(arena.tick()).is_some() {
+            // Its introduction: the music holds its breath.
+            BossState::Warning
         } else if !boss.is_awake() || self.outside > LEFT_TICKS {
             // Awake, but gone home: it only fights in its room.
             BossState::Asleep
@@ -358,6 +361,7 @@ mod tests {
         let boss = s.moment(Scene::Play).boss.expect("a boss at level 2");
         assert_eq!((boss.state, boss.near, boss.wear), (BossState::Asleep, 0.0, 0.0), "far away");
         let Play::Adventure(a) = &mut play else { unreachable!() };
+        a.skip_introduction();
         assert!(a.go_to_boss());
         let mut states = vec![BossState::Asleep];
         for _ in 0..20 * 180 {
@@ -432,6 +436,7 @@ mod tests {
         let state = |s: &Soundtrack| s.moment(Scene::Play).boss.expect("a boss").state;
         let mut s = Soundtrack::default();
         let Play::Adventure(a) = &mut play else { unreachable!() };
+        a.skip_introduction();
         assert!(a.go_to_boss());
         hold(&mut s, &mut play, [false; 2], 2);
         assert_eq!(state(&s), BossState::Fighting);
@@ -462,6 +467,23 @@ mod tests {
         assert!(go(&mut s, &mut play, (-away.0, -away.1), true), "it never got back");
         hold(&mut s, &mut play, [false; 2], 1);
         assert_ne!(state(&s), BossState::Asleep);
+    }
+
+    #[test]
+    fn the_music_builds_up_while_a_boss_wakes_then_the_fight_is_on() {
+        let mut play = MapSource::Adventure { seed: 3, level: 2 }.start();
+        let mut s = Soundtrack::default();
+        let Play::Adventure(a) = &mut play else { unreachable!() };
+        assert!(a.go_to_boss());
+        let mut states = Vec::new();
+        for _ in 0..180 * 4 {
+            hold(&mut s, &mut play, [false; 2], 1);
+            let state = s.moment(Scene::Play).boss.expect("a boss").state;
+            if states.last() != Some(&state) {
+                states.push(state);
+            }
+        }
+        assert_eq!(states[..2], [BossState::Warning, BossState::Fighting]);
     }
 
     #[test]

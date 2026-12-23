@@ -19,6 +19,7 @@ pub mod eagle;
 pub mod ghost_net;
 pub mod great_ear;
 pub mod humbaba;
+pub mod kit;
 pub mod sampo;
 pub mod ullikummi;
 
@@ -58,6 +59,8 @@ pub enum BossKind {
     /// New stones to break while they burn, columns that fill the room, then the
     /// violet seam at his feet.
     Ullikummi,
+    /// One of those told as data.
+    Kit(&'static kit::Recipe),
 }
 
 impl BossKind {
@@ -88,6 +91,7 @@ impl BossKind {
             BossKind::Bakunawa => bakunawa::blueprint(),
             BossKind::Humbaba => humbaba::blueprint(),
             BossKind::Ullikummi => ullikummi::blueprint(),
+            BossKind::Kit(recipe) => (recipe.blueprint)(),
         }
     }
 
@@ -104,6 +108,24 @@ impl BossKind {
             BossKind::Bakunawa => "BAKUNAWA",
             BossKind::Humbaba => "HUMBABA",
             BossKind::Ullikummi => "ULLIKUMMI",
+            BossKind::Kit(recipe) => recipe.name,
+        }
+    }
+
+    /// Who it is, in a few words, for those who meet it.
+    pub fn epithet(self) -> &'static str {
+        match self {
+            BossKind::Carcinos => "the crab of the marsh",
+            BossKind::Bonnacon => "the bull that flees",
+            BossKind::Ammout => "the devourer of the scales",
+            BossKind::GhostNet => "lost at sea, still fishing",
+            BossKind::Eagle => "whose wings make the wind",
+            BossKind::Sampo => "the mill no one stops",
+            BossKind::GreatEar => "it hears every shot",
+            BossKind::Bakunawa => "the swallower of moons",
+            BossKind::Humbaba => "guardian of the cedar forest",
+            BossKind::Ullikummi => "the deaf giant that grows",
+            BossKind::Kit(recipe) => recipe.epithet,
         }
     }
 
@@ -111,7 +133,12 @@ impl BossKind {
     pub(crate) fn is_planted(self) -> bool {
         matches!(
             self,
-            BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi
+            BossKind::Sampo
+                | BossKind::GreatEar
+                | BossKind::Bakunawa
+                | BossKind::Humbaba
+                | BossKind::Ullikummi
+                | BossKind::Kit(_)
         )
     }
 
@@ -123,7 +150,10 @@ impl BossKind {
 
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
-        !matches!(self, BossKind::Sampo | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi)
+        !matches!(
+            self,
+            BossKind::Sampo | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi | BossKind::Kit(_)
+        )
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -140,6 +170,7 @@ impl BossKind {
             BossKind::Bakunawa => Act::Bakunawa(bakunawa::Act::Circling { spits: next }),
             BossKind::Humbaba => Act::Humbaba(humbaba::Act::Watching { roars: next, claws: None }),
             BossKind::Ullikummi => Act::Ullikummi(ullikummi::Act::Standing { strikes: next, ground: false }),
+            BossKind::Kit(recipe) => Act::Kit(recipe.first(tick)),
             BossKind::GreatEar => Act::GreatEar(great_ear::Act::Listening {
                 side: None,
                 turns: tick,
@@ -157,7 +188,7 @@ impl BossKind {
                 Memory::Nothing
             }
             BossKind::Ammout => Memory::AloneSince(None),
-            BossKind::Bakunawa => Memory::Turned(0),
+            BossKind::Bakunawa | BossKind::Kit(_) => Memory::Turned(0),
             BossKind::Humbaba => Memory::Trunks([None; 3]),
             BossKind::Ullikummi => Memory::Growth(ullikummi::Growth::first()),
             BossKind::GhostNet => Memory::Shut([0; 2]),
@@ -200,7 +231,8 @@ pub(crate) enum Memory {
     /// How far each wing of the Ghost Net is shut, in steps: from 0, open, to
     /// `ghost_net::SHUT`.
     Shut([u32; 2]),
-    /// How far Bakunawa has turned, in steps (see `bakunawa::POSES`).
+    /// How far Bakunawa or a boss of the kit has turned, in steps (see
+    /// `bakunawa::POSES`).
     Turned(u32),
     /// The ticks the trunks of Humbaba land at, once called.
     Trunks([Option<u64>; 3]),
@@ -221,6 +253,12 @@ impl Memory {
 pub enum Mood {
     /// Nobody in its room: it waits.
     Asleep,
+    /// Someone came in for the first time: it wakes, from one tick to another.
+    /// Nothing hurts it yet, and it does nothing.
+    Waking {
+        from: u64,
+        until: u64,
+    },
     Fighting(Act),
     /// Its core is broken.
     Beaten,
@@ -239,6 +277,7 @@ pub enum Act {
     Bakunawa(bakunawa::Act),
     Humbaba(humbaba::Act),
     Ullikummi(ullikummi::Act),
+    Kit(kit::Play),
 }
 
 /// What of a boss shows that it is about to act.
@@ -268,6 +307,8 @@ pub struct Boss {
     /// The tick it can turn again from.
     pub(crate) turns_from: u64,
     pub(crate) memory: Memory,
+    /// How many bombs went off on it in this fight.
+    pub(crate) bombed: usize,
 }
 
 impl Boss {
@@ -287,6 +328,10 @@ impl Boss {
     /// The part that shows it is about to strike or fire, if it is.
     pub fn warning_part(&self) -> Option<Warning> {
         match self.mood {
+            Mood::Fighting(Act::Kit(play)) => match self.kind {
+                BossKind::Kit(recipe) if recipe.step(play).is_some_and(|s| s.warns) => Some(Warning::Limbs),
+                _ => None,
+            },
             Mood::Fighting(Act::Carcinos(carcinos::Act::Warning { part, .. })) => Some(Warning::Part(part)),
             Mood::Fighting(Act::Bonnacon(bonnacon::Act::Warning { .. })) => Some(Warning::Outermost),
             Mood::Fighting(Act::Ammout(ammout::Act::Warning { .. })) => Some(Warning::Limbs),
@@ -337,9 +382,20 @@ impl Boss {
         self.mood == Mood::Beaten
     }
 
+    /// How far it is in waking up at `tick`, from 0 to 1, if it is.
+    pub fn waking(&self, tick: u64) -> Option<f32> {
+        let Mood::Waking { from, until } = self.mood else { return None };
+        Some((tick.saturating_sub(from) as f32 / (until - from) as f32).min(1.0))
+    }
+
+    /// Whether nobody met it yet, or came back.
+    pub fn is_asleep(&self) -> bool {
+        self.mood == Mood::Asleep
+    }
+
     /// Whether the fight is on.
     pub fn is_awake(&self) -> bool {
-        !matches!(self.mood, Mood::Asleep | Mood::Beaten)
+        matches!(self.mood, Mood::Fighting(_))
     }
 
     /// All its parts, by number among the structures.

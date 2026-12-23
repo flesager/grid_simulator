@@ -12,7 +12,7 @@ use crate::Burst;
 use crate::boss::Role;
 use crate::rng::Rng;
 use crate::structure::{Kind, Structure};
-use crate::tuning::{BOMB_BOSS_SHARE, BOMB_BURNS, BOMB_GROWS, BOMB_REACH, BOMB_WAVES, SHOT_LEVELS};
+use crate::tuning::{BOMB_BOSS_SHARES, BOMB_BURNS, BOMB_GROWS, BOMB_REACH, BOMB_WAVES, BOMBS_MOST, SHOT_LEVELS};
 use crate::weapon::shot_strength;
 
 /// Side of a block of the grid its electricity runs on, in cells. It may pass a
@@ -50,6 +50,8 @@ pub struct Bomb {
     corner: (usize, usize),
     across: usize,
     far: Vec<f32>,
+    /// Whether a boss felt it yet.
+    felt: bool,
 }
 
 impl Bomb {
@@ -105,9 +107,17 @@ impl Arena {
         self.bombs
     }
 
-    /// Gives the player that many bombs: those of the last level, say.
+    /// Gives the player that many bombs, those of the last level, say: no more
+    /// than they can carry.
     pub fn set_bombs(&mut self, bombs: u32) {
-        self.bombs = bombs;
+        self.bombs = bombs.min(BOMBS_MOST);
+    }
+
+    /// Won: that many more, if there is room for them.
+    pub(super) fn win_bombs(&mut self, bombs: u32, events: &mut Events) {
+        let had = self.bombs;
+        self.set_bombs(had + bombs);
+        events.bomb_won |= self.bombs > had;
     }
 
     /// The bomb under way, if there is one.
@@ -118,7 +128,9 @@ impl Arena {
     /// Drops a bomb where the player is, if they have one and none is under
     /// way.
     pub(super) fn drop_bomb(&mut self, tick: u64, events: &mut Events) {
-        if self.bombs == 0 || self.bomb.is_some() {
+        // Nor on a boss that wakes up: it would be lost.
+        let wakes = self.boss.as_ref().is_some_and(|b| b.waking(tick).is_some());
+        if self.bombs == 0 || self.bomb.is_some() || wakes {
             return;
         }
         self.bombs -= 1;
@@ -191,12 +203,12 @@ impl Arena {
             Bolt { from, to: middle(k), far: far[k], color: color[k], weight: weight[k] }
         };
         let arcs = reached.iter().copied().filter(|&k| weight[k] > 0).map(piece).collect();
-        Bomb { at, dropped: tick, arcs, corner, across, far }
+        Bomb { at, dropped: tick, arcs, corner, across, far, felt: false }
     }
 
     /// The bomb under way goes on by a tick.
     pub(super) fn run_bomb(&mut self, tick: u64, events: &mut Events) {
-        let Some(bomb) = self.bomb.take() else { return };
+        let Some(mut bomb) = self.bomb.take() else { return };
         let grown = bomb.growth(tick);
         // What bosses fired burns in it at once.
         self.projectiles.retain(|p| {
@@ -231,10 +243,21 @@ impl Arena {
             if self.structures[i].is_of_a_boss() {
                 // On every frequency: what shelters it from waves does not from
                 // this; only its plate does.
-                let safe = !self.in_the_lair() || self.is_shut_in(i);
+                let up = self.boss.as_ref().is_some_and(|b| b.is_awake());
+                let safe = !up || !self.in_the_lair() || self.is_shut_in(i);
                 // Over all of the discharge but its sweep.
                 let ticks = BOMB_BURNS as f32 - SWEEP;
-                if !safe && gone >= 1.0 && self.structures[i].shock(BOMB_BOSS_SHARE / ticks) {
+                if safe || gone < 1.0 {
+                    continue;
+                }
+                // It gets used to them: counted once it is hurt, wherever the
+                // player was as it went off.
+                let boss = self.boss.as_mut().expect("a part of a boss");
+                if !std::mem::replace(&mut bomb.felt, true) {
+                    boss.bombed += 1;
+                }
+                let share = BOMB_BOSS_SHARES[(boss.bombed - 1).min(BOMB_BOSS_SHARES.len() - 1)];
+                if self.structures[i].shock(share / ticks) {
                     self.break_structure(i, events);
                 }
             } else if self.structures[i].shock(1.0) {
@@ -319,6 +342,18 @@ mod tests {
             assert_eq!(a.bombs(), BOMBS_AT_START - dropped);
         }
         assert_eq!((dropped, a.bombs()), (BOMBS_AT_START, 0));
+    }
+
+    #[test]
+    fn nobody_carries_more_than_ten() {
+        let mut a = Arena::with_layout((240.0, 150.0), &[]);
+        let mut events = Events::default();
+        a.set_bombs(8);
+        a.win_bombs(5, &mut events);
+        assert_eq!((a.bombs(), events.bomb_won), (BOMBS_MOST, true));
+        let mut events = Events::default();
+        a.win_bombs(1, &mut events);
+        assert_eq!((a.bombs(), events.bomb_won), (BOMBS_MOST, false));
     }
 
     #[test]
