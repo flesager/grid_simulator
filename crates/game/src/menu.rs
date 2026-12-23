@@ -102,12 +102,22 @@ enum SettingItem {
     WindowSize,
     FullScreen,
     Colors,
+    Music,
     Keys,
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 5] =
-    [SettingItem::WindowSize, SettingItem::FullScreen, SettingItem::Colors, SettingItem::Keys, SettingItem::Back];
+const SETTING_ITEMS: [SettingItem; 6] = [
+    SettingItem::WindowSize,
+    SettingItem::FullScreen,
+    SettingItem::Colors,
+    SettingItem::Music,
+    SettingItem::Keys,
+    SettingItem::Back,
+];
+
+/// How much the music's volume changes at once, in percent.
+const VOLUME_STEP: u32 = 10;
 
 /// Where the settings screen leads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,6 +156,14 @@ impl SettingsScreen {
                         Palette::ColorBlind => "color-blind friendly",
                     };
                     (format!("Colors: {colors}"), true)
+                }
+                SettingItem::Music => {
+                    let volume = match (settings.music_volume, settings.music_muted) {
+                        (0, _) => "off".to_owned(),
+                        (v, false) => format!("{v}%"),
+                        (v, true) => format!("{v}% (muted)"),
+                    };
+                    (format!("Music: {volume}"), true)
                 }
                 SettingItem::Keys => ("Keys...".to_owned(), true),
                 SettingItem::Back => ("Back".to_owned(), true),
@@ -189,6 +207,16 @@ impl SettingsScreen {
                     Palette::ColorBlind => Palette::Classic,
                 };
                 colors::set_palette(settings.palette);
+            }
+            SettingItem::Music => {
+                let (volume, step) = (settings.music_volume, VOLUME_STEP);
+                settings.music_volume = match forward {
+                    // Enter and clicks go round; the right key stops at the top.
+                    true if picked.is_some() && volume >= 100 => 0,
+                    true => (volume + step).min(100),
+                    false => volume.saturating_sub(step),
+                };
+                settings.music_muted = false;
             }
             SettingItem::Keys => return Some(SettingsExit::Keys),
             SettingItem::Back => return Some(SettingsExit::Back),

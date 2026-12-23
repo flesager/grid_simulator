@@ -19,11 +19,13 @@ pub enum Action {
     FireRight,
     Pause,
     Restart,
+    /// The music on or off, in the menus too.
+    Mute,
 }
 
 impl Action {
     /// Every action, in the order the settings list them.
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 10] = [
         Action::MoveUp,
         Action::MoveDown,
         Action::MoveLeft,
@@ -33,6 +35,7 @@ impl Action {
         Action::FireRight,
         Action::Pause,
         Action::Restart,
+        Action::Mute,
     ];
 
     /// Its place in `ALL`.
@@ -52,6 +55,7 @@ impl Action {
             Action::FireRight => "fire_right",
             Action::Pause => "pause",
             Action::Restart => "restart",
+            Action::Mute => "mute",
         }
     }
 
@@ -67,6 +71,7 @@ impl Action {
             Action::FireRight => "Fire right cannon",
             Action::Pause => "Pause",
             Action::Restart => "Restart",
+            Action::Mute => "Music on/off",
         }
     }
 }
@@ -75,12 +80,12 @@ impl Action {
 /// mouse buttons are not among them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keys {
-    keys: [Vec<KeyCode>; 9],
+    keys: [Vec<KeyCode>; 10],
 }
 
 impl Default for Keys {
     /// ZQSD and WASD (AZERTY and QWERTY) and the arrows to move, 1 2 3 to
-    /// fire, P, R.
+    /// fire, P, R, M.
     fn default() -> Self {
         use KeyCode::*;
         Self {
@@ -94,6 +99,7 @@ impl Default for Keys {
                 vec![Key3, Kp3],
                 vec![P],
                 vec![R],
+                vec![M],
             ],
         }
     }
@@ -193,13 +199,16 @@ impl Keys {
     /// back to the last checkpoint.
     pub fn help(&self, adventure: bool) -> [String; 2] {
         let [left, both, right] = crate::colors::level_names();
+        // Another action may have had its key already.
+        let mute = if self.of(Action::Mute).is_empty() { "" } else { &format!("   {} music", self.text(Action::Mute)) };
         [
             format!(
-                "{} move   mouse aim   {} pause   {} {}   Esc menu",
+                "{} move   mouse aim   {} pause   {} {}{}   Esc menu",
                 self.moves_text(),
                 self.text(Action::Pause),
                 self.text(Action::Restart),
-                if adventure { "last checkpoint" } else { "restart" }
+                if adventure { "last checkpoint" } else { "restart" },
+                mute
             ),
             format!(
                 "hold to fire: left button {left}, both {both}, right {right} (or {}, {}, {})",
@@ -422,6 +431,14 @@ mod tests {
         keys.bind(Action::MoveUp, KeyCode::I);
         // Up has one key now: it stands in every set.
         assert_eq!(keys.moves_text(), "IASD/IQSD");
+    }
+
+    #[test]
+    fn the_help_leaves_the_music_out_when_no_key_mutes_it() {
+        let mut keys = Keys::default();
+        assert!(keys.help(false)[0].contains("   M music   "));
+        keys.read_line("key.restart", "M");
+        assert!(!keys.help(false)[0].contains("music"), "{:?}", keys.help(false));
     }
 
     #[test]

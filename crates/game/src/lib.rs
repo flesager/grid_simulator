@@ -2,12 +2,14 @@
 //! What the game window and the `snapshot` tool share, so both show exactly
 //! the same picture: colors, the HUD's look and wording.
 
+pub mod audio;
 pub mod colors;
 pub mod echo;
 pub mod hud;
 pub mod keys;
 pub mod play;
 pub mod settings;
+pub mod soundtrack;
 
 use sim::adventure::{self, Adventure, LEVELS};
 use sim::arena::Arena;
@@ -99,7 +101,7 @@ impl MapSource {
 }
 
 /// A seed from the clock: a different game each time.
-fn clock_seed() -> u64 {
+pub(crate) fn clock_seed() -> u64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.map_or(0, |d| d.as_nanos() as u64)
 }

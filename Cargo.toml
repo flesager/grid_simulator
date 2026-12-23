@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim", "crates/game"]
+members = ["crates/sim", "crates/music", "crates/game"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,4 +14,8 @@ opt-level = 3
 
 # The solver is the hot loop: unoptimized it can't keep up in real time.
 [profile.dev.package.sim]
+opt-level = 3
+
+# The music is computed live, sample by sample, while the game runs.
+[profile.dev.package.music]
 opt-level = 3

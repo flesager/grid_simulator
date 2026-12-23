@@ -16,15 +16,22 @@ cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
 cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE] \
     [--generate SEED] [--waves SEED]
+# The generated music of a scripted game, as a sound file (nothing is played):
+cargo run --release -p music --bin render -- music.wav
 ```
+
+On Linux, the music needs ALSA's library: its development files to build
+(`libasound2-dev` on Debian and Ubuntu), `libasound.so.2` to run, which any
+desktop has (`libasound2`). Without them, build a silent game, which needs
+neither: `cargo run --release --no-default-features -p game`.
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Game controls
 
 The game opens on a welcome menu: Adventure, Survival (see below), Settings
-(window size, full screen, color-blind friendly colors, and the keys of each
-action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
+(window size, full screen, color-blind friendly colors, the music's volume, and
+the keys of each action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
 game goes back to it, the game waiting, paused (Continue).
 
 The keys below are the defaults: each can be changed in Settings, Keys.
@@ -39,6 +46,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
 | P | Pause |
 | R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
+| M | Music on or off, in the menus too |
 | Esc | Back to the menu |
 | F3 | Show or hide the frame rate |
 
@@ -161,6 +169,24 @@ there (`crates/sim/src/spectrum.rs`). Where shots of different wavelengths
 overlap, the color shows a blend weighted by their strength, not either
 shot's own color.
 
+## Music
+
+The game makes its music as it is played: no recording, every note and every
+sound is computed, from a seed and from what goes on. Exploring is calm:
+slow chords, a few notes. Then each danger is heard for itself:
+
+- **Your shots** are notes in the key of the moment, high for blue, lower for
+  green, then red, then violet; held fire is an arpeggio.
+- **Enemies** bring in a beat, step by step as they are more and nearer: a
+  distant drum, then rattles, a bass that runs, toms. Many of them turn the
+  chords darker.
+- **A boss** has its own scale, theme, voice and drum. Asleep, it is a low
+  drone that grows as you come near; notes climb when it is about to strike;
+  stunned, the drum stops.
+
+The volume is in the settings (0: off). Without a sound card, the game plays
+silently, and looks for one now and then.
+
 ## How it works
 
 `crates/sim/src/wave.rs` solves the 2D wave equation `u_tt = c² ∇²u` with
@@ -218,9 +244,18 @@ whatever the number.
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:
     generators, waves of enemies, ramming; `arena/flow.rs`: the enemies'
     way to the ship.
+- `crates/music`: the music. Pure logic too: no sound card, no dependency.
+  - `moment.rs`: what it is told of the game; `composer.rs` and `composer/`:
+    what is played, and when, a file for each part; `harmony.rs`, `theme.rs`:
+    scales, chords, motifs, the bosses' themes; `synth.rs`: the instruments;
+    `effects.rs`: hall, echo, limiter; `tuning.rs`: what to change by ear.
+  - `bin/render`: a scripted game to a sound file, or measured (`--check`).
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share:
-    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers).
+    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers); and the
+    music's link to the game: `soundtrack.rs`, what it hears of it,
+    `audio.rs`, how it is told, and `audio/card.rs`, the sound card (feature
+    `sound`, on by default).
   - `main.rs`: window and main loop; `arena.rs`: the game view;
     `controls.rs`: mouse and keyboard to commands (gamepads later);
     `view.rs`: layout, grid drawing, fixed timestep.

@@ -10,7 +10,7 @@
 //! middle button, hold both, whose waves blend into green. A held trigger
 //! fires continuously. The keyboard's keys are the player's to choose (see
 //! `game::keys`): by default ZQSD, WASD or the arrows move, 1, 2 and 3
-//! hold the left, both and the right, P pauses, R restarts.
+//! hold the left, both and the right, P pauses, R restarts, M mutes.
 
 use game::keys::{Action, Keys};
 use macroquad::prelude::*;
@@ -187,6 +187,12 @@ impl Controls {
             click: is_mouse_button_pressed(MouseButton::Left).then_some(pointer),
             key: get_last_key_pressed(),
         }
+    }
+
+    /// Whether the player asks to mute the music, or to hear it again, on any
+    /// screen.
+    pub fn read_mute(keys: &Keys) -> bool {
+        keys.of(Action::Mute).iter().any(|&k| is_key_pressed(k))
     }
 
     /// Whether a key of `action` was pressed this frame.

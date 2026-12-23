@@ -9,3 +9,17 @@ license.workspace = true
 [dependencies]
 sim = { path = "../sim" }
 macroquad = "0.4"
+music = { path = "../music" }
+# Hands the music to the sound card, on a thread of its own: macroquad's
+# audio only plays whole sounds, not one made as it goes.
+cpal = { version = "0.18", optional = true }
+
+# Only to keep ALSA's own messages out of the terminal; cpal brings it anyway.
+[target.'cfg(target_os = "linux")'.dependencies]
+alsa = { version = "0.11", optional = true }
+
+[features]
+default = ["sound"]
+# Plays the music. Without it, the game is silent and needs no sound library,
+# neither to build nor to run.
+sound = ["dep:cpal", "dep:alsa"]

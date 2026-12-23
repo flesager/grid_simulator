@@ -8,6 +8,7 @@ use game::echo::{self, Part, Shape};
 use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::Keys;
 use game::play::Play;
+use game::soundtrack::Soundtrack;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::adventure::LEVELS;
@@ -66,6 +67,8 @@ pub struct ArenaView {
     /// When the Konami code was typed this game, for its banner (once per
     /// game).
     konami_at: Option<u64>,
+    /// What the music hears of this game.
+    soundtrack: Soundtrack,
     grid: GridImage,
     controls: Controls,
     /// The help shown while paused, naming the keys in use: two lines.
@@ -116,6 +119,7 @@ impl ArenaView {
             jumped: false,
             wave_came: None,
             konami_at: None,
+            soundtrack: Soundtrack::default(),
             grid: GridImage::default(),
             play,
             help,
@@ -138,6 +142,16 @@ impl ArenaView {
     /// The highest wave reached so far.
     pub fn best_wave(&self) -> u32 {
         self.best_wave
+    }
+
+    /// Whether it waits, paused.
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    /// What the music hears of it.
+    pub fn soundtrack(&mut self) -> &mut Soundtrack {
+        &mut self.soundtrack
     }
 
     /// Pauses the game for the menu, minding whether it was paused already.
@@ -209,6 +223,7 @@ impl ArenaView {
     fn play_next(&mut self) {
         self.source = self.source.next();
         self.play = Self::start(&self.source);
+        self.soundtrack = Soundtrack::default();
         self.hit_at = None;
         self.wave_came = None;
         self.konami_at = None;
@@ -283,6 +298,7 @@ impl ArenaView {
             let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
             self.pressed = [false; 2];
             let (events, progress) = self.play.step(Input { move_dir, fire, aim });
+            self.soundtrack.tick(&self.play, &events, &progress);
             let now = self.arena().tick();
             if events.boss_woke {
                 self.boss_at = Some(now);
@@ -671,4 +687,30 @@ fn shadowed(text: &str, x: f32, y: f32, size: f32, color: Color) {
     draw_rectangle(x - 0.3 * size, y - 0.8 * size, width + 0.6 * size, 1.1 * size, Color::new(0.0, 0.0, 0.0, 0.45));
     draw_text(text, x + 2.0, y + 2.0, size, Color::new(0.0, 0.0, 0.0, 0.8));
     draw_text(text, x, y, size, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use music::{BossState, Moment, Scene};
+
+    #[test]
+    fn the_music_of_a_game_ends_with_it() {
+        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, 0, &Keys::default());
+        view.go_to_boss();
+        for _ in 0..3 {
+            let (events, progress) = view.play.step(Input::default());
+            view.soundtrack.tick(&view.play, &events, &progress);
+        }
+        let boss = view.soundtrack().moment(Scene::Play).boss.expect("in front of it");
+        assert_eq!(boss.state, BossState::Fighting);
+        // The next game, then one started from the menu: before their first
+        // tick, nothing of the last one is heard.
+        let fresh = Moment { scene: Scene::Play, ..Moment::default() };
+        view.play_next();
+        assert_eq!(view.soundtrack().moment(Scene::Play), fresh);
+        let mut other = ArenaView::new(MapSource::Random(3), 0, &Keys::default());
+        assert_eq!(other.soundtrack().moment(Scene::Play), fresh);
+        assert_eq!(other.soundtrack().accents().count(), 0);
+    }
 }

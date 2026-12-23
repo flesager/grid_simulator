@@ -73,7 +73,7 @@ impl Arena {
     }
 
     /// Whether the player is in the boss's room.
-    pub(crate) fn in_the_lair(&self) -> bool {
+    pub fn in_the_lair(&self) -> bool {
         let Some(Lair { room: (left, top, right, bottom), .. }) = self.lair else { return false };
         (left as f32..right as f32).contains(&self.player.x) && (top as f32..bottom as f32).contains(&self.player.y)
     }

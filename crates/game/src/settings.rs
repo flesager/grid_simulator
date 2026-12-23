@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The player's settings: window size, full screen, colors, keys; and how far
+//! The player's settings: window size, full screen, colors, music, keys; and how far
 //! in the adventure they went. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
@@ -15,6 +15,10 @@ use crate::keys::Keys;
 pub const RESOLUTIONS: [(u32, u32); 6] =
     [(1280, 800), (1440, 900), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1440)];
 
+/// What a step of 10% of the music's volume changes, in decibels: the lowest
+/// one, 22 dB down, is still heard in a quiet room.
+const VOLUME_STEP_DECIBELS: f32 = 2.5;
+
 /// The player's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -26,6 +30,9 @@ pub struct Settings {
     pub palette: Palette,
     /// The keys of each action.
     pub keys: Keys,
+    /// How loud the music is, in percent (0: off), and whether it is muted.
+    pub music_volume: u32,
+    pub music_muted: bool,
     /// The highest level of the adventure reached: the player starts from
     /// any level up to it.
     pub reached_level: u32,
@@ -38,12 +45,24 @@ impl Default for Settings {
             fullscreen: false,
             palette: Palette::Classic,
             keys: Keys::default(),
+            music_volume: 70,
+            music_muted: false,
             reached_level: 1,
         }
     }
 }
 
 impl Settings {
+    /// How loud to play the music, from 0 to 1: the same number of decibels
+    /// less for each step down, which the ear hears as even.
+    pub fn music_level(&self) -> f32 {
+        if self.music_muted || self.music_volume == 0 {
+            return 0.0;
+        }
+        let steps = (100 - self.music_volume.min(100)) as f32 / 10.0;
+        10f32.powf(-VOLUME_STEP_DECIBELS * steps / 20.0)
+    }
+
     /// The settings in this text: unknown or bad lines are left out, and
     /// what is missing keeps its default.
     pub fn from_text(text: &str) -> Self {
@@ -63,6 +82,8 @@ impl Settings {
                 ("fullscreen", v) => s.fullscreen = v == "true",
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
+                ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
+                ("music_muted", v) => s.music_muted = v == "true",
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
                 (key, value) => s.keys.read_line(key, value),
             }
@@ -77,10 +98,13 @@ impl Settings {
             Palette::ColorBlind => "color-blind",
         };
         format!(
-            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\nreached_level = {}\n{}",
+            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
+             reached_level = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
+            self.music_volume,
+            self.music_muted,
             self.reached_level,
             self.keys.to_text()
         )
@@ -135,6 +159,8 @@ mod tests {
             resolution: (1920, 1080),
             fullscreen: true,
             palette: Palette::ColorBlind,
+            music_volume: 30,
+            music_muted: true,
             reached_level: 7,
             ..Settings::default()
         };
@@ -144,6 +170,29 @@ mod tests {
         // Bad lines are left out.
         let bad = Settings::from_text("resolution = 10x10\nwhatever\npalette = color-blind\n");
         assert_eq!(bad, Settings { palette: Palette::ColorBlind, ..Settings::default() });
+    }
+
+    #[test]
+    fn settings_from_before_the_music_still_load() {
+        let old = "resolution = 2560x1440\nfullscreen = true\npalette = classic\nreached_level = 8\nkey.restart = M\n";
+        let s = Settings::from_text(old);
+        assert_eq!((s.resolution, s.reached_level), ((2560, 1440), 8));
+        assert_eq!((s.music_volume, s.music_muted), (70, false));
+        // A key chosen before stays the player's: muting goes without.
+        assert_eq!(s.keys.of(crate::keys::Action::Restart), [macroquad::prelude::KeyCode::M]);
+        assert!(s.keys.of(crate::keys::Action::Mute).is_empty());
+        assert_eq!(Settings::from_text("music_volume = 900").music_volume, 100);
+        assert_eq!(Settings::from_text("music_volume = loud").music_volume, 70);
+    }
+
+    #[test]
+    fn muted_or_at_zero_the_music_is_silent() {
+        let at =
+            |music_volume, music_muted| Settings { music_volume, music_muted, ..Settings::default() }.music_level();
+        assert_eq!((at(0, false), at(70, true), at(100, false)), (0.0, 0.0, 1.0));
+        // Even steps, and the lowest is no silence.
+        assert!((1..10).all(|k| (at(10 * k + 10, false) / at(10 * k, false) - 1.334).abs() < 0.01));
+        assert!(at(10, false) > 0.07);
     }
 
     #[test]

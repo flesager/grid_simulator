@@ -500,6 +500,57 @@ The steps:
      head that fires closes its eyes, the beads of its tail are the hull
      points. To do with the checkpoints: how it dies and comes back.
 
+### Generated music (user's request; done, to judge by ear)
+
+The user asked for a generator, that follows the intensity of the shots, of
+the enemies and of the bosses.
+
+- Everything is synthesized live (`crates/music`): no file, no sample. The
+  same seed and the same events give the same music.
+- Each source has its own layer rather than one common volume: notes for the
+  shots, by color; a beat in five steps for the enemies; a scale, a voice, a
+  drum and a theme for each boss, dealt by its number, the order they are met
+  in: two that follow each other share none of the first three, and no two of
+  the ten share more than one (tested). A new boss has its own without any
+  work. What warns of a strike has a layer of its own, always at its level.
+- Changes wait for the bar (chords, layers, tempo) or for the next sixteenth
+  (shots, warnings, strikes): in time, 0.2 s late at worst.
+- In the calm, motifs come back changed, with more rests than notes; the key
+  moves with the level, and now and then within it. An hour never plays the
+  same eight bars twice (tested).
+- The game tells it what goes on in `soundtrack.rs` (rules tested without
+  sound), one `Soundtrack` for each game; `audio.rs` hands it over to the
+  sound card through `cpal` (Apache-2.0), on a thread of its own, about 40 ms
+  ahead. macroquad's own sound only plays whole recordings. No card, or one
+  that fails: the game goes on in silence, and tries again, once a minute in
+  the end. Without the `sound` feature, no sound library is needed at all.
+- A boss is only heard fighting while the player is in its room: thrown out,
+  one hears its theme fade, and come back on returning.
+- Measured, at full volume (`render --check`): calm -24 LUFS; as many enemies
+  as can be -16, a boss -19, all at once -12; never over -1.9 dBFS. From one
+  half second to the next, a boss that wakes, a crowd that comes or a fight
+  taken up again rise by 6 to 7 dB as a rule, 9 at worst of 60 draws (the
+  calm's own notes, by 5 to 6). A few enemies are at their level within 5 s
+  (tested). Through speakers that play nothing under 200 Hz, three enemies
+  near are louder than the calm (tested).
+- Cost: 0.4% of a core in the calm, about 1% in a fight, 2% with everything
+  at once; two or three times as much was seen on a machine busy with other
+  work.
+- To listen without playing: `cargo run --release -p music --bin render --
+  music.wav`, which tells what is heard when; `--only LAYER` for one layer,
+  `--seed N` for another draw.
+- **To tune by ear** (nobody has listened to it yet: it was made from
+  measures):
+  - tempos, loudness of each layer, hall and echo, steps of the enemies:
+    `crates/music/src/tuning.rs`;
+  - the sound of each instrument: the tables of `synth.rs`;
+  - rhythms: `composer/enemies.rs`, `composer/boss.rs`; the shots' notes:
+    `composer/shots.rs`;
+  - how much each enemy weighs, how fast the intensity falls: the constants of
+    `crates/game/src/soundtrack.rs`.
+- Later, maybe: sound effects (there are none; the music's accents stand for
+  a hit, a break, a door), and a theme of the user's own for a boss.
+
 ### V3: a squad on a larger map
 
 - Several units, selected and moved with the mouse.

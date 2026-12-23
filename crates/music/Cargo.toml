@@ -1,0 +1,8 @@
+[package]
+name = "music"
+description = "Generated, adaptive music: pure synthesis, no audio device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

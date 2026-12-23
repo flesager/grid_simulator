@@ -12,10 +12,12 @@ use std::process::ExitCode;
 
 use controls::Controls;
 use game::MapSource;
+use game::audio::Audio;
 use game::colors;
 use game::settings::Settings;
 use macroquad::prelude::*;
 use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen};
+use music::Scene;
 use sim::adventure;
 use view::BACKGROUND;
 
@@ -94,6 +96,7 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
     let (mut menu, mut settings_screen, mut keys_screen) =
         (Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
+    let mut audio = Audio::default();
     let mut screen = Screen::Menu;
     let mut game: Option<ArenaView> = None;
     let mut best_wave = 0;
@@ -175,6 +178,17 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
                 }
             }
         }
+        // Not while a key is being chosen: any key is then for that.
+        if !matches!(screen, Screen::Keys) && Controls::read_mute(&settings.keys) {
+            settings.music_muted = !settings.music_muted;
+            menu::save(&settings);
+        }
+        let scene = match (&screen, &game) {
+            (Screen::Game, Some(g)) if g.is_paused() => Scene::Paused,
+            (Screen::Game, _) => Scene::Play,
+            _ => Scene::Menu,
+        };
+        audio.frame(game.as_mut().map(ArenaView::soundtrack), scene, settings.music_level());
         next_frame().await;
     }
 }
