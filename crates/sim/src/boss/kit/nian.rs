@@ -35,6 +35,7 @@ pub(crate) static NIAN: Recipe = Recipe {
     ],
     aside: &[BOLTS],
     flees: true,
+    lamps: false,
     wants_room: true,
     rule: Some(fears_red),
 };
@@ -98,4 +99,9 @@ fn fears_red(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
         play.notes = [0, 0, now + USED_TO_IT, 0];
     }
     (play.step, play.from, play.until) = (ASIDE, tick, tick + BOLTS.lasts);
+}
+
+/// Whether this is Nian, and red does nothing to it for now.
+pub(crate) fn is_used_to_it(recipe: &Recipe, play: &Play, tick: u64) -> bool {
+    *recipe == NIAN && (tick as i32) < play.notes[2]
 }

@@ -163,6 +163,11 @@ impl BossKind {
         matches!(self, BossKind::Kit(recipe) if recipe.flees)
     }
 
+    /// Whether lamps stand in its room.
+    pub(crate) fn has_lamps(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.lamps)
+    }
+
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
         !matches!(
@@ -409,8 +414,10 @@ impl Boss {
 
     /// Whether it fears nothing for now, at `tick`: Nian, once it is used to red.
     pub fn is_used_to_it(&self, tick: u64) -> bool {
-        matches!((self.kind, self.mood), (BossKind::Kit(r), Mood::Fighting(Act::Kit(play)))
-            if r.name == "NIAN" && (tick as i32) < play.notes[2])
+        match (self.kind, self.mood) {
+            (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) => kit::is_used_to_it(recipe, &play, tick),
+            _ => false,
+        }
     }
 
     /// Whether nobody met it yet, or came back.

@@ -11,6 +11,9 @@ use crate::structure::Structure;
 use crate::tuning::{PLANTED_LEANS, SHOT_LEVELS};
 use std::f32::consts::{PI, TAU};
 
+/// The lock the lamps of a boss's room belong to: it has no door.
+pub(crate) const LAMPS: usize = usize::MAX;
+
 /// A wind over some ground of a boss's room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wind {
@@ -90,6 +93,21 @@ impl Arena {
                     speed,
                     events,
                 );
+            }
+            Move::Flutter { speed } => {
+                let ((x, y), (cx, cy)) = (play.prey, super::middle(self.boss_box()));
+                let (dx, dy) = (x - cx, y - cy);
+                let far = dx.hypot(dy);
+                // Never straight: it sways as it goes.
+                let sway = 0.9 * (tick as f32 * 0.05).sin();
+                let (sin, cos) = (dy.atan2(dx) + sway).sin_cos();
+                let fast = speed.min(far * 0.05) * recipe.stages[play.stage].pace;
+                // Whole cells at a time, one tick in so many.
+                const EVERY: u64 = 4;
+                if tick.is_multiple_of(EVERY) && far > 4.0 {
+                    let by = fast * EVERY as f32;
+                    self.shift_boss(((cos * by).round() as i64, (sin * by).round() as i64));
+                }
             }
             Move::Bolt { speed } => {
                 self.turn_by(8, 0, 0.0, true, events);
@@ -186,7 +204,8 @@ impl Arena {
             Do::Aim { ahead } => {
                 play.left = (cx, cy);
                 play.prey = self.player_in(ahead);
-                play.aimed = self.landing_near(play.prey);
+                let near = self.landing_near(play.prey);
+                play.aimed = self.ground_near(near).unwrap_or(near);
             }
             Do::TakeOff => self.leave_the_ground(),
             Do::Land => self.land(),
@@ -303,6 +322,56 @@ impl Arena {
         let ((x0, y0, x1, y1), room) = (self.boss_box(), self.lair.as_ref().expect("a boss has a lair").room);
         let (w, h) = ((x1 - x0) as f32 / 2.0 + 2.0, (y1 - y0) as f32 / 2.0 + 2.0);
         (x.clamp(room.0 as f32 + w, room.2 as f32 - w), y.clamp(room.1 as f32 + h, room.3 as f32 - h))
+    }
+
+    /// The lamps of the boss's room, by number.
+    pub fn lamps(&self) -> Vec<usize> {
+        let of_it = |s: &crate::structure::Structure| s.as_trigger().is_some_and(|t| t.lock == LAMPS);
+        (0..self.structures.len()).filter(|&i| of_it(&self.structures[i])).collect()
+    }
+
+    /// The lamp that is lit, if one is, and its middle.
+    pub(crate) fn lit_lamp(&self) -> Option<(usize, (f32, f32))> {
+        let lit = self.lamps().into_iter().find(|&i| self.structures[i].is_on())?;
+        Some((lit, self.structures[lit].center()))
+    }
+
+    /// Lights a lamp at once.
+    #[cfg(test)]
+    pub(crate) fn light(&mut self, lamp: usize) {
+        self.structures[lamp].shock(1.0);
+    }
+
+    pub(crate) fn put_out(&mut self, lamp: usize) {
+        self.structures[lamp].switch_off();
+    }
+
+    /// Where the highest wave of the room is, far enough from the player not to be
+    /// the start of a shot: if it is higher than this.
+    pub(crate) fn strongest_wave(&self, least: f32) -> Option<(f32, f32)> {
+        const GRID: usize = 12;
+        const NEAR: f32 = 100.0;
+        let (left, top, right, bottom) = self.lair.as_ref()?.room;
+        let places = (top..bottom).step_by(GRID).flat_map(|y| (left..right).step_by(GRID).map(move |x| (x, y)));
+        let apart = |&(x, y): &(usize, usize)| (x as f32 - self.player.x).hypot(y as f32 - self.player.y) > NEAR;
+        let heard = places.filter(apart).map(|(x, y)| (self.value(x, y).abs(), (x as f32, y as f32)));
+        heard.filter(|h| h.0 > least).max_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1)
+    }
+
+    /// Where the player will be in so many ticks.
+    pub(crate) fn player_soon_at(&self, ahead: u64) -> (f32, f32) {
+        self.player_in(ahead)
+    }
+
+    /// The middle of the boss, and the nearest place to a point where it could come
+    /// down.
+    pub(crate) fn boss_at(&self) -> (f32, f32) {
+        super::middle(self.boss_box())
+    }
+
+    pub(crate) fn boss_down_near(&self, at: (f32, f32)) -> (f32, f32) {
+        let near = self.landing_near(at);
+        self.ground_near(near).unwrap_or(near)
     }
 
     /// How much of the ground round it a wave of this color stirs: out of a few

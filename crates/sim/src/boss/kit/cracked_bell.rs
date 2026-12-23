@@ -28,6 +28,7 @@ pub(crate) static CRACKED_BELL: Recipe = Recipe {
     stages: &[Stage { standing: 2, pace: 1.0, steps: STEPS }, Stage { standing: 0, pace: 1.25, steps: STEPS }],
     aside: &[],
     flees: false,
+    lamps: false,
     wants_room: false,
     rule: None,
 };

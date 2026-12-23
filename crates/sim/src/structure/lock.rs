@@ -59,6 +59,12 @@ impl Structure {
         now
     }
 
+    /// Goes out: it can be set off again.
+    pub(crate) fn switch_off(&mut self) {
+        self.on = false;
+        self.charge.level = 0.0;
+    }
+
     /// Opens a door: it is gone, like a structure that broke.
     pub(crate) fn open(&mut self) {
         debug_assert!(self.door_lock().is_some(), "only a door opens");

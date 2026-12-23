@@ -163,6 +163,17 @@ impl Fighter {
             .or_else(|| nearest(open(standing(Role::Core))))
             .or_else(|| nearest(standing(Role::Core)));
         let Some(target) = target else { return (c, [false; 2], c) };
+        // Out of reach, and there are lamps: the nearest that is not lit.
+        let lamps = arena.lamps();
+        if arena.is_sheltered(target) && !lamps.is_empty() && lamps.iter().all(|&i| !st[i].is_on()) {
+            let lamp = nearest(lamps).expect("a lamp");
+            let ((x, y), color) = (st[lamp].center(), st[lamp].as_trigger().expect("a lamp").color);
+            let fire = [[true, false], [true, true], [false, true]]
+                [SHOT_LEVELS.iter().position(|&l| l == color).expect("a color of the cannons")];
+            let (cx, cy) = middle_of(room_of(a));
+            let far = (cx - x).hypot(cy - y).max(1.0);
+            return ((x, y), fire, (x + 60.0 * (cx - x) / far, y + 60.0 * (cy - y) / far));
+        }
         let (color, q) = (st[target].color(), st[target].center());
         if color == Some(VIOLET) {
             // By the exchanger nearest to it: a mirror, from here to there.

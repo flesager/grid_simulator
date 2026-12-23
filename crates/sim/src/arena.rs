@@ -44,6 +44,7 @@ mod projectiles;
 mod strikes;
 
 pub use bomb::{Bolt, Bomb};
+pub(crate) use bosses::kit::LAMPS;
 pub use bosses::kit::Wind;
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};

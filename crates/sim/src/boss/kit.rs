@@ -10,16 +10,20 @@ use crate::arena::{Arena, Events};
 
 mod claw_machine;
 mod cracked_bell;
+mod moth;
 mod nian;
 mod weathercock;
 
 use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
+use moth::MOTH;
 use nian::NIAN;
+pub(crate) use nian::is_used_to_it;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 4] = [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (11, &CLAW_MACHINE), (13, &NIAN)];
+pub(crate) const KIT: [(u32, &Recipe); 5] =
+    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN)];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -36,6 +40,8 @@ pub struct Recipe {
     pub(crate) aside: &'static [Step],
     /// Whether it runs away in the end instead of breaking.
     pub(crate) flees: bool,
+    /// Whether three lamps stand in its room, one for each color.
+    pub(crate) lamps: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
     /// What it does besides, every tick.
@@ -117,6 +123,11 @@ pub(crate) enum Move {
     Prowl {
         speed: f32,
         far: f32,
+    },
+    /// Flutters over everything to what draws it (`Play::prey`), this fast, in cells
+    /// per tick.
+    Flutter {
+        speed: f32,
     },
     /// Turns its back to the player and runs.
     Bolt {
@@ -304,10 +315,12 @@ mod tests {
                         aloft = false;
                     }
                 }
-                assert!(!aloft, "{recipe:?}: it never comes down");
+                // Down in a step aside, for one its own rule leads there.
+                let lands = |s: &Step| s.does.iter().any(|t| t.does == Do::Land);
+                assert!(!aloft || recipe.aside.iter().any(lands), "{recipe:?}: it never comes down");
             }
             for core in parts.iter().filter(|p| p.role == Role::Core) {
-                let opened = last.steps.iter().any(|s| s.open.contains(&core.name));
+                let opened = last.steps.iter().chain(recipe.aside).any(|s| s.open.contains(&core.name));
                 assert!(opened, "{recipe:?}: {} is shut at the end", core.name);
             }
             for timed in recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside).flat_map(|s| s.does) {

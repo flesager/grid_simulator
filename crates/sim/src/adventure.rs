@@ -4,7 +4,7 @@
 //! the player comes back at the last checkpoint passed, the doors it opened
 //! staying open.
 
-use crate::arena::{Arena, Events, Input};
+use crate::arena::{Arena, Events, Input, LAMPS};
 use crate::boss::kit::KIT;
 use crate::boss::{BossKind, Role};
 use crate::footprint::Side;
@@ -243,7 +243,26 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     if kind == BossKind::GreatEar {
         furnish(arena, room.bounds, facing);
     }
+    if kind.has_lamps() {
+        put_lamps(arena, room.bounds);
+    }
     true
+}
+
+/// Puts a lamp of each color of the cannons in three corners of a boss's room, as
+/// near them as the rock lets it.
+fn put_lamps(arena: &mut Arena, (left, top, right, bottom): Rect) {
+    const HALF: usize = 9;
+    const IN: usize = 34;
+    let corners = [(left + IN, top + IN), (right - IN, top + IN), (right - IN, bottom - IN), (left + IN, bottom - IN)];
+    let mut colors = SHOT_LEVELS.into_iter().peekable();
+    for (x, y) in corners {
+        let Some(&color) = colors.peek() else { return };
+        let lamp = Structure::trigger((x - HALF, y - HALF, x + HALF, y + HALF), color, LAMPS);
+        if arena.add_furniture(lamp) {
+            colors.next();
+        }
+    }
 }
 
 /// Puts exchangers that make violet out of red along the walls of a boss's

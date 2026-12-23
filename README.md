@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 4, 11, 13 and every even one end with a boss, a monster in several
+Levels 1 to 4, 7, 11, 13 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. They are:
@@ -119,6 +119,11 @@ three seconds, when nothing hurts it nor you. They are:
   and it heals. Broken alone, a limb grows back. She charges straight on: a
   wall she runs into stuns her. Both broken, go round to her blue belly, open
   from behind.
+
+- **The Moth** (level 7) flies over everything, a shadow, out of reach, its dust
+  burning where it passes, and where you are going. It comes to the last waves it felt, wherever your shots
+  land; keep silent, and it comes to you. Light one of the three lamps with its
+  color: it settles by it, its green wings flat, then its blue belly bare.
 
 - **The Ghost Net** (level 8), a lost fishing net that goes on fishing. Its red
   bag only shows through its mouth, which opens wide when you come near. In

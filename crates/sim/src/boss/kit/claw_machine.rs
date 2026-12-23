@@ -34,6 +34,7 @@ pub(crate) static CLAW_MACHINE: Recipe = Recipe {
     ],
     aside: &[],
     flees: false,
+    lamps: false,
     wants_room: false,
     rule: None,
 };

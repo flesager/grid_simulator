@@ -578,6 +578,8 @@ The steps:
      leaves the ground, a shadow, and lands (`Do::TakeOff`, `Move::Stalk`, `Do::Land`), and Nian (level 13), which prowls,
      leaps where it aimed and fears red (`Move::Prowl`, `Move::Leap`, `feels`, the first rule
      of its own), and flees at the end instead of breaking (user's decision);
+     then the Moth (level 7), drawn by waves (`strongest_wave`) and by lamps, triggers
+     of a lock without a door (`LAMPS`), that lands wherever there is room (`find_ground`);
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

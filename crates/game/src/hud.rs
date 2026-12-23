@@ -299,6 +299,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     }
     signs.extend(wind_streaks(arena));
     signs.extend(wind_lanes(arena));
+    signs.extend(lamp_halos(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
@@ -355,6 +356,21 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
         Part { shape: Shape::Fan(corners.map(|(a, b)| place(a, b)).into()), color: STREAK_COLOR }
     };
     (0..STREAKS).map(streak).collect()
+}
+
+/// The light round the lamps of a boss's room that are lit: wider and fainter discs,
+/// that breathe.
+fn lamp_halos(arena: &Arena) -> Vec<Part> {
+    let breath = 1.5 * (arena.tick() as f32 * 0.05).sin();
+    let lit = arena.lamps().into_iter().map(|i| &arena.structures()[i]).filter(|s| s.is_on());
+    lit.flat_map(|s| {
+        // Whiter than the waves of its color, that are all round.
+        let [r, g, b] = crate::colors::structure_color(s)[..3] else { unreachable!("three colors") };
+        let [r, g, b] = [r, g, b].map(|c| c / 2 + 127);
+        [(36.0, 50), (26.0, 70), (17.0, 110)]
+            .map(|(radius, light)| Part { shape: Shape::Disc(s.center(), radius + breath), color: [r, g, b, light] })
+    })
+    .collect()
 }
 
 /// Streaks running with the winds of a boss's room, each in its lane.

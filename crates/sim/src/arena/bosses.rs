@@ -175,6 +175,9 @@ impl Arena {
             self.structures[p.number] = s.clone();
         }
         self.boss = Some(lair.boss.clone());
+        for lamp in self.lamps() {
+            self.structures[lamp].switch_off();
+        }
     }
 
     /// Parts of the boss just broke, or none: what hangs on a limb falls with
@@ -244,6 +247,9 @@ impl Arena {
             if !boss.is_striking() {
                 if self.standing_parts().any(Structure::is_aloft) {
                     self.land();
+                }
+                for lamp in self.lamps() {
+                    self.structures[lamp].switch_off();
                 }
                 let boss = self.boss.as_mut().expect("a boss");
                 boss.mood = Mood::Fighting(boss.kind.first_act(tick));
@@ -545,10 +551,14 @@ impl Arena {
     }
 
     /// Moves a boss that is aloft so many cells at once: false, and nothing done, if
-    /// it cannot be there.
+    /// that is off the map.
     fn shift_boss(&mut self, (dx, dy): (i64, i64)) -> bool {
         if (dx, dy) == (0, 0) {
             return true;
+        }
+        // On the ground, its walls would stay behind.
+        if !self.standing_parts().all(Structure::is_aloft) {
+            return false;
         }
         let moved = |i: usize| {
             let mut s = self.structures[i].clone();
@@ -559,13 +569,48 @@ impl Arena {
         let Some(moved) = self.standing_numbers().into_iter().map(moved).collect::<Option<Vec<_>>>() else {
             return false;
         };
-        let there = self.place_parts(moved, None);
-        if there {
-            let boss = self.boss.as_mut().expect("a boss");
-            let (x, y) = boss.corner;
-            boss.corner = (x.saturating_add_signed(dx as isize), y.saturating_add_signed(dy as isize));
+        // Over what stands there: only the ground it comes down on is asked for.
+        for (i, part) in moved {
+            self.structures[i].turn_into(part);
         }
-        there
+        let boss = self.boss.as_mut().expect("a boss");
+        let (x, y) = boss.corner;
+        boss.corner = (x.saturating_add_signed(dx as isize), y.saturating_add_signed(dy as isize));
+        true
+    }
+
+    /// The nearest place to a point where the boss could come down, its middle there:
+    /// `None` if there is none in reach.
+    fn ground_near(&self, (x, y): (f32, f32)) -> Option<(f32, f32)> {
+        let parts: Vec<(usize, Structure)> =
+            self.standing_numbers().into_iter().map(|i| (i, self.structures[i].clone())).collect();
+        let room = self.lair.as_ref().expect("a boss has a lair").room;
+        let b = self.boss_box();
+        let (cx, cy) = middle(b);
+        let there = ((x - cx).round() as i64, (y - cy).round() as i64);
+        let free = |&(dx, dy): &(i64, i64)| {
+            let on = |v: usize, d: i64, low: usize, high: usize| {
+                (v as i64 + d) >= low as i64 - NICHES as i64 && (v as i64 + d) <= high as i64 + NICHES as i64
+            };
+            let inside = on(b.0, dx, room.0, room.2) && on(b.2, dx, room.0, room.2);
+            let inside = inside && on(b.1, dy, room.1, room.3) && on(b.3, dy, room.1, room.3);
+            inside && {
+                let moved = parts.iter().filter_map(|(i, s)| {
+                    let (mut s, (x, y)) = (s.clone(), s.position());
+                    s.move_to((x.checked_add_signed(dx as isize)?, y.checked_add_signed(dy as isize)?));
+                    Some((*i, s))
+                });
+                self.is_clear(&moved.collect::<Vec<_>>())
+            }
+        };
+        let around = (0..32).flat_map(|far| {
+            (0..16).map(move |k| {
+                let (sin, cos) = (k as f32 * std::f32::consts::TAU / 16.0).sin_cos();
+                let far = far as f32 * 4.0;
+                (there.0 + (far * cos).round() as i64, there.1 + (far * sin).round() as i64)
+            })
+        });
+        around.into_iter().find(free).map(|(dx, dy)| (cx + dx as f32, cy + dy as f32))
     }
 
     /// A boss that fled is a shadow that goes away from the player, over the rock,
@@ -622,6 +667,13 @@ impl Arena {
     /// The boss comes down where it is. Someone still under it is moved to the
     /// nearest free place: the blow was the strike's to give.
     fn land(&mut self) {
+        // Where it is, or beside if something stands there.
+        let (cx, cy) = middle(self.boss_box());
+        let ground = self.ground_near((cx, cy));
+        debug_assert!(ground.is_some(), "no ground to come down on");
+        if let Some((x, y)) = ground {
+            self.shift_boss(((x - cx).round() as i64, (y - cy).round() as i64));
+        }
         // Those broken on the way too.
         let all: Vec<usize> = self.boss.as_ref().expect("a boss").every_part().collect();
         all.into_iter().for_each(|i| self.structures[i].lift(false));
