@@ -19,12 +19,23 @@ pub struct Moment {
     pub boss: Option<Boss>,
     /// What the waves are making ring.
     pub ringing: Option<Ringing>,
+    /// A bomb is under way, gathering or going off.
+    pub bomb: bool,
 }
 
 impl Default for Moment {
     /// The menu, before any game.
     fn default() -> Self {
-        Self { scene: Scene::Menu, level: 0, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None, ringing: None }
+        Self {
+            scene: Scene::Menu,
+            level: 0,
+            fire: 0.0,
+            enemies: 0.0,
+            hull: 1.0,
+            boss: None,
+            ringing: None,
+            bomb: false,
+        }
     }
 }
 
@@ -139,6 +150,9 @@ pub enum Accent {
     /// A bomb was dropped: it gathers for so many seconds, then goes off. The
     /// music is there at that very time.
     Bomb { lands_in: f32 },
+    /// It goes off now. Nothing more is heard if the music just went off with
+    /// it, as it should.
+    BombBurst,
     /// In a menu: another line, upward or not.
     Moved { up: bool },
     /// In a menu: a choice was made.

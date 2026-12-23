@@ -49,6 +49,17 @@ impl Bomb {
         true
     }
 
+    /// The bomb goes off now, whatever was foreseen. True if the slots start
+    /// again from now for it; false if the music did it already, or is about to.
+    pub(super) fn burst_now(&mut self) -> bool {
+        let late = self.fuse.is_some_and(|f| f.at + 1 < f.of);
+        let missed = self.fuse.is_none() && !self.surges();
+        if late || missed {
+            self.fuse = Some(Fuse { at: 1, of: 1, slot: 0.001 });
+        }
+        late || missed
+    }
+
     pub(super) fn forget(&mut self) {
         *self = Self::new();
     }

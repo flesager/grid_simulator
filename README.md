@@ -13,7 +13,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10)
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10, 12)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -35,10 +35,12 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Game controls
 
 The game opens on the seizure warning, to be accepted each time, then on a
-welcome menu: New adventure, New survival game (see below), Settings (window
-size, full screen, color-blind friendly colors, the music's volume, and the
-keys of each action; saved in `~/.config/grid_simulator/settings.txt`), Quit.
-Esc in a game goes back to it, the game waiting, paused (Continue).
+welcome menu: Resume adventure (at the level it got to, with the bombs you had
+there), New adventure (from the first level), New survival game (see below),
+Settings (window size, full screen, color-blind friendly colors, the music's
+volume, and the keys of each action; saved in
+`~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
+the game waiting, paused (Continue).
 
 The keys below are the defaults: each can be changed in Settings, Keys.
 
@@ -50,6 +52,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | Right mouse button (hold) | The right cannon fires the low level (red, 66), continuously |
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
+| Space, E | Drop a bomb |
 | P | Pause |
 | R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
 | M | Music on or off, in the menus too |
@@ -65,13 +68,25 @@ the same source spreads long waves more. Low frequencies are also weaker
 long wavelengths (low frequencies) fire more slowly; red reloads in two
 periods, blue in three.
 
+### The bomb
+
+Three at the start of a game, one more for each boss beaten, and, in the
+survival mode, one each time five waves are cleared; the discs under the hull
+show those left, and they are kept from level to level. Electricity of all the
+colors crawls out of it for a second, round the rock, brighter and brighter;
+then all it reached discharges at once. It strikes on every frequency: whatever
+their color, enemies and blocks break, triggers go on, and what bosses fired
+burns. A boss loses a good part of its strength, even where waves do nothing to
+it for now; only a core behind its plate is safe. It does not hurt you.
+
 ### Adventure
 
 Twenty levels, each a path through solid rock, from room to room, longer and
 more winding as they go: open its doors by setting off their triggers (see
 "Structures"), and reach the last room. Rings on the ground are checkpoints:
 dying, or R, takes you back to the last one passed, the doors staying open.
-The menu starts from any level you reached (left and right to choose).
+The menu resumes it at the level you got to; a new one starts from the first
+level, and takes its place once past it.
 
 Every other level is to end with a boss, a monster in several parts, each
 breaking to its color; the white ones are armor, and reflect. For now:
@@ -109,6 +124,13 @@ breaking to its color; the white ones are armor, and reflect. For now:
   gusts are half as strong; without any feather it falls, turns slowly, and
   pecks who is before its beak. Only then can its red body be hurt, from
   behind.
+
+- **The Sampo** (level 12), the mill that no one stops, planted in the middle of
+  its room. One of its three millstones grinds at a time: it lights up, and
+  throws salt (blue, fast, in bursts), flour (green, slow, in clouds) or money
+  (red, it bounces off the walls once). Only that one can be broken; at rest,
+  they reflect. What it throws hangs at its edge for an instant, a hollow
+  ring, then goes to where you were. The last stone never stops, and is furious: choose the order.
 
 No other enemies on the way yet.
 
@@ -278,7 +300,8 @@ whatever the number.
   - `map_gen.rs`: random maps; `rng.rs`: the seeded random numbers.
   - `adventure.rs`: a level of the adventure: checkpoints, coming back, its end.
   - `boss.rs`: what bosses are made of, cut from the drawings of
-    `art/monsters`; `arena/bosses.rs`: how they move and strike.
+    `art/monsters` (`boss/drawing.rs`); `arena/bosses.rs`: how they move and
+    strike; in both, a file for each boss.
   - `path_gen.rs`: random maps of the adventure mode, by level: rooms and
     passages through solid rock.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.

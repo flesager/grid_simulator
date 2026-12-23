@@ -39,7 +39,16 @@ fn once_built_the_music_asks_for_no_memory() {
         let state = states[second as usize / 4 % 5];
         let boss = Some(Boss { number: second / 20, state, near: 1.0, wear: 0.5 });
         let scene = if second % 13 == 12 { Scene::Lost } else { Scene::Play };
-        music.hear(Moment { scene, level: second / 10, fire: 1.0, enemies: 1.0, hull: 0.1, boss, ringing: None });
+        music.hear(Moment {
+            scene,
+            level: second / 10,
+            fire: 1.0,
+            enemies: 1.0,
+            hull: 0.1,
+            boss,
+            ringing: None,
+            bomb: false,
+        });
         for accent in [
             Accent::Hit,
             Accent::Wave,
@@ -53,6 +62,7 @@ fn once_built_the_music_asks_for_no_memory() {
         }
         if second % 7 == 3 {
             music.accent(Accent::Bomb { lands_in: 0.9 });
+            music.accent(Accent::BombBurst);
         }
         for _ in 0..48_000 {
             std::hint::black_box(music.next_frame());

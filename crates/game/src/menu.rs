@@ -18,8 +18,10 @@ use crate::controls::MenuCommands;
 pub enum MenuChoice {
     /// Go back to the game under way.
     Continue,
-    /// Start the adventure at this level.
-    Adventure(u32),
+    /// Take the last adventure up again, at the level it is at.
+    Resume,
+    /// Start a new adventure, from its first level.
+    Adventure,
     /// Start a new game in waves of enemies.
     Survival,
     /// Open the settings.
@@ -32,8 +34,6 @@ pub enum MenuChoice {
 #[derive(Default)]
 pub struct Menu {
     selected: usize,
-    /// How many levels before the highest one reached the adventure starts.
-    levels_back: u32,
 }
 
 impl Menu {
@@ -45,22 +45,24 @@ impl Menu {
 
     /// Draws the menu and reads `input`: the player's choice, if any.
     /// `can_continue`: a game is under way, not over, and can be taken up
-    /// again. Esc goes back to it, or picks Quit. Left and right choose the
-    /// level the adventure starts at, up to `reached_level`.
+    /// again. Esc goes back to it, or picks Quit. `can_resume`: the last
+    /// adventure got past its first level, and is not that game.
     pub fn frame(
         &mut self,
         input: &MenuCommands,
         can_continue: bool,
+        can_resume: bool,
         best_wave: u32,
         settings: &Settings,
     ) -> Option<MenuChoice> {
         let keys = &settings.keys;
-        let reached = settings.reached_level;
-        self.levels_back = self.levels_back.min(reached - 1);
-        let level = reached - self.levels_back;
-        let label = if reached > 1 { format!("New adventure: < level {level} >") } else { "New adventure".to_owned() };
-        let mut items =
-            vec![(MenuChoice::Adventure(level), label), (MenuChoice::Survival, "New survival game".to_owned())];
+        let mut items = vec![
+            (MenuChoice::Adventure, "New adventure".to_owned()),
+            (MenuChoice::Survival, "New survival game".to_owned()),
+        ];
+        if can_resume {
+            items.insert(0, (MenuChoice::Resume, format!("Resume adventure: level {}", settings.reached_level)));
+        }
         if can_continue {
             items.insert(0, (MenuChoice::Continue, "Continue".to_owned()));
         }
@@ -69,22 +71,15 @@ impl Menu {
         draw_title("GRID SIMULATOR", "Echo: two heads, two voices, and the waves they sing");
         let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.clone(), true)).collect();
         let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
-        if let MenuChoice::Adventure(_) = items[self.selected].0 {
-            if input.left {
-                self.levels_back += 1;
-            } else if input.right {
-                self.levels_back = self.levels_back.saturating_sub(1);
-            }
-        }
         let best = if best_wave > 0 { format!("best wave: {best_wave}      ") } else { String::new() };
         let both = match colors::palette() {
             Palette::Classic => "both: green",
             Palette::ColorBlind => "both: the middle color",
         };
-        let level_help = if reached > 1 { "left/right choose the level      " } else { "" };
         draw_footer(&format!(
-            "{best}{level_help}{} move   aim mouse   fire left/right buttons ({both})   {} pause   Esc menu",
+            "{best}{} move   aim mouse   fire left/right buttons ({both})   {} bomb   {} pause   Esc menu",
             keys.moves_text(),
+            keys.text(Action::Bomb),
             keys.text(Action::Pause)
         ));
         if input.back {

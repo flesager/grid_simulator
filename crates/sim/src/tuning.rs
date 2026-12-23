@@ -154,6 +154,23 @@ pub const DEATH_BURST_AMPLITUDE: f32 = 1.0;
 /// Its length, in periods of the enemy's color.
 pub const DEATH_BURST_CYCLES: f32 = 2.0;
 
+/// The bombs the player has at the start of a game, and how many more for each
+/// boss beaten.
+pub const BOMBS_AT_START: u32 = 3;
+pub const BOMBS_PER_BOSS: u32 = 1;
+/// In the survival mode, one more each time so many waves are cleared.
+pub const BOMB_EVERY_WAVES: u32 = 5;
+/// How far a bomb's electricity goes, in cells along its way: most of a boss's
+/// room; the ticks it takes to crawl there (0.9 s), and to discharge (0.6 s).
+pub const BOMB_REACH: f32 = 170.0;
+pub const BOMB_GROWS: u64 = 160;
+pub const BOMB_BURNS: u64 = 108;
+/// The share of its strength each part of a boss loses to one, but for a core
+/// behind its plate: anything else breaks. Three do not quite beat one.
+pub const BOMB_BOSS_SHARE: f32 = 0.3;
+/// The height of the waves it sends out, next to a cannon's.
+pub const BOMB_WAVES: f32 = 2.0;
+
 /// How much stronger a part of a boss is than a breakable block of its size.
 pub const BOSS_STRENGTH: f32 = 17.0;
 /// Speed of a boss following the player sideways, in cells per tick (the
@@ -313,6 +330,39 @@ pub const EAGLE_PECK: u32 = 55;
 pub const EAGLE_PECK_SPEED: f32 = 1.2;
 pub const EAGLE_PECK_WARNING: u64 = 130;
 pub const EAGLE_PECK_RESTS: u64 = 270;
+/// How much stronger the millstones of the Sampo are than breakable blocks of
+/// their size.
+pub const SAMPO_SALT: f32 = 26.0;
+pub const SAMPO_FLOUR: f32 = 24.0;
+pub const SAMPO_MONEY: f32 = 26.0;
+/// How long a stone of the Sampo grinds with one, two or three left (the last
+/// one never stops: 4 s and 6 s), and the time between two (0.7 s), the next
+/// one showing.
+pub const SAMPO_GRINDS: [u64; 3] = [u64::MAX / 2, 720, 1080];
+pub const SAMPO_CHANGES: u64 = 126;
+/// The ticks between two throws of each stone, and how much of it is left for
+/// the last one.
+pub const SAMPO_RESTS: [u64; 3] = [330, 420, 400];
+pub const SAMPO_FURY: f32 = 0.75;
+/// How much harder than others what each stone throws is to break: the player
+/// fires that very color at the stone.
+pub const SAMPO_TOUGH: [f32; 3] = [2.0, 1.7, 3.5];
+/// How long what it throws hangs at the edge of the mill, seen, before it goes
+/// to where the player was (0.5 s).
+pub const SAMPO_WAITS: u32 = 90;
+/// Nothing it throws starts nearer to the player, in cells; and how near it
+/// one leans on it.
+pub const SAMPO_SPARES: f32 = 20.0;
+pub const SAMPO_LEANS: f32 = 6.0;
+/// What the Sampo throws: how fast, in cells per tick, how large, in cells, and
+/// how many times the coins bounce.
+pub const SALT_SPEED: f32 = 1.1;
+pub const SALT_RADIUS: f32 = 3.5;
+pub const FLOUR_SPEED: f32 = 0.5;
+pub const FLOUR_RADIUS: f32 = 4.0;
+pub const COIN_SPEED: f32 = 0.65;
+pub const COIN_RADIUS: f32 = 5.0;
+pub const COIN_BOUNCES: u32 = 1;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

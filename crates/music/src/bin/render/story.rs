@@ -370,7 +370,17 @@ impl<'a> Story<'a> {
         // Fire builds up in about a second.
         let fire = intensity(c.fires) * (t / 0.8).min(1.0);
         let ringing = c.ringing.map(|(color, wear)| Ringing { color, strength: 1.0, wear: between(wear) });
-        Moment { scene: c.scene, level: c.level, fire, enemies: between(c.enemies), hull: c.hull, boss, ringing }
+        // Never given up here.
+        Moment {
+            scene: c.scene,
+            level: c.level,
+            fire,
+            enemies: between(c.enemies),
+            hull: c.hull,
+            boss,
+            ringing,
+            bomb: true,
+        }
     }
 
     /// Plays the chapter, `rate` samples a second, sixty looks at the game a

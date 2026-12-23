@@ -12,7 +12,7 @@ use sim::adventure::Progress;
 use sim::arena::{Arena, Events};
 use sim::boss::Role;
 use sim::structure::{Kind, Structure};
-use sim::tuning::{PLAYER_HULL, SHOT_LEVELS, VIOLET};
+use sim::tuning::{BOMB_GROWS, PLAYER_HULL, SHOT_LEVELS, VIOLET};
 
 use crate::play::Play;
 
@@ -87,6 +87,7 @@ impl Soundtrack {
         self.hear_events(arena, events, progress);
         self.game.ringing = ringing(arena);
         self.game.enemies = enemies_after(self.game.enemies, pressure(arena));
+        self.game.bomb = arena.bomb().is_some();
         self.game.hull = arena.player().hull() as f32 / PLAYER_HULL as f32;
         self.game.level = play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| a.level());
         // Bosses are met every other level: the first, the second...
@@ -135,6 +136,8 @@ impl Soundtrack {
             (progress.checkpoint.is_some(), Accent::Checkpoint),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
+            (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),
+            (events.bomb_burst, Accent::BombBurst),
             (progress.completed, Accent::Completed),
         ];
         self.accents.extend(happened.into_iter().filter(|h| h.0).map(|h| h.1));
@@ -161,8 +164,9 @@ impl Soundtrack {
             if self.tick < self.strikes_until { BossState::Striking } else { BossState::Fighting }
         };
         let part = |i: usize| &arena.structures()[i];
-        let core = boss.parts(Role::Core).next();
-        let near = core.map_or(0.0, |i| 1.0 - (distance(arena, part(i).center()) - BOSS_NEAR) / (BOSS_FAR - BOSS_NEAR));
+        // The nearest core: it may have several.
+        let far = boss.parts(Role::Core).map(|i| distance(arena, part(i).center())).fold(f32::INFINITY, f32::min);
+        let near = 1.0 - (far - BOSS_NEAR) / (BOSS_FAR - BOSS_NEAR);
         let breakable = || boss.parts(Role::Limb).chain(boss.parts(Role::Core));
         let worn = |i: usize| if part(i).is_broken() { 1.0 } else { part(i).damage() };
         let wear = breakable().map(worn).sum::<f32>() / breakable().count().max(1) as f32;

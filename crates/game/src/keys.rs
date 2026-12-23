@@ -17,6 +17,8 @@ pub enum Action {
     FireBoth,
     /// Hold the right cannon's trigger (red).
     FireRight,
+    /// Drop a bomb.
+    Bomb,
     Pause,
     Restart,
     /// The music on or off, in the menus too.
@@ -25,7 +27,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order the settings list them.
-    pub const ALL: [Action; 10] = [
+    pub const ALL: [Action; 11] = [
         Action::MoveUp,
         Action::MoveDown,
         Action::MoveLeft,
@@ -33,6 +35,7 @@ impl Action {
         Action::FireLeft,
         Action::FireBoth,
         Action::FireRight,
+        Action::Bomb,
         Action::Pause,
         Action::Restart,
         Action::Mute,
@@ -53,6 +56,7 @@ impl Action {
             Action::FireLeft => "fire_left",
             Action::FireBoth => "fire_both",
             Action::FireRight => "fire_right",
+            Action::Bomb => "bomb",
             Action::Pause => "pause",
             Action::Restart => "restart",
             Action::Mute => "mute",
@@ -69,6 +73,7 @@ impl Action {
             Action::FireLeft => "Fire left cannon",
             Action::FireBoth => "Fire both",
             Action::FireRight => "Fire right cannon",
+            Action::Bomb => "Drop a bomb",
             Action::Pause => "Pause",
             Action::Restart => "Restart",
             Action::Mute => "Music on/off",
@@ -80,12 +85,12 @@ impl Action {
 /// mouse buttons are not among them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keys {
-    keys: [Vec<KeyCode>; 10],
+    keys: [Vec<KeyCode>; 11],
 }
 
 impl Default for Keys {
     /// ZQSD and WASD (AZERTY and QWERTY) and the arrows to move, 1 2 3 to
-    /// fire, P, R, M.
+    /// fire, the space bar or E, P, R, M.
     fn default() -> Self {
         use KeyCode::*;
         Self {
@@ -97,6 +102,8 @@ impl Default for Keys {
                 vec![Key1, Kp1],
                 vec![Key2, Kp2],
                 vec![Key3, Kp3],
+                // Two: old settings may use one of them.
+                vec![Space, E],
                 vec![P],
                 vec![R],
                 vec![M],
@@ -203,8 +210,9 @@ impl Keys {
         let mute = if self.of(Action::Mute).is_empty() { "" } else { &format!("   {} music", self.text(Action::Mute)) };
         [
             format!(
-                "{} move   mouse aim   {} pause   {} {}{}   Esc menu",
+                "{} move   mouse aim   {} bomb   {} pause   {} {}{}   Esc menu",
                 self.moves_text(),
+                self.text(Action::Bomb),
                 self.text(Action::Pause),
                 self.text(Action::Restart),
                 if adventure { "last checkpoint" } else { "restart" },

@@ -16,6 +16,7 @@ fn everything() -> Moment {
         hull: 0.1,
         boss: Some(boss),
         ringing: Some(Ringing { color: Color::Red, strength: 1.0, wear: 0.9 }),
+        bomb: false,
     }
 }
 
@@ -336,6 +337,44 @@ fn a_bomb_goes_off_when_told() {
         let peak = |s: &[[f32; 2]]| s.iter().map(loud).fold(0.0, f32::max);
         assert!(peak(&sound[off..]) >= peak(&sound[..silent]) && peak(&sound[off..]) > 0.6);
     }
+}
+
+#[test]
+fn a_bomb_follows_the_game_whatever_was_foreseen() {
+    // Foreseen in 3 s, it goes off after 1; or was never foreseen: heard at
+    // once. As foreseen: once, not twice. Given up: not at all.
+    let play = |bomb| Moment { scene: Scene::Play, level: 1, bomb, ..Moment::default() };
+    let peak = |s: &[[f32; 2]]| s.iter().map(|f| f[0].abs().max(f[1].abs())).fold(0.0, f32::max);
+    for foreseen in [Some(3.0), None] {
+        let mut music = Music::new(3, RATE);
+        music.hear(play(true));
+        listen(&mut music, 4.0);
+        foreseen.into_iter().for_each(|lands_in| music.accent(Accent::Bomb { lands_in }));
+        let calm = peak(&listen(&mut music, 1.0));
+        music.accent(Accent::BombBurst);
+        let burst = peak(&listen(&mut music, 0.08));
+        assert!(burst > 0.6 && burst > calm, "foreseen {foreseen:?}: {burst} after {calm}");
+    }
+    let after = |told: bool| {
+        let mut music = Music::new(3, RATE);
+        music.hear(play(true));
+        listen(&mut music, 4.0);
+        music.accent(Accent::Bomb { lands_in: 0.9 });
+        listen(&mut music, 0.93);
+        if told {
+            music.accent(Accent::BombBurst);
+        }
+        listen(&mut music, 1.0)
+    };
+    assert_eq!(after(true), after(false), "it went off twice");
+    let mut music = Music::new(3, RATE);
+    music.hear(play(true));
+    listen(&mut music, 4.0);
+    music.accent(Accent::Bomb { lands_in: 0.9 });
+    listen(&mut music, 0.4);
+    music.hear(play(false));
+    let given_up = peak(&listen(&mut music, 1.0));
+    assert!(given_up < 0.6, "{given_up}");
 }
 
 #[test]

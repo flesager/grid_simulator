@@ -3,6 +3,7 @@
 //! the same picture: colors, the HUD's look and wording.
 
 pub mod audio;
+pub mod bomb;
 pub mod colors;
 pub mod echo;
 pub mod hud;

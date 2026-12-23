@@ -8,7 +8,7 @@ use sim::arena::{Arena, Cannon, Projectile, UNIT_RADIUS};
 use sim::boss::{Boss, Role, Warning};
 use sim::footprint::{Footprint, Side};
 use sim::structure::{Exchanger, Structure, outward};
-use sim::tuning::{PROJECTILE_RADIUS, SHOT_LEVELS};
+use sim::tuning::SHOT_LEVELS;
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -340,10 +340,14 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
 
 /// How a projectile looks: discs, first one first (radius in cells, color).
 pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
+    let (r, color) = (p.radius(), crate::colors::shot_color(p.color));
+    if p.is_waiting() {
+        // A ring, hollow: no harm yet.
+        return [(r + 1.2, OUTLINE), (r, color), (0.6 * r, OUTLINE)];
+    }
     // It throbs, to be seen among waves of its color.
     let throb = 0.5 * (tick as f32 * 0.12).sin();
-    let r = PROJECTILE_RADIUS;
-    [(r + 1.2, OUTLINE), (r, crate::colors::shot_color(p.color)), (0.5 * r + throb, PLAYER)]
+    [(r + 1.2, OUTLINE), (r, color), (0.5 * r + throb, PLAYER)]
 }
 
 /// Whether this structure is the core of a boss, out of reach for now.

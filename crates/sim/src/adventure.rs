@@ -29,6 +29,7 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
         6 => Some(BossKind::Ammout),
         8 => Some(BossKind::GhostNet),
         10 => Some(BossKind::Eagle),
+        12 => Some(BossKind::Sampo),
         _ => None,
     }
 }
@@ -117,6 +118,11 @@ impl Adventure {
         self.extra_hull += points;
     }
 
+    /// Gives the player that many bombs (see `Arena::set_bombs`).
+    pub fn set_bombs(&mut self, bombs: u32) {
+        self.arena.set_bombs(bombs);
+    }
+
     /// Puts the player back at the last checkpoint passed, hull full, the
     /// waves gone. Also for a player who wants to: a way out, whatever
     /// happens.
@@ -183,7 +189,7 @@ impl Adventure {
 }
 
 /// Puts a boss in the last room, its back to the wall opposite to the way
-/// in, facing it.
+/// in, facing it; one that never moves, in the middle.
 fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     let (number, room) = path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).expect("an end");
     let gate = path.passages.iter().find(|p| p.to == number).expect("a way in").gate;
@@ -203,7 +209,11 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     places.sort_by(|a, b| {
         let key = |&(x, y): &(usize, usize)| {
             let (x, y) = (x as f32 + w as f32 / 2.0 - cx, y as f32 + h as f32 / 2.0 - cy);
-            (x * out_x + y * out_y, (x * out_y).abs() + (y * out_x).abs())
+            match kind {
+                // In the middle, room to fly all around it.
+                _ if kind.is_planted() => (x.hypot(y), 0.0),
+                _ => (x * out_x + y * out_y, (x * out_y).abs() + (y * out_x).abs()),
+            }
         };
         let ((da, sa), (db, sb)) = (key(a), key(b));
         da.total_cmp(&db).then(sa.total_cmp(&sb))
@@ -249,7 +259,7 @@ fn checkpoints(path: &PathMap) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boss::{self, Mood, ammout, eagle};
+    use crate::boss::{self, Mood, ammout, eagle, sampo};
     use crate::tuning::{BONNACON_SPEED, BOSS_HURRY, BOSS_SPEED, NET_RING, PLAYER_HULL, SHOT_LEVELS};
 
     /// Puts the player there, as if it had flown.
@@ -363,7 +373,9 @@ mod tests {
                     Side::Top => b.1 - end.bounds.1,
                     Side::Bottom => end.bounds.3 - b.3,
                 };
-                assert!(front >= 70, "seed {seed}, level {level}: {front} cells in front");
+                // The mill is planted in the middle: room all around it.
+                let enough = if kind.is_planted() { 24 } else { 70 };
+                assert!(front >= enough, "seed {seed}, level {level}: {front} cells in front");
             }
         }
     }
@@ -1275,6 +1287,191 @@ mod tests {
             assert!(!is_doing(&a, |act| matches!(act, eagle::Act::Gliding { .. } | eagle::Act::Beating { .. })));
         }
         assert!(hits >= 3, "{hits} hits in 20 seconds");
+    }
+
+    /// The stone of the Sampo that grinds, by its number, if any.
+    fn grinding(a: &Adventure) -> Option<usize> {
+        match a.arena.boss().unwrap().mood() {
+            Mood::Fighting(boss::Act::Sampo(sampo::Act::Grinding { stone, .. })) => Some(stone),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn one_can_fly_all_round_the_sampo() {
+        for seed in 0..25 {
+            let mut a = Adventure::new(seed, 12);
+            assert!(a.go_to_boss(), "seed {seed}");
+            let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+            let boxes = a.arena.boss().unwrap().every_part().map(|i| a.arena.structures()[i].bounds());
+            let b = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap();
+            // Everywhere they can fly to in the room, from where they are.
+            let p = a.arena.player();
+            let (mut todo, mut seen) = (vec![(0i64, 0i64)], std::collections::BTreeSet::new());
+            let (mut left, mut right, mut above, mut below) = (false, false, false, false);
+            while let Some((i, j)) = todo.pop() {
+                let (x, y) = (p.x + 2.0 * i as f32, p.y + 2.0 * j as f32);
+                let inside = (end.0 as f32..end.2 as f32).contains(&x) && (end.1 as f32..end.3 as f32).contains(&y);
+                if inside && a.arena.fits(x, y) && seen.insert((i, j)) {
+                    left |= x < b.0 as f32;
+                    right |= x > b.2 as f32;
+                    above |= y < b.1 as f32;
+                    below |= y > b.3 as f32;
+                    todo.extend([(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]);
+                }
+            }
+            assert!(left && right && above && below, "seed {seed}: {left} {right} {above} {below}");
+        }
+    }
+
+    #[test]
+    fn a_millstone_is_only_hurt_while_it_grinds() {
+        let (mut a, _) = facing_boss(1, 12);
+        let stones = sampo::STONES.map(|s| named(&a, s)[0]);
+        let hurt = |a: &Adventure| stones.map(|i| a.arena.structures()[i].damage());
+        let mut before = hurt(&a);
+        let mut ground = std::collections::BTreeSet::new();
+        for t in 0..180 * 24 {
+            // Beside each in turn, whichever grinds, with the color that breaks it.
+            let aimed = (t / 200) % 3;
+            let (x, y) = a.arena.structures()[stones[aimed]].center();
+            let far = middle_of(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
+            let (dx, dy) = (x - far.0, y - far.1);
+            let at = (x + dx * 0.9, y + dy * 0.9);
+            if a.arena.fits(at.0, at.1) {
+                a.arena.move_player_to(at);
+            }
+            let was = grinding(&a);
+            let p = a.arena.player();
+            let input = Input { fire: [aimed != 2, aimed != 0], aim: (x - p.x, y - p.y), ..Input::default() };
+            a.step(input);
+            a.arena.add_hull(1);
+            let now = hurt(&a);
+            for k in (0..3).filter(|&k| now[k] > before[k]) {
+                assert!(was == Some(k) || grinding(&a) == Some(k), "tick {t}: stone {k} hurt while {was:?} grinds");
+                ground.insert(k);
+            }
+            before = now;
+        }
+        assert_eq!(ground.len(), 3, "each takes its turn: {ground:?}");
+    }
+
+    #[test]
+    fn what_the_mill_throws_gets_clear_of_it() {
+        // One stone left, the player here and there: what is thrown is still
+        // there once it has gone a little way.
+        for last in 0..3 {
+            let (mut a, _) = facing_boss(1, 12);
+            a.step(Input::default());
+            let end = middle_of(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
+            for k in (0..3).filter(|&k| k != last) {
+                let stone = named(&a, sampo::STONES[k])[0];
+                a.arena.break_part(stone);
+            }
+            let (mut thrown, mut lost) = (0, 0);
+            let mut before: Vec<crate::arena::Projectile> = Vec::new();
+            for t in 0..180 * 14 {
+                if t % 300 == 0 {
+                    let angle = t as f32 * 0.37;
+                    let at = (end.0 + 92.0 * angle.cos(), end.1 + 92.0 * angle.sin());
+                    if a.arena.fits(at.0, at.1) {
+                        a.arena.move_player_to(at);
+                    }
+                }
+                a.step(Input::default());
+                a.arena.add_hull(1);
+                let now = a.arena.projectiles().to_vec();
+                let p = a.arena.player();
+                // Those that had just left, and are not there any more: but for
+                // what struck the player.
+                for old in before.iter().filter(|o| (1..10).contains(&o.age())) {
+                    let (dx, dy) = old.velocity;
+                    let next = (old.at.0 + dx, old.at.1 + dy);
+                    let near = |at: (f32, f32), far: f32| (at.0 - next.0).hypot(at.1 - next.1) < far;
+                    let goes_on = now.iter().any(|n| n.age() == old.age() + 1 && near(n.at, 1.0));
+                    lost += (!goes_on && !near((p.x, p.y), 14.0)) as u32;
+                }
+                thrown += now.iter().filter(|n| n.age() == 1).count() as u32;
+                before = now;
+            }
+            assert!(thrown > 15 && lost * 20 < thrown, "stone {last}: {lost} of {thrown} lost at once");
+        }
+    }
+
+    #[test]
+    fn the_last_millstone_never_stops_and_the_mill_falls_with_it() {
+        let (mut a, _) = facing_boss(1, 12);
+        let at = (a.arena.player().x, a.arena.player().y);
+        a.step(Input::default());
+        let stones = sampo::STONES.map(|s| named(&a, s)[0]);
+        a.arena.break_part(stones[0]);
+        a.arena.break_part(stones[2]);
+        let mut idle = 0;
+        for _ in 0..180 * 20 {
+            stay(&mut a, at);
+            idle += (grinding(&a) != Some(1)) as u32;
+        }
+        assert!(idle < 400, "{idle} ticks without grinding");
+        assert!(!a.arena.boss().unwrap().is_beaten());
+        a.arena.break_part(stones[1]);
+        assert!(a.step(Input::default()).1.completed);
+        assert!(a.arena.boss().unwrap().every_part().all(|i| a.arena.structures()[i].is_broken()));
+    }
+
+    #[test]
+    fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
+        for level in levels_with_a_boss() {
+            let (mut a, _) = facing_boss(1, level);
+            a.step(Input::default());
+            // Beside it, where its electricity goes all round.
+            let at = before_the_core(&a, 75.0, 0.0);
+            if a.arena.fits(at.0, at.1) {
+                a.arena.move_player_to(at);
+            }
+            let before = a.arena.bombs();
+            a.step(Input { bomb: true, ..Input::default() });
+            for _ in 0..180 * 2 {
+                a.step(Input::default());
+                a.arena.add_hull(1);
+            }
+            let boss = a.arena.boss().unwrap();
+            let hurt = |i: usize| a.arena.structures()[i].damage();
+            let parts: Vec<f32> = boss.parts(Role::Limb).chain(boss.parts(Role::Core)).map(hurt).collect();
+            let most = parts.iter().copied().fold(0.0, f32::max);
+            assert!((0.25..0.45).contains(&most), "level {level}: {parts:?}");
+            assert_eq!(a.arena.bombs(), before - 1);
+            // Beaten: one more.
+            let cores: Vec<usize> = a.arena.boss().unwrap().parts(Role::Core).collect();
+            for i in cores {
+                if !a.arena.structures()[i].is_broken() {
+                    a.arena.break_part(i);
+                }
+            }
+            a.step(Input::default());
+            assert!(a.arena.boss().unwrap().is_beaten());
+            assert_eq!(a.arena.bombs(), before, "level {level}");
+        }
+    }
+
+    #[test]
+    fn a_bomb_sets_off_the_triggers_near_it_whatever_their_color() {
+        let mut a = Adventure::new(3, 7);
+        let t = a.path.locks[0].triggers[0];
+        a.arena.put_player(t.from);
+        a.step(Input { bomb: true, ..Input::default() });
+        let on = (0..400).any(|_| a.step(Input::default()).0.triggered.contains(&t.trigger));
+        assert!(on, "{t:?}");
+    }
+
+    #[test]
+    fn coming_back_gives_no_bomb_back_and_stops_the_one_under_way() {
+        let mut a = Adventure::new(1, 1);
+        a.step(Input { bomb: true, ..Input::default() });
+        assert!(a.arena.bomb().is_some());
+        let left = a.arena.bombs();
+        a.come_back();
+        assert!(a.arena.bomb().is_none());
+        assert_eq!(a.arena.bombs(), left);
     }
 
     #[test]

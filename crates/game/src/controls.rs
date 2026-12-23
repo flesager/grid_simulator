@@ -10,7 +10,8 @@
 //! middle button, hold both, whose waves blend into green. A held trigger
 //! fires continuously. The keyboard's keys are the player's to choose (see
 //! `game::keys`): by default ZQSD, WASD or the arrows move, 1, 2 and 3
-//! hold the left, both and the right, P pauses, R restarts, M mutes.
+//! hold the left, both and the right, the space bar drops a bomb, P pauses,
+//! R restarts, M mutes.
 
 use game::keys::{Action, Keys};
 use macroquad::prelude::*;
@@ -34,6 +35,8 @@ pub struct Commands {
     /// The cannons' triggers (left, right): held, or pressed during this
     /// frame (so that a click shorter than a frame still fires).
     pub fire: [bool; 2],
+    /// Drop a bomb: pressed during this frame.
+    pub bomb: bool,
     /// Toggle the pause.
     pub pause: bool,
     /// Start the map over.
@@ -230,6 +233,7 @@ impl Controls {
             move_dir: self.move_dir(),
             aim: Aim::Pointer(mouse_position().into()),
             fire,
+            bomb: self.pressed(Action::Bomb),
             pause: self.pressed(Action::Pause),
             restart: self.pressed(Action::Restart),
             menu: is_key_pressed(KeyCode::Escape),

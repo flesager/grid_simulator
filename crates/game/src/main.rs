@@ -126,11 +126,22 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
                 let input = controls.read_menu();
                 asked = Some(input);
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
-                match menu.frame(&input, can_continue, best_wave, &settings) {
-                    Some(MenuChoice::Adventure(level)) => {
+                // The saved one, not any: a new one, by mistake, hides nothing.
+                let saved = (settings.reached_level, settings.adventure_bombs);
+                let plays_it = counts && can_continue && game.as_ref().is_some_and(|g| g.adventure_at() == Some(saved));
+                let can_resume = settings.reached_level > 1 && !plays_it;
+                match menu.frame(&input, can_continue, can_resume, best_wave, &settings) {
+                    Some(choice @ (MenuChoice::Adventure | MenuChoice::Resume)) => {
                         counts = true;
                         source = after(game.as_ref(), source);
-                        game = Some(ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys));
+                        // A new one saves over the last once past its first level.
+                        let resumes = choice == MenuChoice::Resume;
+                        let level = if resumes { settings.reached_level } else { 1 };
+                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
+                        if resumes {
+                            g.set_bombs(settings.adventure_bombs);
+                        }
+                        game = Some(g);
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Survival) => {
@@ -179,8 +190,9 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
             Screen::Game => {
                 let g = game.as_mut().expect("a game under way");
                 let go_on = g.frame();
-                if counts && g.reached_level() > settings.reached_level {
-                    settings.reached_level = g.reached_level();
+                let saved = (settings.reached_level, settings.adventure_bombs);
+                if let Some(at) = g.adventure_at().filter(|&at| counts && at.0 > 1 && at != saved) {
+                    (settings.reached_level, settings.adventure_bombs) = at;
                     menu::save(&settings);
                 }
                 if !go_on {

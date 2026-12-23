@@ -3,13 +3,14 @@
 //! as one, they wake, turn to the player, lose their armor, mend, go home.
 //! How each one fights is in a file of its own.
 
+use super::projectiles::around;
 use super::{Arena, Events};
 use crate::boss::{Act, Boss, BossKind, Cut, Mood, Part, Role};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{
-    BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER, BOSS_TURNS_EVERY,
-    BOSS_TURNS_FROM, SAFE_AFTER_HIT, THROWN_SPEED,
+    BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
+    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, SAFE_AFTER_HIT, THROWN_SPEED,
 };
 
 mod ammout;
@@ -17,6 +18,12 @@ mod bonnacon;
 mod carcinos;
 mod eagle;
 mod ghost_net;
+mod sampo;
+
+/// How far from a point of it a boss still is at most, in cells, and how far
+/// out of it what it fires can start.
+const BOSS_REACHES: u32 = 120;
+const OUT_OF_IT: u32 = 12;
 
 /// How far a boss that cannot turn where it is shifts at once, in cells, twice
 /// at most.
@@ -138,6 +145,8 @@ impl Arena {
             self.projectiles.clear();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
+            self.bombs += BOMBS_PER_BOSS;
+            events.bomb_won = true;
         }
     }
 
@@ -171,6 +180,7 @@ impl Arena {
             Act::Ammout(act) => Act::Ammout(self.run_ammout(act, tick, inside, events)),
             Act::GhostNet(act) => Act::GhostNet(self.run_ghost_net(act, tick, events)),
             Act::Eagle(act) => Act::Eagle(self.run_eagle(act, tick, events)),
+            Act::Sampo(act) => Act::Sampo(self.run_sampo(act, tick)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -186,6 +196,10 @@ impl Arena {
             // In flight, its body is out of reach.
             BossKind::Eagle => self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i),
             BossKind::Ammout => self.too_hurt() == Some(i),
+            // Its stones at rest.
+            BossKind::Sampo => {
+                b.parts(Role::Core).any(|c| c == i) && !self.grinding().is_some_and(|s| b.named(s).any(|n| n == i))
+            }
         })
     }
 
@@ -195,7 +209,9 @@ impl Arena {
         match self.boss.as_ref().map(|b| b.kind) {
             Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
             Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
-            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout) | None => (1.0, (0.0, 0.0)),
+            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout | BossKind::Sampo) | None => {
+                (1.0, (0.0, 0.0))
+            }
         }
     }
 
@@ -471,6 +487,26 @@ impl Arena {
         self.player_from(part).0.abs() < wide as f32 / 2.0
     }
 
+    /// Whether a standing part of the boss is there.
+    fn is_in_the_boss(&self, (x, y): (f32, f32)) -> bool {
+        if x < 0.0 || y < 0.0 {
+            return false;
+        }
+        let (x, y) = (x as usize, y as usize);
+        let mut parts = self.boss.as_ref().expect("a boss").every_part().map(|i| &self.structures[i]);
+        parts.any(|s| !s.is_broken() && s.covers_any((x, y, x + 1, y + 1)))
+    }
+
+    /// Where a projectile of this radius, going that way from a point of the
+    /// boss, is clear of it for good: `None` if a wall is there.
+    fn way_out(&self, (x, y): (f32, f32), angle: f32, radius: f32) -> Option<(f32, f32)> {
+        let place = |far: u32| (x + far as f32 * angle.cos(), y + far as f32 * angle.sin());
+        // The whole of it, not its middle alone: a root may stick out beside.
+        let touches = |far: &u32| around(place(*far), radius).into_iter().any(|p| self.is_in_the_boss(p));
+        let out = (0..BOSS_REACHES).rev().find(touches).map_or(0, |far| far + 1);
+        (out..out + OUT_OF_IT).map(place).find(|&at| self.has_room_for(at, radius))
+    }
+
     /// Goes sideways to bring its core in front of the player: `None` once it
     /// is.
     fn sidle(&mut self, speed: f32, events: &mut Events) -> Option<Moved> {
@@ -537,6 +573,16 @@ impl Arena {
             return Moved::Not;
         }
         let parts: Vec<usize> = boss.every_part().filter(|&i| !self.structures[i].is_broken()).collect();
+        // It never leaves its room, even by a way in as wide as itself.
+        let ((x0, y0, x1, y1), room) = (self.boss_box(), self.lair.as_ref().expect("a boss has a lair").room);
+        let deep = NICHES as i64;
+        let out = (dx < 0 && x0 as i64 + dx < room.0 as i64 - deep)
+            || (dx > 0 && x1 as i64 + dx > room.2 as i64 + deep)
+            || (dy < 0 && y0 as i64 + dy < room.1 as i64 - deep)
+            || (dy > 0 && y1 as i64 + dy > room.3 as i64 + deep);
+        if out {
+            return Moved::Blocked;
+        }
         let step = |v: usize, by: i64| v.checked_add_signed(by as isize);
         let moved = |i: usize| {
             let mut s = self.structures[i].clone();

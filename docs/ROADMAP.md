@@ -433,8 +433,7 @@ The steps:
      `play.rs` in the frontend). The menu offers the adventure and the
      survival mode. Reaching the last room completes the level (the boss,
      once there is one), and the next one follows, up to the last. The
-     highest level reached is saved with the settings: the menu starts from
-     any level up to it.
+     level reached is saved with the settings: the menu resumes from it.
    - Checkpoints (rings on the ground): at the start, in the room after each
      door, and at least one every three rooms; passed as soon as the player
      is in the room. Dying takes the player back to
@@ -514,11 +513,21 @@ The steps:
      out: the fight would stop, and the boss mend. One leaves by flying.
    - Boss parts take new places in one way (`place_parts`), and one question
      says what a boss does to the player's flight (`flight`).
-   - Before the bosses that need them (architecture review): sheltered parts
-     that reflect rather than swallow waves (the Sampo); projectiles of several
-     sizes (the Sampo); mirrors and exchangers in a boss's room (the Great
+   - **The Sampo: done** (level 12). It does not turn: on the grid, thirds of a
+     turn are not exact, and a stone that lights up reads better. It throws at
+     the player wherever they are, over the mill if need be: no side is safe.
+     What it throws is the color of the stone one fires at, so it is harder to
+     break than other projectiles, and hangs for 0.5 s before it goes: whoever
+     dodges wins in 44 to 60 seconds, whoever does not dies. The order one
+     breaks its stones in hardly matters yet, though its card wants it to. Not done
+     from its card: feeding a stone another color. Values: `SAMPO_*`, `SALT_*`,
+     `FLOUR_*`, `COIN_*`.
+   - A part of a boss that waves cannot hurt for now reflects them, for all of
+     them. Each boss is described in a file of its own (`boss/*.rs`), the
+     cutting of the drawings in `boss/drawing.rs`.
+   - Before the bosses that need them (architecture review): mirrors and exchangers in a boss's room (the Great
      Ear); parts added in a fight taken back after it (Humbaba, Ullikummi).
-   - Next: the Sampo (level 12), then the others in the order of
+   - Next: the Great Ear (level 14), then the others in the order of
      `art/monsters/README.md`.
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
@@ -535,6 +544,25 @@ The steps:
      `crates/game/src/echo.rs`. Its muzzles fill as the cannons reload, a
      head that fires closes its eyes, the beads of its tail are the hull
      points. To do with the checkpoints: how it dies and comes back.
+
+### The bomb (user's design: done)
+
+"Not a nuclear blast: electricity that spreads, and grows stronger to make the
+zone it strikes", on all frequencies, in all colors, flashing a lot. Three at
+the start of a game, one more for each boss.
+
+- `arena/bomb.rs`: from where it is dropped, the shortest ways round the rock on
+  a coarse grid, each step's length drawn at random, make a tree; arcs run along
+  it from ends drawn at random. The same tree says what is reached, and when.
+- `crates/game/src/bomb.rs`: its look, shared with `snapshot --bomb T`. On the
+  discharge, a white flash, then the four colors wash over the view in turn.
+- A part of a boss loses 30% to one, sheltered from waves or not: three nearly
+  beat a boss that has no plate. The music builds up and drops with it.
+- In the survival mode, which has no boss, one is won every five waves (user's
+  decision).
+- A new adventure starts from the first level, with three (user's decision);
+  the menu resumes the last one at its level, with the bombs had there.
+- To tune by playing: `BOMB_*`.
 
 ### Generated music (user's request; done)
 

@@ -16,13 +16,9 @@ use crate::structure::Structure;
 use crate::tuning::{
     BOSS_TURNING, BOSS_TURNS_AFTER, BOSS_TURNS_FROM, BOTTLE_SPEED, BUOY_SPEED, BUOY_SWAY, NET_DRAG, NET_FAN, NET_GAPES,
     NET_LEAVES, NET_LURES, NET_MISSED, NET_NEAR, NET_OPENS, NET_RESTS, NET_RING, NET_RING_RESTS, NET_SHUTS, NET_SPARES,
-    NET_SPEED, NET_SWAY, NET_SWAYS_EVERY, NET_WARNING, SHOT_LEVELS,
+    NET_SPEED, NET_SWAY, NET_SWAYS_EVERY, NET_WARNING, PROJECTILE_RADIUS, SHOT_LEVELS,
 };
 
-/// How far from its bag it is still the net at most, in cells, and how far out
-/// of it what it spits can start.
-const NET_REACHES: u32 = 120;
-const OUT_OF_IT: u32 = 12;
 /// What it spits, in turn: buoys, and bottles from this one on (see `catch`).
 const BOTTLE: usize = 1;
 
@@ -213,12 +209,7 @@ impl Arena {
     /// net: out of its mouth, or over its wings. Nothing if a wall is there, or
     /// the player nearer than `spares`: they could not see it come.
     fn spit_that_way(&mut self, k: usize, angle: f32, spares: f32) {
-        let (cx, cy) = self.structures[self.bag()].center();
-        let place = |far: u32| (cx + far as f32 * angle.cos(), cy + far as f32 * angle.sin());
-        let last = (0..NET_REACHES).rev().find(|&far| self.is_in_the_net(place(far)));
-        let out = last.map_or(0, |far| far + 1);
-        let clear = |&(x, y): &(f32, f32)| self.has_room_to_fly(x, y);
-        let Some(from) = (out..out + OUT_OF_IT).map(place).find(clear) else { return };
+        let Some(from) = self.way_out(self.structures[self.bag()].center(), angle, PROJECTILE_RADIUS) else { return };
         if (self.player.x - from.0).hypot(self.player.y - from.1) >= spares {
             self.projectiles.push(catch(k, from, angle));
         }
@@ -227,17 +218,6 @@ impl Arena {
     /// Its bag, by number among the structures.
     fn bag(&self) -> usize {
         self.boss.as_ref().expect("a boss").parts(Role::Core).next().expect("a boss has a core")
-    }
-
-    /// Whether a part of the boss is there.
-    fn is_in_the_net(&self, (x, y): (f32, f32)) -> bool {
-        if x < 0.0 || y < 0.0 {
-            return false;
-        }
-        let (x, y) = (x as usize, y as usize);
-        let boss = self.boss.as_ref().expect("a boss");
-        let mut standing = boss.every_part().map(|i| &self.structures[i]).filter(|s| !s.is_broken());
-        standing.any(|s| s.covers_any((x, y, x + 1, y + 1)))
     }
 
     /// Moves each wing toward where it wants to be: shut on the player, fast

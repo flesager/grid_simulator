@@ -44,6 +44,14 @@ impl Play {
         }
     }
 
+    /// Gives the player that many bombs.
+    pub fn set_bombs(&mut self, bombs: u32) {
+        match self {
+            Play::Survival(arena) => arena.set_bombs(bombs),
+            Play::Adventure(a) => a.set_bombs(bombs),
+        }
+    }
+
     /// Whether the game ended for good: never in the adventure, where the
     /// player comes back.
     pub fn is_over(&self) -> bool {

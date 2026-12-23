@@ -30,17 +30,19 @@ use crate::boss::Boss;
 use crate::map::{Map, MapError};
 use crate::structure::{self, Absorbed, Motion, Rect, Structure};
 use crate::tuning::{
-    BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS, PLAYER_HULL, UNIT_INERTIA,
-    UNIT_SPEED, WAVE_STEPS_PER_TICK,
+    BOMBS_AT_START, BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS,
+    PLAYER_HULL, UNIT_INERTIA, UNIT_SPEED, WAVE_STEPS_PER_TICK,
 };
 use crate::waves::Waves;
 
+mod bomb;
 mod bosses;
 mod enemies;
 mod flow;
 mod medium;
 mod projectiles;
 
+pub use bomb::{Bolt, Bomb};
 pub use projectiles::Projectile;
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
@@ -70,6 +72,8 @@ pub struct Input {
     /// Where the player aims, as a direction from the player (any length,
     /// for example toward the mouse). (0, 0) keeps the previous aim.
     pub aim: (f32, f32),
+    /// Drops a bomb, if there is one left and none under way.
+    pub bomb: bool,
 }
 
 /// What happened during one tick, for the display to react to. Positions
@@ -92,6 +96,11 @@ pub struct Events {
     pub boss_woke: bool,
     /// The boss was beaten this tick.
     pub boss_beaten: bool,
+    /// A bomb was dropped this tick; the one under way began to discharge.
+    pub bomb_dropped: bool,
+    pub bomb_burst: bool,
+    /// The player won a bomb this tick.
+    pub bomb_won: bool,
     /// The player's ship was hit this tick: rammed, or struck by a boss.
     pub hit: bool,
     /// A wave of enemies came this tick: its number.
@@ -246,6 +255,9 @@ pub struct Arena {
     projectiles: Vec<Projectile>,
     /// The tick until which the player takes no other hit from a boss.
     safe_until: u64,
+    /// The bombs left, and the one under way.
+    bombs: u32,
+    bomb: Option<Bomb>,
     /// Waves of enemies, if the game is played in waves (see `start_waves`).
     waves: Option<Waves>,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -289,6 +301,8 @@ impl Arena {
             lair: None,
             projectiles: Vec::new(),
             safe_until: 0,
+            bombs: BOMBS_AT_START,
+            bomb: None,
             waves: None,
             tick: 0,
             flow: FlowField::new((width, height)),
@@ -440,6 +454,7 @@ impl Arena {
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
         self.restore_boss();
         self.projectiles.clear();
+        self.bomb = None;
         self.safe_until = 0;
         self.medium = Medium::new((self.width, self.height), at);
         self.skin_cells.clear();
@@ -501,6 +516,9 @@ impl Arena {
                     events.fired.push(self.fire(cannon, tick));
                 }
             }
+            if input.bomb {
+                self.drop_bomb(tick, &mut events);
+            }
             for s in &mut self.structures {
                 s.update_shield();
             }
@@ -517,6 +535,8 @@ impl Arena {
                 self.run_waves(tick, &mut events);
             }
         }
+        // Under way, it goes off even if the player fell.
+        self.run_bomb(tick, &mut events);
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
         // structure absorbs over them adds up.
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
@@ -664,7 +684,8 @@ impl Arena {
         // Only where waves are computed: elsewhere there is nothing to absorb.
         let area = self.medium.live();
         for (i, s) in self.structures.iter().enumerate() {
-            if !s.absorbs() {
+            // What waves cannot hurt for now reflects them.
+            if !s.absorbs() || (s.is_of_a_boss() && self.is_sheltered(i)) {
                 continue;
             }
             for (x, y, share) in s.skin(area) {
@@ -1379,7 +1400,7 @@ mod tests {
                     }
                 }
                 let aim = if n == 4 { (dir.0, 0.0) } else { (dir.1, dir.0) };
-                let input = Input { move_dir: dir, fire: [t % 70 < 50, t % 50 < 30], aim };
+                let input = Input { move_dir: dir, fire: [t % 70 < 50, t % 50 < 30], aim, ..Input::default() };
                 let events = part.step(input);
                 assert_eq!(events, whole.step(input), "map {n}: different events at tick {t}");
                 exchanged += events.exchanged.len();
@@ -1444,7 +1465,7 @@ mod tests {
             a.start_waves(5);
             for t in 0..1200u64 {
                 let fire = [t % 100 < 50, t % 150 < 20];
-                a.step(Input { move_dir: (1.0, 0.3), fire, aim: (1.0, (t as f32 * 0.01).sin()) });
+                a.step(Input { move_dir: (1.0, 0.3), fire, aim: (1.0, (t as f32 * 0.01).sin()), ..Input::default() });
             }
             let damage: Vec<f32> = a.structures().iter().map(|s| s.damage()).collect();
             (a.field().values().to_vec(), damage, *a.player())
@@ -1906,7 +1927,7 @@ mod tests {
             a.step(moving((1.0, 0.0)));
         }
         let mut ahead = Vec::new();
-        a.step(Input { move_dir: (1.0, 0.0), fire: [true, false], aim: (1.0, 0.0) });
+        a.step(Input { move_dir: (1.0, 0.0), fire: [true, false], aim: (1.0, 0.0), ..Input::default() });
         for t in 1..=100 {
             a.step(moving((1.0, 0.0)));
             if t % 20 == 0 {

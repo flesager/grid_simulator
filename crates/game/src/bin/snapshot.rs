@@ -25,6 +25,7 @@
 //!                       default: the game's map, maps/first.map
 //!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 20) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
+//!   --bomb T            drop a bomb at tick T
 //!   --generate SEED     play the game the window plays with seed SEED
 //!                       (shown on its game-over screen): that random map,
 //!                       in the same waves of enemies
@@ -35,7 +36,7 @@ use std::process::ExitCode;
 
 use game::echo::{self, Part, Shape};
 use game::play::Play;
-use game::{MapSource, colors, hud};
+use game::{MapSource, bomb, colors, hud};
 use macroquad::texture::Image;
 use sim::adventure::Adventure;
 use sim::arena::{Arena, Input};
@@ -48,7 +49,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--waves SEED]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--waves SEED] [--bomb T]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -67,6 +68,8 @@ struct Options {
     generate: Option<u64>,
     path: Option<(u64, u32)>,
     boss: bool,
+    /// The tick a bomb is dropped at.
+    bomb: Option<u64>,
     /// Play in waves of enemies drawn from this seed.
     waves: Option<u64>,
 }
@@ -132,6 +135,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         generate: None,
         path: None,
         boss: false,
+        bomb: None,
         waves: None,
     };
     let (mut fire_at, mut no_fire) = (None, false);
@@ -146,6 +150,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
             "--boss" => opts.boss = true,
+            "--bomb" => opts.bomb = Some(value("--bomb")?.parse().map_err(|_| "--bomb takes a tick".to_owned())?),
             "--path" => {
                 let v = value("--path")?;
                 let (seed, level) = v.split_once(':').ok_or_else(|| bad("--path"))?;
@@ -235,7 +240,7 @@ fn fill_triangle(canvas: &mut Canvas, corners: [(f32, f32); 3], color: [u8; 4]) 
             let sides =
                 [edge(corners[0], corners[1], p), edge(corners[1], corners[2], p), edge(corners[2], corners[0], p)];
             if sides.iter().all(|&v| v >= 0.0) || sides.iter().all(|&v| v <= 0.0) {
-                canvas.put(x, y, color);
+                canvas.blend(x, y, color, color[3] as f32 / 255.0);
             }
         }
     }
@@ -389,11 +394,19 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
         }
     }
     // What the player steers, as in the game.
+    if let Some(light) = bomb::glare(arena) {
+        let (w, h) = (canvas.w as i64, canvas.h as i64);
+        for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+            canvas.blend(x, y, light, light[3] as f32 / 255.0);
+        }
+    }
     let (left, top) = (origin.0 as f32, origin.1 as f32);
     let view = (left, top, left + size.0 as f32, top + size.1 as f32);
     let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
-    for Part { shape, color } in
-        hud::boss_signs(arena, view).into_iter().chain(echo::look(arena.player(), arena.tick()))
+    for Part { shape, color } in hud::boss_signs(arena, view)
+        .into_iter()
+        .chain(bomb::look(arena))
+        .chain(echo::look(arena.player(), arena.tick()))
     {
         match shape {
             Shape::Disc(center, radius) => fill_disc(&mut canvas, to_pixels(center), radius * s as f32, color),
@@ -467,7 +480,7 @@ fn main() -> ExitCode {
             aim = a;
         }
         let fire = [0, 1].map(|k| opts.hold[k] || pressed.iter().any(|s| s.cannons[k]));
-        for shot in play.step(Input { move_dir: opts.move_dir, fire, aim }).0.fired {
+        for shot in play.step(Input { move_dir: opts.move_dir, fire, aim, bomb: opts.bomb == Some(tick) }).0.fired {
             shots[shot.cannon] += 1;
         }
     }

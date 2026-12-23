@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use sim::adventure::LEVELS;
+use sim::tuning::BOMBS_AT_START;
 
 use crate::colors::Palette;
 use crate::keys::Keys;
@@ -33,10 +34,14 @@ pub struct Settings {
     /// How loud the music is, in percent (0: off), and whether it is muted.
     pub music_volume: u32,
     pub music_muted: bool,
-    /// The highest level of the adventure reached: the player starts from
-    /// any level up to it.
+    /// Where the last adventure is at: its level, to resume it from, and the
+    /// bombs the player had as they got there.
     pub reached_level: u32,
+    pub adventure_bombs: u32,
 }
+
+/// The most bombs a settings file can give.
+const MOST_BOMBS: u32 = 30;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -48,6 +53,7 @@ impl Default for Settings {
             music_volume: 70,
             music_muted: false,
             reached_level: 1,
+            adventure_bombs: BOMBS_AT_START,
         }
     }
 }
@@ -84,6 +90,7 @@ impl Settings {
                 ("palette", _) => s.palette = Palette::Classic,
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
                 ("music_muted", v) => s.music_muted = v == "true",
+                ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(MOST_BOMBS),
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
                 (key, value) => s.keys.read_line(key, value),
             }
@@ -99,13 +106,14 @@ impl Settings {
         };
         format!(
             "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
-             reached_level = {}\n{}",
+             reached_level = {}\nadventure_bombs = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
             self.music_volume,
             self.music_muted,
             self.reached_level,
+            self.adventure_bombs,
             self.keys.to_text()
         )
     }
@@ -162,6 +170,7 @@ mod tests {
             music_volume: 30,
             music_muted: true,
             reached_level: 7,
+            adventure_bombs: 5,
             ..Settings::default()
         };
         s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);
@@ -177,6 +186,7 @@ mod tests {
         let old = "resolution = 2560x1440\nfullscreen = true\npalette = classic\nreached_level = 8\nkey.restart = M\n";
         let s = Settings::from_text(old);
         assert_eq!((s.resolution, s.reached_level), ((2560, 1440), 8));
+        assert_eq!(s.adventure_bombs, BOMBS_AT_START, "saved before there were bombs");
         assert_eq!((s.music_volume, s.music_muted), (70, false));
         // A key chosen before stays the player's: muting goes without.
         assert_eq!(s.keys.of(crate::keys::Action::Restart), [macroquad::prelude::KeyCode::M]);

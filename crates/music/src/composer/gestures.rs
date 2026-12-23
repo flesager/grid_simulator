@@ -119,7 +119,9 @@ impl Gestures {
             Accent::Trigger | Accent::Opened | Accent::Checkpoint => 5,
             Accent::Hit => 6,
             Accent::Moved { .. } | Accent::Chosen => 7,
-            Accent::Exchanged { .. } | Accent::Wave | Accent::Completed | Accent::Bomb { .. } => return,
+            Accent::Exchanged { .. } | Accent::Wave | Accent::Completed | Accent::Bomb { .. } | Accent::BombBurst => {
+                return;
+            }
         };
         if self.touched >> kind & 1 == 1 {
             return;
@@ -206,7 +208,7 @@ impl Gestures {
                 self.swell = true;
                 figure(Instrument::Stab, 60, &[0, 1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 6], 4, 0.85, 4)
             }
-            Accent::Shot(_) | Accent::Moved { .. } | Accent::Chosen | Accent::Bomb { .. } => return,
+            Accent::Shot(_) | Accent::Moved { .. } | Accent::Chosen | Accent::Bomb { .. } | Accent::BombBurst => return,
         };
         if self.next.is_none_or(|f| f.matters <= figure.matters) {
             self.next = Some(figure);

@@ -798,6 +798,24 @@ impl Structure {
         self.broken
     }
 
+    /// Takes this share of its strength at once, whatever its color: a bomb. A
+    /// trigger is charged full. True if it breaks now.
+    pub(crate) fn shock(&mut self, share: f32) -> bool {
+        match self.kind {
+            Kind::Breakable { strength, .. } if !self.broken => {
+                self.damage += share * strength;
+                self.recent = strength;
+                self.broken = self.damage >= strength;
+                self.broken
+            }
+            Kind::Trigger(_) => {
+                self.charge.level = 1.0;
+                false
+            }
+            Kind::Breakable { .. } | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Scenery => false,
+        }
+    }
+
     /// Advances its patrol by one tick. If that takes it to other cells,
     /// returns them without going there: the arena then calls `move_on` if
     /// the way is clear, or `blocked` if it is not.

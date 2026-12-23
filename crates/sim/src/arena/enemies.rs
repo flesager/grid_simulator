@@ -7,7 +7,7 @@
 use super::{Arena, Events};
 use crate::Burst;
 use crate::structure::Structure;
-use crate::tuning::{DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, SHIELD_MOVING, SHIELD_RESTING};
+use crate::tuning::{BOMB_EVERY_WAVES, DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, SHIELD_MOVING, SHIELD_RESTING};
 use crate::waves::{self, EnemyKind, Waves};
 use crate::weapon::shot_strength;
 
@@ -111,6 +111,10 @@ impl Arena {
             self.spawn_wave(n);
         } else if waves.next_at().is_none() && left == 0 {
             waves.cleared(tick);
+            if waves.number().is_multiple_of(BOMB_EVERY_WAVES) {
+                self.bombs += 1;
+                events.bomb_won = true;
+            }
         }
     }
 

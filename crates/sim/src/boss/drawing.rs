@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! How a drawing of `art/monsters` is cut into the parts of a boss, and where
+//! its cells go once the boss faces another way.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use super::{BossKind, Role};
+use crate::footprint::{Footprint, Side};
+use crate::structure::{Rect, Structure};
+use crate::tuning::{SHOT_LEVELS, VIOLET};
+
+/// What a boss is drawn from.
+pub(super) struct Blueprint {
+    /// Its shape as text, front downward (see art/monsters/README.md).
+    pub(super) shape: &'static str,
+    /// What its cells are for: the first piece that fits. Other white cells
+    /// (`#`) are armor.
+    pub(super) pieces: Vec<Piece>,
+    /// A plate that is not drawn, this many cells thick: all around where the
+    /// core is open or next to a limb, which may break first.
+    pub(super) plate_around: Option<usize>,
+    /// How strong its parts are, next to breakable blocks of their size, by
+    /// letter.
+    pub(super) strength: fn(char) -> f32,
+    /// Holes too small for a wave are filled, and only drawn.
+    pub(super) fill_holes: bool,
+}
+
+impl Blueprint {
+    /// With no plate but those drawn, and its holes left open.
+    pub(super) fn new(shape: &'static str, pieces: Vec<Piece>, strength: fn(char) -> f32) -> Self {
+        Self { shape, pieces, plate_around: None, strength, fill_holes: false }
+    }
+}
+
+/// Some of the cells of a drawing.
+pub(super) struct Piece {
+    /// What it is of the boss: pieces of one name and one role make one part.
+    name: &'static str,
+    /// Those with this letter...
+    letter: char,
+    /// ...in this part of the drawing (left, top, right, bottom, exclusive).
+    within: Rect,
+    role: Role,
+    /// One part per group of touching cells instead: two claws.
+    apart: bool,
+    /// The limb it falls with.
+    hangs_on: Option<&'static str>,
+}
+
+impl Piece {
+    pub(super) const fn new(name: &'static str, letter: char, within: Rect, role: Role) -> Self {
+        Self { name, letter, within, role, apart: false, hangs_on: None }
+    }
+
+    pub(super) const fn apart(self) -> Self {
+        Self { apart: true, ..self }
+    }
+
+    pub(super) const fn hanging_on(self, limb: &'static str) -> Self {
+        Self { hangs_on: Some(limb), ..self }
+    }
+}
+
+/// White cells of no piece in particular, and a plate that is not drawn.
+const ARMOR: Piece = Piece::new("armor", '#', ALL, Role::Armor).apart();
+const ADDED_PLATE: Piece = Piece::new("plate", PLATE, ALL, Role::Plate);
+
+/// A part cut out of a drawing.
+pub(crate) struct Cut {
+    pub(crate) role: Role,
+    pub(crate) name: &'static str,
+    pub(crate) hangs_on: Option<&'static str>,
+    pub(crate) structure: Structure,
+}
+
+/// All of a drawing.
+pub(super) const ALL: Rect = (0, 0, usize::MAX, usize::MAX);
+
+impl BossKind {
+    /// Its size facing this way (width, height), in cells.
+    pub fn size(self, facing: Side) -> (usize, usize) {
+        let rows = self.rows();
+        let (w, h) = (rows[0].len(), rows.len());
+        if matches!(facing, Side::Top | Side::Bottom) { (w, h) } else { (h, w) }
+    }
+
+    /// The rows of its drawing, its plate added (`PLATE`) if it is not drawn;
+    /// a margin around for it then.
+    pub(super) fn rows(self) -> Vec<String> {
+        let blueprint = self.blueprint();
+        let drawn = rows(blueprint.shape);
+        if blueprint.fill_holes {
+            return filled(&drawn);
+        }
+        let Some(thick) = blueprint.plate_around else { return drawn.into_iter().map(str::to_owned).collect() };
+        let width = drawn[0].len();
+        let is = |c: char, role: Role| blueprint.pieces.iter().any(|p| p.letter == c && p.role == role);
+        let near_core = |x: usize, y: usize| {
+            let near = |v: usize| v.saturating_sub(thick)..=v + thick;
+            let cell = |x: usize, y: usize| drawn.get(y).and_then(|r| r.as_bytes().get(x)).map(|&c| c as char);
+            near(y).any(|y| near(x).any(|x| cell(x, y).is_some_and(|c| is(c, Role::Core))))
+        };
+        // Below the drawing too: the plate may go past it.
+        (0..drawn.len() + thick)
+            .map(|y| {
+                let cell = |x: usize| drawn.get(y).map_or('.', |r| r.as_bytes()[x] as char);
+                let open = |c: char| c == '.' || is(c, Role::Limb);
+                (0..width).map(|x| if open(cell(x)) && near_core(x, y) { PLATE } else { cell(x) }).collect()
+            })
+            .collect()
+    }
+
+    /// Its parts, its box starting at `at`, facing that way: in the same
+    /// order whatever the way.
+    pub(crate) fn parts(self, at: (usize, usize), facing: Side) -> Vec<Cut> {
+        let blueprint = self.blueprint();
+        let rows = self.rows();
+        let (w, h) = (rows[0].len(), rows.len());
+        // What a cell belongs to.
+        let piece = |c: char, (x, y): (usize, usize)| {
+            let fits = |p: &&Piece| {
+                let (left, top, right, bottom) = p.within;
+                p.letter == c && (left..right).contains(&x) && (top..bottom).contains(&y)
+            };
+            match c {
+                PLATE => &ADDED_PLATE,
+                _ => blueprint.pieces.iter().find(fits).unwrap_or(&ARMOR),
+            }
+        };
+        // Each cell's piece; a dark detail (`o`) belongs to the part around
+        // it: it is only drawn.
+        let mut pieces: BTreeMap<(usize, usize), &Piece> = BTreeMap::new();
+        let mut details = Vec::new();
+        let mut near = VecDeque::new();
+        for (y, row) in rows.iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                match c {
+                    '.' => {}
+                    'o' => details.push((x, y)),
+                    c => {
+                        pieces.insert((x, y), piece(c, (x, y)));
+                        near.push_back((x, y));
+                    }
+                }
+            }
+        }
+        let around = |(x, y): (usize, usize)| {
+            [(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]
+                .into_iter()
+                .filter(move |&(x, y)| x < w && y < h)
+        };
+        let is_detail = |c: &(usize, usize)| rows[c.1].as_bytes()[c.0] == b'o';
+        while let Some(cell) = near.pop_front() {
+            for next in around(cell).filter(is_detail) {
+                if !pieces.contains_key(&next) {
+                    pieces.insert(next, pieces[&cell]);
+                    near.push_back(next);
+                }
+            }
+        }
+        let mut parts = Vec::new();
+        while let Some((&first, &piece)) = pieces.iter().next() {
+            let mut cells = Vec::new();
+            let same = |p: &&Piece| (p.role, p.name) == (piece.role, piece.name);
+            let mut todo = if piece.apart {
+                vec![first]
+            } else {
+                pieces.iter().filter(|(_, p)| same(p)).map(|(&cell, _)| cell).collect()
+            };
+            while let Some(cell) = todo.pop() {
+                if pieces.get(&cell).is_some_and(same) {
+                    pieces.remove(&cell);
+                    cells.push(cell);
+                    todo.extend(around(cell));
+                }
+            }
+            let place = |&c: &(usize, usize)| {
+                let (x, y) = turned(c, (w, h), facing);
+                (x + at.0, y + at.1)
+            };
+            let (shape, corner) = Footprint::from_cells(cells.iter().map(place)).expect("a part has cells");
+            let marks = Footprint::from_cells(details.iter().filter(|d| cells.contains(d)).map(place));
+            // Its color: armor drawn on it does not count.
+            let letter = || {
+                let of_it = |p: &&Piece| p.name == piece.name && color_of(p.letter).is_some();
+                blueprint.pieces.iter().find(of_it).expect("what breaks has a color").letter
+            };
+            let structure = match piece.role {
+                Role::Limb | Role::Core => breakable(corner, shape, letter(), (blueprint.strength)(letter())),
+                Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
+            };
+            let Piece { role, name, hangs_on, .. } = *piece;
+            parts.push(Cut { role, name, hangs_on, structure: structure.of_a_boss(marks) });
+        }
+        parts
+    }
+}
+
+/// Where a cell of a drawing of this size (width, height) goes once the boss
+/// faces that way: turned, never mirrored, its left claw stays its left one.
+pub(crate) fn turned((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
+    match facing {
+        Side::Bottom => (x, y),
+        Side::Top => (w - 1 - x, h - 1 - y),
+        Side::Right => (y, w - 1 - x),
+        Side::Left => (h - 1 - y, x),
+    }
+}
+
+/// The side after this one, going round.
+pub(crate) fn next(side: Side) -> Side {
+    match side {
+        Side::Top => Side::Right,
+        Side::Right => Side::Bottom,
+        Side::Bottom => Side::Left,
+        Side::Left => Side::Top,
+    }
+}
+
+/// `turned`, back: the cell of the drawing that is there on the map, from the
+/// corner of the boss's box.
+pub(crate) fn drawn((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
+    match facing {
+        Side::Bottom => (x, y),
+        Side::Top => (w - 1 - x, h - 1 - y),
+        Side::Right => (w - 1 - y, x),
+        Side::Left => (y, h - 1 - x),
+    }
+}
+
+/// The wavelength a color's letter stands for, in the drawings.
+pub(crate) fn color_of(letter: char) -> Option<f32> {
+    match letter {
+        'b' => Some(SHOT_LEVELS[0]),
+        'g' => Some(SHOT_LEVELS[1]),
+        'r' => Some(SHOT_LEVELS[2]),
+        'v' => Some(VIOLET),
+        _ => None,
+    }
+}
+
+/// A breakable part of the color this letter stands for, so many times as
+/// strong as a block of its size.
+fn breakable(at: (usize, usize), shape: Footprint, letter: char, strength: f32) -> Structure {
+    let color = color_of(letter).expect("a color's letter");
+    let part = Structure::breakable_shaped(at, shape, color);
+    let strength = part.strength().expect("it is breakable") * strength;
+    part.with_strength(strength)
+}
+
+/// A cell of a plate that is not drawn.
+const PLATE: char = '=';
+
+/// The rows of a drawing: its lines but for the comments (`;`).
+fn rows(shape: &str) -> Vec<&str> {
+    shape.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).collect()
+}
+
+/// A drawing whose holes, the empty cells nothing outside of it reaches, are
+/// dark details (`o`).
+fn filled(drawn: &[&str]) -> Vec<String> {
+    let (w, h) = (drawn[0].len(), drawn.len());
+    let empty = |x: usize, y: usize| drawn[y].as_bytes()[x] == b'.';
+    let mut outside = vec![false; w * h];
+    let edge = (0..w).flat_map(|x| [(x, 0), (x, h - 1)]).chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]));
+    let mut todo: Vec<(usize, usize)> = edge.collect();
+    while let Some((x, y)) = todo.pop() {
+        if x < w && y < h && empty(x, y) && !std::mem::replace(&mut outside[y * w + x], true) {
+            todo.extend([(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]);
+        }
+    }
+    let cell =
+        |x: usize, y: usize| if empty(x, y) && !outside[y * w + x] { 'o' } else { drawn[y].as_bytes()[x] as char };
+    (0..h).map(|y| (0..w).map(|x| cell(x, y)).collect()).collect()
+}

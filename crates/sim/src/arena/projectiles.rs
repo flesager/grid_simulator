@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What bosses fire: small colored bodies that fly straight, or sway. One that
+//! What bosses fire: small colored bodies that fly straight, sway, or bounce. One that
 //! touches the player hits them; a wave of its color breaks it in flight; it
 //! goes out against a wall. Waves pass it as if it were not there.
 
@@ -20,22 +20,77 @@ pub struct Projectile {
     pub velocity: (f32, f32),
     /// The wavelength that breaks it, in cells: its color on screen.
     pub color: f32,
-    /// What it took from waves so far; it breaks at `PROJECTILE_STRENGTH`.
+    /// What it took from waves so far; it breaks at `PROJECTILE_STRENGTH`,
+    /// times `tough`.
     taken: f32,
     /// How far off its way it swings to each side, in radians, and how long it
     /// has flown.
     sway: f32,
     age: u32,
+    /// In cells.
+    radius: f32,
+    /// How many times it still bounces off a wall before it goes out.
+    bounces: u32,
+    /// How much more than others it takes from waves before it breaks.
+    tough: f32,
+    /// The ticks it still hangs where it was thrown from, seen, before it goes.
+    waits: u32,
 }
 
 impl Projectile {
     pub(super) fn new(at: (f32, f32), velocity: (f32, f32), color: f32) -> Self {
-        Self { at, velocity, color, taken: 0.0, sway: 0.0, age: 0 }
+        Self {
+            at,
+            velocity,
+            color,
+            taken: 0.0,
+            sway: 0.0,
+            age: 0,
+            radius: PROJECTILE_RADIUS,
+            bounces: 0,
+            tough: 1.0,
+            waits: 0,
+        }
     }
 
     /// The same, swinging that far off its way to each side, in radians.
     pub(super) fn swaying(self, sway: f32) -> Self {
         Self { sway, ..self }
+    }
+
+    /// The same, that large, in cells.
+    pub(super) fn of_radius(self, radius: f32) -> Self {
+        Self { radius, ..self }
+    }
+
+    /// The same, that bounces so many times off the walls.
+    pub(super) fn bouncing(self, bounces: u32) -> Self {
+        Self { bounces, ..self }
+    }
+
+    /// The same, that hangs so many ticks before it goes.
+    pub(super) fn waiting(self, waits: u32) -> Self {
+        Self { waits, ..self }
+    }
+
+    /// The same, that much harder to break.
+    pub(super) fn tough(self, tough: f32) -> Self {
+        Self { tough, ..self }
+    }
+
+    /// The ticks it has flown.
+    #[cfg(test)]
+    pub(crate) fn age(&self) -> u32 {
+        self.age
+    }
+
+    /// Whether it still hangs where it was thrown from: it does no harm yet.
+    pub fn is_waiting(&self) -> bool {
+        self.waits > 0
+    }
+
+    pub fn radius(&self) -> f32 {
+        self.radius
     }
 
     /// Its move this tick, in cells.
@@ -54,32 +109,61 @@ impl Arena {
 
     /// Whether a projectile there touches no wall.
     pub(super) fn has_room_to_fly(&self, x: f32, y: f32) -> bool {
-        around((x, y)).iter().all(|&(x, y)| self.is_open(x, y))
+        self.has_room_for((x, y), PROJECTILE_RADIUS)
+    }
+
+    pub(super) fn has_room_for(&self, at: (f32, f32), radius: f32) -> bool {
+        around(at, radius).iter().all(|&(x, y)| self.is_open(x, y))
+    }
+
+    /// Turns back what just ran into a wall by this move, one bounce less:
+    /// false if it goes out there.
+    fn bounce(&self, p: &mut Projectile, (dx, dy): (f32, f32)) -> bool {
+        if p.bounces == 0 {
+            return false;
+        }
+        p.bounces -= 1;
+        let was = (p.at.0 - dx, p.at.1 - dy);
+        // Which way the wall is: the one that alone would run into it; a corner,
+        // both.
+        let across = !self.has_room_for((was.0 + dx, was.1), p.radius);
+        let along = !self.has_room_for((was.0, was.1 + dy), p.radius);
+        let (across, along) = if across || along { (across, along) } else { (true, true) };
+        let (vx, vy) = p.velocity;
+        p.velocity = (if across { -vx } else { vx }, if along { -vy } else { vy });
+        p.at = was;
+        self.has_room_for(was, p.radius)
     }
 
     /// Moves what is in flight by one tick, and has it hit, break or go out.
     pub(super) fn run_projectiles(&mut self, events: &mut Events) {
         let flying = std::mem::take(&mut self.projectiles);
         for mut p in flying {
+            if p.waits > 0 {
+                // Nothing breaks it nor is hit by it yet.
+                p.waits -= 1;
+                self.projectiles.push(p);
+                continue;
+            }
             let (dx, dy) = p.step();
             p.at = (p.at.0 + dx, p.at.1 + dy);
             p.age += 1;
-            if !self.has_room_to_fly(p.at.0, p.at.1) {
+            if !self.has_room_for(p.at, p.radius) && !self.bounce(&mut p, (dx, dy)) {
                 continue;
             }
             let (dx, dy) = (self.player.x - p.at.0, self.player.y - p.at.1);
-            if dx.hypot(dy) < PROJECTILE_RADIUS + UNIT_RADIUS {
+            if dx.hypot(dy) < p.radius + UNIT_RADIUS {
                 let speed = p.velocity.0.hypot(p.velocity.1).max(1e-3);
                 self.hit_player((p.velocity.0 / speed, p.velocity.1 / speed), events);
                 continue;
             }
-            for (x, y) in around(p.at) {
+            for (x, y) in around(p.at, p.radius) {
                 let (x, y) = (x as usize, y as usize);
                 if let Some(wavelength) = self.medium.wavelength(x, y) {
                     p.taken += exposure(self.medium.velocity(x, y), wavelength, p.color);
                 }
             }
-            if p.taken >= PROJECTILE_STRENGTH {
+            if p.taken >= PROJECTILE_STRENGTH * p.tough {
                 events.shot_down.push(p);
                 continue;
             }
@@ -89,8 +173,7 @@ impl Arena {
 }
 
 /// The points of a projectile there that count: its middle and its four ends.
-fn around((x, y): (f32, f32)) -> [(f32, f32); 5] {
-    let r = PROJECTILE_RADIUS;
+pub(super) fn around((x, y): (f32, f32), r: f32) -> [(f32, f32); 5] {
     [(x, y), (x + r, y), (x - r, y), (x, y + r), (x, y - r)]
 }
 
@@ -143,6 +226,27 @@ mod tests {
         let mut a = against(60.0, SHOT_LEVELS[0], &[]);
         let hits = (0..300).filter(|_| a.step(Input { move_dir: (0.0, 1.0), ..Input::default() }).hit).count();
         assert_eq!(hits, 0);
+    }
+
+    #[test]
+    fn a_coin_bounces_once_then_goes_out() {
+        // Thrown slantwise at a wall, the player out of its way.
+        let mut a = Arena::from_map(&Map::one_screen((100.0, 280.0), vec![Structure::scenery((200, 0, 206, 250))]));
+        let coin = Projectile::new((150.0, 100.0), (1.0, 0.5), SHOT_LEVELS[2]).of_radius(5.0).bouncing(1);
+        a.projectiles.push(coin.waiting(30));
+        (0..30).for_each(|_| drop(a.step(Input::default())));
+        assert_eq!(a.projectiles[0].at, (150.0, 100.0), "it left too soon");
+        let mut turned = false;
+        for _ in 0..150 {
+            a.step(Input::default());
+            let Some(p) = a.projectiles.first() else { break };
+            turned |= p.velocity == (-1.0, 0.5);
+            assert!(p.at.0 + 5.0 <= 200.0, "in the wall at {:?}", p.at);
+        }
+        assert!(turned, "it did not bounce");
+        // The next wall it meets, the edge of the map, stops it.
+        (0..400).for_each(|_| drop(a.step(Input::default())));
+        assert!(a.projectiles.is_empty());
     }
 
     #[test]

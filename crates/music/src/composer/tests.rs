@@ -4,7 +4,7 @@ use crate::moment::{Color, Ringing};
 use crate::theme::BossTheme;
 
 const PLAY: Moment =
-    Moment { scene: Scene::Play, level: 1, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None, ringing: None };
+    Moment { scene: Scene::Play, level: 1, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None, ringing: None, bomb: false };
 
 fn boss(state: BossState) -> Option<Boss> {
     Some(Boss { number: 3, state, near: 1.0, wear: 0.0 })
@@ -434,6 +434,7 @@ fn a_state_that_changes_all_the_time_floods_nothing() {
             hull: rng.unit(),
             ringing: Some(Ringing { color: Color::Blue, strength: f32::NAN, wear: rng.around() * 2.0 }),
             boss: Some(Boss { number: rng.below(4) as u32, state: rng.pick(&states), near: f32::INFINITY, wear: -1.0 }),
+            bomb: rng.chance(0.5),
         });
         for color in Color::ALL {
             happens(&mut composer, Accent::Shot(color));
@@ -442,10 +443,12 @@ fn a_state_that_changes_all_the_time_floods_nothing() {
         happens(&mut composer, Accent::Hit);
         if rng.chance(0.02) {
             happens(&mut composer, Accent::Bomb { lands_in: rng.around() });
+            happens(&mut composer, Accent::BombBurst);
         }
         composer.play(&mut score);
         let count = score.cues().count();
-        assert!(count < 40, "{count} at once");
+        // The most, when a bomb goes off among all the rest.
+        assert!(count < 48, "{count} at once");
         notes += count;
         score.clear();
     }

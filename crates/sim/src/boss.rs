@@ -3,17 +3,23 @@
 //! shapes are the drawings of `art/monsters`, cut into parts: limbs and a
 //! core that break to their color, and armor that reflects. Some of the
 //! armor, the plate, shuts the core in until the limbs are broken; the core
-//! broken, the boss is beaten. The arena moves them (`arena::bosses`); this
-//! is what they are made of.
+//! broken, the boss is beaten. What each one is made of and does is in a file
+//! of its own, the cutting in `drawing`; the arena moves them
+//! (`arena::bosses`).
 
-use std::collections::{BTreeMap, VecDeque};
+use crate::footprint::Side;
+use crate::tuning::{BALLS_REST, BOSS_REST, EAGLE_GLIDES, NET_RESTS};
 
-use crate::footprint::{Footprint, Side};
-use crate::structure::{Rect, Structure};
-use crate::tuning::{
-    AMMOUT_BELLY, AMMOUT_JAWS, AMMOUT_MANE, BALLS_REST, BOSS_REST, BOSS_STRENGTH, EAGLE_ARMS, EAGLE_BODY, EAGLE_GLIDES,
-    EAGLE_TIPS, NET_BAG, NET_FLOATS, NET_RESTS, NET_WINGS, SHOT_LEVELS, VIOLET,
-};
+pub mod ammout;
+pub mod bonnacon;
+pub mod carcinos;
+mod drawing;
+pub mod eagle;
+pub mod ghost_net;
+pub mod sampo;
+
+use drawing::Blueprint;
+pub(crate) use drawing::{Cut, drawn, next, turned};
 
 /// The bosses there are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,154 +39,22 @@ pub enum BossKind {
     /// The eagle whose wings make the wind: bone in front, feathers behind,
     /// blue at the tips of its wings, green on its arms, its body red.
     Eagle,
+    /// The mill of the Kalevala, planted in its room: three millstones, blue,
+    /// green and red, each to be broken while it grinds.
+    Sampo,
 }
-
-/// What a boss is drawn from.
-struct Blueprint {
-    /// Its shape as text, front downward (see art/monsters/README.md).
-    shape: &'static str,
-    /// What its cells are for: the first piece that fits. Other white cells
-    /// (`#`) are armor.
-    pieces: Vec<Piece>,
-    /// A plate that is not drawn, this many cells thick: all around where the
-    /// core is open or next to a limb, which may break first.
-    plate_around: Option<usize>,
-    /// How strong its parts are, next to breakable blocks of their size, by
-    /// letter.
-    strength: fn(char) -> f32,
-    /// Holes too small for a wave are filled, and only drawn.
-    fill_holes: bool,
-}
-
-/// Some of the cells of a drawing.
-struct Piece {
-    /// What it is of the boss: pieces of one name and one role make one part.
-    name: &'static str,
-    /// Those with this letter...
-    letter: char,
-    /// ...in this part of the drawing (left, top, right, bottom, exclusive).
-    within: Rect,
-    role: Role,
-    /// One part per group of touching cells instead: two claws.
-    apart: bool,
-    /// The limb it falls with.
-    hangs_on: Option<&'static str>,
-}
-
-impl Piece {
-    const fn new(name: &'static str, letter: char, within: Rect, role: Role) -> Self {
-        Self { name, letter, within, role, apart: false, hangs_on: None }
-    }
-
-    const fn apart(self) -> Self {
-        Self { apart: true, ..self }
-    }
-
-    const fn hanging_on(self, limb: &'static str) -> Self {
-        Self { hangs_on: Some(limb), ..self }
-    }
-}
-
-/// White cells of no piece in particular, and a plate that is not drawn.
-const ARMOR: Piece = Piece::new("armor", '#', ALL, Role::Armor).apart();
-const ADDED_PLATE: Piece = Piece::new("plate", PLATE, ALL, Role::Plate);
-
-/// A part cut out of a drawing.
-pub(crate) struct Cut {
-    pub(crate) role: Role,
-    pub(crate) name: &'static str,
-    pub(crate) hangs_on: Option<&'static str>,
-    pub(crate) structure: Structure,
-}
-
-/// All of a drawing.
-const ALL: Rect = (0, 0, usize::MAX, usize::MAX);
 
 impl BossKind {
+    /// Its drawing, and what its cells are for.
     fn blueprint(self) -> Blueprint {
-        use Role::{Armor, Core, Limb, Plate};
-        let piece = Piece::new;
-        let fill_holes = matches!(self, BossKind::GhostNet | BossKind::Eagle);
-        let (shape, pieces, plate_around, strength): (_, Vec<Piece>, _, fn(char) -> f32) =
-            match self {
-                BossKind::Carcinos => (
-                    include_str!("../../../art/monsters/boss-carcinos/shape.txt"),
-                    vec![
-                        piece("claw", 'b', ALL, Limb).apart(),
-                        piece("back", 'g', ALL, Core),
-                        // The front edge of the shell between the arms, and the
-                        // eyes.
-                        piece("plate", '#', (42, 36, 84, 72), Plate),
-                    ],
-                    None,
-                    |_| BOSS_STRENGTH,
-                ),
-                BossKind::Bonnacon => (
-                    include_str!("../../../art/monsters/boss-bonnacon/shape.txt"),
-                    vec![piece("haunch", 'b', ALL, Limb).apart(), piece("rump", 'g', ALL, Core)],
-                    Some(3),
-                    |_| BOSS_STRENGTH,
-                ),
-                BossKind::Ammout => (
-                    include_str!("../../../art/monsters/boss-ammout/shape.txt"),
-                    vec![
-                        piece(ammout::JAWS, 'g', ALL, Limb),
-                        piece(ammout::MANE, 'r', ALL, Limb),
-                        piece("belly", 'b', ALL, Core),
-                        // The ribs, drawn on the belly.
-                        piece("belly", '#', (26, 7, 54, 27), Core),
-                        // The back of the rump.
-                        piece("plate", '#', (22, 0, 58, 12), Plate),
-                        // The eyes and the teeth go with the jaws, the front legs
-                        // with the mane.
-                        piece("teeth", '#', (26, 44, 54, 113), Armor).hanging_on(ammout::JAWS),
-                        piece("front legs", '#', (0, 44, 80, 113), Armor).hanging_on(ammout::MANE),
-                    ],
-                    None,
-                    |letter| match letter {
-                        'g' => AMMOUT_JAWS,
-                        'r' => AMMOUT_MANE,
-                        _ => AMMOUT_BELLY,
-                    },
-                ),
-                BossKind::GhostNet => {
-                    let mut pieces = vec![piece("bag", 'r', ALL, Core)];
-                    for (k, side) in ghost_net::SIDES.iter().enumerate() {
-                        let half = [(0, 0, 63, 108), (63, 0, 126, 108)][k];
-                        // The steel doors, and the ropes along the mouth: not the
-                        // net around the bag.
-                        let outer = [(0, 0, 30, 108), (96, 0, 126, 108)][k];
-                        let inner = [(30, 38, 47, 108), (79, 38, 96, 108)][k];
-                        pieces.extend([
-                            piece(side.wing, 'g', half, Limb),
-                            piece(side.floats, 'b', half, Limb).apart().hanging_on(side.wing),
-                            piece(side.ropes, '#', outer, Armor).hanging_on(side.wing),
-                            piece(side.ropes, '#', inner, Armor).hanging_on(side.wing),
-                        ]);
-                    }
-                    (include_str!("../../../art/monsters/boss-filet-fantome/shape.txt"), pieces, None, |letter| {
-                        match letter {
-                            'b' => NET_FLOATS,
-                            'g' => NET_WINGS,
-                            _ => NET_BAG,
-                        }
-                    })
-                }
-                BossKind::Eagle => {
-                    let halves = [(0, 0, 65, 98), (65, 0, 130, 98)];
-                    let mut pieces = vec![piece("body", 'r', ALL, Core), piece(eagle::BONE, '#', ALL, Armor)];
-                    pieces.extend([0, 1].map(|k| piece(eagle::TIPS[k], 'b', halves[k], Limb)));
-                    pieces.extend([0, 1].map(|k| piece(eagle::ARMS[k], 'g', halves[k], Limb)));
-                    (include_str!("../../../art/monsters/boss-aigle-du-ciel/shape.txt"), pieces, None, |letter| {
-                        match letter {
-                            'b' => EAGLE_TIPS,
-                            'g' => EAGLE_ARMS,
-                            _ => EAGLE_BODY,
-                        }
-                    })
-                }
-            };
-        Blueprint { shape, pieces, plate_around, strength, fill_holes }
+        match self {
+            BossKind::Carcinos => carcinos::blueprint(),
+            BossKind::Bonnacon => bonnacon::blueprint(),
+            BossKind::Ammout => ammout::blueprint(),
+            BossKind::GhostNet => ghost_net::blueprint(),
+            BossKind::Eagle => eagle::blueprint(),
+            BossKind::Sampo => sampo::blueprint(),
+        }
     }
 
     /// Its name, as the player reads it.
@@ -191,7 +65,13 @@ impl BossKind {
             BossKind::Ammout => "AMMOUT",
             BossKind::GhostNet => "THE GHOST NET",
             BossKind::Eagle => "THE EAGLE",
+            BossKind::Sampo => "THE SAMPO",
         }
+    }
+
+    /// Whether it stands in the middle of its room and never leaves it.
+    pub(crate) fn is_planted(self) -> bool {
+        matches!(self, BossKind::Sampo)
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -204,213 +84,18 @@ impl BossKind {
             BossKind::GhostNet => Act::GhostNet(ghost_net::Act::Drifting { fires: tick + NET_RESTS, shuts: tick }),
             // First it shows its back.
             BossKind::Eagle => Act::Eagle(eagle::Act::Gliding { legs: 2, until: tick + EAGLE_GLIDES }),
+            BossKind::Sampo => Act::Sampo(sampo::Act::Changing { stone: 0, at: tick + BOSS_REST / 2 }),
         }
     }
 
     /// What it has in mind as the fight begins.
     pub(crate) fn first_memory(self) -> Memory {
         match self {
-            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle => Memory::Nothing,
+            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle | BossKind::Sampo => Memory::Nothing,
             BossKind::Ammout => Memory::AloneSince(None),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
     }
-
-    /// Its size facing this way (width, height), in cells.
-    pub fn size(self, facing: Side) -> (usize, usize) {
-        let rows = self.rows();
-        let (w, h) = (rows[0].len(), rows.len());
-        if matches!(facing, Side::Top | Side::Bottom) { (w, h) } else { (h, w) }
-    }
-
-    /// The rows of its drawing, its plate added (`PLATE`) if it is not drawn;
-    /// a margin around for it then.
-    fn rows(self) -> Vec<String> {
-        let blueprint = self.blueprint();
-        let drawn = rows(blueprint.shape);
-        if blueprint.fill_holes {
-            return filled(&drawn);
-        }
-        let Some(thick) = blueprint.plate_around else { return drawn.into_iter().map(str::to_owned).collect() };
-        let width = drawn[0].len();
-        let is = |c: char, role: Role| blueprint.pieces.iter().any(|p| p.letter == c && p.role == role);
-        let near_core = |x: usize, y: usize| {
-            let near = |v: usize| v.saturating_sub(thick)..=v + thick;
-            let cell = |x: usize, y: usize| drawn.get(y).and_then(|r| r.as_bytes().get(x)).map(|&c| c as char);
-            near(y).any(|y| near(x).any(|x| cell(x, y).is_some_and(|c| is(c, Role::Core))))
-        };
-        // Below the drawing too: the plate may go past it.
-        (0..drawn.len() + thick)
-            .map(|y| {
-                let cell = |x: usize| drawn.get(y).map_or('.', |r| r.as_bytes()[x] as char);
-                let open = |c: char| c == '.' || is(c, Role::Limb);
-                (0..width).map(|x| if open(cell(x)) && near_core(x, y) { PLATE } else { cell(x) }).collect()
-            })
-            .collect()
-    }
-
-    /// Its parts, its box starting at `at`, facing that way: in the same
-    /// order whatever the way.
-    pub(crate) fn parts(self, at: (usize, usize), facing: Side) -> Vec<Cut> {
-        let blueprint = self.blueprint();
-        let rows = self.rows();
-        let (w, h) = (rows[0].len(), rows.len());
-        // What a cell belongs to.
-        let piece = |c: char, (x, y): (usize, usize)| {
-            let fits = |p: &&Piece| {
-                let (left, top, right, bottom) = p.within;
-                p.letter == c && (left..right).contains(&x) && (top..bottom).contains(&y)
-            };
-            match c {
-                PLATE => &ADDED_PLATE,
-                _ => blueprint.pieces.iter().find(fits).unwrap_or(&ARMOR),
-            }
-        };
-        // Each cell's piece; a dark detail (`o`) belongs to the part around
-        // it: it is only drawn.
-        let mut pieces: BTreeMap<(usize, usize), &Piece> = BTreeMap::new();
-        let mut details = Vec::new();
-        let mut near = VecDeque::new();
-        for (y, row) in rows.iter().enumerate() {
-            for (x, c) in row.chars().enumerate() {
-                match c {
-                    '.' => {}
-                    'o' => details.push((x, y)),
-                    c => {
-                        pieces.insert((x, y), piece(c, (x, y)));
-                        near.push_back((x, y));
-                    }
-                }
-            }
-        }
-        let around = |(x, y): (usize, usize)| {
-            [(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]
-                .into_iter()
-                .filter(move |&(x, y)| x < w && y < h)
-        };
-        let is_detail = |c: &(usize, usize)| rows[c.1].as_bytes()[c.0] == b'o';
-        while let Some(cell) = near.pop_front() {
-            for next in around(cell).filter(is_detail) {
-                if !pieces.contains_key(&next) {
-                    pieces.insert(next, pieces[&cell]);
-                    near.push_back(next);
-                }
-            }
-        }
-        let mut parts = Vec::new();
-        while let Some((&first, &piece)) = pieces.iter().next() {
-            let mut cells = Vec::new();
-            let same = |p: &&Piece| (p.role, p.name) == (piece.role, piece.name);
-            let mut todo = if piece.apart {
-                vec![first]
-            } else {
-                pieces.iter().filter(|(_, p)| same(p)).map(|(&cell, _)| cell).collect()
-            };
-            while let Some(cell) = todo.pop() {
-                if pieces.get(&cell).is_some_and(same) {
-                    pieces.remove(&cell);
-                    cells.push(cell);
-                    todo.extend(around(cell));
-                }
-            }
-            let place = |&c: &(usize, usize)| {
-                let (x, y) = turned(c, (w, h), facing);
-                (x + at.0, y + at.1)
-            };
-            let (shape, corner) = Footprint::from_cells(cells.iter().map(place)).expect("a part has cells");
-            let marks = Footprint::from_cells(details.iter().filter(|d| cells.contains(d)).map(place));
-            // Its color: armor drawn on it does not count.
-            let letter = || {
-                let of_it = |p: &&Piece| p.name == piece.name && color_of(p.letter).is_some();
-                blueprint.pieces.iter().find(of_it).expect("what breaks has a color").letter
-            };
-            let structure = match piece.role {
-                Role::Limb | Role::Core => breakable(corner, shape, letter(), (blueprint.strength)(letter())),
-                Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
-            };
-            let Piece { role, name, hangs_on, .. } = *piece;
-            parts.push(Cut { role, name, hangs_on, structure: structure.of_a_boss(marks) });
-        }
-        parts
-    }
-}
-
-/// Where a cell of a drawing of this size (width, height) goes once the boss
-/// faces that way: turned, never mirrored, its left claw stays its left one.
-pub(crate) fn turned((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
-    match facing {
-        Side::Bottom => (x, y),
-        Side::Top => (w - 1 - x, h - 1 - y),
-        Side::Right => (y, w - 1 - x),
-        Side::Left => (h - 1 - y, x),
-    }
-}
-
-/// The side after this one, going round.
-pub(crate) fn next(side: Side) -> Side {
-    match side {
-        Side::Top => Side::Right,
-        Side::Right => Side::Bottom,
-        Side::Bottom => Side::Left,
-        Side::Left => Side::Top,
-    }
-}
-
-/// `turned`, back: the cell of the drawing that is there on the map, from the
-/// corner of the boss's box.
-pub(crate) fn drawn((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
-    match facing {
-        Side::Bottom => (x, y),
-        Side::Top => (w - 1 - x, h - 1 - y),
-        Side::Right => (w - 1 - y, x),
-        Side::Left => (y, h - 1 - x),
-    }
-}
-
-/// The wavelength a color's letter stands for, in the drawings.
-pub(crate) fn color_of(letter: char) -> Option<f32> {
-    match letter {
-        'b' => Some(SHOT_LEVELS[0]),
-        'g' => Some(SHOT_LEVELS[1]),
-        'r' => Some(SHOT_LEVELS[2]),
-        'v' => Some(VIOLET),
-        _ => None,
-    }
-}
-
-/// A breakable part of the color this letter stands for, so many times as
-/// strong as a block of its size.
-fn breakable(at: (usize, usize), shape: Footprint, letter: char, strength: f32) -> Structure {
-    let color = color_of(letter).expect("a color's letter");
-    let part = Structure::breakable_shaped(at, shape, color);
-    let strength = part.strength().expect("it is breakable") * strength;
-    part.with_strength(strength)
-}
-
-/// A cell of a plate that is not drawn.
-const PLATE: char = '=';
-
-/// The rows of a drawing: its lines but for the comments (`;`).
-fn rows(shape: &str) -> Vec<&str> {
-    shape.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).collect()
-}
-
-/// A drawing whose holes, the empty cells nothing outside of it reaches, are
-/// dark details (`o`).
-fn filled(drawn: &[&str]) -> Vec<String> {
-    let (w, h) = (drawn[0].len(), drawn.len());
-    let empty = |x: usize, y: usize| drawn[y].as_bytes()[x] == b'.';
-    let mut outside = vec![false; w * h];
-    let edge = (0..w).flat_map(|x| [(x, 0), (x, h - 1)]).chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]));
-    let mut todo: Vec<(usize, usize)> = edge.collect();
-    while let Some((x, y)) = todo.pop() {
-        if x < w && y < h && empty(x, y) && !std::mem::replace(&mut outside[y * w + x], true) {
-            todo.extend([(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]);
-        }
-    }
-    let cell =
-        |x: usize, y: usize| if empty(x, y) && !outside[y * w + x] { 'o' } else { drawn[y].as_bytes()[x] as char };
-    (0..h).map(|y| (0..w).map(|x| cell(x, y)).collect()).collect()
 }
 
 /// What a part of a boss is for.
@@ -475,189 +160,7 @@ pub enum Act {
     Ammout(ammout::Act),
     GhostNet(ghost_net::Act),
     Eagle(eagle::Act),
-}
-
-pub mod carcinos {
-    use crate::footprint::Side;
-
-    /// What the crab is doing.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Act {
-        /// Goes sideways, facing the player, until `next`, the tick it can
-        /// strike again from.
-        Following { next: u64 },
-        /// The walls keep it from lining up with the player, in a corner in
-        /// front of it: turns to this side to get at them, until tick
-        /// `until`.
-        Turning { side: Side, until: u64 },
-        /// About to strike with this part (its number among the
-        /// structures), at tick `at`: it shows.
-        Warning { at: u64, part: usize },
-        /// Strikes: rushes forward, `left` cells to go, `gone` behind it.
-        Striking { left: u32, gone: u32 },
-        /// Goes back where it struck from, `left` cells to go.
-        Retreating { left: u32 },
-    }
-}
-
-pub mod bonnacon {
-    /// What the bull that runs away is doing.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Act {
-        /// Keeps away from the player, its rump to them, until tick `next`:
-        /// then it fires.
-        Fleeing { next: u64 },
-        /// About to fire, at tick `at`: it shows.
-        Warning { at: u64 },
-    }
-}
-
-pub mod ammout {
-    use crate::footprint::Side;
-
-    /// Her limbs, by name.
-    pub(crate) const JAWS: &str = "jaws";
-    pub(crate) const MANE: &str = "mane";
-
-    /// What the Devourer is doing.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Act {
-        /// Walks to the player until `next`, the tick she can charge again
-        /// from.
-        Stalking { next: u64 },
-        /// Comes from another side, as the crab does.
-        Turning { side: Side, until: u64 },
-        /// About to charge, at tick `at`: it shows.
-        Warning { at: u64 },
-        /// Charges straight on, `left` cells at most.
-        Charging { left: u32 },
-        /// Stunned by a wall, until this tick.
-        Stunned { until: u64 },
-        /// Steps back from it, `left` cells to go.
-        Backing { left: u32 },
-    }
-}
-
-pub mod ghost_net {
-    use crate::footprint::Side;
-
-    /// What the net is doing.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Act {
-        /// Drifts to the player, mouth first. It can spit from tick `fires`,
-        /// and shut its mouth from tick `shuts`.
-        Drifting { fires: u64, shuts: u64 },
-        /// About to spit, at tick `at`: its bag shows it.
-        Warning { at: u64, shuts: u64 },
-        /// Comes from another side, as the crab does.
-        Turning { side: Side, until: u64 },
-        /// The player is in its mouth, which shuts from tick `at`: its wings
-        /// show it.
-        Luring { at: u64 },
-        /// Its wings shut on the player.
-        Shutting,
-        /// The player got out in time: it stays shut, and still, until this tick,
-        /// then spits.
-        Missed { until: u64 },
-        /// It lost a wing: it whirls, turning to `to`, then spits all around at
-        /// tick `at`; it `shows` when about to.
-        Whirling { at: u64, to: Side, shows: bool },
-    }
-
-    /// One half of the net: the names of its parts. Its floats and its ropes
-    /// fall with its wing.
-    pub(crate) struct Half {
-        pub(crate) wing: &'static str,
-        pub(crate) floats: &'static str,
-        pub(crate) ropes: &'static str,
-    }
-
-    pub(crate) const SIDES: [Half; 2] = [
-        Half { wing: "left wing", floats: "left floats", ropes: "left ropes" },
-        Half { wing: "right wing", floats: "right floats", ropes: "right ropes" },
-    ];
-
-    /// The size of its drawing.
-    pub(crate) const SIZE: (usize, usize) = (126, 108);
-
-    /// The steps from a mouth open to one shut: cells the tips of the wings go;
-    /// and to one half shut, which lets little through.
-    pub(crate) const SHUT: u32 = 33;
-    pub(crate) const HALF_SHUT: u32 = 24;
-    /// The rows of the drawing where the wings are hinged, and where their tips
-    /// are.
-    const HINGE: usize = 42;
-    const TIPS: usize = 100;
-    /// The middle column of the drawing, and half the width of the mouth at
-    /// its back; it widens from there on by so much a row.
-    const MIDDLE: f32 = 63.0;
-    const HALF_MOUTH: f32 = 17.0;
-    const WIDENS: f32 = 0.31;
-
-    /// How far toward the middle a cell of a wing at this row of the drawing
-    /// is, the wings shut by so many steps.
-    pub(crate) fn shift(row: usize, shut: u32) -> usize {
-        (row.saturating_sub(HINGE) * shut as usize + (TIPS - HINGE) / 2) / (TIPS - HINGE)
-    }
-
-    /// Whether a point of the drawing is in the mouth, between the wings.
-    pub(crate) fn is_in_the_mouth((x, y): (f32, f32)) -> bool {
-        let far = y - HINGE as f32;
-        (0.0..(TIPS - HINGE) as f32).contains(&far) && (x - MIDDLE).abs() < HALF_MOUTH + WIDENS * far
-    }
-
-    /// Whether a point of the drawing is in the mouth or before it, no farther
-    /// from its tips than `reach`.
-    pub(crate) fn is_before_the_mouth((x, y): (f32, f32), reach: f32) -> bool {
-        (HINGE as f32..TIPS as f32 + reach).contains(&y) && (x - MIDDLE).abs() < MIDDLE
-    }
-
-    /// Whether a point of the drawing is against the tip of a wing, no farther
-    /// than `near`: before the net, but not before its mouth.
-    pub(crate) fn is_against_a_tip((x, y): (f32, f32), near: f32) -> bool {
-        let aside = (x - MIDDLE).abs();
-        (TIPS as f32..SIZE.1 as f32 + near).contains(&y) && (HALF_MOUTH * 1.5..MIDDLE + near).contains(&aside)
-    }
-
-    /// Whether a point of the drawing is past the tips of the wings, however
-    /// near: in front of the net, not in its mouth.
-    pub(crate) fn is_past_the_tips((x, y): (f32, f32)) -> bool {
-        y >= TIPS as f32 && (x - MIDDLE).abs() < MIDDLE
-    }
-}
-
-pub mod eagle {
-    use crate::footprint::Side;
-
-    /// What the eagle is doing.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub enum Act {
-        /// Glides round the room, its back to who follows it: so many walls to
-        /// go to, until this tick at most.
-        Gliding { legs: u32, until: u64 },
-        /// Stops and turns to the player, or gives up at tick `until`.
-        Facing { until: u64 },
-        /// About to beat its wings, at tick `at`: its bones show it.
-        Warning { at: u64 },
-        /// Beats its wings until this tick: a gust, and feathers in it.
-        Beating { until: u64 },
-        /// Its feathers gone, on the ground: it can peck from tick `next`.
-        Fallen { next: u64 },
-        /// A wall holds it on the ground: comes from another side, as the crab
-        /// does.
-        Rounding { side: Side, until: u64 },
-        /// About to peck, at tick `at`: it shows.
-        Aiming { at: u64 },
-        /// Pecks: rushes forward, `left` cells to go, `gone` behind it.
-        Pecking { left: u32, gone: u32 },
-        /// Draws back, `left` cells to go.
-        Drawing { left: u32 },
-    }
-
-    /// Its parts, by name, those on the left of the drawing first.
-    pub(crate) const BONE: &str = "bone";
-    pub(crate) const TIPS: [&str; 2] = ["left tip", "right tip"];
-    pub(crate) const ARMS: [&str; 2] = ["left arm", "right arm"];
+    Sampo(sampo::Act),
 }
 
 /// What of a boss shows that it is about to act.
@@ -718,6 +221,9 @@ impl Boss {
             },
             Mood::Fighting(Act::Eagle(eagle::Act::Warning { .. } | eagle::Act::Aiming { .. })) => {
                 self.named(eagle::BONE).next().map(Warning::Part)
+            }
+            Mood::Fighting(Act::Sampo(sampo::Act::Changing { stone, .. })) => {
+                self.named(sampo::STONES[stone]).next().map(Warning::Part)
             }
             _ => None,
         }
@@ -807,8 +313,23 @@ mod tests {
     }
 
     #[test]
+    fn the_sampo_is_three_millstones_on_their_roots() {
+        let parts = BossKind::Sampo.parts((0, 0), Side::Bottom);
+        let colors = sampo::STONES.map(|s| parts.iter().find(|p| p.name == s).and_then(|p| p.structure.color()));
+        assert_eq!(colors, crate::tuning::SHOT_LEVELS.map(Some));
+        assert_eq!(parts.iter().filter(|p| p.role == Role::Core).count(), 3);
+    }
+
+    #[test]
     fn what_hangs_on_a_limb_hangs_on_one_that_exists() {
-        for kind in [BossKind::Carcinos, BossKind::Bonnacon, BossKind::Ammout, BossKind::GhostNet, BossKind::Eagle] {
+        for kind in [
+            BossKind::Carcinos,
+            BossKind::Bonnacon,
+            BossKind::Ammout,
+            BossKind::GhostNet,
+            BossKind::Eagle,
+            BossKind::Sampo,
+        ] {
             let parts = kind.parts((0, 0), Side::Bottom);
             for limb in parts.iter().filter_map(|p| p.hangs_on) {
                 assert!(parts.iter().any(|p| p.role == Role::Limb && p.name == limb), "{kind:?}: no {limb}");

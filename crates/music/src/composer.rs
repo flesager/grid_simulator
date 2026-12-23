@@ -332,6 +332,10 @@ impl Composer {
         if !matches!(after.scene, Scene::Play | Scene::Paused) {
             self.bomb.forget();
         }
+        // Gone before it went off: the player came back elsewhere.
+        if before.bomb && !after.bomb && self.bomb.charges() {
+            self.bomb.forget();
+        }
         let beaten = |m: Moment| m.boss.is_some_and(|b| b.state == BossState::Beaten);
         if beaten(after) && !beaten(before) && before.boss.is_some() {
             self.relieve();
@@ -375,6 +379,10 @@ impl Composer {
                 // Its beat drops with the bomb, if a boss was waking.
                 self.drop_in = None;
                 return self.bomb.drop_now(lands_in, slot);
+            }
+            Accent::BombBurst if self.now.moment.scene == Scene::Play => {
+                self.drop_in = None;
+                return self.bomb.burst_now();
             }
             _ => {}
         }
