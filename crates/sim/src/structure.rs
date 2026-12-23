@@ -379,10 +379,15 @@ impl Structure {
     }
 
     /// Takes the shape and the place of `other`, the same part of the same
-    /// boss facing another way. Its damage stays.
+    /// boss facing another way, or moved within it. Its damage stays.
     pub(crate) fn turn_into(&mut self, other: Structure) {
         self.at = other.at;
         (self.shape, self.skin, self.marks) = (other.shape, other.skin, other.marks);
+    }
+
+    /// The same kind of structure, whole, of another shape and there.
+    pub(crate) fn with_shape(&self, at: (usize, usize), shape: Footprint) -> Self {
+        Self::new(at, shape, self.kind)
     }
 
     /// Gets back this share of its strength, if it stands.

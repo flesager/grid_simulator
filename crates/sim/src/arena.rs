@@ -524,9 +524,11 @@ impl Arena {
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
         let safe_boss = !self.in_the_lair();
-        let too_hurt = self.too_hurt();
+        let sheltered: Vec<bool> = (0..self.structures.len())
+            .map(|i| self.structures[i].is_of_a_boss() && (safe_boss || self.is_sheltered(i)))
+            .collect();
         for (i, absorbed) in absorbed.into_iter().enumerate() {
-            if (safe_boss && self.structures[i].is_of_a_boss()) || too_hurt == Some(i) {
+            if sheltered[i] {
                 continue;
             }
             if self.structures[i].absorb(absorbed) {
@@ -690,7 +692,8 @@ impl Arena {
     /// axis is tried on its own, so pushing diagonally into a wall slides
     /// along it; an axis blocked by a wall loses its speed.
     fn move_player(&mut self, dir: (f32, f32)) {
-        let (tx, ty) = unit(dir).map_or((0.0, 0.0), |(x, y)| (x * UNIT_SPEED, y * UNIT_SPEED));
+        let speed = UNIT_SPEED * self.drag();
+        let (tx, ty) = unit(dir).map_or((0.0, 0.0), |(x, y)| (x * speed, y * speed));
         let ease = 1.0 / UNIT_INERTIA;
         let (vx, vy) = self.player.velocity;
         let (dx, dy) = (vx + (tx - vx) * ease, vy + (ty - vy) * ease);

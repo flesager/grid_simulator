@@ -61,6 +61,9 @@ pub fn checkpoint_rings(passed: bool) -> Vec<(f32, f32)> {
 
 /// Dark outline around structures.
 pub const STRUCTURE_OUTLINE: [u8; 4] = [20, 20, 28, 255];
+/// The share of its strength gone from which a part of a boss has a bar: echoes
+/// do next to nothing.
+const SHOWS_HURT: f32 = 0.02;
 /// Strength bar over breakable structures: what is left, light on dark,
 /// so breakable ones stand apart from scenery at a glance. Height and gap
 /// above the structure, in cells.
@@ -125,7 +128,8 @@ pub struct ExchangerLook {
 }
 
 /// How a structure of the arena looks now, or `None` once it broke.
-/// Its strength bar spans its box's width, above it.
+/// Its strength bar spans its box's width, above it; a part of a boss, in the
+/// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
     if s.is_broken() {
         return None;
@@ -134,7 +138,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let warns = is_about_to_strike(arena, s);
     let (dx, dy) = if warns { warning_shake(arena.tick()) } else { structure_shake(s, arena.tick()) };
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
-    let bar = s.is_breakable().then(|| {
+    let bar = (s.is_breakable() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         ((origin.0, top, (x1 - x0) as f32, STRENGTH_BAR_HEIGHT), 1.0 - s.damage())
     });

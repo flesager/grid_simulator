@@ -16,7 +16,7 @@ use game::audio::Audio;
 use game::colors;
 use game::settings::Settings;
 use macroquad::prelude::*;
-use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen};
+use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
 use music::Scene;
 use sim::adventure;
 use view::BACKGROUND;
@@ -83,34 +83,44 @@ fn main() -> ExitCode {
 
 /// What the window shows.
 enum Screen {
+    /// About seizures, first of all.
+    Warning,
     Menu,
     Settings,
     Keys,
     Game,
 }
 
-/// The welcome menu first; then games, the settings, back to the menu with
-/// Esc (the game waits, paused), until the player quits. With `boss`, right
-/// in front of that level's boss to begin with.
+/// The warning and the welcome menu first; then games, the settings, back to
+/// the menu with Esc (the game waits, paused), until the player quits. With
+/// `boss`, right in front of that level's boss once the warning is read.
 async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) {
-    let (mut menu, mut settings_screen, mut keys_screen) =
-        (Menu::default(), SettingsScreen::default(), KeysScreen::default());
+    let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
+        (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
     let mut audio = Audio::default();
-    let mut screen = Screen::Menu;
+    let mut screen = Screen::Warning;
     let mut game: Option<ArenaView> = None;
     let mut best_wave = 0;
     // A boss tried on its own opens no level.
     let mut counts = boss.is_none();
-    if let Some(level) = boss {
-        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
-        g.go_to_boss();
-        game = Some(g);
-        screen = Screen::Game;
-    }
     loop {
         clear_background(BACKGROUND);
         match screen {
+            Screen::Warning => match warning.frame(&controls.read_menu()) {
+                Some(WarningChoice::Play) => {
+                    controls.open_menu();
+                    screen = Screen::Menu;
+                    if let Some(level) = boss {
+                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
+                        g.go_to_boss();
+                        game = Some(g);
+                        screen = Screen::Game;
+                    }
+                }
+                Some(WarningChoice::Quit) => break,
+                None => {}
+            },
             Screen::Menu => {
                 let input = controls.read_menu();
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());

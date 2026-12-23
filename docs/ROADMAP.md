@@ -454,6 +454,8 @@ The steps:
      turns to face them. Hurt from its room only, it mends when the player
      leaves; if the player dies or goes back to the checkpoint, it is whole
      again.
+   - The niches of the rock around its room count as part of it: a player in
+     one was out of the boss's reach, who went home and mended.
    - No place in its room is safe for long: when the walls keep it from
      lining up with the player or stop its rush, it turns to come from
      another side. With nobody in its room, it goes home.
@@ -471,8 +473,8 @@ The steps:
      unhurt, so that its flank is no shelter.
    - Projectiles (`arena/projectiles.rs`) are not structures: waves pass them
      as if they were not there, and wear them according to their color.
-     Blue and red break theirs; both cannons do little to a green one: to
-     tune before a boss fires some.
+     Blue breaks its own from any distance, both cannons a green one as well;
+     red, slower to come, only from far enough.
    - What a boss does in a fight is in a file of its own
      (`arena/bosses/*.rs`); waking, turning, wearing, mending and going home
      are common to all.
@@ -481,13 +483,37 @@ The steps:
      A crash into a wall hits whoever is between her limbs, and she steps
      back from it: no one is shut in. Simulated players won 9 fights of 10,
      most in 31 to 43 seconds, 0 to 4 hits taken. Values: `AMMOUT_*`.
-   - A boss is described by pieces of its drawing (letter, place, role), any
-     number of colors, armor that goes with a limb (`Role::Trim`).
-   - Before the Ghost Net (architecture review): limbs of one color cut into
-     several parts, armor that goes with a group of limbs rather than a
-     color, parts sheltered for a while asked of each boss in one way.
-   - Next: the Ghost Net (level 8), then the others in the order of
-     `art/monsters/README.md`; enemies on the way.
+   - **The Ghost Net: done** (level 8). Its wings are parts of the drawing
+     sheared toward the middle, a cell at a time, the player in their way
+     pushed along. Half shut from afar, so that its bag is only hurt from
+     near; wide open before who comes. In the mouth: one second, then the
+     wings shut in a second and a half, and bite; got out in time, they snap
+     shut, the net stays still for three seconds, then spits: its rhythm, bait,
+     dodge, punish. Its bag is out of reach then, its floats are not. It keeps
+     a way out between its wings and the rock, so that nobody is shut in a
+     corner (tested). The holes of its mesh, smaller
+     than any wave, are filled and only drawn. Simulated players who get out in
+     time win unhurt, in 37 to 46 seconds going straight for the bag, 38 to 48
+     by the floats; one who stays before the mouth dies at least once.
+     Values: `NET_*`, `BUOY_*`, `BOTTLE_*`.
+   - A boss is described by pieces of its drawing (name, letter, place, role),
+     any number of colors; a piece can hang on a limb, and falls with it. What
+     a boss keeps in mind is its `Memory`; parts sheltered for a while are
+     asked for in one place (`is_sheltered`).
+   - To mend: Carcinos without its claws hardly ever reaches someone who
+     stays in a corner of its room (7 tries of 12 without a hit in 45 s).
+   - Before the next bosses (architecture review): one way to put parts in
+     new places, for `turn_boss`, `move_boss` and `move_wings`; sheltered parts
+     that reflect rather than swallow waves; one question to each boss for
+     what it does to the player's flight (`drag`, the Eagle's gust); parts
+     added in a fight taken back after it; projectiles of several sizes;
+     mirrors and exchangers in a boss's room.
+   - Next: the Eagle (level 10), then the others in the order of
+     `art/monsters/README.md`.
+   - **Then, enemies on the way** (user's request, once the ten bosses are
+     done), to make the levels more alive: four are drawn in `art/monsters`.
+   - A seizure warning shows each time the game starts, before the menu, and
+     must be accepted (user's decision: the game stays as nervous as it is).
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's
      decision): small colored bodies, dodged or broken in flight by a wave

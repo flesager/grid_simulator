@@ -5,8 +5,8 @@
 
 use super::{Moved, middle};
 use crate::arena::{Arena, Events};
-use crate::boss::ammout::Act;
-use crate::boss::{BossKind, Role, color_of};
+use crate::boss::Memory;
+use crate::boss::ammout::{Act, JAWS, MANE};
 use crate::tuning::{
     AMMOUT_BACKS, AMMOUT_BALANCE, AMMOUT_CHARGE_SPEED, AMMOUT_GROWN_HURT, AMMOUT_GROWS_AFTER, AMMOUT_HEALING,
     AMMOUT_NEAR, AMMOUT_REST, AMMOUT_SPEED, AMMOUT_STUNNED, AMMOUT_TURNS_AFTER, AMMOUT_WARNING, BOSS_TURNING,
@@ -118,12 +118,12 @@ impl Arena {
 
     /// The jaws and the mane, by number, and how hurt each is (1: broken).
     fn weighed(&self) -> Option<[(usize, f32); 2]> {
-        let boss = self.boss.as_ref().filter(|b| b.kind == BossKind::Ammout)?;
-        let limb = |letter| {
-            let i = boss.parts(Role::Limb).find(|&i| self.structures[i].color() == color_of(letter))?;
+        let boss = self.boss.as_ref()?;
+        let limb = |name| {
+            let i = boss.named(name).next()?;
             Some((i, if self.structures[i].is_broken() { 1.0 } else { self.structures[i].damage() }))
         };
-        Some([limb('g')?, limb('r')?])
+        Some([limb(JAWS)?, limb(MANE)?])
     }
 
     /// How the scales of Ammout lean, while they matter: from -1 (her jaws
@@ -136,7 +136,7 @@ impl Arena {
 
     /// The limb of Ammout too hurt next to the other one, both standing:
     /// waves do nothing more to it for now.
-    pub(in crate::arena) fn too_hurt(&self) -> Option<usize> {
+    pub(super) fn too_hurt(&self) -> Option<usize> {
         let [jaws, mane] = self.weighed()?;
         let (more, less) = if jaws.1 > mane.1 { (jaws, mane) } else { (mane, jaws) };
         (more.1 < 1.0 && more.1 - less.1 > AMMOUT_BALANCE).then_some(more.0)
@@ -155,19 +155,23 @@ impl Arena {
         let (more, less) = if jaws > mane { (limbs[0], limbs[1]) } else { (limbs[1], limbs[0]) };
         let boss = self.boss.as_mut().expect("a boss");
         if more.1 < 1.0 || less.1 >= 1.0 {
-            boss.alone_since = None;
+            boss.memory = Memory::AloneSince(None);
             if let Some(i) = self.too_hurt() {
                 self.structures[i].mend(AMMOUT_HEALING);
             }
             return false;
         }
-        let since = *boss.alone_since.get_or_insert(tick);
+        let since = match boss.memory {
+            Memory::AloneSince(Some(since)) => since,
+            _ => tick,
+        };
+        boss.memory = Memory::AloneSince(Some(since));
         if tick < since + AMMOUT_GROWS_AFTER {
             return false;
         }
         // It grows back, what trims it too, once nobody is in the way.
-        let letter = if more.0 == limbs[0].0 { 'g' } else { 'r' };
-        let back: Vec<usize> = std::iter::once(more.0).chain(boss.parts(Role::Trim(letter))).collect();
+        let limb = if more.0 == limbs[0].0 { JAWS } else { MANE };
+        let back: Vec<usize> = boss.named(limb).chain(boss.hanging_on(limb)).collect();
         // Where she is now: what is broken does not follow her.
         back.iter().for_each(|&i| self.bring_part(i));
         let player = self.player_cells();
@@ -179,7 +183,7 @@ impl Arena {
         if !back.iter().all(clear) {
             return true;
         }
-        self.boss.as_mut().expect("a boss").alone_since = None;
+        self.boss.as_mut().expect("a boss").memory = Memory::AloneSince(None);
         for i in back {
             self.structures[i].grow_back(AMMOUT_GROWN_HURT);
             self.fill_cells(i);

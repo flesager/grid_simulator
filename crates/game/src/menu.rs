@@ -96,6 +96,65 @@ impl Menu {
     }
 }
 
+/// What the warning screen says, line by line, and in what size and color.
+const WARNING_LINES: [(&str, f32, Color); 7] = [
+    ("This game is full of fast flashes, flickering waves and bright patterns.", 26.0, WHITE),
+    ("It can trigger VERY VIOLENT SEIZURES, with a HIGH RISK OF DEATH.", 30.0, WARNING_COLOR),
+    ("Do not play if you, or anyone in your family, ever had epilepsy or a seizure.", 26.0, WHITE),
+    ("Anyone can be affected, even without having had one before.", 26.0, WHITE),
+    ("Dizziness, troubled sight, twitches, confusion: stop at once and see a doctor.", 26.0, WHITE),
+    ("Do not let someone at risk watch the screen either.", 26.0, WHITE),
+    ("In doubt, do not play.", 30.0, WARNING_COLOR),
+];
+const WARNING_COLOR: Color = Color::new(1.0, 0.78, 0.25, 1.0);
+
+/// How long the warning shows before it can be answered, in seconds.
+const READING: f64 = 2.5;
+
+/// What the player answered to the warning.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WarningChoice {
+    /// They read it, and play.
+    Play,
+    Quit,
+}
+
+/// The warning about seizures, before anything else each time the game
+/// starts: nothing moves on this screen, and it stays until answered.
+#[derive(Default)]
+pub struct WarningScreen {
+    selected: usize,
+}
+
+impl WarningScreen {
+    /// Draws the warning and reads `input`: the answer, if any.
+    pub fn frame(&mut self, input: &MenuCommands) -> Option<WarningChoice> {
+        let centered = |text: &str, y: f32, size: f32, color: Color| {
+            // Smaller in a narrow window: the whole line must be read.
+            let width = measure_text(text, None, size as u16, 1.0).width;
+            let size = size * (0.94 * screen_width() / width).min(1.0);
+            let width = measure_text(text, None, size as u16, 1.0).width;
+            draw_text(text, (screen_width() - width) / 2.0, y, size, color);
+        };
+        let top = screen_height() * 0.16;
+        centered("SEIZURE WARNING", top, 60.0, WARNING_COLOR);
+        let gap = (screen_height() * 0.065).min(46.0);
+        for (k, &(text, size, color)) in WARNING_LINES.iter().enumerate() {
+            centered(text, top + 70.0 + k as f32 * gap, size, color);
+        }
+        // Not to be passed by the keys that launched the game, nor unread.
+        let read = get_time() > READING;
+        let input = if read { *input } else { MenuCommands::default() };
+        let labels = [("I understand the risk: play".to_owned(), read), ("Quit".to_owned(), read)];
+        let picked = list(&mut self.selected, &labels, screen_height() * 0.82, &input);
+        match picked {
+            Some(0) => Some(WarningChoice::Play),
+            Some(_) => Some(WarningChoice::Quit),
+            None => input.back.then_some(WarningChoice::Quit),
+        }
+    }
+}
+
 /// The settings, in the order the screen lists them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum SettingItem {

@@ -232,6 +232,50 @@ pub const AMMOUT_HEALING: f32 = 0.125 / 180.0;
 /// then.
 pub const AMMOUT_GROWS_AFTER: u64 = 2160;
 pub const AMMOUT_GROWN_HURT: f32 = 0.5;
+/// How much stronger the parts of the Ghost Net are than breakable blocks of
+/// their size.
+pub const NET_FLOATS: f32 = 3.0;
+pub const NET_WINGS: f32 = 4.5;
+pub const NET_BAG: f32 = 36.0;
+/// The Ghost Net: its speed, in cells per tick, how far from its bag it lets
+/// the player be, how far to each side of them it sways, changing its way this
+/// often.
+pub const NET_SPEED: f32 = 0.35;
+pub const NET_NEAR: f32 = 30.0;
+pub const NET_SWAY: f32 = 16.0;
+pub const NET_SWAYS_EVERY: u64 = 90;
+/// Ticks between two times it spits (2.5 s), the warning (0.8 s), and the angle
+/// between two of the things it spits, in degrees.
+pub const NET_RESTS: u64 = 450;
+pub const NET_WARNING: u64 = 144;
+pub const NET_FAN: f32 = 20.0;
+/// How fast its buoys and its bottles go, in cells per tick, and how far off
+/// their way the buoys swing, in radians.
+pub const BUOY_SPEED: f32 = 0.55;
+pub const BOTTLE_SPEED: f32 = 0.9;
+pub const BUOY_SWAY: f32 = 0.7;
+/// The room it leaves between its wings and the rock ahead, in cells: a way out
+/// for the player (over twice their width).
+pub const NET_LEAVES: i64 = 16;
+/// How near its mouth the player must come, in cells, for it to open wide: from
+/// farther, it keeps it half shut.
+pub const NET_GAPES: f32 = 40.0;
+/// The player in its mouth: how much of their speed they keep, the ticks before
+/// it shuts (1 s), and those each step of its wings takes, shutting (33 steps:
+/// 1.5 s more) and opening.
+pub const NET_DRAG: f32 = 0.65;
+pub const NET_LURES: u64 = 180;
+pub const NET_SHUTS: u64 = 8;
+pub const NET_OPENS: u64 = 3;
+/// How long it stays shut and still when the player got out in time (3 s): its
+/// bag out of reach, its floats easy to go round to.
+pub const NET_MISSED: u64 = 540;
+/// Whirling: how many things it spits all around, and the ticks between two
+/// times (1.8 s).
+pub const NET_RING: usize = 8;
+pub const NET_RING_RESTS: u64 = 330;
+/// Nothing it spits around then starts nearer to the player, in cells.
+pub const NET_SPARES: f32 = 32.0;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

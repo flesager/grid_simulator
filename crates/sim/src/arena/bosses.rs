@@ -4,7 +4,7 @@
 //! How each one fights is in a file of its own.
 
 use super::{Arena, Events};
-use crate::boss::{Act, Boss, BossKind, Mood, Role, color_of};
+use crate::boss::{Act, Boss, BossKind, Cut, Mood, Part, Role};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{
@@ -15,6 +15,11 @@ use crate::tuning::{
 mod ammout;
 mod bonnacon;
 mod carcinos;
+mod ghost_net;
+
+/// How deep the niches worn in the rock around a room are at most, in cells
+/// (see `path_gen`).
+const NICHES: f32 = 12.0;
 
 /// A boss as it was put on the map, to put it back.
 pub(super) struct Lair {
@@ -42,15 +47,16 @@ impl Arena {
     /// Puts a boss on the map, asleep, its box starting at `at` in `room`:
     /// false, and nothing done, if there is no space for it.
     pub(crate) fn add_boss(&mut self, kind: BossKind, at: (usize, usize), facing: Side, room: Rect) -> bool {
-        let parts = kind.parts(at, facing);
+        let cuts = kind.parts(at, facing);
         let (w, h) = kind.size(facing);
         let on_map = at.0 + w <= self.width && at.1 + h <= self.height;
-        if !on_map || !parts.iter().all(|(_, s)| self.has_room(s)) {
+        if !on_map || !cuts.iter().all(|p| self.has_room(&p.structure)) {
             return false;
         }
         let first = self.structures.len();
-        let (roles, structures): (Vec<Role>, Vec<Structure>) = parts.into_iter().unzip();
-        let parts = roles.into_iter().enumerate().map(|(k, role)| (role, first + k)).collect();
+        let part = |(k, p): (usize, &Cut)| Part { role: p.role, name: p.name, hangs_on: p.hangs_on, number: first + k };
+        let structures: Vec<Structure> = cuts.iter().map(|p| p.structure.clone()).collect();
+        let parts = cuts.iter().enumerate().map(part).collect();
         let boss = Boss {
             kind,
             facing,
@@ -60,11 +66,11 @@ impl Arena {
             travel: 0.0,
             flanked: 0,
             turns_from: 0,
-            alone_since: None,
+            memory: kind.first_memory(),
         };
         structures.iter().for_each(|s| self.add_structure(s.clone()));
         let ways = [Side::Top, Side::Bottom, Side::Left, Side::Right].map(|side| {
-            let parts = kind.parts((0, 0), side).into_iter().map(|p| p.1).collect();
+            let parts = kind.parts((0, 0), side).into_iter().map(|p| p.structure).collect();
             (side, kind.size(side), parts)
         });
         self.lair = Some(Lair { boss: boss.clone(), structures, room, ways: ways.into() });
@@ -72,10 +78,12 @@ impl Arena {
         true
     }
 
-    /// Whether the player is in the boss's room.
+    /// Whether the player is in the boss's room, the niches of its walls
+    /// included: nobody hides there from a boss gone home.
     pub fn in_the_lair(&self) -> bool {
         let Some(Lair { room: (left, top, right, bottom), .. }) = self.lair else { return false };
-        (left as f32..right as f32).contains(&self.player.x) && (top as f32..bottom as f32).contains(&self.player.y)
+        let within = |v: f32, low: usize, high: usize| v >= low as f32 - NICHES && v < high as f32 + NICHES;
+        within(self.player.x, left, right) && within(self.player.y, top, bottom)
     }
 
     /// Puts the boss back as it was before the fight, unless it is beaten.
@@ -84,29 +92,24 @@ impl Arena {
         let Some(lair) = self.lair.as_ref().filter(|_| self.boss.as_ref().is_some_and(|b| !b.is_beaten())) else {
             return;
         };
-        for (&(_, i), s) in lair.boss.parts.iter().zip(&lair.structures) {
-            self.structures[i] = s.clone();
+        for (p, s) in lair.boss.parts.iter().zip(&lair.structures) {
+            self.structures[p.number] = s.clone();
         }
         self.boss = Some(lair.boss.clone());
     }
 
-    /// Parts of the boss just broke, or none: what trims a limb falls with it,
-    /// the plate once all the limbs are gone, and all of it once its core is.
+    /// Parts of the boss just broke, or none: what hangs on a limb falls with
+    /// it, the plate once all the limbs are gone, and all of it once its core
+    /// is.
     pub(super) fn wear_boss(&mut self, events: &mut Events) {
         let Some(boss) = self.boss.as_ref().filter(|b| b.is_awake()) else { return };
-        let gone = |role| boss.parts(role).all(|i| self.structures[i].is_broken());
-        let beaten = gone(Role::Core);
-        let gone_color = |letter| {
-            let mut of_color = boss.parts(Role::Limb).filter(|&i| self.structures[i].color() == color_of(letter));
-            of_color.all(|i| self.structures[i].is_broken())
+        let beaten = self.all_broken(boss.parts(Role::Core));
+        let falls = |p: &&Part| {
+            beaten
+                || (p.role == Role::Plate && self.all_broken(boss.parts(Role::Limb)))
+                || p.hangs_on.is_some_and(|limb| self.all_broken(boss.named(limb)))
         };
-        let falls = |role| match role {
-            _ if beaten => true,
-            Role::Plate => gone(Role::Limb),
-            Role::Trim(letter) => gone_color(letter),
-            Role::Armor | Role::Limb | Role::Core => false,
-        };
-        let falling: Vec<usize> = boss.parts.iter().filter(|p| falls(p.0)).map(|p| p.1).collect();
+        let falling: Vec<usize> = boss.parts.iter().filter(falls).map(|p| p.number).collect();
         for i in falling {
             if !self.structures[i].is_broken() {
                 self.structures[i].fall();
@@ -129,8 +132,8 @@ impl Arena {
         }
         let Some(boss) = self.boss.as_ref().filter(|b| b.is_awake()) else { return };
         if !inside {
-            for &(_, i) in &boss.parts {
-                self.structures[i].mend(BOSS_MENDING);
+            for p in &boss.parts {
+                self.structures[p.number].mend(BOSS_MENDING);
             }
             // Nobody to fight: home, once its strike is over.
             if !boss.is_striking() {
@@ -148,8 +151,21 @@ impl Arena {
             Act::Carcinos(act) => Act::Carcinos(self.run_carcinos(act, tick, inside, events)),
             Act::Bonnacon(act) => Act::Bonnacon(self.run_bonnacon(act, tick, events)),
             Act::Ammout(act) => Act::Ammout(self.run_ammout(act, tick, inside, events)),
+            Act::GhostNet(act) => Act::GhostNet(self.run_ghost_net(act, tick, events)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
+    }
+
+    fn all_broken(&self, mut parts: impl Iterator<Item = usize>) -> bool {
+        parts.all(|i| self.structures[i].is_broken())
+    }
+
+    /// Whether waves do nothing for now to this structure, a part of a boss.
+    pub(super) fn is_sheltered(&self, i: usize) -> bool {
+        self.boss.as_ref().is_some_and(|b| match b.kind {
+            BossKind::Carcinos | BossKind::Bonnacon | BossKind::GhostNet => false,
+            BossKind::Ammout => self.too_hurt() == Some(i),
+        })
     }
 
     /// The way the boss's front is: one cell that way.
@@ -167,7 +183,7 @@ impl Arena {
     /// The box around the boss's standing parts.
     fn boss_box(&self) -> Rect {
         let boss = self.boss.as_ref().expect("a boss");
-        let standing = boss.parts.iter().map(|p| &self.structures[p.1]).filter(|s| !s.is_broken());
+        let standing = boss.every_part().map(|i| &self.structures[i]).filter(|s| !s.is_broken());
         let all =
             standing.map(Structure::bounds).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
         all.expect("a boss that fights has parts")
@@ -226,17 +242,29 @@ impl Arena {
         boss.flanked += 1;
         let due = boss.flanked >= ticks;
         let near = away < BOSS_TURNS_FROM;
+        // Someone against its back does not keep it from turning, if it fits
+        // around them; someone between its limbs is shoved off first.
+        let facing = self.boss.as_ref().expect("a boss").facing;
+        if due && away >= 0.0 && side != facing && self.turn_boss(side) {
+            return;
+        }
+        let boss = self.boss.as_mut().expect("a boss");
         // Against it for long, or so near that it cannot turn: shoved off,
         // unhurt.
         let in_the_way = boss.flanked >= 2 * ticks && away < BOSS_SHOVES;
         if (near && due) || in_the_way {
             boss.flanked = 0;
-            let (x, y) = outward(side);
-            self.player.velocity = (x * THROWN_SPEED, y * THROWN_SPEED);
+            self.shove(side);
         }
-        if near || (due && !self.turn_boss(side)) {
+        if near || due {
             self.make_room(side, near, events);
         }
+    }
+
+    /// Throws the player off, away from this side of the boss, unhurt.
+    fn shove(&mut self, side: Side) {
+        let (x, y) = outward(side);
+        self.player.velocity = (x * THROWN_SPEED, y * THROWN_SPEED);
     }
 
     /// Turns to this side, where the player is out of its reach, making room
@@ -295,7 +323,7 @@ impl Arena {
             s
         };
         let turned: Vec<Structure> = way.iter().map(shifted).collect();
-        let numbers: Vec<usize> = parts.iter().map(|p| p.1).collect();
+        let numbers: Vec<usize> = parts.iter().map(|p| p.number).collect();
         let player = self.player_cells();
         let clear = numbers.iter().zip(&turned).filter(|&(&i, _)| !self.structures[i].is_broken()).all(|(_, s)| {
             let others = self.structures.iter().enumerate().filter(|(j, o)| !numbers.contains(j) && !o.is_broken());
@@ -317,17 +345,31 @@ impl Arena {
         let boss = self.boss.as_mut().expect("a boss");
         (boss.facing, boss.corner, boss.flanked) = (side, (x, y), 0);
         boss.turns_from = self.tick + BOSS_TURNS_EVERY;
+        boss.memory.turned();
         true
     }
 
     /// Puts a broken part of the boss where it would be now, whole.
     fn bring_part(&mut self, i: usize) {
         let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
-        let k = boss.parts.iter().position(|p| p.1 == i).expect("a part of the boss");
+        let k = boss.every_part().position(|p| p == i).expect("a part of the boss");
         let mut part = lair.way(boss.facing).2[k].clone();
         let (x, y) = part.position();
         part.move_to((x + boss.corner.0, y + boss.corner.1));
         self.structures[i].turn_into(part);
+    }
+
+    /// Whether the boss could go so many cells that way: no rock nearer.
+    fn has_way(&self, (dx, dy): (i64, i64), far: i64) -> bool {
+        let boss = self.boss.as_ref().expect("a boss");
+        let standing = || boss.every_part().map(|i| &self.structures[i]).filter(|s| !s.is_broken());
+        standing().all(|s| {
+            let (x, y) = s.position();
+            let at = (x.checked_add_signed((dx * far) as isize), y.checked_add_signed((dy * far) as isize));
+            let (Some(x), Some(y)) = at else { return false };
+            let mut others = self.structures.iter().filter(|o| !o.is_of_a_boss() && !o.is_broken());
+            !others.any(|o| s.overlaps_at((x, y), o))
+        })
     }
 
     /// The part the boss strikes the player with: the nearest limb to the
@@ -399,7 +441,7 @@ impl Arena {
         if boss.travel < 1.0 {
             return Moved::Not;
         }
-        let parts: Vec<usize> = boss.parts.iter().map(|p| p.1).filter(|&i| !self.structures[i].is_broken()).collect();
+        let parts: Vec<usize> = boss.every_part().filter(|&i| !self.structures[i].is_broken()).collect();
         let mut places = Vec::new();
         for &i in &parts {
             let s = &self.structures[i];

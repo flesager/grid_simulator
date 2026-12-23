@@ -1,5 +1,10 @@
 # game
 
+> **Seizure warning.** This game is full of fast flashes, flickering waves and
+> bright patterns. It can trigger very violent seizures, with a high risk of
+> death. Do not play if you, or anyone in your family, ever had epilepsy or a
+> seizure; stop at once if you feel unwell. In doubt, do not play.
+
 2D game in Rust, built on [macroquad](https://github.com/not-fl3/macroquad):
 fire waves at the right frequency to make enemy structures resonate and
 break.
@@ -8,7 +13,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6)
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -29,9 +34,10 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Game controls
 
-The game opens on a welcome menu: Adventure, Survival (see below), Settings
-(window size, full screen, color-blind friendly colors, the music's volume, and
-the keys of each action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
+The game opens on the seizure warning, to be accepted each time, then on a
+welcome menu: Adventure, Survival (see below), Settings (window size, full
+screen, color-blind friendly colors, the music's volume, and the keys of each
+action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
 game goes back to it, the game waiting, paused (Continue).
 
 The keys below are the defaults: each can be changed in Settings, Keys.
@@ -86,6 +92,14 @@ breaking to its color; the white ones are armor, and reflect. For now:
   and it heals. Broken alone, a limb grows back. She charges straight on: a
   wall she runs into stuns her. Both broken, go round to her blue belly, open
   from behind.
+
+- **The Ghost Net** (level 8), a lost fishing net that goes on fishing. Its red
+  bag only shows through its mouth, which opens wide when you come near. In
+  there the mesh slows you down, and the green wings shut on who stays: when
+  they blink, get out. They then snap on nothing, and the net stays still for
+  three seconds: time to go round and break the three blue floats of a side,
+  after which that wing hangs open for good. A wing torn off, the net whirls and spits blue
+  buoys and green bottles all around; both break in flight to their color.
 
 No other enemies on the way yet.
 
