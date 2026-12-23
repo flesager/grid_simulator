@@ -442,7 +442,7 @@ fn main() -> ExitCode {
     let random = opts.generate.map(MapSource::Random);
     let map = match (&random, opts.path) {
         (Some(source), _) => Ok(source.map()),
-        (None, Some((seed, level))) => Ok(sim::path_gen::generate(seed, sim::adventure::difficulty(level)).map),
+        (None, Some((seed, level))) => Ok(sim::adventure::path_of(seed, level).map),
         (None, None) => game::load_map(opts.map.as_deref()),
     };
     let map = match map {

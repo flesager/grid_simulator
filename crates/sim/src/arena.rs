@@ -44,6 +44,7 @@ mod projectiles;
 mod strikes;
 
 pub use bomb::{Bolt, Bomb};
+pub use bosses::kit::Wind;
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};
 
@@ -264,6 +265,7 @@ pub struct Arena {
     projectiles: Vec<Projectile>,
     /// The places it strikes.
     strikes: Vec<Strike>,
+    winds: Vec<Wind>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
@@ -314,6 +316,7 @@ impl Arena {
             lair: None,
             projectiles: Vec::new(),
             strikes: Vec::new(),
+            winds: Vec::new(),
             knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,
@@ -470,6 +473,7 @@ impl Arena {
         self.restore_boss();
         self.projectiles.clear();
         self.strikes.clear();
+        self.winds.clear();
         self.bomb = None;
         self.safe_until = 0;
         self.medium = Medium::new((self.width, self.height), at);

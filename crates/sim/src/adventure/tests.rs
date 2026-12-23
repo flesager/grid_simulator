@@ -13,6 +13,7 @@ mod every_boss;
 mod ghost_net;
 mod great_ear;
 mod humbaba;
+mod kit;
 mod sampo;
 mod trial;
 mod ullikummi;
@@ -173,7 +174,9 @@ fn the_player_comes_back_at_the_last_checkpoint_and_doors_stay_open() {
 
 #[test]
 fn the_last_room_completes_the_level_once() {
-    let mut a = Adventure::new(1, 1);
+    // One that has no boss yet; with one, beating it does.
+    let Some(level) = (1..=LEVELS).find(|&l| boss_of(l).is_none()) else { return };
+    let mut a = Adventure::new(1, level);
     assert!(!a.is_completed());
     let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().center;
     assert!(go(&mut a, end).completed && a.is_completed());
@@ -225,4 +228,10 @@ fn coming_back_gives_no_bomb_back_and_stops_the_one_under_way() {
     a.come_back();
     assert!(a.arena.bomb().is_none());
     assert_eq!(a.arena.bombs(), left);
+}
+
+/// The box of what stands of the boss.
+fn boss_box(a: &Adventure) -> Rect {
+    let standing = a.arena.boss().unwrap().every_part().map(|i| &a.arena.structures()[i]).filter(|s| !s.is_broken());
+    standing.map(|s| s.bounds()).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap()
 }

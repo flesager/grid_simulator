@@ -28,7 +28,7 @@
 
 use rayon::prelude::*;
 
-use crate::wave::{ROWS_PER_TASK, SurfaceCell, Window, carry_over};
+use crate::wave::{CALMS_EVERY, ROWS_PER_TASK, Stirred, SurfaceCell, Window, carry_over};
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per solver step. They hold each
@@ -48,6 +48,8 @@ pub(crate) struct Spectrum {
     longest: f32,
     envelope_high: Vec<f32>,
     envelope_low: Vec<f32>,
+    /// The rows where the envelopes may not be at rest.
+    stirred: Stirred,
     /// The longest wave of all, whole in the beyond channel.
     furthest: f32,
     beyond: Option<Beyond>,
@@ -78,7 +80,7 @@ impl Spectrum {
         }
         let cells = field.width() * field.height();
         let (envelope_high, envelope_low) = (vec![0.0; cells], vec![0.0; cells]);
-        Self { high, shortest, longest, envelope_high, envelope_low, furthest, beyond: None }
+        Self { high, shortest, longest, envelope_high, envelope_low, stirred: Stirred::NONE, furthest, beyond: None }
     }
 
     /// Share of a shot that goes to the high channel: 1 at the shortest
@@ -122,6 +124,11 @@ impl Spectrum {
         self.channels().for_each(|c| c.set_wall_row(y, xs, wall));
     }
 
+    /// Mirrors `WaveField::calm_row`.
+    pub(crate) fn calm_row(&mut self, y: usize, xs: (usize, usize), share: f32) {
+        self.channels().for_each(|c| c.calm_row(y, xs, share));
+    }
+
     /// Mirrors the real field's window: same damping, same cells computed.
     /// Where the window leaves, the envelopes are set to rest too.
     pub(crate) fn set_window(&mut self, window: Option<Window>) {
@@ -141,6 +148,7 @@ impl Spectrum {
         self.channels().for_each(|c| c.relocate(by, layers, window));
         let new = self.high.live_cells();
         let size = (self.high.width(), self.high.height());
+        self.stirred = self.stirred.moved(by.1, size.1);
         for envelope in self.envelopes() {
             carry_over(envelope, size, by, old, new);
         }
@@ -176,6 +184,16 @@ impl Spectrum {
         // are the envelopes (see `set_window`).
         let width = field.width();
         let (left, top, right, bottom) = self.high.live_cells();
+        // Nor where neither the waves nor the envelopes are more than still water.
+        let waves = field.stirred().with(self.high.stirred());
+        self.stirred = self.stirred.with(waves).with(self.beyond.as_ref().map_or(Stirred::NONE, |b| b.field.stirred()));
+        if field.steps().is_multiple_of(CALMS_EVERY) {
+            self.settle(waves);
+        }
+        let (top, bottom) = self.stirred.within(top, bottom);
+        if top == bottom && self.beyond.is_none() {
+            return;
+        }
         let (real, high) = (field.values(), self.high.values());
         let beyond = self.beyond.as_ref().map(|b| b.field.values());
         let update_row = |row: usize, eh: &mut [f32], el: &mut [f32]| {
@@ -235,6 +253,28 @@ impl Spectrum {
         }
     }
 
+    /// Forgets the rows, from the first and from the last, where nothing is left of
+    /// waves gone by: far less than what shows.
+    fn settle(&mut self, waves: Stirred) {
+        const NOTHING: f32 = 1e-30;
+        let w = self.high.width();
+        let (from, to) = waves.within(0, self.high.height());
+        let (high, low) = (&self.envelope_high, &self.envelope_low);
+        let beyond = self.beyond.as_ref().map(|b| &b.envelope);
+        let faint = |row: &[f32]| row.iter().all(|&e| e < NOTHING);
+        let still = |y: usize| {
+            let row = y * w..(y + 1) * w;
+            let there = (from..to).contains(&y);
+            !there && faint(&high[row.clone()]) && faint(&low[row.clone()]) && beyond.is_none_or(|b| faint(&b[row]))
+        };
+        let left = self.stirred.without(still);
+        let calmed: Vec<usize> = (0..self.high.height()).filter(|&y| self.stirred.has(y) && !left.has(y)).collect();
+        for y in calmed {
+            self.envelopes().for_each(|e| e[y * w..(y + 1) * w].fill(0.0));
+        }
+        self.stirred = left;
+    }
+
     /// Wavelength of the waves at a cell: exact
     /// where one shot passes, a strength-weighted blend where several
     /// overlap. `None` where there is no wave.
@@ -252,6 +292,81 @@ impl Spectrum {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Skipping still water changes nothing, bit for bit: the same shots, walls,
+    /// absorbing walls, window and moves, once with every row computed.
+    #[test]
+    fn still_water_skipped_changes_nothing() {
+        let (w, h) = (260, 220);
+        let run = |all: bool| {
+            let mut field = WaveField::new(w, h);
+            let mut spectrum = Spectrum::new(&field, (15.0, 66.0), 96.0);
+            let walls = |f: &mut WaveField, s: &mut Spectrum| {
+                for y in 60..120 {
+                    f.set_wall_row(y, (150, 158), true);
+                    s.set_wall_row(y, (150, 158), true);
+                }
+                let absorbs = (60..120)
+                    .map(|y| SurfaceCell {
+                        at: (150, y),
+                        open: (149, y),
+                        share: 1.0,
+                        factor: crate::wave::surface_factor(0.4),
+                    })
+                    .collect::<Vec<_>>();
+                f.add_surface(absorbs.iter().copied());
+                s.add_surface(&absorbs);
+            };
+            walls(&mut field, &mut spectrum);
+            field.keep_faint();
+            spectrum.high.keep_faint();
+            let mut seen = Vec::new();
+            for t in 0..2600u64 {
+                match t {
+                    200 | 900 => {
+                        let b = Burst::beam(100, 90, if t == 200 { 15.0 } else { 66.0 }, (1.0, 0.2), 8.0);
+                        field.fire(b);
+                        spectrum.fire(b);
+                    }
+                    500 => {
+                        field.fire(Burst::point(60, 170, 96.0));
+                        spectrum.fire(Burst::point(60, 170, 96.0));
+                    }
+                    700 => {
+                        let win = Window { inner: (30, 30, 230, 190), ramp: [20, 20, 20, 20], edge_damping: 0.08 };
+                        field.set_window(Some(win));
+                        spectrum.set_window(Some(win));
+                    }
+                    1300 => {
+                        let win = Window { inner: (30, 30, 230, 190), ramp: [20, 20, 20, 20], edge_damping: 0.08 };
+                        field.relocate((0, 25), [true, false, true, false], Some(win));
+                        spectrum.relocate((0, 25), [true, false, true, false], Some(win));
+                        walls(&mut field, &mut spectrum);
+                    }
+                    _ => {}
+                }
+                if all {
+                    field.stir_all();
+                    spectrum.channels().for_each(WaveField::stir_all);
+                    spectrum.stirred = Stirred::rows(0, h);
+                }
+                field.step();
+                spectrum.step(&field);
+                if t % 37 == 0 {
+                    let values = field.values().iter().chain(spectrum.high.values()).map(|v| v.to_bits());
+                    let read = (0..w * h).map(|i| spectrum.wavelength(i % w, i / w).map_or(0, f32::to_bits));
+                    seen.push(values.chain(read).collect::<Vec<u32>>());
+                }
+            }
+            seen
+        };
+        let (skipped, whole) = (run(false), run(true));
+        for (k, (a, b)) in skipped.iter().zip(&whole).enumerate() {
+            // Both zeros are still water.
+            let same = a.iter().zip(b).all(|(&x, &y)| x == y || f32::from_bits(x) == f32::from_bits(y));
+            assert!(same, "step {}", k * 37);
+        }
+    }
 
     fn beam(wavelength: f32, aim: (f32, f32)) -> Burst {
         Burst::beam(100, 100, wavelength, aim, 10.0)

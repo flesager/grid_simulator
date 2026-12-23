@@ -70,7 +70,7 @@ impl MapSource {
         match self {
             MapSource::Random(seed) => Map::random(*seed),
             MapSource::Fixed(map, _) => map.clone(),
-            MapSource::Adventure { seed, level } => sim::path_gen::generate(*seed, adventure::difficulty(*level)).map,
+            MapSource::Adventure { seed, level } => adventure::path_of(*seed, *level).map,
         }
     }
 

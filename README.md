@@ -89,10 +89,19 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Every other level ends with a boss, a monster in several parts, each breaking to
-its color; the white ones are armor, and reflect. From outside its room one sees
+Levels 1 to 4, and every other one after, end with a boss, a monster in several
+parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
-three seconds, when nothing hurts it nor you. The ten there are:
+three seconds, when nothing hurts it nor you. They are:
+
+- **The Cracked Bell** (level 1): it swings from one end of its room to the other,
+  and tolls at each, a ring of blue bodies all around, one of them for you. One
+  band, one cannon: blue for its lip, red for its shoulder.
+
+- **The Weathercock** (level 3) turns its arrow to you, or to where you are going,
+  stops and creaks: a squall is about to go through the whole room where the
+  arrow points. Off the lane, and round to its green tail, which only lies open
+  while it is still; then its blue comb.
 
 - **Carcinos** (level 2), a giant crab: break its two blue claws, its shell
   opens on its green back. A claw that blinks is about to strike: get out of

@@ -154,6 +154,33 @@ impl Medium {
         self.add_surface(structure);
     }
 
+    /// Whether the last shot left a while ago.
+    pub(super) fn is_long_after_shots(&self) -> bool {
+        self.field.is_long_after_shots()
+    }
+
+    /// The highest wave in the map cells `x0..x1` of row `y`, those that are kept.
+    pub(super) fn highest(&self, y: usize, xs: (usize, usize)) -> f32 {
+        self.kept_run(y, xs).map_or(0.0, |(y, xs)| self.field.highest_in_row(y, xs))
+    }
+
+    /// Takes the waves down to this share of their height in the map cells
+    /// `x0..x1` of row `y`, those that are kept.
+    pub(super) fn calm(&mut self, y: usize, xs: (usize, usize), share: f32) {
+        if let Some((y, xs)) = self.kept_run(y, xs) {
+            self.field.calm_row(y, xs, share);
+            self.spectrum.calm_row(y, xs, share);
+        }
+    }
+
+    /// The map cells `x0..x1` of row `y` that are kept, in the kept field.
+    fn kept_run(&self, y: usize, (x0, x1): (usize, usize)) -> Option<(usize, (usize, usize))> {
+        let (left, top, right, bottom) = self.kept();
+        let (x0, x1) = (x0.max(left), x1.min(right));
+        let (ox, oy) = self.origin;
+        (x0 < x1 && (top..bottom).contains(&y)).then(|| (y + MARGIN - oy, (x0 + MARGIN - ox, x1 + MARGIN - ox)))
+    }
+
     /// Puts a structure's walls back after the part kept moved (see
     /// `follow`), as they were: walls that absorb hold a value, carried over
     /// like the waves.

@@ -1,0 +1,34 @@
+; The Hydra of Lerna
+; Boss, level 9.
+; A stump, root at the top. Joint: the middle of its top row, on the socket.
+; r: all of it; o: folds, and the cut that glows.
+..rrrrrrrrrrrrrrrrrrrrrrrrrr..
+.rrrrrrrrrrrrrrrrrrrrrrrrrrrr.
+.rrrrrrrrrrrrrrrrrrrrrrrrrrrr.
+.rrrrrrrrrrrrrrrrrrrrrrrrrrrr.
+.roorrrrrrrrrrrrrrrrrrrrrroor.
+.rroooorrrrrrrrrrrrrrrroooorr.
+.rrrrrooooorrrrrrrrooooorrrrr.
+.rrrrrrrrroooooooooorrrrrrrrr.
+.rrrrrrrrrrrrrrrrrrrrrrrrrrrr.
+.rrrrrrrrrrrrrrrrrrrrrrrrrrrr.
+.roorrrrrrrrrrrrrrrrrrrrrroor.
+.rroooorrrrrrrrrrrrrrrroooorr.
+rrrrrrooooorrrrrrrrooooorrrrrr
+rrrrrrrrrroooooooooorrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrroooooooorrrrrrrrrrr
+rrrrrrroooooorrrroooooorrrrrrr
+rrrrrroorrrrrrrrrrrrrroorrrrrr
+rrrrrorrrrroooooooorrrrrorrrrr
+rrrrorrrrrorrrrrrrrorrrrrorrrr
+rrrrorrrrrorrrrrrrrorrrrrorrrr
+rrrrrorrrrroooooooorrrrrorrrrr
+.rrrrroorrrrrrrrrrrrrroorrrrr.
+..rrrrroooooorrrroooooorrrrr..
+...rrrrrrrroooooooorrrrrrrr...
+....rrrrrrrrrrrrrrrrrrrrrr....
+......rrrrrrrrrrrrrrrrrr......

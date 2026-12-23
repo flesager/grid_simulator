@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The kit: a boss told as data. Its fight is a few stages, each a list of steps
-//! gone through over and over: how long, how it moves, what it does as the step
-//! begins, what of it waves can hurt meanwhile. `arena::bosses::kit` plays it.
+//! gone through over and over: how long, how it moves, what it does and when, what
+//! of it waves can hurt meanwhile. What no other boss does is a rule of its own, a
+//! function beside its table. `arena::bosses::kit` plays it; each boss is a file
+//! here.
 
 use super::drawing::Blueprint;
+use crate::arena::{Arena, Events};
+
+mod cracked_bell;
+mod weathercock;
+
+use cracked_bell::CRACKED_BELL;
+use weathercock::WEATHERCOCK;
+
+/// All of them, in the order they are met: levels 1, 3, 5...
+pub(crate) const KIT: [&Recipe; 2] = [&CRACKED_BELL, &WEATHERCOCK];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -12,10 +24,17 @@ pub struct Recipe {
     /// Who it is, in a few words.
     pub(crate) epithet: &'static str,
     pub(super) blueprint: fn() -> Blueprint,
-    /// From the first to the last: it is in the first that asks for no more parts
-    /// than it has left.
+    /// From the first to the last: it is in the first that asks for no more
+    /// colored parts than it has left.
     pub(crate) stages: &'static [Stage],
+    /// Whether its room is larger than the others.
+    pub(crate) wants_room: bool,
+    /// What it does besides, every tick.
+    pub(crate) rule: Option<Rule>,
 }
+
+/// A rule of its own: it may write in `Play::notes`.
+pub(crate) type Rule = fn(&mut Arena, &mut Play, u64, &mut Events);
 
 /// A part of the fight.
 pub(crate) struct Stage {
@@ -31,54 +50,73 @@ pub(crate) struct Step {
     /// In ticks, at a pace of 1.
     pub(crate) lasts: u64,
     pub(crate) moves: Move,
-    /// As the step begins.
-    pub(crate) does: Do,
+    pub(crate) does: &'static [Timed],
     /// The parts waves can hurt meanwhile, by name.
     pub(crate) open: &'static [&'static str],
     /// Whether it shows that it is about to act.
     pub(crate) warns: bool,
 }
 
+/// Something done so many ticks after the step began, then again every so many
+/// ticks until it ends, or once (0).
+pub(crate) struct Timed {
+    pub(crate) at: u64,
+    pub(crate) every: u64,
+    pub(crate) does: Do,
+}
+
+impl Timed {
+    /// As the step begins, once.
+    pub(crate) const fn first(does: Do) -> Self {
+        Self { at: 0, every: 0, does }
+    }
+
+    pub(crate) fn is_due(&self, since: u64) -> bool {
+        since == self.at || (self.every > 0 && since > self.at && (since - self.at).is_multiple_of(self.every))
+    }
+}
+
 /// How it moves during a step.
-#[expect(dead_code, reason = "its first bosses come next")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
     Still,
-    /// From one end of its room to the other along the long way, slow at both
-    /// ends: this fast in the middle, in cells per tick. The next time, back.
-    Swing(f32),
+    /// To the other end of its room along the long way, slow at both ends, in the
+    /// time the step lasts: it stops so many cells before the wall. The next time,
+    /// back.
+    Swing {
+        margin: f32,
+    },
     /// Turns to the player, or to where they will be in so many ticks, one step
-    /// of its drawing every so many ticks.
+    /// of its drawing every so many ticks: what points at them is that far beside
+    /// its pivot, in cells.
     Turn {
         every: u64,
         ahead: u64,
+        beside: f32,
     },
 }
 
 /// What it does.
-#[expect(dead_code, reason = "its first bosses come next")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Do {
-    Nothing,
-    /// So many bodies all around it, one straight at the player.
-    Ring {
-        count: usize,
-        shot: Shot,
-    },
-    /// One from this part, at the player.
-    Shoot {
-        from: &'static str,
-        shot: Shot,
-    },
-    /// A squall through the whole room where it points: it strikes once, in so
-    /// many ticks, that far on each side, then pushes for a while.
-    Squall {
-        after: u64,
-        half: f32,
-        crossed: bool,
-    },
-    /// The wind of the squall called before: this strong, in cells per tick.
-    Blow(f32),
+    /// So many bodies all around it, one of them straight at the player, or at where
+    /// they will be in so many ticks.
+    Ring { count: usize, shot: Shot, ahead: u64 },
+    /// One from this part, at the player or ahead of them too.
+    Shoot { from: &'static str, shot: Shot, ahead: u64 },
+    /// Strikes the ground there, in so many ticks.
+    Strike { ground: Ground, after: u64 },
+    /// A wind blows there, in so many ticks, for so many: that strong, in cells per
+    /// tick, the way it points.
+    Wind { ground: Ground, after: u64, lasts: u64, strong: f32 },
+}
+
+/// Some ground, from where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ground {
+    /// From wall to wall where it points, that far on each side, so many cells
+    /// beside its pivot; across it instead.
+    Lane { half: f32, beside: f32, across: bool },
 }
 
 /// What it throws.
@@ -101,14 +139,17 @@ pub struct Play {
     /// The ticks this step began and ends at.
     pub(crate) from: u64,
     pub(crate) until: u64,
-    /// Which way it swings.
+    /// Which way it swings, and from how far to how far this time, in cells.
     pub(crate) way: i64,
+    pub(crate) swings: f32,
+    /// What its own rule keeps in mind.
+    pub(crate) notes: [i32; 4],
 }
 
 impl Recipe {
     /// Its fight as it begins, at `tick`: a moment before its first step.
     pub(crate) fn first(&self, tick: u64) -> Play {
-        Play { stage: 0, step: usize::MAX, from: tick, until: tick + 180, way: 1 }
+        Play { stage: 0, step: usize::MAX, from: tick, until: tick + 180, way: 1, swings: 0.0, notes: [0; 4] }
     }
 
     /// The step under way; none before the first.
@@ -128,5 +169,52 @@ impl Eq for Recipe {}
 impl std::fmt::Debug for Recipe {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::boss::{BossKind, Role};
+    use crate::footprint::Side;
+
+    /// What a slip in a table would break without a word: a part that no step
+    /// opens can never be hurt.
+    #[test]
+    fn every_recipe_holds_together() {
+        for (k, recipe) in KIT.iter().enumerate() {
+            assert!(KIT[..k].iter().all(|r| r.name != recipe.name), "two {recipe:?}");
+            let parts = BossKind::Kit(recipe).parts((200, 200), Side::Bottom);
+            let colored: Vec<&str> = parts.iter().filter(|p| p.structure.is_breakable()).map(|p| p.name).collect();
+            assert!(parts.iter().any(|p| p.role == Role::Core), "{recipe:?} cannot be beaten");
+            let last = recipe.stages.last().expect("a stage");
+            assert_eq!(last.standing, 0, "{recipe:?}: no stage for the end");
+            assert!(recipe.stages.windows(2).all(|s| s[0].standing > s[1].standing), "{recipe:?}: stages in order");
+            for step in recipe.stages.iter().flat_map(|s| s.steps) {
+                assert!(step.lasts > 0, "{recipe:?}: a step without end");
+                for name in step.open {
+                    assert!(colored.contains(name), "{recipe:?}: no part to open called {name}");
+                }
+                for timed in step.does {
+                    assert!(timed.at < step.lasts, "{recipe:?}: {:?} comes after its step", timed.does);
+                    if let Do::Shoot { from, .. } = timed.does {
+                        assert!(parts.iter().any(|p| p.name == from), "{recipe:?}: no part called {from}");
+                    }
+                }
+            }
+            for core in parts.iter().filter(|p| p.role == Role::Core) {
+                let opened = last.steps.iter().any(|s| s.open.contains(&core.name));
+                assert!(opened, "{recipe:?}: {} is shut at the end", core.name);
+            }
+            for timed in recipe.stages.iter().flat_map(|s| s.steps).flat_map(|s| s.does) {
+                if let Do::Strike { after, .. } = timed.does {
+                    assert!(after >= 144, "{recipe:?}: struck in {after} ticks, too soon to get away");
+                }
+            }
+            for name in colored {
+                let opened = recipe.stages.iter().flat_map(|s| s.steps).any(|s| s.open.contains(&name));
+                assert!(opened, "{recipe:?}: nothing ever opens {name}");
+            }
+        }
     }
 }

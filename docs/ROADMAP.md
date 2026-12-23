@@ -573,10 +573,23 @@ The steps:
      of the Labyrinth; larger rooms for some bosses.
    - Shared blocks, so far: zones of any shape for strikes on the ground
      (`arena/strikes.rs`); the kit, a boss told as data, a list of steps
-     (`boss/kit.rs`), whose first bosses come next; the trial, simple players
+     (`boss/kit.rs`), whose first bosses are the Cracked Bell (level 1) and the Weathercock
+     (level 3), about 60 lines each; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it
-     can be beaten (`BOSS_LEVEL=20 cargo test --release trial -- --ignored
+     can be beaten, in a few minutes (`BOSS_LEVEL=20 cargo test --release trial -- --ignored
      --nocapture`). `BOSS_LEVEL` also limits `every_boss` to one.
+   - Larger rooms (user's request): the last room goes up to half a tile further,
+     straight on, for bosses that take much of it (`BossKind::wants_room`:
+     Bakunawa, Humbaba, Ullikummi), no larger than what fits in the view.
+   - Still water is not computed: only the rows a wave may have reached
+     (`Stirred` in `wave.rs`), the same result bit for bit while shots fly; waves too
+     faint to show or hurt are forgotten 2 s after the last shot. A quiet tick went
+     from 2.6 ms to 0.04, the whole suite from 25 minutes to 8. What limits
+     the machine is its memory, not its cores: 2 to 4 games at once. Next, if needed:
+     the three solver steps of a tick in one pass.
+   - Mended: a wave caught between the claws of Carcinos grew by itself, ten times
+     every 5 s, pushed by its walls that sway; in the hollows of a boss waves now
+     lose a little each time it moves (`HOLLOWS_KEEP`).
    - A boss is seen asleep from outside its room, dark and breathing, and wakes up
      for 3 s the first time one comes in: its parts light up in turn, the view glides
      toward it, its name shows (user's request). Then, after a death, it fights at

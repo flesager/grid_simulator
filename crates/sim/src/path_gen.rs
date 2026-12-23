@@ -50,6 +50,10 @@ const _: () = assert!(ZIGZAG_ALONG as usize + WIDE.1.div_ceil(2) < HALF_TILE);
 const _: () = assert!(ZIGZAG_ACROSS as usize + WIDE.1 / 2 + 1 < HALF_TILE);
 const _: () = assert!(ZIGZAG_ALONG as usize > ZIGZAG_WIDEST);
 
+/// How much longer than its tile a large last room is, straight on, in blocks: no
+/// more than what still fits in the view.
+const LONGER: (i64, i64) = (24, 14);
+
 /// Pieces of rock of fewer blocks than this are cleared.
 const CRUMB: usize = 5;
 
@@ -120,11 +124,28 @@ fn add(a: Point, b: Point) -> Point {
 /// The map of `level` (from 1) drawn from `seed`: the same for the same
 /// two.
 pub fn generate(seed: u64, level: u32) -> PathMap {
+    generate_with(seed, level, false)
+}
+
+/// The same, its last room longer than a tile if it is to be `large`.
+pub fn generate_with(seed: u64, level: u32, large: bool) -> PathMap {
     let level = level.clamp(1, MAX_LEVEL) as usize;
     let mut rng = Rng::new(seed);
-    let way = walk(&mut rng, 4 + 2 * level, 0.7 - 0.05 * level as f32);
-    let sides = dead_ends(&mut rng, &way, level / 2);
-    let tiles = || way.iter().chain(sides.iter().map(|(_, tile)| tile));
+    // Straight on after the last tile: a passage enters a room in line with its
+    // center.
+    let beyond = |way: &[Point]| {
+        let (last, before) = (way[way.len() - 1], way[way.len() - 2]);
+        add(last, (last.0 - before.0, last.1 - before.1))
+    };
+    let (way, more) = loop {
+        let way = walk(&mut rng, 4 + 2 * level, 0.7 - 0.05 * level as f32);
+        let more = large.then(|| beyond(&way));
+        if more.is_none_or(|tile| !way.contains(&tile)) {
+            break (way, more);
+        }
+    };
+    let sides = dead_ends(&mut rng, &way, more, level / 2);
+    let tiles = || way.iter().chain(sides.iter().map(|(_, tile)| tile)).chain(&more);
     // The grid's box, moved to start at (0, 0).
     let low = (tiles().map(|t| t.0).min().unwrap(), tiles().map(|t| t.1).min().unwrap());
     let high = (tiles().map(|t| t.0).max().unwrap(), tiles().map(|t| t.1).max().unwrap());
@@ -149,7 +170,12 @@ pub fn generate(seed: u64, level: u32) -> PathMap {
     let mut rooms = Vec::new();
     let mut centers = Vec::new();
     for (i, &tile) in way.iter().enumerate() {
-        let center = center(&mut rng, corner(tile));
+        let mut center = center(&mut rng, corner(tile));
+        let longer = match more {
+            Some(more) if i == last => ((more.0 - tile.0) * LONGER.0, (more.1 - tile.1) * LONGER.1),
+            _ => (0, 0),
+        };
+        center = add(center, (longer.0 / 2, longer.1 / 2));
         centers.push(center);
         if !zigzags[i] {
             let kind = match i {
@@ -157,14 +183,14 @@ pub fn generate(seed: u64, level: u32) -> PathMap {
                 i if i == last => RoomKind::End,
                 _ => RoomKind::Way,
             };
-            rooms.push(rock.dig_room(&mut rng, kind, corner(tile), center));
+            rooms.push(rock.dig_room(&mut rng, kind, corner(tile), center, longer));
         }
     }
     let mut side_centers = Vec::new();
     for &(_, tile) in &sides {
         let center = center(&mut rng, corner(tile));
         side_centers.push(center);
-        rooms.push(rock.dig_room(&mut rng, RoomKind::Side, corner(tile), center));
+        rooms.push(rock.dig_room(&mut rng, RoomKind::Side, corner(tile), center, (0, 0)));
     }
 
     // Passages, one of them at least a narrow one.
@@ -258,8 +284,9 @@ fn walk(rng: &mut Rng, length: usize, straight: f32) -> Vec<Point> {
 }
 
 /// Up to `count` tiles next to the way, each with the number of the tile of
-/// the way it opens from (never the first nor the last).
-fn dead_ends(rng: &mut Rng, way: &[Point], count: usize) -> Vec<(usize, Point)> {
+/// the way it opens from (never the first nor the last); not on the tile the last
+/// room goes over.
+fn dead_ends(rng: &mut Rng, way: &[Point], more: Option<Point>, count: usize) -> Vec<(usize, Point)> {
     let mut sides: Vec<(usize, Point)> = Vec::new();
     for _ in 0..count * 6 {
         if sides.len() == count {
@@ -267,7 +294,7 @@ fn dead_ends(rng: &mut Rng, way: &[Point], count: usize) -> Vec<(usize, Point)> 
         }
         let parent = rng.range(1, way.len() - 1);
         let tile = add(way[parent], DIRECTIONS[rng.below(4)]);
-        let taken = way.contains(&tile) || sides.iter().any(|s| s.1 == tile || s.0 == parent);
+        let taken = way.contains(&tile) || more == Some(tile) || sides.iter().any(|s| s.1 == tile || s.0 == parent);
         if !taken {
             sides.push((parent, tile));
         }
@@ -364,16 +391,23 @@ impl Rock {
     }
 
     /// Digs a room around `center`, in the tile at `corner`: a few
-    /// rectangles over one another, with some rocks left standing.
-    fn dig_room(&mut self, rng: &mut Rng, kind: RoomKind, corner: Point, center: Point) -> Room {
+    /// rectangles over one another, with some rocks left standing. It goes so many
+    /// blocks `longer` than the tile, that way: then it is all of it.
+    fn dig_room(&mut self, rng: &mut Rng, kind: RoomKind, corner: Point, center: Point, longer: Point) -> Room {
         let inset = INSET as i64;
         let (left, top) = (corner.0 + inset, corner.1 + inset);
         let (right, bottom) = (corner.0 + TILE.0 as i64 - inset, corner.1 + TILE.1 as i64 - inset);
+        let (left, right) = (left + longer.0.min(0), right + longer.0.max(0));
+        let (top, bottom) = (top + longer.1.min(0), bottom + longer.1.max(0));
         let mut dug = (center.0, center.1, center.0 + 1, center.1 + 1);
         for _ in 0..3 {
             // The boss's room is as large as they get.
             let mut half = |low, high| if kind == RoomKind::End { high } else { rng.range(low, high) } as i64;
-            let (x, y) = HALF_ROOM;
+            let (mut x, mut y) = HALF_ROOM;
+            if longer != (0, 0) {
+                // As far as it can go.
+                (x.1, y.1) = (2 * TILE.0, 2 * TILE.1);
+            }
             let r = (
                 center.0 - half(x.0, x.1),
                 center.1 - half(y.0, y.1),
@@ -667,6 +701,36 @@ mod tests {
                 .sum::<usize>()
         };
         assert!(rooms(1) < rooms(4) && rooms(4) < rooms(8));
+    }
+
+    #[test]
+    fn a_large_last_room_is_longer_and_all_of_it_can_be_reached() {
+        for seed in 0..60 {
+            let level = seed as u32 % MAX_LEVEL + 1;
+            let path = generate_with(seed, level, true);
+            let (number, end) = path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).unwrap();
+            let (x0, y0, x1, y1) = end.bounds;
+            let (w, h) = (x1 - x0, y1 - y0);
+            assert!((w > 400 && h > 200) || (w > 260 && h > 280), "seed {seed}: {w} x {h}");
+            assert_eq!(path.passages.iter().filter(|p| p.to == number || p.from == number).count(), 1);
+            // From its center to each of its corners, a little inside.
+            let mut wall = vec![false; path.map.width * path.map.height];
+            for s in path.map.structures.iter().filter(|s| s.is_bedrock()) {
+                s.cells().for_each(|(x, y)| wall[y * path.map.width + x] = true);
+            }
+            let blocks = |v: usize| v / BLOCK;
+            let open = |(x, y): (usize, usize)| !wall[y * BLOCK * path.map.width + x * BLOCK];
+            let (mut seen, mut todo) =
+                (std::collections::BTreeSet::new(), vec![(blocks(x0 + w / 2), blocks(y0 + h / 2))]);
+            while let Some((x, y)) = todo.pop() {
+                let inside = (blocks(x0)..blocks(x1)).contains(&x) && (blocks(y0)..blocks(y1)).contains(&y);
+                if inside && open((x, y)) && seen.insert((x, y)) {
+                    todo.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
+                }
+            }
+            let all = blocks(w) * blocks(h);
+            assert!(seen.len() * 100 > all * 90, "seed {seed}: {} blocks of {all}", seen.len());
+        }
     }
 
     #[test]

@@ -1,0 +1,52 @@
+; The Night Train: a carriage
+; One carriage, bare: the last one, that can be broken.
+; b: its body: blue here, to be read as g or r for the others;
+; #: gangways; o: roof lines.
+........##########........
+........##########........
+........##########........
+........##########........
+........##########........
+.......bb########bb.......
+.bbbbbbbbbbbbbbbbbbbbbbbb.
+bbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbboooooobbbbbbbbbb
+bbbbbbbboooooooooobbbbbbbb
+bbbbbbbbobbbbbbbbobbbbbbbb
+boooooboobbbbbbbboobooooob
+boooooboobbbbbbbboobooooob
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+boooooboobbbbbbbboobooooob
+boooooboobbbbbbbboobooooob
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+boooooboobbbbbbbboobooooob
+boooooboobbbbbbbboobooooob
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+boooooboobbbbbbbboobooooob
+boooooboobbbbbbbboobooooob
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+bbbbbbboobboooobboobbbbbbb
+boooooboobbbbbbbboobooooob
+boooooboobbbbbbbboobooooob
+bbbbbbbbobbbbbbbbobbbbbbbb
+bbbbbbbboooooooooobbbbbbbb
+bbbbbbbbbboooooobbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbb
+.bbbbbbbbbbbbbbbbbbbbbbbb.
+.......bb########bb.......
+........##########........
+........##########........
+........##########........
+........##########........
+........##########........

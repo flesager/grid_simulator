@@ -11,8 +11,11 @@ use crate::structure::Structure;
 use crate::tuning::PLAYER_HULL;
 use std::time::Instant;
 
-/// How long a fighter takes to see something, in ticks (0.45 s).
-const REACTION: u64 = 81;
+/// How long a fighter takes to see something, in ticks: 0.45 s, or `REACTION` in
+/// hundredths of a second.
+fn reaction() -> u64 {
+    std::env::var("REACTION").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(45) * 180 / 100
+}
 
 /// How a player without a thought spends the fight.
 #[derive(Clone, Copy, Debug)]
@@ -40,13 +43,20 @@ const IDLERS: [Idler; 8] = [
 
 /// What a fight came to.
 #[derive(Debug)]
-struct Outcome {
+pub(super) struct Outcome {
     /// Won, in so many seconds; else none.
     won: Option<f32>,
     hits: u32,
     deaths: u32,
     /// The slowest ticks: one in a hundred is slower, in milliseconds.
     slow: f64,
+}
+
+impl Outcome {
+    /// Without dying first.
+    pub(super) fn is_won_at_once(&self) -> bool {
+        self.won.is_some() && self.deaths == 0
+    }
 }
 
 /// The middle of what stands of the boss.
@@ -128,11 +138,13 @@ struct Fighter {
     /// Which way they go round, and where they were when they last thought of it.
     way: f32,
     was: (f32, f32),
+    /// How long they take to see something, in ticks.
+    reacts: u64,
 }
 
 impl Fighter {
-    fn new(seed: u64) -> Self {
-        Self { rng: Rng::new(seed), off: 0.0, way: 1.0, was: (0.0, 0.0) }
+    fn new(seed: u64, reacts: u64) -> Self {
+        Self { rng: Rng::new(seed), off: 0.0, way: 1.0, was: (0.0, 0.0), reacts }
     }
 
     /// What they fire at, with which cannons, and from where.
@@ -177,12 +189,12 @@ impl Fighter {
         let (arena, p) = (&a.arena, a.arena.player());
         let tick = arena.tick();
         let at = (p.x, p.y);
-        for s in arena.strikes().iter().filter(|s| s.progress(tick) < 1.0 && s.seen_for(tick) >= REACTION) {
+        for s in arena.strikes().iter().filter(|s| s.progress(tick) < 1.0 && s.seen_for(tick) >= self.reacts) {
             if s.zone.depth(at) > -8.0 {
                 return Some(s.zone.way_out(at));
             }
         }
-        let threat = arena.projectiles().iter().filter(|q| q.seen_for() as u64 >= REACTION).filter_map(|q| {
+        let threat = arena.projectiles().iter().filter(|q| q.seen_for() as u64 >= self.reacts).filter_map(|q| {
             let (dx, dy) = (p.x - q.at.0, p.y - q.at.1);
             let speed = q.velocity.0.hypot(q.velocity.1).max(0.01);
             let (ux, uy) = (q.velocity.0 / speed, q.velocity.1 / speed);
@@ -231,8 +243,13 @@ impl Fighter {
 
 /// A fight, to the end or for so many seconds; a death starts it again.
 fn fight(seed: u64, level: u32, seconds: u64) -> Outcome {
+    fight_with(seed, level, seconds, reaction())
+}
+
+/// The same, for someone who takes so many ticks to react.
+pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Outcome {
     let (mut a, _) = facing_boss(seed, level);
-    let mut fighter = Fighter::new(seed);
+    let mut fighter = Fighter::new(seed, reacts);
     let mut outcome = Outcome { won: None, hits: 0, deaths: 0, slow: 0.0 };
     let mut took = Vec::new();
     for t in 0..180 * seconds {

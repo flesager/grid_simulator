@@ -92,6 +92,20 @@ impl Burst {
         self.duration() + if matches!(self.shape, Shape::Beam { .. }) { BEAM_LAG } else { 0 }
     }
 
+    /// The rows it may write to: from, to, exclusive (the last may be out of the
+    /// field).
+    pub(crate) fn rows(&self) -> (usize, usize) {
+        let reach = match self.shape {
+            Shape::Point => 0,
+            // Its line of sources, the second one behind it, and the cells around
+            // each.
+            Shape::Beam { aperture, .. } => {
+                (BEAM_TAPER_REACH * aperture.max(MIN_APERTURE)).ceil() as usize + BEAM_SPACING.ceil() as usize + 3
+            }
+        };
+        (self.y.saturating_sub(reach), self.y + reach + 1)
+    }
+
     /// Adds one tick of a beam's source to the field: a soft source (added
     /// to the field, so waves cross it freely) on two lines across the aim.
     /// The back line plays the front line's signal inverted and `BEAM_LAG`

@@ -289,6 +289,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
         }
     }
     signs.extend(wind_streaks(arena));
+    signs.extend(wind_lanes(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
@@ -345,6 +346,28 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
         Part { shape: Shape::Fan(corners.map(|(a, b)| place(a, b)).into()), color: STREAK_COLOR }
     };
     (0..STREAKS).map(streak).collect()
+}
+
+/// Streaks running with the winds of a boss's room, each in its lane.
+fn wind_lanes(arena: &Arena) -> Vec<Part> {
+    let tick = arena.tick();
+    let blowing = arena.winds().iter().filter(|w| (w.from..w.until).contains(&tick));
+    let lanes = blowing.filter_map(|w| match w.zone {
+        Zone::Lane { from, to, half } => Some((from, to, half)),
+        Zone::Disc { .. } | Zone::Ring { .. } => None,
+    });
+    lanes
+        .flat_map(|(from, to, half)| {
+            let long = (to.0 - from.0).hypot(to.1 - from.1);
+            (0..STREAKS).map(move |k| {
+                let across = (k as f32 * 0.618_034).fract() * 2.0 * half - half;
+                let start = (k as f32 * 0.381_966 * 3.7).fract() * long;
+                let head = (start + tick as f32 * STREAK_SPEED) % long.max(1.0);
+                let tail = (head - STREAK_LONG).max(0.0);
+                along_a_lane(from, to, (tail, head, across, across + 0.8), STREAK_COLOR)
+            })
+        })
+        .collect()
 }
 
 /// How thick the edge of a place about to be struck is, in cells, and of how

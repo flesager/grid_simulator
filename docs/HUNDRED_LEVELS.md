@@ -34,7 +34,7 @@ Level 1 gets a boss too, the simplest of all.
 |---|---|---|---|---|---|
 | 1-10 | One part, one color | what breaks to what; what a shadow or a light on the ground means | one | 0.9 s | The Eagle |
 | 11-20 | The right moment | open for a while only; violet, and exchangers | one, two at times | 0.9 s | Ullikummi |
-| 21-30 | The way in | grates, pipes, gaps, bounces: where a wave can go | two | 0.9 s | The Labyrinth |
+| 21-30 | The way in | grates, pipes, gaps, bounces: where a wave can go | two | 0.9 s | The Ankou |
 | 31-40 | Company | several bodies, chains, flocks | two | 0.85 s | The Sown Phalanx |
 | 41-50 | The beat | in time, or held | two | 0.85 s | The Conductor |
 | 51-60 | Ground and tide | the floor pulls, pushes, slopes, closes in | two | 0.8 s | The Gates of Ys |
@@ -104,6 +104,10 @@ without its boss, and players' feedback on one chapter serves the next. The firs
 step needs no new level at all: the ten bosses of the odd levels.
 
 ### The user's decisions
+
+Decided on 2026-12-23: 3, by chapters; 4, ten bombs at most, 30, 15 then 5 % each on one boss;
+12, after the ten bosses of the odd levels; 13, the ten first drawings are accepted; larger rooms
+for some of the existing bosses too; and the Ankou at level 30, in place of the Labyrinth, now a spare.
 
 Each with what I recommend.
 
@@ -323,7 +327,7 @@ The second table of each chapter says how it reaches who stands still, who hides
 | 27 | **Charybdis** | Greece | It swallows the sea, then gives it back: its throat only opens while it pulls. | whirlpool in the middle | g r | Pull; shots that curve | Go round with the water, never against it. | S |
 | 28 | **The Hidebehind** ~ | lumberjacks' tales, North America | It keeps a tree between you and it, always: bounce a shot, or fell the trees. | walks, slips from tree to tree | b g | Senses, Plates; rush | It is never where you look: use the mirrors. | M |
 | 29 | **Arachne** | Greece, the weaver | She only walks on her threads: cut the one she is on, and she falls on her back. | hangs on her web | b r | Moving walls, Senses; shots, plate | Cut the thread under her. | M |
-| **30** | **The Labyrinth** ~ | Crete | Three rings of walls turn round a heart, each with a gap; its studs broken, a ring stops where one wants it. | ring, three of them | b g r | Arms, Grates, Traces; shots that bounce, turns | Stop the rings so that the gaps line up. | L |
+| **30** | **The Ankou** | Brittany, the servant of death and his cart | The last dead becomes the Ankou: die here, and the next one drives with your ship on his cart, and fires as you did. | cart, two men beside it, then a man on foot | b g r | Several, Ground, Voice, Replay; lanes, sweeps | You hear the axle before you see the cart: off its way, then its wheels. | L |
 
 | Level | Who stands still | Who hides | Who goes round |
 |---|---|---|---|
@@ -336,7 +340,7 @@ The second table of each chapter says how it reaches who stands still, who hides
 | 27 Charybdis | the pull takes them in | the pull is felt everywhere | with the water, bodies come faster; against it, one slows down |
 | 28 The Hidebehind | it comes one tree nearer each time | it is the one that hides; the trees are too thin for two | it changes sides, and leaps from the next tree |
 | 29 Arachne | she lands on them from the next thread | she weaves across the corners first | a thread is laid across their way |
-| 30 The Labyrinth | fire runs along the gap that comes to them | bodies bounce off the walls | the rings turn both ways, their fire too |
+| 30 The Ankou | the cart comes through them | the scythe sweeps the walls too | he drives round the other way |
 
 ### Chapter 4, levels 31 to 40: Company
 
@@ -925,3 +929,5 @@ One-line ideas to replace a boss that falls flat:
 - **The Swing Bridge**: the room is cut in two, and only opens on its side.
 - **The Woodpecker**: it taps where it will strike, as many times as it will.
 - **The Glacier**: it melts as it is fought; the less one fires, the more is left. For a level that is not about winning.
+- **The Labyrinth** (Crete), first planned at level 30: three rings of walls turn round a heart, each
+  with a gap; its studs broken, a ring stops where one wants it.

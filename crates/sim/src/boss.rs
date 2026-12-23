@@ -148,6 +148,16 @@ impl BossKind {
         if self == BossKind::Humbaba { 22.0 } else { 0.0 }
     }
 
+    /// Whether it is given a larger room than the others: it takes much of it, and
+    /// one fights all round it.
+    pub(crate) fn wants_room(self) -> bool {
+        match self {
+            BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi => true,
+            BossKind::Kit(recipe) => recipe.wants_room,
+            _ => false,
+        }
+    }
+
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
         !matches!(

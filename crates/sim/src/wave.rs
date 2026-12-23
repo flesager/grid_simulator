@@ -16,6 +16,75 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use crate::sources::{Burst, Shape};
 use crate::tuning::SOLVER_THREADS;
 
+/// How often the rows that calmed down are looked for, in solver steps.
+pub(crate) const CALMS_EVERY: u64 = 90;
+
+/// What is left of a wave when it neither shows nor hurts anything any more: a
+/// shot is ten thousand times higher.
+const FAINT: f32 = 5e-5;
+/// How long after the last shot such faint waves are forgotten, in solver steps
+/// (2 s): the front of a wave that has just left is faint too.
+const LAST_SHOT_GONE: u64 = 1080;
+
+/// Rows of a field that may not be still: from one to another, exclusive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stirred {
+    from: usize,
+    to: usize,
+}
+
+impl Stirred {
+    pub(crate) const NONE: Self = Self { from: 0, to: 0 };
+
+    pub(crate) fn rows(from: usize, to: usize) -> Self {
+        if from < to { Self { from, to } } else { Self::NONE }
+    }
+
+    pub(crate) fn is_none(self) -> bool {
+        self.from >= self.to
+    }
+
+    /// These and those, and what is between them.
+    pub(crate) fn with(self, other: Self) -> Self {
+        match (self.is_none(), other.is_none()) {
+            (true, _) => other,
+            (_, true) => self,
+            _ => Self { from: self.from.min(other.from), to: self.to.max(other.to) },
+        }
+    }
+
+    /// So many rows more on each side, in a field that high.
+    fn wider(self, by: usize, height: usize) -> Self {
+        if self.is_none() { self } else { Self { from: self.from.saturating_sub(by), to: (self.to + by).min(height) } }
+    }
+
+    /// Those between two rows: from, to; the same twice if there are none.
+    pub(crate) fn within(self, top: usize, bottom: usize) -> (usize, usize) {
+        let (from, to) = (self.from.max(top), self.to.min(bottom));
+        if from < to { (from, to) } else { (top, top) }
+    }
+
+    pub(crate) fn has(self, y: usize) -> bool {
+        (self.from..self.to).contains(&y)
+    }
+
+    /// In a field that shows what is so many rows further.
+    pub(crate) fn moved(self, by: i64, height: usize) -> Self {
+        if self.is_none() {
+            return self;
+        }
+        let at = |v: usize| (v as i64 - by).clamp(0, height as i64) as usize;
+        Self::rows(at(self.from), at(self.to))
+    }
+
+    /// Without the first and the last ones that are `still`.
+    pub(crate) fn without(self, still: impl Fn(usize) -> bool) -> Self {
+        let Some(from) = (self.from..self.to).find(|&y| !still(y)) else { return Self::NONE };
+        let to = (from..self.to).rev().find(|&y| !still(y)).map_or(from, |y| y + 1);
+        Self::rows(from, to)
+    }
+}
+
 /// Rows a solver thread takes at a time: enough to outweigh the cost of
 /// handing work out.
 pub(crate) const ROWS_PER_TASK: usize = 8;
@@ -222,6 +291,13 @@ pub struct WaveField {
     /// do, unless the field is a part of a larger one (see `relocate`).
     layers: [bool; 4],
     tick: u64,
+    /// The rows that may hold a wave, now or a step before (from, to, exclusive):
+    /// still water is not computed. See `Stirred`.
+    stirred: Stirred,
+    /// A row where nothing is higher than this is still water again.
+    faint: f32,
+    /// The step of the last shot.
+    fired: u64,
 }
 
 impl WaveField {
@@ -245,6 +321,9 @@ impl WaveField {
             surface: Vec::new(),
             layers: [true; 4],
             tick: 0,
+            stirred: Stirred::NONE,
+            faint: FAINT,
+            fired: 0,
         };
         field.rebuild_damping();
         field
@@ -263,6 +342,7 @@ impl WaveField {
             ramp_columns: self.ramp_columns.clone(),
             ramp_rows: self.ramp_rows.clone(),
             surface: self.surface.clone(),
+            stirred: Stirred::NONE,
             ..*self
         }
     }
@@ -285,6 +365,23 @@ impl WaveField {
         &self.u
     }
 
+    /// Forgets nothing of a wave, however faint.
+    #[cfg(test)]
+    pub(crate) fn keep_faint(&mut self) {
+        self.faint = 0.0;
+    }
+
+    /// Has every row computed at the next step.
+    #[cfg(test)]
+    pub(crate) fn stir_all(&mut self) {
+        self.stirred = Stirred::rows(0, self.height);
+    }
+
+    /// The rows out of which it is still water.
+    pub(crate) fn stirred(&self) -> Stirred {
+        self.stirred
+    }
+
     pub fn walls(&self) -> &[bool] {
         &self.wall
     }
@@ -294,6 +391,7 @@ impl WaveField {
     pub fn fire(&mut self, burst: Burst) {
         self.index(burst.x, burst.y); // bounds check
         self.bursts.push((self.tick, burst));
+        self.fired = self.tick;
     }
 
     /// Bursts still being emitted.
@@ -378,6 +476,7 @@ impl WaveField {
         let new = self.live_cells();
         carry_over(&mut self.u, size, by, old, new);
         carry_over(&mut self.prev, size, by, old, new);
+        self.stirred = self.stirred.moved(by.1, self.height);
         self.wall.fill(false);
         self.surface.clear();
         self.layers = layers;
@@ -476,6 +575,28 @@ impl WaveField {
         self.wall[y * self.width + x0..y * self.width + x1].fill(wall);
     }
 
+    /// Whether the last shot left a while ago (see `LAST_SHOT_GONE`).
+    pub(crate) fn is_long_after_shots(&self) -> bool {
+        self.bursts.is_empty() && self.tick > self.fired + LAST_SHOT_GONE
+    }
+
+    /// The highest wave in the cells `x0..x1` of row `y`.
+    pub(crate) fn highest_in_row(&self, y: usize, (x0, x1): (usize, usize)) -> f32 {
+        if !self.stirred.has(y) {
+            return 0.0;
+        }
+        self.u[y * self.width + x0..y * self.width + x1].iter().fold(0.0, |most, v| v.abs().max(most))
+    }
+
+    /// Takes the waves down to this share of their height in the cells `x0..x1` of
+    /// row `y`.
+    pub(crate) fn calm_row(&mut self, y: usize, (x0, x1): (usize, usize), share: f32) {
+        if self.stirred.has(y) {
+            let cells = y * self.width + x0..y * self.width + x1;
+            self.u[cells.clone()].iter_mut().chain(&mut self.prev[cells]).for_each(|v| *v *= share);
+        }
+    }
+
     /// `set_wall` for the cells `x0..x1` of row `y`.
     pub(crate) fn set_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
         self.mark_wall_row(y, (x0, x1), wall);
@@ -502,6 +623,8 @@ impl WaveField {
                 self.prev[i] += g;
             }
         }
+        let rows = ((iy - reach).max(0) as usize, (iy + reach + 1).min(self.height as i64) as usize);
+        self.stirred = self.stirred.with(Stirred::rows(rows.0, rows.1));
     }
 
     /// Advances the simulation by one tick.
@@ -521,6 +644,9 @@ impl WaveField {
         // (reflective edge) unless the absorbing boundary below sets them.
         // Outside the window, if any, nothing is computed.
         let (left, top, right, bottom) = self.active_cells();
+        // Nor still water: a cell at rest among cells at rest stays so.
+        let near = self.stirred.wider(1, self.height);
+        let (top, bottom) = near.within(top, bottom);
         // Next tick of cells `left..right` of row `y`, written over their
         // previous tick in `row`. The hot loop: it walks the row and its
         // neighbors side by side, so the compiler drops bounds checks and
@@ -552,6 +678,7 @@ impl WaveField {
         };
         let rows = &mut self.prev[top * w..bottom * w];
         match pool {
+            _ if rows.is_empty() => {}
             Some(pool) => pool.install(|| {
                 rows.par_chunks_mut(w)
                     .with_min_len(ROWS_PER_TASK)
@@ -560,10 +687,14 @@ impl WaveField {
             }),
             None => rows.chunks_mut(w).enumerate().for_each(|(k, row)| next_row(k + top, row)),
         }
-        if self.absorbing_edges {
-            self.absorb_at_border();
+        if !self.stirred.is_none() {
+            if self.absorbing_edges {
+                self.absorb_at_border();
+            }
+            self.absorb_at_surface();
         }
-        self.absorb_at_surface();
+        // A wave went a row further, and into the wall behind it.
+        self.stirred = self.stirred.wider(2, self.height);
         std::mem::swap(&mut self.u, &mut self.prev);
         self.tick += 1;
 
@@ -573,8 +704,13 @@ impl WaveField {
         let area = self.active_cells();
         let (left, top, right, bottom) = area;
         let (u, wall) = (&mut self.u, &self.wall);
+        let (stirred, height) = (&mut self.stirred, self.height);
         self.bursts.retain(|&(start, b)| {
             let age = tick - start;
+            if b.amplitude != 0.0 {
+                let (from, to) = b.rows();
+                *stirred = stirred.with(Stirred::rows(from, to.min(height)));
+            }
             let inside = (left..right).contains(&b.x) && (top..bottom).contains(&b.y);
             match b.shape {
                 Shape::Beam { .. } => b.drive_beam(u, wall, w, area, age),
@@ -583,6 +719,25 @@ impl WaveField {
             }
             age < b.lifetime()
         });
+        if tick.is_multiple_of(CALMS_EVERY) {
+            self.settle();
+        }
+    }
+
+    /// Forgets the rows, from the first and from the last, where nothing worth
+    /// computing is left: they are at rest from now on.
+    fn settle(&mut self) {
+        let (w, faint) = (self.width, if self.is_long_after_shots() { self.faint } else { 0.0 });
+        let still = |y: usize| {
+            let row = y * w..(y + 1) * w;
+            self.u[row.clone()].iter().chain(&self.prev[row]).all(|&v| v.abs() <= faint)
+        };
+        let left = self.stirred.without(still);
+        for y in (self.stirred.from..self.stirred.to).filter(|&y| !left.has(y)) {
+            self.u[y * w..(y + 1) * w].fill(0.0);
+            self.prev[y * w..(y + 1) * w].fill(0.0);
+        }
+        self.stirred = left;
     }
 
     /// Discrete wave energy (kinetic + potential). The potential term pairs

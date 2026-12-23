@@ -328,7 +328,11 @@ fn a_boss_does_not_let_the_player_lean_on_it() {
         let shoved = (0..180 * seconds).any(|_| {
             a.step(Input::default());
             let v = a.arena.player().velocity();
-            v.0.hypot(v.1) > 1.5 || a.arena.boss().unwrap().facing() != facing
+            // Or it is gone, as the bell goes.
+            let (b, p) = (boss_box(&a), a.arena.player());
+            let aside = (b.0 as f32 - p.x).max(p.x - b.2 as f32);
+            let far = aside.max(b.1 as f32 - p.y).max(p.y - b.3 as f32);
+            v.0.hypot(v.1) > 1.5 || far > 25.0 || a.arena.boss().unwrap().facing() != facing
         });
         assert!(shoved, "level {level}");
     }
@@ -519,4 +523,29 @@ fn no_bomb_is_lost_on_a_boss_that_wakes_up() {
     }
     assert!(a.arena.boss().unwrap().waking(a.arena.tick()).is_some());
     assert_eq!((a.arena.bombs(), a.arena.bomb().is_some()), (had, false));
+}
+
+#[test]
+fn no_wave_grows_by_itself_round_a_boss() {
+    for level in levels_with_a_boss() {
+        let (mut a, _) = facing_boss(1, level);
+        // Some shots, then none: the water calms down whatever the boss does.
+        for t in 0..180 * 3 {
+            a.step(Input { fire: [t % 90 < 45, true], aim: (0.3, -1.0), ..Input::default() });
+            a.arena.add_hull(1);
+        }
+        let highest = |a: &Adventure| {
+            let (p, w, h) = (a.arena.player(), a.arena.width(), a.arena.height());
+            let (x, y) = (p.x as usize, p.y as usize);
+            let rows = y.saturating_sub(150)..(y + 150).min(h);
+            let cells = rows.flat_map(|y| (x.saturating_sub(240)..(x + 240).min(w)).map(move |x| (x, y)));
+            cells.map(|(x, y)| a.arena.value(x, y).abs()).fold(0.0, f32::max)
+        };
+        for _ in 0..180 * 27 {
+            a.step(Input::default());
+            a.arena.add_hull(1);
+        }
+        let left = highest(&a);
+        assert!(left < 0.01, "level {level}: {left} after 27 s without a shot");
+    }
 }

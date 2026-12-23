@@ -5,6 +5,7 @@
 //! staying open.
 
 use crate::arena::{Arena, Events, Input};
+use crate::boss::kit::KIT;
 use crate::boss::{BossKind, Role};
 use crate::footprint::Side;
 use crate::path_gen::{self, MAX_LEVEL, PathMap, Room, RoomKind};
@@ -34,8 +35,15 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
         16 => Some(BossKind::Bakunawa),
         18 => Some(BossKind::Humbaba),
         20 => Some(BossKind::Ullikummi),
+        // Those told as data, on the odd levels: as many as there are.
+        odd if odd % 2 == 1 => KIT.get(odd as usize / 2).map(|recipe| BossKind::Kit(recipe)),
         _ => None,
     }
+}
+
+/// The path of a level, its last room as large as its boss wants it.
+pub fn path_of(seed: u64, level: u32) -> PathMap {
+    path_gen::generate_with(seed, difficulty(level), boss_of(level).is_some_and(BossKind::wants_room))
 }
 
 /// A level of the adventure being played.
@@ -72,7 +80,7 @@ impl Adventure {
     /// Level `level` (from 1, up to `LEVELS`) drawn from `seed`.
     pub fn new(seed: u64, level: u32) -> Self {
         let level = level.clamp(1, LEVELS);
-        let path = path_gen::generate(seed, difficulty(level));
+        let path = path_of(seed, level);
         let mut arena = Arena::from_map(&path.map);
         if let Some(kind) = boss_of(level) {
             // Without room for it (never seen), the level ends like one that

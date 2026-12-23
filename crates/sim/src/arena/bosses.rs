@@ -12,8 +12,8 @@ use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
     BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
-    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, PLANTED_LEANS, SAFE_AFTER_HIT, STRIKE_RADIUS,
-    THROWN_SPEED, TURNING_BITES, ULLIKUMMI_COOLING,
+    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, HOLLOWS_EVERY, HOLLOWS_KEEP, PLANTED_LEANS,
+    SAFE_AFTER_HIT, SHOTS_MAKE, STRIKE_RADIUS, THROWN_SPEED, TURNING_BITES, ULLIKUMMI_COOLING,
 };
 
 mod ammout;
@@ -24,7 +24,7 @@ mod eagle;
 mod ghost_net;
 mod great_ear;
 mod humbaba;
-mod kit;
+pub(super) mod kit;
 mod sampo;
 mod ullikummi;
 
@@ -196,6 +196,7 @@ impl Arena {
         if beaten {
             self.projectiles.clear();
             self.strikes.clear();
+            self.winds.clear();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             self.win_bombs(BOMBS_PER_BOSS, events);
@@ -221,6 +222,10 @@ impl Arena {
                 b.mood = Mood::Fighting(b.kind.first_act(tick));
                 events.boss_woke = true;
             }
+        }
+        if self.boss.as_ref().is_some_and(|b| b.is_awake()) && tick.is_multiple_of(HOLLOWS_EVERY) {
+            // One that stays still has some too, shut on all sides.
+            self.calm_hollows();
         }
         let Some(boss) = self.boss.as_ref().filter(|b| b.is_awake()) else { return };
         if !inside {
@@ -315,7 +320,7 @@ impl Arena {
         match self.boss.as_ref().map(|b| b.kind) {
             Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
             Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
-            Some(BossKind::Kit(_)) => (1.0, self.squall().unwrap_or_default()),
+            Some(BossKind::Kit(_)) => (1.0, self.blown()),
             Some(
                 BossKind::Carcinos
                 | BossKind::Bonnacon
@@ -490,7 +495,7 @@ impl Arena {
         let (Some(boss), Some(lair)) = (self.boss.as_ref(), self.lair.as_ref()) else { return };
         let (numbers, drawn): (Vec<usize>, Vec<Structure>) = (boss.parts.iter().zip(&lair.structures))
             .filter(|(p, _)| turns(p.name) && !self.structures[p.number].is_broken())
-            .map(|(p, s)| (p.number, s.clone()))
+            .map(|(p, s)| (p.number, moved_with(s, lair.boss.corner, boss.corner)))
             .unzip();
         let parts: Vec<(usize, Structure)> = numbers.into_iter().zip(turned_by(&drawn, (cx, cy), pose)).collect();
         // Rock in its way, never seen: it waits.
@@ -681,7 +686,46 @@ impl Arena {
             self.structures[i].turn_into(s);
             self.fill_cells(i);
         }
+        self.calm_hollows();
         true
+    }
+
+    /// Takes a little of the waves in the hollows of the boss, each time it moves.
+    /// Between walls that go back and forth, a wave caught there is pushed as a
+    /// swing is: it would grow for ever, by itself. Never of a shot: only once a wave
+    /// is higher than they make, or long after the last one.
+    fn calm_hollows(&mut self) {
+        let (x0, y0, x1, y1) = self.boss_box();
+        // From the first to the last cell of it in each row, and in each column.
+        let (mut rows, mut columns) = (vec![(usize::MAX, 0); y1 - y0], vec![(usize::MAX, 0); x1 - x0]);
+        for part in self.standing_parts() {
+            for (y, a, b) in part.spans_in((x0, y0, x1, y1)) {
+                let row = &mut rows[y - y0];
+                *row = (row.0.min(a), row.1.max(b));
+                for column in &mut columns[a - x0..b - x0] {
+                    *column = (column.0.min(y), column.1.max(y + 1));
+                }
+            }
+        }
+        let mut hollows = Vec::new();
+        for (y, &(from, to)) in (y0..y1).zip(&rows) {
+            // The row's own hollow, then those that columns shut above and below.
+            let shut = |x: usize| (from..to).contains(&x) || (columns[x - x0].0..columns[x - x0].1).contains(&y);
+            let mut x = x0;
+            while x < x1 {
+                let start = x;
+                while x < x1 && shut(x) == shut(start) {
+                    x += 1;
+                }
+                if shut(start) {
+                    hollows.push((y, (start, x)));
+                }
+            }
+        }
+        let grows = || hollows.iter().any(|&(y, xs)| self.medium.highest(y, xs) > SHOTS_MAKE);
+        if self.medium.is_long_after_shots() || grows() {
+            hollows.into_iter().for_each(|(y, xs)| self.medium.calm(y, xs, HOLLOWS_KEEP));
+        }
     }
 
     /// Puts a broken part of the boss where it would be now, whole.
@@ -871,6 +915,14 @@ fn with_room_behind(exchanger: &Structure, cells: usize) -> Rect {
         Side::Left => (x0, y0, x1 + cells, y1),
         Side::Right => (x0.saturating_sub(cells), y0, x1, y1),
     }
+}
+
+/// A part of a boss as it is drawn, its box starting there instead.
+fn moved_with(part: &Structure, from: (usize, usize), to: (usize, usize)) -> Structure {
+    let mut part = part.clone();
+    let (x, y) = part.position();
+    part.move_to(((x + to.0).saturating_sub(from.0), (y + to.1).saturating_sub(from.1)));
+    part
 }
 
 /// The middle of a rectangle.

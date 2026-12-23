@@ -359,6 +359,13 @@ pub const SAMPO_TOUGH: [f32; 3] = [2.0, 1.7, 3.5];
 pub const SAMPO_WAITS: u32 = 90;
 /// Nothing it throws starts nearer to the player, in cells.
 pub const SAMPO_SPARES: f32 = 20.0;
+/// The share of their height waves keep in the hollows of a boss each time it
+/// moves by a cell: a little less than what its walls give them.
+pub const HOLLOWS_KEEP: f32 = 0.985;
+/// No wave of the player's shots is as high as this, echoes included.
+pub const SHOTS_MAKE: f32 = 3.0;
+/// The ticks between two times it does so if it stays where it is.
+pub const HOLLOWS_EVERY: u64 = 16;
 /// How near one leans on a boss that never moves, in cells.
 pub const PLANTED_LEANS: f32 = 6.0;
 /// What the Sampo throws: how fast, in cells per tick, how large, in cells, and

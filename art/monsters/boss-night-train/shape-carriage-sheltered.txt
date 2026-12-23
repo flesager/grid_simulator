@@ -1,0 +1,52 @@
+; The Night Train: a carriage
+; The same carriage, while another one follows it: two straps hold it.
+; b: its body: blue here, to be read as g or r for the others;
+; #: gangways, straps; o: roof lines.
+..........##########..........
+..........##########..........
+..........##########..........
+..........##########..........
+..........##########..........
+.........bb########bb.........
+...bbbbbbbbbbbbbbbbbbbbbbbb...
+..bbbbbbbbbbbbbbbbbbbbbbbbbb..
+..bbbbbbbbbboooooobbbbbbbbbb..
+..bbbbbbbboooooooooobbbbbbbb..
+.#oooooooooooooooooooooooooo#.
+##############################
+###oo#########oo#########oo###
+###oo#########oo#########oo###
+##############################
+.#oooooooooooooooooooooooooo#.
+..bbbbbbboobboooobboobbbbbbb..
+..boooooboobbbbbbbboobooooob..
+..boooooboobbbbbbbboobooooob..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..boooooboobbbbbbbboobooooob..
+..boooooboobbbbbbbboobooooob..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..bbbbbbboobboooobboobbbbbbb..
+..boooooboobbbbbbbboobooooob..
+..boooooboobbbbbbbboobooooob..
+..bbbbbbboobboooobboobbbbbbb..
+.#oooooooooooooooooooooooooo#.
+##############################
+###oo#########oo#########oo###
+###oo#########oo#########oo###
+##############################
+.#oooooooooooooooooooooooooo#.
+..bbbbbbbboooooooooobbbbbbbb..
+..bbbbbbbbbboooooobbbbbbbbbb..
+..bbbbbbbbbbbbbbbbbbbbbbbbbb..
+...bbbbbbbbbbbbbbbbbbbbbbbb...
+.........bb########bb.........
+..........##########..........
+..........##########..........
+..........##########..........
+..........##########..........
+..........##########..........

@@ -1,0 +1,36 @@
+; Talos
+; Boss, level 15. Front downward.
+; What the plate hid: the heel with its vein bare. Same place on both feet: laid at (12, 0) of the left foot, over its plate and the bronze round it.
+; r: the vein; #: the nail; o: the vessel, the tendons.
+.........rrrrrrrrrrrrrrrrrr.........
+.......rrrrrrrrrrrrrrrrrrrrrr.......
+.....rrrrrrrrrrrrrrrrrrrrrrrrrr.....
+.....rrrrrrrrrrrrrrrrrrrrrrrrrr.....
+...rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...
+...rrrrrrrrrrrrrroorrrrrrrrrrrrrr...
+..rrrrrrrrrrrrroooooorrrrrrrrrrrrr..
+..rrrrrrrrrrrrr######rrrrrrrrrrrrr..
+.rrrrrrrrrrrro########orrrrrrrrrrrr.
+.rrrrrrrrrrrro########orrrrrrrrrrrr.
+.rrrrorrrrrroo########oorrrrrrorrrr.
+.rrrrorrrrrroo########oorrrrrrorrrr.
+rrrrroorrrrrro########orrrrrroorrrrr
+rrrrroorrrrrro###oo###orrrrrroorrrrr
+rrrrrrorrrrrrr###oo###rrrrrrrorrrrrr
+rrrrrrorrrrrrrroooooorrrrrrrrorrrrrr
+rrrrrrorrrrrrrrroooorrrrrrrrrorrrrrr
+rrrrrrorrrrrrrroorroorrrrrrrrorrrrrr
+rrrrrrorrrrrrrroorroorrrrrrrrorrrrrr
+rrrrrrorrrrrrrrorrrrorrrrrrrrorrrrrr
+rrrrrrorrrrrrrrorrrrorrrrrrrrorrrrrr
+rrrrroorrrrrrrrorrrrorrrrrrrroorrrrr
+rrrrrorrrrrrrrrorrrrorrrrrrrrrorrrrr
+rrrrrorrrrrrrroorrrroorrrrrrrrorrrrr
+rrrr..rrrrrrrr.rrrrrr.rrrrrrrr..rrrr
+rrrr.rrrrrrrrr.rrrrrr.rrrrrrrrr.rrrr
+.rrr.rrrrrrrrr.rrrrrr.rrrrrrrrr.rrr.
+.rrr.rrrrrrrrr.rrrrrr.rrrrrrrrr.rrr.
+.rrrrrrrrrrrrr.rrrrrr.rrrrrrrrrrrrr.
+.rrrrrrrrrrrrr........rrrrrrrrrrrrr.
+....rrrrrrr..............rrrrrrr....
+.......r....................r.......

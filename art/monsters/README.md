@@ -1,10 +1,12 @@
 # The monsters
 
-Drawings of bosses and enemies for the game. The user keeps the ten bosses.
+Drawings of bosses and enemies for the game. The user keeps the ten first bosses
+and the eleven new ones.
 In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
 Sampo, the Great Ear, Bakunawa, Humbaba and Ullikummi, cut from their `shape.txt`
 when the game is built (`crates/sim/src/boss.rs`): a retouch of these files changes the
-fights.
+fights. Of the eleven new ones, below, the Cracked Bell and the Weathercock are
+too.
 
 ![All the monsters](sheet.png)
 
@@ -24,6 +26,26 @@ Two for each pair of levels, for variety.
 | [Bakunawa](boss-bakunawa/monster.md) | Philippines | 7-8 | blue, green, red, then violet | blue and green crescents, a wave that pushes | Six moons to make it give back; the seventh serves as an exchanger |
 | [Humbaba](boss-houmbaba/monster.md) | Mesopotamia | 9-10 | blue, green, red, violet | a wave all around | Seven radiances to take in order, which become exchangers |
 | [Ullikummi](boss-ullikummi/monster.md) | Hittites | 9-10 | red, then violet | blue and green shards, a wave that pushes | A growing giant of stone: break the new before it hardens |
+
+### New ones
+
+For the plan of a hundred levels (docs/HUNDRED_LEVELS.md), one level each. The
+Cracked Bell and the Weathercock are in the game. Those that move in pieces have a `shape-<part>.txt` beside
+their `shape.txt`; their cards say where the joints are.
+
+| Monster | Origin | Level | Colors, in order | Shoots | In a line |
+|---|---|---|---|---|---|
+| [The Cracked Bell](boss-cracked-bell/monster.md) | An object | 1 | blue and red, in the order one likes | a ring of blue bodies | It swings along its beam: a band for each cannon |
+| [The Weathercock](boss-weathercock/monster.md) | An object | 3 | green, blue | a squall along a lane, blue feathers | Its arrow says where the wind will come through |
+| [The Night Train](boss-night-train/monster.md) | Ghost trains | 5 | blue, green, red, carriage by carriage, then red | no | Its rails light up before it; only the last carriage can be uncoupled |
+| [The Moth](boss-moth/monster.md) | An animal | 7 | green, blue | dust that burns | It flies to where one's shots land |
+| [The Hydra of Lerna](boss-hydra/monster.md) | Greece | 9 | blue, then red, for each neck | no | Blue cuts, red closes, or two heads grow |
+| [The Claw Machine](boss-claw-machine/monster.md) | Fairgrounds | 11 | blue, green | green gift boxes that roll | Its shadow says where it drops; it only breaks on the ground |
+| [Nian](boss-nian/monster.md) | China | 13 | blue, green | no | Red does not hurt it: it drives it off, its back turned |
+| [Talos](boss-talos/monster.md) | Greece | 15 | blue, red | hot bronze on the ground | Two feet of bronze: hit the one that bears his weight |
+| [The Murmuration](boss-murmuration/monster.md) | An animal | 17 | all three | no | Sixteen birds in one shape, which tells the attack |
+| [The Hut on Hen's Legs](boss-hut-on-hens-legs/monster.md) | Slavic tales | 19 | blue, red | red embers | It turns its back: break a leg, then outrun its turn |
+| [The Ankou](boss-ankou/monster.md) | Brittany | 30 | blue and red, green, blue | blue and red sparks | His cart is heard before it is seen; who dies here drives with him next |
 
 ### Shots: a common rule
 
@@ -59,6 +81,8 @@ Two for each pair of levels, for variety.
 - `concept.svg` and `concept.png`: the drawing, with the player's ship at the
   same scale;
 - `shape.txt` and `shape.png`: the shape in the game's cells;
+- `shape-<part>.txt` and `.png`, for some: a part that moves on its own, or
+  another pose (`render.py` does not draw these again);
 - `monster.md`: the card.
 
 `python3 art/monsters/render.py` draws the pictures again and checks the

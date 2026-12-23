@@ -1,0 +1,54 @@
+; The Hydra of Lerna
+; Boss, level 9.
+; Half a neck, straight, root at the top. Joints at 4 cells from each end, 42 apart.
+; b: all of it; o: the folds of its throat.
+..bbbbbbbbbbbb..
+.bbbbbbbbbbbbbb.
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbobbbbbbbbobbb
+bbboobbbbbboobbb
+bbbbbobbbbobbbbb
+bbbbbboooobbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbb
+.bbbbbbbbbbbbbb.
+..bbbbbbbbbbbb..

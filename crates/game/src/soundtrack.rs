@@ -8,7 +8,7 @@
 
 use music::{Accent, Boss, BossState, Color, Moment, Ringing, Scene};
 use sim::TICKS_PER_SECOND;
-use sim::adventure::Progress;
+use sim::adventure::{Progress, boss_of};
 use sim::arena::{Arena, Events};
 use sim::boss::Role;
 use sim::structure::{Kind, Structure};
@@ -90,8 +90,9 @@ impl Soundtrack {
         self.game.bomb = arena.bomb().is_some();
         self.game.hull = arena.player().hull() as f32 / PLAYER_HULL as f32;
         self.game.level = play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| a.level());
-        // Bosses are met every other level: the first, the second...
-        self.game.boss = self.boss(arena, self.game.level / 2);
+        // The first boss, the second...
+        let number = (1..=self.game.level).filter(|&l| boss_of(l).is_some()).count() as u32;
+        self.game.boss = self.boss(arena, number);
     }
 
     /// How things stand, on the screen that shows.
@@ -494,6 +495,6 @@ mod tests {
             hold(&mut s, &mut play, [false; 2], 1);
             s.moment(Scene::Play).boss.map(|b| b.number)
         };
-        assert_eq!([2, 4, 6].map(number), [Some(1), Some(2), Some(3)]);
+        assert_eq!([1, 2, 3, 4].map(number), [Some(1), Some(2), Some(3), Some(4)]);
     }
 }
