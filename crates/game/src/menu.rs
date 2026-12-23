@@ -6,6 +6,7 @@
 
 use game::colors::{self, Palette};
 use game::keys::{ALL_KEYS, Action, Keys, key_name};
+use game::picture::Picture;
 use game::settings::Settings;
 use macroquad::miniquad;
 use macroquad::prelude::*;
@@ -107,6 +108,9 @@ const WARNING_COLOR: Color = Color::new(1.0, 0.78, 0.25, 1.0);
 /// How long the warning shows before it can be answered, in seconds.
 const READING: f64 = 2.5;
 
+/// How long each image of its picture shows, in seconds.
+const PICTURE_SECONDS: f64 = 0.45;
+
 /// What the player answered to the warning.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WarningChoice {
@@ -116,33 +120,56 @@ pub enum WarningChoice {
 }
 
 /// The warning about seizures, before anything else each time the game
-/// starts: nothing moves on this screen, and it stays until answered.
-#[derive(Default)]
+/// starts: it stays until answered. Its picture moves slowly, and never
+/// flashes: those it warns are looking at it.
 pub struct WarningScreen {
     selected: usize,
+    picture: Vec<Texture2D>,
+}
+
+impl Default for WarningScreen {
+    fn default() -> Self {
+        let p = Picture::warning();
+        let texture = |pixels: &Vec<u8>| {
+            let texture = Texture2D::from_rgba8(p.width as u16, p.height as u16, pixels);
+            texture.set_filter(FilterMode::Nearest);
+            texture
+        };
+        Self { selected: 0, picture: p.frames.iter().map(texture).collect() }
+    }
 }
 
 impl WarningScreen {
     /// Draws the warning and reads `input`: the answer, if any.
     pub fn frame(&mut self, input: &MenuCommands) -> Option<WarningChoice> {
+        let (w, h) = (screen_width(), screen_height());
+        // All of it in proportion to the window.
+        let k = (h / 800.0).min(w / 1280.0);
         let centered = |text: &str, y: f32, size: f32, color: Color| {
+            let size = size * k;
             // Smaller in a narrow window: the whole line must be read.
             let width = measure_text(text, None, size as u16, 1.0).width;
-            let size = size * (0.94 * screen_width() / width).min(1.0);
+            let size = size * (0.94 * w / width).min(1.0);
             let width = measure_text(text, None, size as u16, 1.0).width;
-            draw_text(text, (screen_width() - width) / 2.0, y, size, color);
+            draw_text(text, (w - width) / 2.0, y, size, color);
         };
-        let top = screen_height() * 0.16;
-        centered("SEIZURE WARNING", top, 60.0, WARNING_COLOR);
-        let gap = (screen_height() * 0.065).min(46.0);
-        for (k, &(text, size, color)) in WARNING_LINES.iter().enumerate() {
-            centered(text, top + 70.0 + k as f32 * gap, size, color);
+        // The picture: whole pixels, as large as a third of the screen.
+        let image = &self.picture[(get_time() / PICTURE_SECONDS) as usize % self.picture.len()];
+        let scale = (0.36 * h / image.height()).min(0.9 * w / image.width()).floor().max(1.0);
+        let size = vec2(image.width() * scale, image.height() * scale);
+        let top = 0.03 * h;
+        let params = DrawTextureParams { dest_size: Some(size), ..Default::default() };
+        draw_texture_ex(image, ((w - size.x) / 2.0).round(), top.round(), WHITE, params);
+        let title = top + size.y + 50.0 * k;
+        centered("SEIZURE WARNING", title, 54.0, WARNING_COLOR);
+        for (n, &(text, size, color)) in WARNING_LINES.iter().enumerate() {
+            centered(text, title + (40.0 + 33.0 * n as f32) * k, size, color);
         }
         // Not to be passed by the keys that launched the game, nor unread.
         let read = get_time() > READING;
         let input = if read { *input } else { MenuCommands::default() };
         let labels = [("I understand the risk: play".to_owned(), read), ("Quit".to_owned(), read)];
-        let picked = list(&mut self.selected, &labels, screen_height() * 0.82, &input);
+        let picked = list_at(&mut self.selected, &labels, h - 78.0 * k, &input, ITEM_SIZE * k);
         match picked {
             Some(0) => Some(WarningChoice::Play),
             Some(_) => Some(WarningChoice::Quit),

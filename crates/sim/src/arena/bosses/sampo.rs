@@ -8,9 +8,8 @@ use crate::arena::Arena;
 use crate::arena::projectiles::Projectile;
 use crate::boss::sampo::{Act, STONES};
 use crate::tuning::{
-    BOSS_TURNS_AFTER, COIN_BOUNCES, COIN_RADIUS, COIN_SPEED, FLOUR_RADIUS, FLOUR_SPEED, SALT_RADIUS, SALT_SPEED,
-    SAMPO_CHANGES, SAMPO_FURY, SAMPO_GRINDS, SAMPO_LEANS, SAMPO_RESTS, SAMPO_SPARES, SAMPO_TOUGH, SAMPO_WAITS,
-    SHOT_LEVELS,
+    COIN_BOUNCES, COIN_RADIUS, COIN_SPEED, FLOUR_RADIUS, FLOUR_SPEED, SALT_RADIUS, SALT_SPEED, SAMPO_CHANGES,
+    SAMPO_FURY, SAMPO_GRINDS, SAMPO_RESTS, SAMPO_SPARES, SAMPO_TOUGH, SAMPO_WAITS, SHOT_LEVELS,
 };
 
 /// What a stone throws at once.
@@ -89,19 +88,6 @@ impl Arena {
             let thrown = Projectile::new((x, y), (speed * angle.cos(), speed * angle.sin()), SHOT_LEVELS[stone]);
             let thrown = thrown.of_radius(radius).bouncing(bounces).tough(SAMPO_TOUGH[stone]).waiting(waits);
             self.projectiles.push(thrown);
-        }
-    }
-
-    /// It cannot turn nor make room: someone who leans on it, or hides between
-    /// its roots, is thrown off, unhurt.
-    fn shake_off(&mut self) {
-        let near = self.sides().into_iter().all(|(_, away)| away < SAMPO_LEANS);
-        let boss = self.boss.as_mut().expect("a boss");
-        boss.flanked = if near { boss.flanked + 1 } else { 0 };
-        if boss.flanked >= BOSS_TURNS_AFTER {
-            boss.flanked = 0;
-            let (side, _) = self.player_side();
-            self.shove(side);
         }
     }
 }

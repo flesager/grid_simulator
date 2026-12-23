@@ -13,7 +13,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10, 12)
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10, 12, 14)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -131,6 +131,15 @@ breaking to its color; the white ones are armor, and reflect. For now:
   (red, it bounces off the walls once). Only that one can be broken; at rest,
   they reflect. What it throws hangs at its edge for an instant, a hollow
   ring, then goes to where you were. The last stone never stops, and is furious: choose the order.
+
+- **The Great Ear** (level 14), a listening station that sees nothing. It hears
+  each shot, and strikes the place it was fired from a moment later: a circle
+  on the ground fills up, get out of it. Now and then it strikes where you are
+  going instead: do not run in circles without a thought. It turns to the last noise, so keep
+  quiet to go round it, but not for long. A sensor for each color of your
+  cannons: broken, it is deaf to that color, and a third of it falls. Its
+  violet heart is left: no cannon makes violet, the exchangers on the walls do,
+  when you fire red at them.
 
 No other enemies on the way yet.
 

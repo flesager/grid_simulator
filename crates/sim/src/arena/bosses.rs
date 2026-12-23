@@ -10,7 +10,7 @@ use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{
     BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
-    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, SAFE_AFTER_HIT, THROWN_SPEED,
+    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, PLANTED_LEANS, SAFE_AFTER_HIT, THROWN_SPEED,
 };
 
 mod ammout;
@@ -18,6 +18,7 @@ mod bonnacon;
 mod carcinos;
 mod eagle;
 mod ghost_net;
+mod great_ear;
 mod sampo;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
@@ -90,6 +91,17 @@ impl Arena {
         true
     }
 
+    /// Puts something in a boss's room: false, and nothing done, if it does not
+    /// fit there, or an exchanger's face not in the open.
+    pub(crate) fn add_furniture(&mut self, structure: Structure) -> bool {
+        let clear = |(x0, y0, x1, y1): Rect| self.has_room(&Structure::scenery((x0, y0, x1, y1)));
+        let fits = self.has_room(&structure) && structure.face_room().is_none_or(clear);
+        if fits {
+            self.add_structure(structure);
+        }
+        fits
+    }
+
     /// Whether the player is in the boss's room, the niches of its walls
     /// included: nobody hides there from a boss gone home.
     pub fn in_the_lair(&self) -> bool {
@@ -143,6 +155,7 @@ impl Arena {
         }
         if beaten {
             self.projectiles.clear();
+            self.strikes.clear();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             self.bombs += BOMBS_PER_BOSS;
@@ -181,6 +194,7 @@ impl Arena {
             Act::GhostNet(act) => Act::GhostNet(self.run_ghost_net(act, tick, events)),
             Act::Eagle(act) => Act::Eagle(self.run_eagle(act, tick, events)),
             Act::Sampo(act) => Act::Sampo(self.run_sampo(act, tick)),
+            Act::GreatEar(act) => Act::GreatEar(self.run_great_ear(act, tick, events)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -193,8 +207,9 @@ impl Arena {
     pub fn is_sheltered(&self, i: usize) -> bool {
         self.boss.as_ref().is_some_and(|b| match b.kind {
             BossKind::Carcinos | BossKind::Bonnacon | BossKind::GhostNet => false,
-            // In flight, its body is out of reach.
-            BossKind::Eagle => self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i),
+            // In flight, its body is out of reach; so is the heart of the
+            // station in its ring.
+            BossKind::Eagle | BossKind::GreatEar => self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i),
             BossKind::Ammout => self.too_hurt() == Some(i),
             // Its stones at rest.
             BossKind::Sampo => {
@@ -209,9 +224,8 @@ impl Arena {
         match self.boss.as_ref().map(|b| b.kind) {
             Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
             Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
-            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout | BossKind::Sampo) | None => {
-                (1.0, (0.0, 0.0))
-            }
+            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout | BossKind::Sampo | BossKind::GreatEar)
+            | None => (1.0, (0.0, 0.0)),
         }
     }
 
@@ -317,6 +331,19 @@ impl Arena {
     fn shove(&mut self, side: Side) {
         let (x, y) = outward(side);
         self.player.velocity = (x * THROWN_SPEED, y * THROWN_SPEED);
+    }
+
+    /// For one that never moves, nor makes room: someone who leans on it, or
+    /// hides between its limbs, is thrown off, unhurt.
+    fn shake_off(&mut self) {
+        let near = self.sides().into_iter().all(|(_, away)| away < PLANTED_LEANS);
+        let boss = self.boss.as_mut().expect("a boss");
+        boss.flanked = if near { boss.flanked + 1 } else { 0 };
+        if boss.flanked >= BOSS_TURNS_AFTER {
+            boss.flanked = 0;
+            let (side, _) = self.player_side();
+            self.shove(side);
+        }
     }
 
     /// Turns to this side, where the player is out of its reach, making room

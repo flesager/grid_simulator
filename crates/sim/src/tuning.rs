@@ -350,10 +350,10 @@ pub const SAMPO_TOUGH: [f32; 3] = [2.0, 1.7, 3.5];
 /// How long what it throws hangs at the edge of the mill, seen, before it goes
 /// to where the player was (0.5 s).
 pub const SAMPO_WAITS: u32 = 90;
-/// Nothing it throws starts nearer to the player, in cells; and how near it
-/// one leans on it.
+/// Nothing it throws starts nearer to the player, in cells.
 pub const SAMPO_SPARES: f32 = 20.0;
-pub const SAMPO_LEANS: f32 = 6.0;
+/// How near one leans on a boss that never moves, in cells.
+pub const PLANTED_LEANS: f32 = 6.0;
 /// What the Sampo throws: how fast, in cells per tick, how large, in cells, and
 /// how many times the coins bounce.
 pub const SALT_SPEED: f32 = 1.1;
@@ -363,6 +363,32 @@ pub const FLOUR_RADIUS: f32 = 4.0;
 pub const COIN_SPEED: f32 = 0.65;
 pub const COIN_RADIUS: f32 = 5.0;
 pub const COIN_BOUNCES: u32 = 1;
+/// How much stronger the sensors of the Great Ear and its heart are than
+/// breakable blocks of their size.
+pub const EAR_BLUE: f32 = 55.0;
+pub const EAR_GREEN: f32 = 55.0;
+pub const EAR_RED: f32 = 40.0;
+pub const EAR_COCHLEA: f32 = 14.0;
+/// The Great Ear: the ticks between a shot and its strike where it was fired
+/// from (0.85 s), between two strikes at least, and before it turns there
+/// (0.6 s).
+pub const EAR_ANSWERS_AFTER: u64 = 153;
+pub const EAR_ANSWERS_EVERY: u64 = 60;
+pub const EAR_TURNS_AFTER: u64 = 108;
+/// One strike out of so many lands where the player is going, not where they
+/// were.
+pub const EAR_LEADS_EVERY: u32 = 3;
+/// It hears green when both cannons fire within so many ticks: about the red
+/// one's reload.
+pub const EAR_BLENDS: u64 = 90;
+/// The silence after which it finds the player all the same (4 s), and once it
+/// is deaf to their cannons (1.7 s).
+pub const EAR_LISTENS: u64 = 720;
+pub const EAR_LISTENS_DEAF: u64 = 300;
+/// A strike on the ground: its radius, in cells, and how long it shows after it
+/// landed.
+pub const STRIKE_RADIUS: f32 = 22.0;
+pub const STRIKE_LINGERS: u64 = 36;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

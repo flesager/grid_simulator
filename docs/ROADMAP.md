@@ -525,14 +525,26 @@ The steps:
    - A part of a boss that waves cannot hurt for now reflects them, for all of
      them. Each boss is described in a file of its own (`boss/*.rs`), the
      cutting of the drawings in `boss/drawing.rs`.
-   - Before the bosses that need them (architecture review): mirrors and exchangers in a boss's room (the Great
-     Ear); parts added in a fight taken back after it (Humbaba, Ullikummi).
-   - Next: the Great Ear (level 14), then the others in the order of
+   - **The Great Ear: done** (level 14). It answers by a strike on the ground
+     that shows for 0.85 s, not by a wave as on its card (user's agreement): no
+     wave wounds the player. One in three lands where the
+     player is going: running round it was a shelter. Simulated players who go round it silently and
+     mind the circles win in 45 to 72 seconds, 0 to 3 hits taken. Violet over the
+     whole last stage costs 4 to 5 ms a tick on a busy machine: to watch. Not done from its
+     card: a shot that bounces does not fool it. Values: `EAR_*`, `STRIKE_*`.
+   - A boss's room can be furnished (`furnish`): exchangers on its walls.
+   - Before the bosses that need them (architecture review): parts added in a
+     fight, cut with the rest and broken until then (Bakunawa, Humbaba,
+     Ullikummi); parts sliding on a circle (Bakunawa).
+   - Next: Bakunawa (level 16), then the others in the order of
      `art/monsters/README.md`.
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and
-     must be accepted (user's decision: the game stays as nervous as it is).
+     must be accepted (user's decision: the game stays as nervous as it is). Its
+     picture, a player who did not read the sign, is pixel art drawn by
+     `art/warning/draw.py` (user's idea: humor, with a real message); it moves
+     slowly and never flashes (tested).
    - Bosses: drawn by the `monster-artist` agent in `art/monsters`; the user
      keeps all ten, two for each pair of levels. They shoot (user's
      decision): small colored bodies, dodged or broken in flight by a wave

@@ -8,6 +8,7 @@ pub mod colors;
 pub mod echo;
 pub mod hud;
 pub mod keys;
+pub mod picture;
 pub mod play;
 pub mod settings;
 pub mod soundtrack;

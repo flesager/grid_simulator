@@ -41,9 +41,11 @@ mod enemies;
 mod flow;
 mod medium;
 mod projectiles;
+mod strikes;
 
 pub use bomb::{Bolt, Bomb};
 pub use projectiles::Projectile;
+pub use strikes::Strike;
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
 use crate::{Burst, MIN_PERIOD, SPEED, WaveField};
@@ -156,6 +158,11 @@ impl Cannon {
         tick >= self.ready_at
     }
 
+    /// The tick it fired last at, if it did.
+    pub(crate) fn fired_at(&self) -> Option<u64> {
+        (self.reload > 0).then(|| self.ready_at - self.reload)
+    }
+
     /// Reload left at `tick`, from 1 (just fired) to 0 (ready).
     pub fn reload_left(&self, tick: u64) -> f32 {
         if self.ready(tick) { 0.0 } else { (self.ready_at - tick) as f32 / self.reload as f32 }
@@ -253,6 +260,8 @@ pub struct Arena {
     lair: Option<bosses::Lair>,
     /// What the boss fired, in flight.
     projectiles: Vec<Projectile>,
+    /// The places it strikes.
+    strikes: Vec<Strike>,
     /// The tick until which the player takes no other hit from a boss.
     safe_until: u64,
     /// The bombs left, and the one under way.
@@ -300,6 +309,7 @@ impl Arena {
             boss: None,
             lair: None,
             projectiles: Vec::new(),
+            strikes: Vec::new(),
             safe_until: 0,
             bombs: BOMBS_AT_START,
             bomb: None,
@@ -454,6 +464,7 @@ impl Arena {
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
         self.restore_boss();
         self.projectiles.clear();
+        self.strikes.clear();
         self.bomb = None;
         self.safe_until = 0;
         self.medium = Medium::new((self.width, self.height), at);
@@ -528,6 +539,9 @@ impl Arena {
             }
             if !self.is_over() {
                 self.run_projectiles(&mut events);
+            }
+            if !self.is_over() {
+                self.run_strikes(&mut events);
             }
             // Rammed to the end just now: no more ships nor waves.
             if !self.is_over() {

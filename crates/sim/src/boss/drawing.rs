@@ -188,6 +188,7 @@ impl BossKind {
             };
             let structure = match piece.role {
                 Role::Limb | Role::Core => breakable(corner, shape, letter(), (blueprint.strength)(letter())),
+                Role::Armor | Role::Plate if piece.letter == MIRROR => Structure::mirror_shaped(corner, shape),
                 Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
             };
             let Piece { role, name, hangs_on, .. } = *piece;
@@ -248,6 +249,9 @@ fn breakable(at: (usize, usize), shape: Footprint, letter: char, strength: f32) 
     let strength = part.strength().expect("it is breakable") * strength;
     part.with_strength(strength)
 }
+
+/// A cell of a mirror: armor that shows it reflects.
+const MIRROR: char = 'm';
 
 /// A cell of a plate that is not drawn.
 const PLATE: char = '=';

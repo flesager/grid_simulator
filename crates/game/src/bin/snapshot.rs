@@ -251,7 +251,7 @@ fn fill_disc(canvas: &mut Canvas, (cx, cy): (f32, f32), radius: f32, color: [u8;
     for y in (cy - radius).floor() as i64..=(cy + radius).ceil() as i64 {
         for x in (cx - radius).floor() as i64..=(cx + radius).ceil() as i64 {
             if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= radius {
-                canvas.put(x, y, color);
+                canvas.blend(x, y, color, color[3] as f32 / 255.0);
             }
         }
     }

@@ -16,6 +16,7 @@ pub mod carcinos;
 mod drawing;
 pub mod eagle;
 pub mod ghost_net;
+pub mod great_ear;
 pub mod sampo;
 
 use drawing::Blueprint;
@@ -42,9 +43,23 @@ pub enum BossKind {
     /// The mill of the Kalevala, planted in its room: three millstones, blue,
     /// green and red, each to be broken while it grinds.
     Sampo,
+    /// The listening station: it answers where it hears. A sensor for each color
+    /// of the cannons, then its heart, violet: only an exchanger can reach it.
+    GreatEar,
 }
 
 impl BossKind {
+    /// All of them, in the order they are met.
+    pub const ALL: [BossKind; 7] = [
+        BossKind::Carcinos,
+        BossKind::Bonnacon,
+        BossKind::Ammout,
+        BossKind::GhostNet,
+        BossKind::Eagle,
+        BossKind::Sampo,
+        BossKind::GreatEar,
+    ];
+
     /// Its drawing, and what its cells are for.
     fn blueprint(self) -> Blueprint {
         match self {
@@ -54,6 +69,7 @@ impl BossKind {
             BossKind::GhostNet => ghost_net::blueprint(),
             BossKind::Eagle => eagle::blueprint(),
             BossKind::Sampo => sampo::blueprint(),
+            BossKind::GreatEar => great_ear::blueprint(),
         }
     }
 
@@ -66,12 +82,13 @@ impl BossKind {
             BossKind::GhostNet => "THE GHOST NET",
             BossKind::Eagle => "THE EAGLE",
             BossKind::Sampo => "THE SAMPO",
+            BossKind::GreatEar => "THE GREAT EAR",
         }
     }
 
     /// Whether it stands in the middle of its room and never leaves it.
     pub(crate) fn is_planted(self) -> bool {
-        matches!(self, BossKind::Sampo)
+        matches!(self, BossKind::Sampo | BossKind::GreatEar)
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -85,13 +102,22 @@ impl BossKind {
             // First it shows its back.
             BossKind::Eagle => Act::Eagle(eagle::Act::Gliding { legs: 2, until: tick + EAGLE_GLIDES }),
             BossKind::Sampo => Act::Sampo(sampo::Act::Changing { stone: 0, at: tick + BOSS_REST / 2 }),
+            BossKind::GreatEar => Act::GreatEar(great_ear::Act::Listening {
+                side: None,
+                turns: tick,
+                answers: tick,
+                quiet: tick,
+                answered: 0,
+            }),
         }
     }
 
     /// What it has in mind as the fight begins.
     pub(crate) fn first_memory(self) -> Memory {
         match self {
-            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle | BossKind::Sampo => Memory::Nothing,
+            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle | BossKind::Sampo | BossKind::GreatEar => {
+                Memory::Nothing
+            }
             BossKind::Ammout => Memory::AloneSince(None),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
@@ -161,6 +187,7 @@ pub enum Act {
     GhostNet(ghost_net::Act),
     Eagle(eagle::Act),
     Sampo(sampo::Act),
+    GreatEar(great_ear::Act),
 }
 
 /// What of a boss shows that it is about to act.
@@ -321,15 +348,19 @@ mod tests {
     }
 
     #[test]
+    fn all_of_the_station_but_its_heart_falls_with_its_sensors() {
+        let parts = BossKind::GreatEar.parts((0, 0), Side::Bottom);
+        let colors = great_ear::SENSORS.map(|s| parts.iter().find(|p| p.name == s).and_then(|p| p.structure.color()));
+        assert_eq!(colors, crate::tuning::SHOT_LEVELS.map(Some));
+        for p in parts.iter().filter(|p| p.role == Role::Armor) {
+            assert!(p.hangs_on.is_some(), "{} stays in the air", p.name);
+        }
+        assert_eq!(parts.iter().filter(|p| p.role == Role::Core).count(), 1);
+    }
+
+    #[test]
     fn what_hangs_on_a_limb_hangs_on_one_that_exists() {
-        for kind in [
-            BossKind::Carcinos,
-            BossKind::Bonnacon,
-            BossKind::Ammout,
-            BossKind::GhostNet,
-            BossKind::Eagle,
-            BossKind::Sampo,
-        ] {
+        for kind in BossKind::ALL {
             let parts = kind.parts((0, 0), Side::Bottom);
             for limb in parts.iter().filter_map(|p| p.hangs_on) {
                 assert!(parts.iter().any(|p| p.role == Role::Limb && p.name == limb), "{kind:?}: no {limb}");

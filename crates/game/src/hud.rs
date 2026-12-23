@@ -4,11 +4,11 @@
 //! `snapshot` tool.
 
 use crate::echo::{Part, Shape};
-use sim::arena::{Arena, Cannon, Projectile, UNIT_RADIUS};
+use sim::arena::{Arena, Cannon, Projectile, Strike, UNIT_RADIUS};
 use sim::boss::{Boss, Role, Warning};
 use sim::footprint::{Footprint, Side};
 use sim::structure::{Exchanger, Structure, outward};
-use sim::tuning::SHOT_LEVELS;
+use sim::tuning::{SHOT_LEVELS, STRIKE_RADIUS};
 
 /// The aim trace: a light dashed line from the ship's nose along its aim,
 /// fading out. Its length, dashes and gaps in cells, and its opacity at
@@ -281,6 +281,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
         }
     }
     signs.extend(wind_streaks(arena));
+    signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
         let pivot =
@@ -336,6 +337,35 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
         Part { shape: Shape::Fan(corners.map(|(a, b)| place(a, b)).into()), color: STREAK_COLOR }
     };
     (0..STREAKS).map(streak).collect()
+}
+
+/// How thick the edge of a place about to be struck is, in cells, and of how
+/// many pieces it is drawn.
+const STRIKE_EDGE: f32 = 1.4;
+const STRIKE_PIECES: usize = 32;
+
+/// A place struck: its edge, and a disc that fills it as it is about to; then a
+/// flash that fades.
+fn strike_look(strike: &Strike, tick: u64) -> Vec<Part> {
+    let [r, g, b, _] = WARNING;
+    let progress = strike.progress(tick);
+    if progress >= 1.0 {
+        let left = (2.0 - progress).clamp(0.0, 1.0);
+        let light = [255, 255, 255, (230.0 * left) as u8];
+        return vec![Part { shape: Shape::Disc(strike.at, STRIKE_RADIUS), color: light }];
+    }
+    let filled = [r, g, b, (30.0 + 70.0 * progress) as u8];
+    let mut parts = vec![Part { shape: Shape::Disc(strike.at, STRIKE_RADIUS * progress), color: filled }];
+    let place = |k: usize, radius: f32| {
+        let angle = k as f32 * std::f32::consts::TAU / STRIKE_PIECES as f32;
+        (strike.at.0 + radius * angle.cos(), strike.at.1 + radius * angle.sin())
+    };
+    let inner = STRIKE_RADIUS - STRIKE_EDGE;
+    parts.extend((0..STRIKE_PIECES).map(|k| {
+        let corners = vec![place(k, inner), place(k, STRIKE_RADIUS), place(k + 1, STRIKE_RADIUS), place(k + 1, inner)];
+        Part { shape: Shape::Fan(corners), color: WARNING }
+    }));
+    parts
 }
 
 /// How a projectile looks: discs, first one first (radius in cells, color).
