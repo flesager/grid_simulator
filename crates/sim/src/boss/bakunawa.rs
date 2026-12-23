@@ -3,7 +3,7 @@
 //! how it turns round the last moon, and what it does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Cut, Piece, cut_from_cells};
+use super::drawing::{ALL, Blueprint, Cut, Piece, coming_later, cut_from_cells, faced};
 use crate::footprint::{Footprint, Side};
 use crate::structure::{Rect, Structure};
 use crate::tuning::{BAKUNAWA_BLUE, BAKUNAWA_GREEN, BAKUNAWA_RED, BAKUNAWA_THROAT, SHOT_LEVELS, VIOLET};
@@ -99,35 +99,20 @@ fn with_moons_that_show(drawn: &[&str]) -> Vec<String> {
 }
 
 /// The full moon round this point, its face that way.
-fn full_moon((cx, cy): (usize, usize), face: Side) -> Vec<Cut> {
-    // Drawn face down, then turned.
-    let turned = |(x, y): (i64, i64)| match face {
-        Side::Bottom => (x, y),
-        Side::Top => (-x - 1, -y - 1),
-        Side::Right => (y, -x - 1),
-        Side::Left => (-y - 1, x),
-    };
-    let place = |cell: (i64, i64)| {
-        let (x, y) = turned(cell);
-        ((cx as i64 + x).max(0) as usize, (cy as i64 + y).max(0) as usize)
-    };
+fn full_moon(at: (usize, usize), face: Side) -> Vec<Cut> {
     let half = HALF as i64;
     // Its middle on the point: as much above as below.
     let flat = (half + FACE as i64) / 2 - FACE as i64;
+    let cell = |(x, y): (i64, i64)| {
+        let (x, y, ..) = faced((x, y, x + 1, y + 1), at, face);
+        (x, y)
+    };
     let round = (-half..half).flat_map(|x| (0..half).map(move |y| (x, y)));
     let round = round.filter(|&(x, y)| (x as f32 + 0.5).hypot(y as f32 + 0.5) < half as f32);
-    let (shape, at) = Footprint::from_cells(round.map(|(x, y)| place((x, flat - 1 - y)))).expect("half a moon");
-    let slab = (-half..half).flat_map(|x| (0..FACE as i64).map(move |y| place((x, flat + y))));
-    let (slab, corner) = Footprint::from_cells(slab).expect("its face");
-    let (w, h) = slab.size();
-    let rect = (corner.0, corner.1, corner.0 + w, corner.1 + h);
-    let exchanger = Structure::exchanger(rect, SHOT_LEVELS[2], VIOLET, face);
-    let hidden = |name, structure: Structure| {
-        let mut structure = structure.of_a_boss(None);
-        structure.fall();
-        Cut { role: Role::Armor, name, hangs_on: None, structure }
-    };
-    vec![hidden(FULL_MOON[0], Structure::mirror_shaped(at, shape)), hidden(FULL_MOON[1], exchanger)]
+    let (shape, corner) = Footprint::from_cells(round.map(|(x, y)| cell((x, flat - 1 - y)))).expect("half a moon");
+    let slab = faced((-half, flat, half, flat + FACE as i64), at, face);
+    let exchanger = Structure::exchanger(slab, SHOT_LEVELS[2], VIOLET, face);
+    vec![coming_later(FULL_MOON[0], Structure::mirror_shaped(corner, shape)), coming_later(FULL_MOON[1], exchanger)]
 }
 
 /// These parts of the serpent once it has turned by so many steps from how they

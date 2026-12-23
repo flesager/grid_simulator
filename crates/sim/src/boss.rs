@@ -18,6 +18,7 @@ mod drawing;
 pub mod eagle;
 pub mod ghost_net;
 pub mod great_ear;
+pub mod humbaba;
 pub mod sampo;
 
 use drawing::Blueprint;
@@ -50,11 +51,14 @@ pub enum BossKind {
     /// The serpent coiled round the last moon, the six others in its belly;
     /// then its throat, violet, which only that moon can light.
     Bakunawa,
+    /// Seven radiances that light up a pair at a time, the last one violet, then
+    /// his mouth, open while he roars.
+    Humbaba,
 }
 
 impl BossKind {
     /// All of them, in the order they are met.
-    pub const ALL: [BossKind; 8] = [
+    pub const ALL: [BossKind; 9] = [
         BossKind::Carcinos,
         BossKind::Bonnacon,
         BossKind::Ammout,
@@ -63,6 +67,7 @@ impl BossKind {
         BossKind::Sampo,
         BossKind::GreatEar,
         BossKind::Bakunawa,
+        BossKind::Humbaba,
     ];
 
     /// Its drawing, and what its cells are for.
@@ -76,6 +81,7 @@ impl BossKind {
             BossKind::Sampo => sampo::blueprint(),
             BossKind::GreatEar => great_ear::blueprint(),
             BossKind::Bakunawa => bakunawa::blueprint(),
+            BossKind::Humbaba => humbaba::blueprint(),
         }
     }
 
@@ -90,12 +96,24 @@ impl BossKind {
             BossKind::Sampo => "THE SAMPO",
             BossKind::GreatEar => "THE GREAT EAR",
             BossKind::Bakunawa => "BAKUNAWA",
+            BossKind::Humbaba => "HUMBABA",
         }
     }
 
     /// Whether it stands in the middle of its room and never leaves it.
     pub(crate) fn is_planted(self) -> bool {
-        matches!(self, BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa)
+        matches!(self, BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba)
+    }
+
+    /// How far behind the middle of its room one that never leaves it stands, in
+    /// cells: what it needs before it.
+    pub(crate) fn stands_back(self) -> f32 {
+        if self == BossKind::Humbaba { 22.0 } else { 0.0 }
+    }
+
+    /// Whether it turns to face another way.
+    pub(crate) fn turns(self) -> bool {
+        !matches!(self, BossKind::Sampo | BossKind::Bakunawa | BossKind::Humbaba)
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -110,6 +128,7 @@ impl BossKind {
             BossKind::Eagle => Act::Eagle(eagle::Act::Gliding { legs: 2, until: tick + EAGLE_GLIDES }),
             BossKind::Sampo => Act::Sampo(sampo::Act::Changing { stone: 0, at: tick + BOSS_REST / 2 }),
             BossKind::Bakunawa => Act::Bakunawa(bakunawa::Act::Circling { spits: next }),
+            BossKind::Humbaba => Act::Humbaba(humbaba::Act::Watching { roars: next, claws: None }),
             BossKind::GreatEar => Act::GreatEar(great_ear::Act::Listening {
                 side: None,
                 turns: tick,
@@ -128,6 +147,7 @@ impl BossKind {
             }
             BossKind::Ammout => Memory::AloneSince(None),
             BossKind::Bakunawa => Memory::Turned(0),
+            BossKind::Humbaba => Memory::Trunks([None; 3]),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
     }
@@ -153,6 +173,8 @@ pub(crate) struct Part {
     pub(crate) name: &'static str,
     /// The limb it falls with, by name.
     pub(crate) hangs_on: Option<&'static str>,
+    /// Whether it stands apart from it: what fell or grew beside a boss.
+    pub(crate) beside: bool,
     /// Its number among the structures.
     pub(crate) number: usize,
 }
@@ -168,6 +190,8 @@ pub(crate) enum Memory {
     Shut([u32; 2]),
     /// How far Bakunawa has turned, in steps (see `bakunawa::POSES`).
     Turned(u32),
+    /// The ticks the trunks of Humbaba land at, once called.
+    Trunks([Option<u64>; 3]),
 }
 
 impl Memory {
@@ -200,6 +224,7 @@ pub enum Act {
     Sampo(sampo::Act),
     GreatEar(great_ear::Act),
     Bakunawa(bakunawa::Act),
+    Humbaba(humbaba::Act),
 }
 
 /// What of a boss shows that it is about to act.
@@ -260,6 +285,9 @@ impl Boss {
             },
             Mood::Fighting(Act::Eagle(eagle::Act::Warning { .. } | eagle::Act::Aiming { .. })) => {
                 self.named(eagle::BONE).next().map(Warning::Part)
+            }
+            Mood::Fighting(Act::Humbaba(humbaba::Act::Warning { .. })) => {
+                self.named(humbaba::MOUTH).next().map(Warning::Part)
             }
             Mood::Fighting(Act::Bakunawa(bakunawa::Act::Warning { .. })) => {
                 self.named(bakunawa::THROAT).next().map(Warning::Part)
@@ -376,7 +404,7 @@ mod tests {
     #[test]
     fn what_hangs_on_a_limb_hangs_on_one_that_exists() {
         for kind in BossKind::ALL {
-            let parts = kind.parts((0, 0), Side::Bottom);
+            let parts = kind.parts((100, 100), Side::Bottom);
             for limb in parts.iter().filter_map(|p| p.hangs_on) {
                 assert!(parts.iter().any(|p| p.role == Role::Limb && p.name == limb), "{kind:?}: no {limb}");
             }

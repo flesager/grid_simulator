@@ -78,7 +78,16 @@ pub(crate) struct Cut {
     pub(crate) role: Role,
     pub(crate) name: &'static str,
     pub(crate) hangs_on: Option<&'static str>,
+    /// Whether it stands apart from the boss.
+    pub(crate) beside: bool,
     pub(crate) structure: Structure,
+}
+
+impl Cut {
+    /// The same, standing apart from the boss: not in its box.
+    pub(super) fn beside(self) -> Self {
+        Self { beside: true, ..self }
+    }
 }
 
 /// All of a drawing.
@@ -206,7 +215,7 @@ impl BossKind {
                 Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
             };
             let Piece { role, name, hangs_on, .. } = *piece;
-            parts.push(Cut { role, name, hangs_on, structure: structure.of_a_boss(marks) });
+            parts.push(Cut { role, name, hangs_on, beside: false, structure: structure.of_a_boss(marks) });
         }
         parts
     }
@@ -217,6 +226,27 @@ impl BossKind {
 pub(super) fn cut_from_cells(part: &Structure, cells: Vec<(usize, usize)>, dark: Vec<(usize, usize)>) -> Structure {
     let (shape, at) = Footprint::from_cells(cells).expect("a part has cells");
     part.with_shape(at, shape).of_a_boss(Footprint::from_cells(dark))
+}
+
+/// This box of a drawing whose front is downward, from a point of it, once the
+/// boss faces that way and that point is there.
+pub(super) fn faced((left, top, right, bottom): (i64, i64, i64, i64), at: (usize, usize), facing: Side) -> Rect {
+    let turned = |(x, y): (i64, i64)| match facing {
+        Side::Bottom => (x, y),
+        Side::Top => (-x, -y),
+        Side::Right => (y, -x),
+        Side::Left => (-y, x),
+    };
+    let ((ax, ay), (bx, by)) = (turned((left, top)), turned((right, bottom)));
+    let on_map = |v: i64, from: usize| (from as i64 + v).max(0) as usize;
+    (on_map(ax.min(bx), at.0), on_map(ay.min(by), at.1), on_map(ax.max(bx), at.0), on_map(ay.max(by), at.1))
+}
+
+/// Armor of a boss that only comes later in the fight: broken until then.
+pub(super) fn coming_later(name: &'static str, structure: Structure) -> Cut {
+    let mut structure = structure.of_a_boss(None);
+    structure.fall();
+    Cut { role: Role::Armor, name, hangs_on: None, beside: false, structure }
 }
 
 /// Where a cell of a drawing of this size (width, height) goes once the boss

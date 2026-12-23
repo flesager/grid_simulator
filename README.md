@@ -149,6 +149,14 @@ breaking to its color; the white ones are armor, and reflect. For now:
   its flat face turns red into violet. Fire red at it when the violet throat goes
   by; the moon is a mirror, stand on one side when the head is on the other.
 
+- **Humbaba** (level 18), the guardian of the cedar forest, and his seven
+  radiances. They light up a pair at a time, blue, green, then red; those that
+  are dark reflect. He roars rings of bodies of the color that is lit, and claws
+  the ground where you are. A red radiance falls beside him as a trunk that turns
+  red into violet: that is what the last radiance, over his head, takes. It falls
+  before him in turn, for his mouth, which only opens while he roars: do not be
+  in it when it shuts.
+
 No other enemies on the way yet.
 
 ### Survival: waves of enemies

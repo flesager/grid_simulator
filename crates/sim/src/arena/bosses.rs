@@ -20,6 +20,7 @@ mod carcinos;
 mod eagle;
 mod ghost_net;
 mod great_ear;
+mod humbaba;
 mod sampo;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
@@ -42,7 +43,8 @@ pub(super) struct Lair {
     /// The room it keeps to, and fights in.
     room: Rect,
     /// The boss facing each way, its box starting at (0, 0), and the size of
-    /// that box: worked out once, cutting the drawing takes several ticks.
+    /// that box: worked out once, cutting the drawing takes several ticks. None
+    /// for one that never turns.
     ways: Vec<(Side, (usize, usize), Vec<Structure>)>,
 }
 
@@ -58,18 +60,43 @@ impl Arena {
         self.boss.as_ref()
     }
 
-    /// Puts a boss on the map, asleep, its box starting at `at` in `room`:
-    /// false, and nothing done, if there is no space for it.
-    pub(crate) fn add_boss(&mut self, kind: BossKind, at: (usize, usize), facing: Side, room: Rect) -> bool {
-        let cuts = kind.parts(at, facing);
+    /// Puts a boss on the map, asleep, its box starting at the first of these
+    /// places in `room` with room for it: false, and nothing done, if there is
+    /// none.
+    pub(crate) fn add_boss(
+        &mut self,
+        kind: BossKind,
+        places: impl IntoIterator<Item = (usize, usize)>,
+        facing: Side,
+        room: Rect,
+    ) -> bool {
+        // Cut once, away from the edges: some parts are out of its box.
+        const FROM: usize = 256;
+        let cuts = kind.parts((FROM, FROM), facing);
         let (w, h) = kind.size(facing);
-        let on_map = at.0 + w <= self.width && at.1 + h <= self.height;
-        if !on_map || !cuts.iter().all(|p| p.structure.is_broken() || self.has_room(&p.structure)) {
-            return false;
-        }
+        let moved = |at: (usize, usize)| -> Option<Vec<Structure>> {
+            let shifted = |s: &Structure| {
+                let (x, y) = s.position();
+                let mut s = s.clone();
+                s.move_to(((x + at.0).checked_sub(FROM)?, (y + at.1).checked_sub(FROM)?));
+                // One can fly behind what comes later and serves the player: it
+                // may fall before the door.
+                let way =
+                    s.exchange().is_none() || self.has_room(&Structure::scenery(with_room_behind(&s, WAY_BEHIND)));
+                (way && self.has_room(&s)).then_some(s)
+            };
+            let on_map = at.0 + w <= self.width && at.1 + h <= self.height;
+            if on_map { cuts.iter().map(|p| shifted(&p.structure)).collect() } else { None }
+        };
+        let Some((at, structures)) = places.into_iter().find_map(|at| Some((at, moved(at)?))) else { return false };
         let first = self.structures.len();
-        let part = |(k, p): (usize, &Cut)| Part { role: p.role, name: p.name, hangs_on: p.hangs_on, number: first + k };
-        let structures: Vec<Structure> = cuts.iter().map(|p| p.structure.clone()).collect();
+        let part = |(k, p): (usize, &Cut)| Part {
+            role: p.role,
+            name: p.name,
+            hangs_on: p.hangs_on,
+            beside: p.beside,
+            number: first + k,
+        };
         let parts = cuts.iter().enumerate().map(part).collect();
         let boss = Boss {
             kind,
@@ -83,11 +110,12 @@ impl Arena {
             memory: kind.first_memory(),
         };
         structures.iter().for_each(|s| self.add_structure(s.clone()));
-        let ways = [Side::Top, Side::Bottom, Side::Left, Side::Right].map(|side| {
+        let sides = [Side::Top, Side::Bottom, Side::Left, Side::Right].into_iter().filter(|_| kind.turns());
+        let ways = sides.map(|side| {
             let parts = kind.parts((0, 0), side).into_iter().map(|p| p.structure).collect();
             (side, kind.size(side), parts)
         });
-        self.lair = Some(Lair { boss: boss.clone(), structures, room, ways: ways.into() });
+        self.lair = Some(Lair { boss: boss.clone(), structures, room, ways: ways.collect() });
         self.boss = Some(boss);
         true
     }
@@ -197,6 +225,7 @@ impl Arena {
             Act::Sampo(act) => Act::Sampo(self.run_sampo(act, tick)),
             Act::GreatEar(act) => Act::GreatEar(self.run_great_ear(act, tick, events)),
             Act::Bakunawa(act) => Act::Bakunawa(self.run_bakunawa(act, tick, events)),
+            Act::Humbaba(act) => Act::Humbaba(self.run_humbaba(act, tick, events)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -215,10 +244,21 @@ impl Arena {
                 self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i)
             }
             BossKind::Ammout => self.too_hurt() == Some(i),
+            // All that is not lit; not his trunks, which are the player's.
+            BossKind::Humbaba => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_lit(i),
             // Its stones at rest.
             BossKind::Sampo => {
                 b.parts(Role::Core).any(|c| c == i) && !self.grinding().is_some_and(|s| b.named(s).any(|n| n == i))
             }
+        })
+    }
+
+    /// Whether this structure is a part of a boss that is dark for now: to hurt
+    /// later, a core out of reach or a radiance that is not lit.
+    pub fn is_dark(&self, i: usize) -> bool {
+        self.boss.as_ref().filter(|b| b.is_awake()).is_some_and(|b| {
+            let lights_up = b.kind == BossKind::Humbaba && b.parts(Role::Limb).any(|l| l == i);
+            (lights_up || b.parts(Role::Core).any(|c| c == i)) && self.is_sheltered(i)
         })
     }
 
@@ -234,7 +274,8 @@ impl Arena {
                 | BossKind::Ammout
                 | BossKind::Sampo
                 | BossKind::GreatEar
-                | BossKind::Bakunawa,
+                | BossKind::Bakunawa
+                | BossKind::Humbaba,
             )
             | None => (1.0, (0.0, 0.0)),
         }
@@ -257,10 +298,15 @@ impl Arena {
         boss.parts(Role::Limb).filter(|&i| !self.structures[i].is_broken()).count()
     }
 
+    /// What stands of the boss itself: not what fell beside it.
+    fn standing_parts(&self) -> impl Iterator<Item = &Structure> + '_ {
+        let boss = self.boss.as_ref().expect("a boss");
+        boss.parts.iter().filter(|p| !p.beside).map(|p| &self.structures[p.number]).filter(|s| !s.is_broken())
+    }
+
     /// The box around the boss's standing parts.
     fn boss_box(&self) -> Rect {
-        let boss = self.boss.as_ref().expect("a boss");
-        let standing = boss.every_part().map(|i| &self.structures[i]).filter(|s| !s.is_broken());
+        let standing = self.standing_parts();
         let all =
             standing.map(Structure::bounds).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
         all.expect("a boss that fights has parts")
@@ -358,8 +404,7 @@ impl Arena {
     /// Whether the player is this near to one of its parts, in cells.
     fn is_by_its_parts(&self, near: f32) -> bool {
         let around = self.box_around_player(near);
-        let boss = self.boss.as_ref().expect("a boss");
-        boss.every_part().any(|i| !self.structures[i].is_broken() && self.structures[i].covers_any(around))
+        self.standing_parts().any(|s| s.covers_any(around))
     }
 
     /// For one that never moves, nor makes room: someone who stays `near` it is
@@ -548,8 +593,7 @@ impl Arena {
             return false;
         }
         let (x, y) = (x as usize, y as usize);
-        let mut parts = self.boss.as_ref().expect("a boss").every_part().map(|i| &self.structures[i]);
-        parts.any(|s| !s.is_broken() && s.covers_any((x, y, x + 1, y + 1)))
+        self.standing_parts().any(|s| s.covers_any((x, y, x + 1, y + 1)))
     }
 
     /// Where a projectile of this radius, going that way from a point of the
@@ -675,6 +719,20 @@ impl Arena {
         self.player.hull = self.player.hull.saturating_sub(1);
         events.hit = true;
         events.game_over = self.player.hull == 0;
+    }
+}
+
+/// The way left behind an exchanger of a boss, in cells: the ship is 8 wide.
+const WAY_BEHIND: usize = 12;
+
+/// The box of an exchanger and this many cells behind it, away from its face.
+fn with_room_behind(exchanger: &Structure, cells: usize) -> Rect {
+    let (x0, y0, x1, y1) = exchanger.bounds();
+    match exchanger.exchange().expect("an exchanger").face {
+        Side::Top => (x0, y0, x1, y1 + cells),
+        Side::Bottom => (x0, y0.saturating_sub(cells), x1, y1),
+        Side::Left => (x0, y0, x1 + cells, y1),
+        Side::Right => (x0.saturating_sub(cells), y0, x1, y1),
     }
 }
 

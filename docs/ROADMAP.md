@@ -542,7 +542,16 @@ The steps:
      by luck: in 4 seconds or in more than a minute. Not done from its card: the tide, the moons
      that join the last one, the head that changes direction. Values:
      `BAKUNAWA_*`, `CRESCENT_*`.
-   - Next: Humbaba (level 18), then Ullikummi (level 20).
+   - **Humbaba: done** (level 18). Each of his last radiances is the tool of what
+     comes next: the red ones fall beside him, for the violet one; that one falls
+     before him, for his mouth (not on his card: from the sides, violet did not
+     reach it). His jaw is a part that breaks while he roars, else his mouth is
+     shut in. Simulated players win in 46 to 59 seconds, 0 to 4 hits taken; slow ones
+     (0.6 s to react) often lose. To mend: firing red straight at the violet targets
+     wins too, on what the trunks send back. Not
+     done from his card: the blue and green trunks as covers, his steps forward,
+     his flight at level 9. Values: `HUMBABA_*`, `ROAR_*`.
+   - Next: Ullikummi (level 20).
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and

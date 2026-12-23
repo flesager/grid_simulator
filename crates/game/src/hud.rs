@@ -380,12 +380,13 @@ pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     [(r + 1.2, OUTLINE), (r, color), (0.5 * r + throb, PLAYER)]
 }
 
-/// Whether this structure is the core of a boss, out of reach for now.
+/// Whether this structure is a part of a boss drawn dark: its core out of reach,
+/// or what is not lit.
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
-    let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
-    arena.boss().is_some_and(|b| {
-        b.parts(Role::Core).any(|i| is(i) && (is_plate_up(arena, b) || (b.is_awake() && arena.is_sheltered(i))))
-    })
+    let Some(i) = arena.structures().iter().position(|o| std::ptr::eq(o, s)) else {
+        return false;
+    };
+    arena.is_dark(i) || arena.boss().is_some_and(|b| b.parts(Role::Core).any(|c| c == i) && is_plate_up(arena, b))
 }
 
 fn warning_shake(tick: u64) -> (f32, f32) {

@@ -413,6 +413,28 @@ pub const BAKUNAWA_BITES: f32 = 2.0;
 /// Its crescents: how fast, in cells per tick, and how large, in cells.
 pub const CRESCENT_SPEED: f32 = 0.75;
 pub const CRESCENT_RADIUS: f32 = 4.0;
+/// How much stronger the radiances of Humbaba are than breakable blocks of their
+/// size, his mouth too.
+pub const HUMBABA_BLUE: f32 = 28.0;
+pub const HUMBABA_GREEN: f32 = 26.0;
+pub const HUMBABA_RED: f32 = 28.0;
+pub const HUMBABA_VIOLET: f32 = 7.0;
+/// Humbaba: the ticks between his mouth shut and the next warning (1.7 s), the
+/// warning (0.8 s), how long his
+/// mouth stays open (1.8 s), how long what he roars hangs before it goes
+/// (0.45 s), and how many bodies a roar has.
+pub const HUMBABA_RESTS: u64 = 300;
+pub const HUMBABA_WARNING: u64 = 144;
+pub const HUMBABA_OPENS: u64 = 324;
+pub const HUMBABA_WAITS: u32 = 80;
+pub const HUMBABA_RING: usize = 20;
+/// The ticks between his claw shown on the ground and its blow (1 s), and
+/// between a trunk shown and its fall (1.2 s).
+pub const HUMBABA_CLAWS: u64 = 180;
+pub const HUMBABA_FALLS: u64 = 216;
+/// What he roars: how fast, in cells per tick, and how large, in cells.
+pub const ROAR_SPEED: f32 = 0.55;
+pub const ROAR_RADIUS: f32 = 4.0;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;
