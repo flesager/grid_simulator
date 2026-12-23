@@ -42,7 +42,8 @@ impl Blueprint {
 
 /// Some of the cells of a drawing.
 pub(super) struct Piece {
-    /// What it is of the boss: pieces of one name and one role make one part.
+    /// What it is of the boss: pieces of one name and one role, that hang on the
+    /// same limb, make one part.
     name: &'static str,
     /// Those with this letter...
     letter: char,
@@ -185,7 +186,7 @@ impl BossKind {
         let mut parts = Vec::new();
         while let Some((&first, &piece)) = pieces.iter().next() {
             let mut cells = Vec::new();
-            let same = |p: &&Piece| (p.role, p.name) == (piece.role, piece.name);
+            let same = |p: &&Piece| (p.role, p.name, p.hangs_on) == (piece.role, piece.name, piece.hangs_on);
             let mut todo = if piece.apart {
                 vec![first]
             } else {
@@ -240,6 +241,16 @@ pub(super) fn faced((left, top, right, bottom): (i64, i64, i64, i64), at: (usize
     let ((ax, ay), (bx, by)) = (turned((left, top)), turned((right, bottom)));
     let on_map = |v: i64, from: usize| (from as i64 + v).max(0) as usize;
     (on_map(ax.min(bx), at.0), on_map(ay.min(by), at.1), on_map(ax.max(bx), at.0), on_map(ay.max(by), at.1))
+}
+
+/// Where a side of the drawing is once the boss faces that way.
+pub(super) fn turned_side(side: Side, facing: Side) -> Side {
+    // As many quarters of a turn as from the front of the drawing to its own.
+    let mut turned = (side, Side::Bottom);
+    while turned.1 != facing {
+        turned = (next(turned.0), next(turned.1));
+    }
+    turned.0
 }
 
 /// Armor of a boss that only comes later in the fight: broken until then.

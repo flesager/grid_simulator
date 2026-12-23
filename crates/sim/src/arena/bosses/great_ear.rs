@@ -59,19 +59,6 @@ impl Arena {
         shot.or(self.bomb.as_ref().filter(|_| events.bomb_dropped).map(|b| b.at()))
     }
 
-    /// Where the player will be in so many ticks if they go on round the boss as
-    /// they do now: as far from it, farther along their circle.
-    fn player_soon(&self, ticks: u64) -> (f32, f32) {
-        let (cx, cy) = super::middle(self.boss_box());
-        let (dx, dy) = (self.player.x - cx, self.player.y - cy);
-        let (vx, vy) = self.player.velocity;
-        let far = dx.hypot(dy).max(1.0);
-        // How fast they go round, in radians per tick.
-        let turn = (dx * vy - dy * vx) / (far * far) * ticks as f32;
-        let (sin, cos) = turn.sin_cos();
-        (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
-    }
-
     /// The side of the boss a point is on.
     fn side_of(&self, (x, y): (f32, f32)) -> Side {
         let (cx, cy) = super::middle(self.boss_box());

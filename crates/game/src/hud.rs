@@ -163,6 +163,8 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         _ if blinks => WARNING,
         // Out of reach behind its armor: dull until it opens.
         [r, g, b, a] if is_shut_in(arena, s) => [r / 5 * 2, g / 5 * 2, b / 5 * 2, a],
+        // About to harden: paler.
+        [r, g, b, a] if is_cooling(arena, s) => [r / 2 + 110, g / 2 + 110, b / 2 + 110, a],
         color => color,
     };
     Some(StructureLook { shape: s.shape(), origin, fill, bar, marks, exchanger, diamond, band, lights, core, ring })
@@ -230,15 +232,15 @@ const WARNING_SHAKE: f32 = 1.5;
 fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
     let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
     let Some(boss) = arena.boss() else { return false };
+    // A dark limb stays dark: it is not what to aim at.
+    let shows = |i: usize| !arena.structures()[i].is_broken() && !arena.is_dark(i);
     match boss.warning_part() {
         None => false,
         Some(Warning::Part(part)) => is(part),
         Some(Warning::Outermost) if is_plate_up(arena, boss) => boss.parts(Role::Plate).any(is),
         Some(Warning::Outermost) => boss.parts(Role::Core).any(is),
-        Some(Warning::Limbs) if boss.parts(Role::Limb).any(|i| !arena.structures()[i].is_broken()) => {
-            boss.parts(Role::Limb).any(is)
-        }
-        Some(Warning::Limbs) => boss.parts(Role::Armor).any(is),
+        Some(Warning::Limbs) if boss.parts(Role::Limb).any(shows) => boss.parts(Role::Limb).any(|i| is(i) && shows(i)),
+        Some(Warning::Limbs) => boss.parts(Role::Armor).any(|i| is(i) && !boss.is_beside(i)),
     }
 }
 
@@ -380,12 +382,15 @@ pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     [(r + 1.2, OUTLINE), (r, color), (0.5 * r + throb, PLAYER)]
 }
 
+/// Whether this structure is about to harden.
+fn is_cooling(arena: &Arena, s: &Structure) -> bool {
+    arena.structures().iter().position(|o| std::ptr::eq(o, s)).is_some_and(|i| arena.is_cooling(i))
+}
+
 /// Whether this structure is a part of a boss drawn dark: its core out of reach,
 /// or what is not lit.
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
-    let Some(i) = arena.structures().iter().position(|o| std::ptr::eq(o, s)) else {
-        return false;
-    };
+    let Some(i) = arena.structures().iter().position(|o| std::ptr::eq(o, s)) else { return false };
     arena.is_dark(i) || arena.boss().is_some_and(|b| b.parts(Role::Core).any(|c| c == i) && is_plate_up(arena, b))
 }
 

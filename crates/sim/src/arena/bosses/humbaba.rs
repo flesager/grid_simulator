@@ -5,15 +5,13 @@
 //! the red ones for the violet one, that one for his mouth, open only while he
 //! roars.
 
-use super::{WAY_BEHIND, with_room_behind};
 use crate::arena::projectiles::Projectile;
 use crate::arena::{Arena, Events};
 use crate::boss::humbaba::{Act, CROWN, HEAD, JAW, PAIRS, TRUNKS};
 use crate::boss::{Memory, Role};
-use crate::structure::rects_overlap;
 use crate::tuning::{
-    HUMBABA_CLAWS, HUMBABA_FALLS, HUMBABA_OPENS, HUMBABA_RESTS, HUMBABA_RING, HUMBABA_WAITS, HUMBABA_WARNING,
-    PLANTED_LEANS, ROAR_RADIUS, ROAR_SPEED, SHOT_LEVELS, STRIKE_RADIUS,
+    HUMBABA_CLAWS, HUMBABA_OPENS, HUMBABA_RESTS, HUMBABA_RING, HUMBABA_WAITS, HUMBABA_WARNING, PLANTED_LEANS,
+    ROAR_RADIUS, ROAR_SPEED, SHOT_LEVELS,
 };
 
 impl Arena {
@@ -105,43 +103,14 @@ impl Arena {
         }
     }
 
-    /// Whether the player is where this trunk falls, or between it and the wall
-    /// behind.
-    fn is_shut_in_by(&self, trunk: usize) -> bool {
-        rects_overlap(with_room_behind(&self.structures[trunk], WAY_BEHIND), self.player_cells())
-    }
-
-    /// The trunk of each of his last radiances falls a moment after it broke, where the
-    /// ground showed it. Someone under it, or just behind, where it would shut
-    /// them in, is hit, and it waits for them to leave.
+    /// The trunk of each of his last radiances falls a moment after it broke.
     fn drop_trunks(&mut self, tick: u64) {
-        for (k, (trunk, radiance)) in TRUNKS.into_iter().enumerate() {
-            let boss = self.boss.as_ref().expect("a boss");
-            let Memory::Trunks(mut falls) = boss.memory else { return };
-            let trunk = boss.named(trunk).next().expect("a trunk");
-            if self.stands(radiance) || !self.structures[trunk].is_broken() {
-                continue;
+        let Memory::Trunks(mut falls) = self.boss.as_ref().expect("a boss").memory else { return };
+        for (falls, (trunk, radiance)) in falls.iter_mut().zip(TRUNKS) {
+            if !self.stands(radiance) {
+                *falls = self.drop_from_above(trunk, *falls, tick);
             }
-            let shown = falls[k].is_some_and(|at| tick < at);
-            if shown {
-                continue;
-            }
-            let taken = self.is_shut_in_by(trunk);
-            if falls[k].is_some() && !taken {
-                self.structures[trunk].grow_back(0.0);
-                self.fill_cells(trunk);
-                continue;
-            }
-            // Where it is about to fall.
-            let (x0, y0, x1, y1) = self.structures[trunk].bounds();
-            let (x, y) = self.structures[trunk].center();
-            let along = ((x1 - x0) as f32 / 2.0 - STRIKE_RADIUS, (y1 - y0) as f32 / 2.0 - STRIKE_RADIUS);
-            let along = (along.0.max(0.0), along.1.max(0.0));
-            for way in [-1.0, 0.0, 1.0] {
-                self.call_strike((x + way * along.0, y + way * along.1), HUMBABA_FALLS);
-            }
-            falls[k] = Some(tick + HUMBABA_FALLS + 1);
-            self.boss.as_mut().expect("a boss").memory = Memory::Trunks(falls);
         }
+        self.boss.as_mut().expect("a boss").memory = Memory::Trunks(falls);
     }
 }

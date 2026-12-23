@@ -551,7 +551,21 @@ The steps:
      wins too, on what the trunks send back. Not
      done from his card: the blue and green trunks as covers, his steps forward,
      his flight at level 9. Values: `HUMBABA_*`, `ROAR_*`.
-   - Next: Ullikummi (level 20).
+   - **Ullikummi: done** (level 20), the last of the ten. His new stones burn
+     for 9 s then harden for 3 s, a third of their strength mended: too slow, and
+     one starts again. Columns rise near the player, up to eight, always with 12
+     free cells all round and never before the blades, so nobody is shut in
+     (tested). They stop his shards, so his fists strike the ground: standing
+     behind one was a perfect shelter; one time in two where the player is going,
+     else going round him was another. A stone or a column turns pale before it
+     hardens. Simulated players win in 58 to 98 seconds, 1 to 4 hits taken; slow
+     ones (0.6 s to react) lose. Not done from his
+     card: the sea that pushes, columns before the blades. Values: `ULLIKUMMI_*`,
+     `SHARD_*`.
+   - **A hundred levels, each with a boss** (user's goal, 2026-12-23, after the
+     first players' feedback): about ninety more, to be built from shared blocks
+     rather than one program each. The proposal, the blocks and the bosses:
+     `docs/HUNDRED_LEVELS.md`.
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and

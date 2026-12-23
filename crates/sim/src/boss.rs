@@ -20,6 +20,7 @@ pub mod ghost_net;
 pub mod great_ear;
 pub mod humbaba;
 pub mod sampo;
+pub mod ullikummi;
 
 use drawing::Blueprint;
 pub(crate) use drawing::{Cut, drawn, next, turned};
@@ -54,11 +55,14 @@ pub enum BossKind {
     /// Seven radiances that light up a pair at a time, the last one violet, then
     /// his mouth, open while he roars.
     Humbaba,
+    /// New stones to break while they burn, columns that fill the room, then the
+    /// violet seam at his feet.
+    Ullikummi,
 }
 
 impl BossKind {
     /// All of them, in the order they are met.
-    pub const ALL: [BossKind; 9] = [
+    pub const ALL: [BossKind; 10] = [
         BossKind::Carcinos,
         BossKind::Bonnacon,
         BossKind::Ammout,
@@ -68,6 +72,7 @@ impl BossKind {
         BossKind::GreatEar,
         BossKind::Bakunawa,
         BossKind::Humbaba,
+        BossKind::Ullikummi,
     ];
 
     /// Its drawing, and what its cells are for.
@@ -82,6 +87,7 @@ impl BossKind {
             BossKind::GreatEar => great_ear::blueprint(),
             BossKind::Bakunawa => bakunawa::blueprint(),
             BossKind::Humbaba => humbaba::blueprint(),
+            BossKind::Ullikummi => ullikummi::blueprint(),
         }
     }
 
@@ -97,12 +103,16 @@ impl BossKind {
             BossKind::GreatEar => "THE GREAT EAR",
             BossKind::Bakunawa => "BAKUNAWA",
             BossKind::Humbaba => "HUMBABA",
+            BossKind::Ullikummi => "ULLIKUMMI",
         }
     }
 
     /// Whether it stands in the middle of its room and never leaves it.
     pub(crate) fn is_planted(self) -> bool {
-        matches!(self, BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba)
+        matches!(
+            self,
+            BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi
+        )
     }
 
     /// How far behind the middle of its room one that never leaves it stands, in
@@ -113,7 +123,7 @@ impl BossKind {
 
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
-        !matches!(self, BossKind::Sampo | BossKind::Bakunawa | BossKind::Humbaba)
+        !matches!(self, BossKind::Sampo | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi)
     }
 
     /// What it does as the fight begins, at `tick`.
@@ -129,6 +139,7 @@ impl BossKind {
             BossKind::Sampo => Act::Sampo(sampo::Act::Changing { stone: 0, at: tick + BOSS_REST / 2 }),
             BossKind::Bakunawa => Act::Bakunawa(bakunawa::Act::Circling { spits: next }),
             BossKind::Humbaba => Act::Humbaba(humbaba::Act::Watching { roars: next, claws: None }),
+            BossKind::Ullikummi => Act::Ullikummi(ullikummi::Act::Standing { strikes: next, ground: false }),
             BossKind::GreatEar => Act::GreatEar(great_ear::Act::Listening {
                 side: None,
                 turns: tick,
@@ -148,6 +159,7 @@ impl BossKind {
             BossKind::Ammout => Memory::AloneSince(None),
             BossKind::Bakunawa => Memory::Turned(0),
             BossKind::Humbaba => Memory::Trunks([None; 3]),
+            BossKind::Ullikummi => Memory::Growth(ullikummi::Growth::first()),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
     }
@@ -192,6 +204,7 @@ pub(crate) enum Memory {
     Turned(u32),
     /// The ticks the trunks of Humbaba land at, once called.
     Trunks([Option<u64>; 3]),
+    Growth(ullikummi::Growth),
 }
 
 impl Memory {
@@ -225,6 +238,7 @@ pub enum Act {
     GreatEar(great_ear::Act),
     Bakunawa(bakunawa::Act),
     Humbaba(humbaba::Act),
+    Ullikummi(ullikummi::Act),
 }
 
 /// What of a boss shows that it is about to act.
@@ -286,6 +300,7 @@ impl Boss {
             Mood::Fighting(Act::Eagle(eagle::Act::Warning { .. } | eagle::Act::Aiming { .. })) => {
                 self.named(eagle::BONE).next().map(Warning::Part)
             }
+            Mood::Fighting(Act::Ullikummi(ullikummi::Act::Warning { .. })) => Some(Warning::Limbs),
             Mood::Fighting(Act::Humbaba(humbaba::Act::Warning { .. })) => {
                 self.named(humbaba::MOUTH).next().map(Warning::Part)
             }
@@ -330,6 +345,11 @@ impl Boss {
     /// All its parts, by number among the structures.
     pub fn every_part(&self) -> impl Iterator<Item = usize> + '_ {
         self.parts.iter().map(|p| p.number)
+    }
+
+    /// Whether this one only stands beside it: what fell or grew there.
+    pub fn is_beside(&self, i: usize) -> bool {
+        self.parts.iter().any(|p| p.number == i && p.beside)
     }
 
     /// Its parts of this role, by number among the structures.

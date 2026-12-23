@@ -4,7 +4,7 @@
 //! does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Cut, Piece, coming_later, faced, next};
+use super::drawing::{ALL, Blueprint, Cut, Piece, coming_later, faced, turned_side};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure};
 use crate::tuning::{HUMBABA_BLUE, HUMBABA_GREEN, HUMBABA_RED, HUMBABA_VIOLET, SHOT_LEVELS, VIOLET};
@@ -74,14 +74,4 @@ fn trunks(crown: (usize, usize), facing: Side) -> Vec<Cut> {
         coming_later(name, Structure::exchanger(place, SHOT_LEVELS[2], VIOLET, turned_side(works, facing))).beside()
     };
     TRUNKS.into_iter().zip(PLACES).map(fallen).collect()
-}
-
-/// Where a side of the drawing is once he faces that way.
-fn turned_side(side: Side, facing: Side) -> Side {
-    // As many quarters of a turn as from the front of the drawing to his.
-    let mut turned = (side, Side::Bottom);
-    while turned.1 != facing {
-        turned = (next(turned.0), next(turned.1));
-    }
-    turned.0
 }

@@ -431,10 +431,39 @@ pub const HUMBABA_RING: usize = 20;
 /// The ticks between his claw shown on the ground and its blow (1 s), and
 /// between a trunk shown and its fall (1.2 s).
 pub const HUMBABA_CLAWS: u64 = 180;
-pub const HUMBABA_FALLS: u64 = 216;
+pub const FALLS_AFTER: u64 = 216;
 /// What he roars: how fast, in cells per tick, and how large, in cells.
 pub const ROAR_SPEED: f32 = 0.55;
 pub const ROAR_RADIUS: f32 = 4.0;
+/// How much stronger the new stones of Ullikummi, the seam at his feet and the
+/// columns round him are than breakable blocks of their size.
+pub const ULLIKUMMI_RED: f32 = 32.0;
+pub const ULLIKUMMI_SEAM: f32 = 10.0;
+pub const ULLIKUMMI_COLUMN: f32 = 4.0;
+/// Ullikummi: the ticks his new stones burn (9 s), then stay hard (3 s), and the
+/// share of their strength mended then.
+pub const ULLIKUMMI_BURNS: u64 = 1620;
+pub const ULLIKUMMI_COOLS: u64 = 540;
+pub const ULLIKUMMI_MENDS: f32 = 0.35;
+/// How long before they harden his stones and his columns show it (1.2 s).
+pub const ULLIKUMMI_COOLING: u64 = 216;
+/// The ticks between two columns (3 s), between a column shown and its rise
+/// (1.2 s), and that it burns before it hardens (5 s).
+pub const ULLIKUMMI_GROWS: u64 = 540;
+pub const ULLIKUMMI_RISES: u64 = 216;
+pub const ULLIKUMMI_COLUMN_BURNS: u64 = 900;
+/// The ticks he rests between two volleys of shards, his fists on the ground
+/// half way (2 s; 2.6 s in all with the warning), the warning (0.6 s), between
+/// the ground shown and struck (1 s), how long his shards hang before they go
+/// (0.45 s), and the angle between two, in degrees.
+pub const ULLIKUMMI_RESTS: u64 = 360;
+pub const ULLIKUMMI_WARNING: u64 = 108;
+pub const ULLIKUMMI_FISTS: u64 = 180;
+pub const ULLIKUMMI_WAITS: u32 = 80;
+pub const ULLIKUMMI_FAN: f32 = 16.0;
+/// His shards: how fast, in cells per tick, and how large, in cells.
+pub const SHARD_SPEED: f32 = 0.85;
+pub const SHARD_RADIUS: f32 = 4.5;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

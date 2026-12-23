@@ -157,6 +157,15 @@ breaking to its color; the white ones are armor, and reflect. For now:
   before him in turn, for his mouth, which only opens while he roars: do not be
   in it when it shuts.
 
+- **Ullikummi** (level 20), the deaf giant of basalt that never stops growing,
+  the last boss. White stone feels nothing: only his new stones do, a pair at a
+  time from his fists up, and only while they burn red; when they harden, part of
+  the harm is mended. Columns rise round you, red for five seconds, then white for
+  good: break them in time, or keep one as a shield from his shards. It does not
+  shelter from his fists, that strike the ground where you are, or
+  where you are going. His arms gone, the
+  blade of the myth falls in two pieces that turn red into violet: cut his feet.
+
 No other enemies on the way yet.
 
 ### Survival: waves of enemies

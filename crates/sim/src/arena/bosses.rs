@@ -5,12 +5,14 @@
 
 use super::projectiles::around;
 use super::{Arena, Events, UNIT_RADIUS};
-use crate::boss::{Act, Boss, BossKind, Cut, Mood, Part, Role};
+use crate::boss::ullikummi::{COLUMN, Column};
+use crate::boss::{Act, Boss, BossKind, Cut, Memory, Mood, Part, Role};
 use crate::footprint::Side;
-use crate::structure::{Rect, Structure, outward};
+use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
     BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SNAP, BOSS_SPEED, BOSS_TURNS_AFTER,
-    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, PLANTED_LEANS, SAFE_AFTER_HIT, THROWN_SPEED,
+    BOSS_TURNS_EVERY, BOSS_TURNS_FROM, FALLS_AFTER, PLANTED_LEANS, SAFE_AFTER_HIT, STRIKE_RADIUS, THROWN_SPEED,
+    ULLIKUMMI_COOLING,
 };
 
 mod ammout;
@@ -22,6 +24,7 @@ mod ghost_net;
 mod great_ear;
 mod humbaba;
 mod sampo;
+mod ullikummi;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
 /// out of it what it fires can start.
@@ -226,6 +229,7 @@ impl Arena {
             Act::GreatEar(act) => Act::GreatEar(self.run_great_ear(act, tick, events)),
             Act::Bakunawa(act) => Act::Bakunawa(self.run_bakunawa(act, tick, events)),
             Act::Humbaba(act) => Act::Humbaba(self.run_humbaba(act, tick, events)),
+            Act::Ullikummi(act) => Act::Ullikummi(self.run_ullikummi(act, tick)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -246,6 +250,9 @@ impl Arena {
             BossKind::Ammout => self.too_hurt() == Some(i),
             // All that is not lit; not his trunks, which are the player's.
             BossKind::Humbaba => b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_lit(i),
+            BossKind::Ullikummi => {
+                b.parts(Role::Limb).chain(b.parts(Role::Core)).any(|c| c == i) && !self.is_burning(i)
+            }
             // Its stones at rest.
             BossKind::Sampo => {
                 b.parts(Role::Core).any(|c| c == i) && !self.grinding().is_some_and(|s| b.named(s).any(|n| n == i))
@@ -257,9 +264,24 @@ impl Arena {
     /// later, a core out of reach or a radiance that is not lit.
     pub fn is_dark(&self, i: usize) -> bool {
         self.boss.as_ref().filter(|b| b.is_awake()).is_some_and(|b| {
-            let lights_up = b.kind == BossKind::Humbaba && b.parts(Role::Limb).any(|l| l == i);
+            let lights_up =
+                matches!(b.kind, BossKind::Humbaba | BossKind::Ullikummi) && b.parts(Role::Limb).any(|l| l == i);
             (lights_up || b.parts(Role::Core).any(|c| c == i)) && self.is_sheltered(i)
         })
+    }
+
+    /// Whether this structure is about to harden: a stone or a column of Ullikummi
+    /// that does not burn for long any more.
+    pub fn is_cooling(&self, i: usize) -> bool {
+        let Some(boss) = self.boss.as_ref().filter(|b| b.is_awake()) else { return false };
+        let Memory::Growth(growth) = boss.memory else { return false };
+        let soon = |until: u64| until.saturating_sub(self.tick) < ULLIKUMMI_COOLING;
+        let column = boss.named(COLUMN).position(|c| c == i);
+        match column.map(|k| growth.columns[k]) {
+            Some(Column::Burning(until)) => soon(until),
+            Some(_) => false,
+            None => boss.parts(Role::Limb).any(|l| l == i) && self.is_burning(i) && soon(growth.changes),
+        }
     }
 
     /// What the boss does to the player's flight: the share of their speed they
@@ -275,7 +297,8 @@ impl Arena {
                 | BossKind::Sampo
                 | BossKind::GreatEar
                 | BossKind::Bakunawa
-                | BossKind::Humbaba,
+                | BossKind::Humbaba
+                | BossKind::Ullikummi,
             )
             | None => (1.0, (0.0, 0.0)),
         }
@@ -298,7 +321,7 @@ impl Arena {
         boss.parts(Role::Limb).filter(|&i| !self.structures[i].is_broken()).count()
     }
 
-    /// What stands of the boss itself: not what fell beside it.
+    /// What stands of the boss itself: not what fell or grew beside it.
     fn standing_parts(&self) -> impl Iterator<Item = &Structure> + '_ {
         let boss = self.boss.as_ref().expect("a boss");
         boss.parts.iter().filter(|p| !p.beside).map(|p| &self.structures[p.number]).filter(|s| !s.is_broken())
@@ -382,6 +405,43 @@ impl Arena {
         if near || due {
             self.make_room(side, near, events);
         }
+    }
+
+    /// An exchanger of the boss, by name, falls where the ground showed it, at
+    /// tick `falls` once called; when it falls now. Someone under it, or just
+    /// behind, where it would shut them in, is hit, and it waits for them to leave.
+    fn drop_from_above(&mut self, name: &'static str, falls: Option<u64>, tick: u64) -> Option<u64> {
+        let i = self.boss.as_ref().expect("a boss").named(name).next().expect("it is drawn");
+        if !self.structures[i].is_broken() || falls.is_some_and(|at| tick < at) {
+            return falls;
+        }
+        let taken = rects_overlap(with_room_behind(&self.structures[i], WAY_BEHIND), self.player_cells());
+        if falls.is_some() && !taken {
+            self.structures[i].grow_back(0.0);
+            self.fill_cells(i);
+            return falls;
+        }
+        // Where it is about to fall.
+        let (x0, y0, x1, y1) = self.structures[i].bounds();
+        let (x, y) = self.structures[i].center();
+        let along = |long: usize| (long as f32 / 2.0 - STRIKE_RADIUS).max(0.0);
+        for way in [-1.0, 0.0, 1.0] {
+            self.call_strike((x + way * along(x1 - x0), y + way * along(y1 - y0)), FALLS_AFTER);
+        }
+        Some(tick + FALLS_AFTER + 1)
+    }
+
+    /// Where the player will be in so many ticks if they go on round the boss as
+    /// they do now: as far from it, farther along their circle.
+    fn player_soon(&self, ticks: u64) -> (f32, f32) {
+        let (cx, cy) = middle(self.boss_box());
+        let (dx, dy) = (self.player.x - cx, self.player.y - cy);
+        let (vx, vy) = self.player.velocity;
+        let far = dx.hypot(dy).max(1.0);
+        // How fast they go round, in radians per tick.
+        let turn = (dx * vy - dy * vx) / (far * far) * ticks as f32;
+        let (sin, cos) = turn.sin_cos();
+        (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
     }
 
     /// Throws the player off, away from this side of the boss, unhurt.
