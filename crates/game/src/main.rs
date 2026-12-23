@@ -10,14 +10,14 @@ mod view;
 use arena::ArenaView;
 use std::process::ExitCode;
 
-use controls::Controls;
+use controls::{Controls, MenuCommands};
 use game::MapSource;
 use game::audio::Audio;
 use game::colors;
 use game::settings::Settings;
 use macroquad::prelude::*;
 use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
-use music::Scene;
+use music::{Accent, Scene};
 use sim::adventure;
 use view::BACKGROUND;
 
@@ -106,6 +106,7 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
     let mut counts = boss.is_none();
     loop {
         clear_background(BACKGROUND);
+        let (before, mut asked) = (std::mem::discriminant(&screen), None);
         match screen {
             Screen::Warning => match warning.frame(&controls.read_menu()) {
                 Some(WarningChoice::Play) => {
@@ -123,6 +124,7 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
             },
             Screen::Menu => {
                 let input = controls.read_menu();
+                asked = Some(input);
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
                 match menu.frame(&input, can_continue, best_wave, &settings) {
                     Some(MenuChoice::Adventure(level)) => {
@@ -152,6 +154,7 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
             }
             Screen::Settings => {
                 let input = controls.read_menu();
+                asked = Some(input);
                 match settings_screen.frame(&input, &mut settings) {
                     Some(SettingsExit::Back) => {
                         menu.open();
@@ -167,6 +170,7 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
             }
             Screen::Keys => {
                 let input = controls.read_menu();
+                asked = Some(input);
                 if keys_screen.frame(&input, &mut settings) {
                     controls.open_menu();
                     screen = Screen::Settings;
@@ -198,8 +202,23 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
             (Screen::Game, _) => Scene::Play,
             _ => Scene::Menu,
         };
+        let changed = std::mem::discriminant(&screen) != before;
+        if let Some(accent) = asked.and_then(|input| heard_in_a_menu(&input, changed)) {
+            audio.accent(accent);
+        }
         audio.frame(game.as_mut().map(ArenaView::soundtrack), scene, settings.music_level());
         next_frame().await;
+    }
+}
+
+/// What the music makes of what was asked in a menu, that led to another screen
+/// or not.
+fn heard_in_a_menu(input: &MenuCommands, changed: bool) -> Option<Accent> {
+    match (changed, input.up || input.right, input.down || input.left) {
+        (true, ..) => Some(Accent::Chosen),
+        (false, true, _) => Some(Accent::Moved { up: true }),
+        (false, _, true) => Some(Accent::Moved { up: false }),
+        (false, false, false) => None,
     }
 }
 

@@ -17,12 +17,14 @@ pub struct Moment {
     /// What is left of the hull, from 1 (whole) to 0.
     pub hull: f32,
     pub boss: Option<Boss>,
+    /// What the waves are making ring.
+    pub ringing: Option<Ringing>,
 }
 
 impl Default for Moment {
     /// The menu, before any game.
     fn default() -> Self {
-        Self { scene: Scene::Menu, level: 0, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None }
+        Self { scene: Scene::Menu, level: 0, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None, ringing: None }
     }
 }
 
@@ -35,9 +37,24 @@ impl Moment {
             enemies: within(self.enemies),
             hull: within(self.hull),
             boss: self.boss.map(|b| Boss { near: within(b.near), wear: within(b.wear), ..b }),
+            ringing: self
+                .ringing
+                .map(|r| Ringing { strength: within(r.strength), wear: within(r.wear), ..r })
+                .filter(|r| r.strength > 0.0),
             ..self
         }
     }
+}
+
+/// Something that takes in the waves of its color, more and more worn: it will
+/// break, or go off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ringing {
+    pub color: Color,
+    /// How hard it is hit, from 0 to 1.
+    pub strength: f32,
+    /// How near it is to giving way, from 0 to 1.
+    pub wear: f32,
 }
 
 /// What the player is in front of.
@@ -91,13 +108,22 @@ impl Color {
     pub const ALL: [Color; 4] = [Color::Blue, Color::Green, Color::Red, Color::Violet];
 }
 
-/// Something that just happened, played on the next beat that suits it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Something that just happened. What the player does is felt at once, by a
+/// touch of sound; the rest of it is played on the beat.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Accent {
     /// A shot of this color.
     Shot(Color),
-    /// Something of this color broke.
-    Broken(Color),
+    /// Something broke: how large it was, from 0 to 1.
+    Broken { color: Color, size: f32 },
+    /// An enemy was destroyed.
+    Destroyed(Color),
+    /// A projectile was broken in flight.
+    ShotDown(Color),
+    /// A part of a boss broke.
+    Torn(Color),
+    /// An exchanger turned a wave of a color into another.
+    Exchanged { from: Color, to: Color },
     /// A trigger went on.
     Trigger,
     /// A door opened.
@@ -110,4 +136,11 @@ pub enum Accent {
     Hit,
     /// The level is completed.
     Completed,
+    /// A bomb was dropped: it gathers for so many seconds, then goes off. The
+    /// music is there at that very time.
+    Bomb { lands_in: f32 },
+    /// In a menu: another line, upward or not.
+    Moved { up: bool },
+    /// In a menu: a choice was made.
+    Chosen,
 }

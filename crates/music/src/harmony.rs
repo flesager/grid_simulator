@@ -8,18 +8,13 @@ use crate::rng::Rng;
 /// Seven notes, in semitones above the root.
 pub(crate) type Scale = [i32; 7];
 
-pub(crate) const IONIAN: Scale = [0, 2, 4, 5, 7, 9, 11];
-pub(crate) const LYDIAN: Scale = [0, 2, 4, 6, 7, 9, 11];
-pub(crate) const MIXOLYDIAN: Scale = [0, 2, 4, 5, 7, 9, 10];
 pub(crate) const DORIAN: Scale = [0, 2, 3, 5, 7, 9, 10];
 pub(crate) const AEOLIAN: Scale = [0, 2, 3, 5, 7, 8, 10];
-const PHRYGIAN: Scale = [0, 1, 3, 5, 7, 8, 10];
-const HARMONIC_MINOR: Scale = [0, 2, 3, 5, 7, 8, 11];
+pub(crate) const PHRYGIAN: Scale = [0, 1, 3, 5, 7, 8, 10];
+pub(crate) const HARMONIC_MINOR: Scale = [0, 2, 3, 5, 7, 8, 11];
 const PHRYGIAN_MAJOR: Scale = [0, 1, 4, 5, 7, 8, 10];
 const DOUBLE_MINOR: Scale = [0, 2, 3, 6, 7, 8, 11];
 
-/// The scales of the calm, by level: open and gentle.
-pub(crate) const CALM_SCALES: [Scale; 5] = [LYDIAN, DORIAN, MIXOLYDIAN, AEOLIAN, IONIAN];
 /// The scales a boss's theme is drawn from: narrow steps, leading notes.
 pub(crate) const BOSS_SCALES: [Scale; 4] = [PHRYGIAN, HARMONIC_MINOR, PHRYGIAN_MAJOR, DOUBLE_MINOR];
 
@@ -154,6 +149,7 @@ mod tests {
     use super::*;
 
     const KEY: Key = Key { root: 36, scale: DORIAN };
+    const GENTLE: [Scale; 3] = [DORIAN, AEOLIAN, PHRYGIAN];
 
     #[test]
     fn steps_go_up_the_scale_octave_after_octave() {
@@ -171,7 +167,7 @@ mod tests {
     #[test]
     fn phrases_keep_to_stable_chords_that_change() {
         let mut rng = Rng::new(1);
-        for scale in CALM_SCALES.into_iter().chain(BOSS_SCALES) {
+        for scale in GENTLE.into_iter().chain(BOSS_SCALES) {
             let key = Key { root: 40, scale };
             for _ in 0..200 {
                 let p = phrase(&key, &mut rng);
@@ -184,7 +180,7 @@ mod tests {
     #[test]
     fn voices_stay_apart_near_home_and_move_little() {
         let mut rng = Rng::new(2);
-        for scale in CALM_SCALES.into_iter().chain(BOSS_SCALES) {
+        for scale in GENTLE.into_iter().chain(BOSS_SCALES) {
             for root in 36..48 {
                 let key = Key { root, scale };
                 let mut voicing = Voicing::new();

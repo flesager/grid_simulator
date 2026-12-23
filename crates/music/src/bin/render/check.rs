@@ -2,48 +2,20 @@
 //! Measures the music, situation by situation: how loud, how bright, any
 //! click, what it costs.
 
-use std::f32::consts::TAU;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use music::{BossState, Color, Layer, Music, Scene};
 
 use crate::RATE;
+use crate::filter::Biquad;
+use crate::rhythm::{self, Rhythm};
 use crate::story::{Chapter, Fight, QUIET, Story};
 
 /// Seconds each situation is measured for, once it has settled.
 const MEASURED: f32 = 24.0;
 const SETTLES: f32 = 10.0;
-
-/// A second-order filter.
-#[derive(Clone, Copy)]
-struct Biquad {
-    b: [f32; 3],
-    a: [f32; 2],
-    z: [f32; 2],
-}
-
-impl Biquad {
-    fn new(b: [f32; 3], a: [f32; 2]) -> Self {
-        Self { b, a, z: [0.0; 2] }
-    }
-
-    /// A Butterworth filter, low-pass or high-pass.
-    fn pass(high: bool, cutoff: f32) -> Self {
-        let w = TAU * cutoff / RATE as f32;
-        let (cos, alpha) = (w.cos(), w.sin() / std::f32::consts::SQRT_2);
-        let a0 = 1.0 + alpha;
-        let side = if high { (1.0 + cos) / 2.0 } else { (1.0 - cos) / 2.0 } / a0;
-        let middle = if high { -2.0 * side } else { 2.0 * side };
-        Self::new([side, middle, side], [-2.0 * cos / a0, (1.0 - alpha) / a0])
-    }
-
-    fn run(&mut self, x: f32) -> f32 {
-        let y = self.b[0] * x + self.z[0];
-        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
-        self.z[1] = self.b[2] * x - self.a[1] * y;
-        y
-    }
-}
 
 /// The ear's weighting, at 48 kHz (ITU-R BS.1770).
 fn ear() -> [Biquad; 2] {
@@ -68,7 +40,8 @@ struct Measure {
     peak: f32,
     /// Share of the power under 120 Hz, up to 500, 2000, 6000, and over.
     bands: [f32; 5],
-    /// The largest jump over 14 kHz, where nothing should be: a click.
+    rhythm: Rhythm,
+    /// The largest jump over 14 kHz without the drums: a click.
     click: f32,
     /// The most the limiter turned it down.
     limited: f32,
@@ -76,8 +49,9 @@ struct Measure {
 }
 
 /// Measures a situation, the layers `keep` takes playing alone.
-fn measure(chapter: &Chapter, seed: u64, keep: impl Fn(Layer) -> bool) -> Measure {
+fn measure(chapter: &Chapter, seed: u64, drums: bool, keep: impl Fn(Layer) -> bool) -> Measure {
     let mut music = Music::new(seed, RATE);
+    music.set_drums(drums);
     for layer in Layer::ALL {
         music.set_layer(layer, if keep(layer) { 1.0 } else { 0.0 });
     }
@@ -92,16 +66,18 @@ fn measure(chapter: &Chapter, seed: u64, keep: impl Fn(Layer) -> bool) -> Measur
         limited = limited.min(music.limited());
     });
     let cost = start.elapsed().as_secs_f32() / all.seconds;
+    let tempo = music.tempo();
     assert!(samples.iter().flatten().all(|v| v.is_finite()), "not a number");
 
     let mut weighed = Vec::with_capacity(samples.len());
     let mut ears = [ear(), ear()];
-    let mut small_ears = [ear(), ear()].map(|[a, b]| [Biquad::pass(true, 200.0), Biquad::pass(true, 200.0), a, b]);
+    let mut small_ears =
+        [ear(), ear()].map(|[a, b]| [Biquad::pass(true, 200.0, RATE), Biquad::pass(true, 200.0, RATE), a, b]);
     let mut small = 0.0f64;
     let cuts = [120.0, 500.0, 2000.0, 6000.0];
-    let mut splits = cuts.map(|c| [Biquad::pass(true, c), Biquad::pass(true, c)]);
-    let mut lows = cuts.map(|c| [Biquad::pass(false, c), Biquad::pass(false, c)]);
-    let mut clicks = [Biquad::pass(true, 14_000.0); 3];
+    let mut splits = cuts.map(|c| [Biquad::pass(true, c, RATE), Biquad::pass(true, c, RATE)]);
+    let mut lows = cuts.map(|c| [Biquad::pass(false, c, RATE), Biquad::pass(false, c, RATE)]);
+    let mut clicks = [Biquad::pass(true, 14_000.0, RATE); 3];
     let (mut bands, mut click, mut peak) = ([0.0f32; 5], 0.0f32, 0.0f32);
     let settled = (SETTLES * RATE as f32) as usize;
     for (n, frame) in samples.iter().enumerate() {
@@ -129,7 +105,9 @@ fn measure(chapter: &Chapter, seed: u64, keep: impl Fn(Layer) -> bool) -> Measur
     let tenths: Vec<f32> = weighed.chunks_exact(4 * tenth).map(mean).map(decibels).collect();
     let rise = tenths.windows(2).map(|w| w[1] - w[0]).fold(0.0, f32::max);
     let total: f32 = bands.iter().sum();
+    let mono: Vec<f32> = samples[settled..].iter().map(|f| (f[0] + f[1]) / 2.0).collect();
     Measure {
+        rhythm: rhythm::measure(&mono, RATE, tempo),
         loudness: decibels(mean(&weighed[settled..])) - 0.691,
         small: decibels((small / (samples.len() - settled) as f64) as f32) - 0.691,
         rise,
@@ -161,11 +139,11 @@ fn situations() -> Vec<Chapter> {
         Chapter { title: "green", fires: &[Green], ..QUIET },
         Chapter { title: "red", fires: &[Red], ..QUIET },
         Chapter { title: "violet", fires: &[Violet], ..QUIET },
-        enemies("enemies 0.1", 0.1),
-        enemies("enemies 0.3", 0.3),
-        enemies("enemies 0.5", 0.5),
-        enemies("enemies 0.7", 0.7),
-        enemies("enemies 1.0", 1.0),
+        enemies("one enemy, far", 0.08),
+        enemies("one enemy, near", 0.21),
+        enemies("two, near", 0.38),
+        enemies("three, near", 0.52),
+        enemies("many", 0.85),
         boss("boss asleep, near", BossState::Asleep, 1.0),
         boss("boss fighting", BossState::Fighting, 1.0),
         strikes.clone(),
@@ -178,40 +156,67 @@ fn situations() -> Vec<Chapter> {
     ]
 }
 
-pub fn run(seed: u64) {
+/// Threads that measure.
+const THREADS: usize = 6;
+
+/// Prints a line for each situation, in order, made by several threads.
+fn print_each(situations: &[Chapter], line: impl Fn(&Chapter) -> String + Sync) {
+    let next = AtomicUsize::new(0);
+    let lines: Vec<OnceLock<String>> = situations.iter().map(|_| OnceLock::new()).collect();
+    std::thread::scope(|threads| {
+        for _ in 0..THREADS {
+            threads.spawn(|| {
+                while let Some(k) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&k| k < lines.len()) {
+                    let _ = lines[k].set(line(&situations[k]));
+                }
+            });
+        }
+    });
+    lines.iter().filter_map(OnceLock::get).for_each(|line| println!("{line}"));
+}
+
+/// `apart`: each layer on its own, too.
+pub fn run(seed: u64, apart: bool) {
     println!(
-        "{:<20}{:>7}{:>7}{:>7}{:>7}{:>9}{:>9}{:>8}   <120  <500   <2k   <6k   >6k (% of power)",
-        "", "LUFS", "small", "peak", "rise", "click dB", "limiter", "cost %"
+        "{:<20}{:>7}{:>7}{:>7}{:>7}{:>9}{:>9}{:>8}{:>9}{:>7}{:>6}{:>6}   <120  <500   <2k   <6k   >6k (% of power)",
+        "", "LUFS", "small", "peak", "rise", "click dB", "limiter", "cost %", "onsets/s", "drive", "beat", "bar"
     );
     let situations = situations();
-    for chapter in &situations {
-        let m = measure(chapter, seed, |_| true);
-        // The rattle is noise, up there on purpose: clicks without it.
-        let quiet = measure(chapter, seed, |l| l != Layer::Enemies);
-        let title = chapter.title;
+    print_each(&situations, |chapter| {
+        let m = measure(chapter, seed, true, |_| true);
+        // Drums are noise, up there on purpose.
+        let quiet = measure(chapter, seed, false, |_| true);
         let bands: String = m.bands.iter().map(|b| format!("{b:6.1}")).collect();
-        println!(
-            "{title:<20}{:>7.1}{:>7.1}{:>7.2}{:>7.1}{:>9.1}{:>9.2}{:>8.2}  {bands}",
+        format!(
+            "{:<20}{:>7.1}{:>7.1}{:>7.2}{:>7.1}{:>9.1}{:>9.2}{:>8.2}{:>9.1}{:>7.0}{:>6.2}{:>6.2}  {bands}",
+            chapter.title,
             m.loudness,
             m.small,
             m.peak,
             m.rise,
             2.0 * decibels(quiet.click),
             m.limited,
-            100.0 * m.cost
-        );
-    }
+            100.0 * m.cost,
+            m.rhythm.onsets,
+            m.rhythm.drive,
+            m.rhythm.beat,
+            m.rhythm.bar
+        )
+    });
 
+    if !apart {
+        return;
+    }
     println!("\nEach layer alone, LUFS:");
     let names: String = Layer::ALL.iter().map(|l| format!("{:>10}", format!("{l:?}").to_lowercase())).collect();
     println!("{:<20}{names}", "");
-    for chapter in &situations {
-        let loudness = |l| measure(chapter, seed, |other| other == l).loudness;
+    print_each(&situations, |chapter| {
+        let loudness = |l| measure(chapter, seed, true, |other| other == l).loudness;
         let alone: String = Layer::ALL
             .iter()
             .map(|&l| loudness(l))
             .map(|v| if v < -60.0 { format!("{:>10}", "-") } else { format!("{v:>10.1}") })
             .collect();
-        println!("{:<20}{alone}", chapter.title);
-    }
+        format!("{:<20}{alone}", chapter.title)
+    });
 }

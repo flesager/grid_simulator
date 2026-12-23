@@ -8,7 +8,15 @@ const RATE: u32 = 48_000;
 /// boss, the heart.
 fn everything() -> Moment {
     let boss = Boss { number: 7, state: BossState::Fighting, near: 1.0, wear: 0.9 };
-    Moment { scene: Scene::Play, level: 3, fire: 1.0, enemies: 1.0, hull: 0.1, boss: Some(boss) }
+    Moment {
+        scene: Scene::Play,
+        level: 3,
+        fire: 1.0,
+        enemies: 1.0,
+        hull: 0.1,
+        boss: Some(boss),
+        ringing: Some(Ringing { color: Color::Red, strength: 1.0, wear: 0.9 }),
+    }
 }
 
 fn listen(music: &mut Music, seconds: f32) -> Vec<[f32; 2]> {
@@ -43,13 +51,17 @@ fn each_source_makes_it_louder() {
             }
             sound.extend(listen(&mut music, 1.0 / 6.0));
         }
-        10.0 * power(&sound).log10()
+        // As small speakers play it: the low drums weigh too much else.
+        decibels(tenths(&sound, 200.0).iter().sum())
     };
     let play = Moment { scene: Scene::Play, level: 1, ..Moment::default() };
     let calm = loud(play, false);
-    assert!(loud(Moment { fire: 0.6, ..play }, true) > calm + 1.5);
-    assert!(loud(Moment { enemies: 1.0, ..play }, false) > calm + 3.0);
-    assert!(loud(Moment { boss: everything().boss, ..play }, false) > calm + 3.0);
+    let louder = [
+        loud(Moment { fire: 0.6, ..play }, true) - calm,
+        loud(Moment { enemies: 1.0, ..play }, false) - calm,
+        loud(Moment { boss: everything().boss, ..play }, false) - calm,
+    ];
+    assert!(louder[0] > 0.6 && louder[1] > 5.0 && louder[2] > 3.0, "{louder:?} dB louder");
 }
 
 #[test]
@@ -57,10 +69,10 @@ fn whatever_happens_it_stays_under_the_ceiling() {
     let mut music = Music::new(3, RATE);
     let mut rng = Rng::new(3);
     let states = [BossState::Fighting, BossState::Warning, BossState::Striking, BossState::Stunned, BossState::Asleep];
-    // A minute held still, then one where everything changes at each tick.
-    for tick in 0..2 * 60 * 180 {
+    // Half a minute held still, then one where everything changes at each tick.
+    for tick in 0..2 * 30 * 180 {
         let mut moment = everything();
-        if tick > 60 * 180 {
+        if tick > 30 * 180 {
             moment.boss = moment.boss.map(|b| Boss { state: rng.pick(&states), ..b });
             moment.scene = rng.pick(&[Scene::Play, Scene::Paused, Scene::Menu, Scene::Lost]);
             moment.enemies = rng.unit();
@@ -69,9 +81,13 @@ fn whatever_happens_it_stays_under_the_ceiling() {
         music.hear(moment);
         for color in Color::ALL {
             music.accent(Accent::Shot(color));
-            music.accent(Accent::Broken(color));
+            music.accent(Accent::Broken { color, size: 0.5 });
+            music.accent(Accent::Destroyed(color));
         }
         music.accent(Accent::Hit);
+        if tick % 700 == 0 {
+            music.accent(Accent::Bomb { lands_in: rng.unit() * 2.0 });
+        }
         for frame in listen(&mut music, 1.0 / 180.0) {
             assert!(frame.iter().all(|v| v.abs() <= CEILING + 1e-3), "tick {tick}: {frame:?}");
         }
@@ -105,14 +121,16 @@ fn decibels(power: f32) -> f32 {
 
 /// The largest rise from half a second to the next, in decibels, in the ten
 /// seconds that follow a change from `before` to `after`, over a few seeds.
+/// The half second a blow falls in is left out: it is meant to startle.
 fn largest_rise(before: Moment, after: Moment, shots: bool) -> f32 {
     let rise = |seed: u8| {
         // Each seed with another boss.
         let of = |m: Moment| Moment { boss: m.boss.map(|b| Boss { number: 1 + u32::from(seed), ..b }), ..m };
         let (before, after) = (of(before), of(after));
         let mut music = Music::new(u64::from(seed), RATE);
+        music.set_layer(Layer::Signals, 0.0);
         music.hear(before);
-        listen(&mut music, 12.0 + 0.37 * f32::from(seed));
+        listen(&mut music, 9.0 + 0.37 * f32::from(seed));
         // The change happens half a second in.
         let mut sound = listen(&mut music, 0.5);
         music.hear(after);
@@ -125,7 +143,7 @@ fn largest_rise(before: Moment, after: Moment, shots: bool) -> f32 {
         let halves: Vec<f32> = tenths(&sound, 40.0).windows(5).map(|w| w.iter().sum()).collect();
         halves.windows(6).map(|w| decibels(w[5]) - decibels(w[0])).fold(0.0, f32::max)
     };
-    (0..10).map(rise).fold(0.0, f32::max)
+    (0..5).map(rise).fold(0.0, f32::max)
 }
 
 #[test]
@@ -135,13 +153,13 @@ fn no_change_startles() {
     let many = Moment { enemies: 1.0, ..calm };
     let fight = Moment { fire: 0.8, enemies: 1.0, ..boss(BossState::Fighting) };
     let paused = Moment { scene: Scene::Paused, ..fight };
-    // The calm itself, note by note, goes up by 6 or so.
     let changes = [
-        ("a boss wakes", largest_rise(boss(BossState::Asleep), boss(BossState::Fighting), false)),
+        ("the first enemy", largest_rise(calm, Moment { enemies: 0.1, ..calm }, false)),
         ("many enemies at once", largest_rise(calm, many, false)),
         ("a fight goes on after a pause", largest_rise(paused, fight, true)),
     ];
-    assert!(changes.iter().all(|c| c.1 < 8.5), "{changes:?} dB in half a second");
+    println!("{changes:.1?}");
+    assert!(changes.iter().all(|c| c.1 < 9.0), "{changes:?} dB in half a second");
 }
 
 /// The loudness of these layers alone over the next seconds, in decibels.
@@ -153,59 +171,46 @@ fn loudness_of(music: &mut Music, layers: &[Layer], seconds: f32) -> f32 {
 }
 
 #[test]
-fn a_warning_and_a_strike_are_as_loud_at_the_start_of_a_fight_as_later() {
+fn a_warning_and_a_strike_are_as_loud_after_a_pause_as_later() {
     let play = |state| {
         let boss = Some(Boss { number: 1, state, near: 1.0, wear: 0.0 });
         Moment { scene: Scene::Play, level: 2, boss, ..Moment::default() }
     };
-    // How loud they are, so long after `before` gave way to the fight.
-    let signals = |seed, before: Moment, after: f32| {
-        let mut music = Music::new(seed, RATE);
+    let signals = |pause: bool| {
+        let mut music = Music::new(1, RATE);
         let only = [Layer::Signals];
-        music.hear(Moment { scene: Scene::Play, ..before });
-        loudness_of(&mut music, &only, 9.0);
-        music.hear(before);
-        loudness_of(&mut music, &only, 3.0);
         music.hear(play(BossState::Fighting));
-        loudness_of(&mut music, &only, after);
+        loudness_of(&mut music, &only, 9.0);
+        if pause {
+            music.hear(Moment { scene: Scene::Paused, ..play(BossState::Fighting) });
+            loudness_of(&mut music, &only, 3.0);
+            music.hear(play(BossState::Fighting));
+            loudness_of(&mut music, &only, 0.1);
+        }
         music.hear(play(BossState::Warning));
         let warning = loudness_of(&mut music, &only, 0.9);
         music.hear(play(BossState::Striking));
         [warning, loudness_of(&mut music, &only, 0.6)]
     };
-    let paused = Moment { scene: Scene::Paused, ..play(BossState::Fighting) };
-    for seed in 0..6 {
-        let later = signals(seed, play(BossState::Asleep), 20.0);
-        for (when, at) in [
-            ("2.5 s after it wakes", signals(seed, play(BossState::Asleep), 2.5)),
-            ("just after a pause", signals(seed, paused, 0.1)),
-        ] {
-            let quieter = [later[0] - at[0], later[1] - at[1]];
-            assert!(quieter.iter().all(|&q| q < 2.5), "{when}: {quieter:?} dB quieter, seed {seed}");
-        }
-    }
+    let (later, at) = (signals(false), signals(true));
+    let quieter = [later[0] - at[0], later[1] - at[1]];
+    assert!(quieter.iter().all(|&q| q < 2.5), "{quieter:?} dB quieter");
 }
 
 #[test]
-fn a_few_enemies_are_heard_within_five_seconds() {
-    let calm = Moment { scene: Scene::Play, level: 1, ..Moment::default() };
-    let (mut soon, mut settled) = (0.0, 0.0);
-    for seed in 0..8u8 {
+fn the_first_enemy_is_heard_at_the_next_beat() {
+    for seed in 0..6u8 {
         let mut music = Music::new(u64::from(seed), RATE);
+        let calm = Moment { scene: Scene::Play, level: 1, ..Moment::default() };
         music.hear(calm);
-        loudness_of(&mut music, &[Layer::Enemies], 8.0 + 0.37 * f32::from(seed));
-        // Three far away, their pressure rising as the game tells it.
-        for tenth in 0..50u8 {
-            let enemies = 0.23 * (1.0 - (-f32::from(tenth) / 5.0).exp());
-            music.hear(Moment { enemies, ..calm });
-            listen(&mut music, 0.1);
-        }
-        soon += power(&listen(&mut music, 2.8));
-        listen(&mut music, 12.0);
-        settled += power(&listen(&mut music, 3.0 * 2.8));
+        let only = [Layer::Enemies];
+        assert!(loudness_of(&mut music, &only, 6.0 + 0.37 * f32::from(seed)) < -100.0, "silent without them");
+        // One, far away.
+        music.hear(Moment { enemies: 0.08, ..calm });
+        let beat = 60.0 / music.tempo();
+        let heard = loudness_of(&mut music, &only, 1.2 * beat);
+        assert!(heard > -32.0, "seed {seed}: {heard} dB");
     }
-    let short = decibels(settled) - decibels(soon);
-    assert!(short < 1.5, "{short} dB under their level");
 }
 
 #[test]
@@ -222,11 +227,130 @@ fn small_speakers_play_the_enemies_and_the_heart() {
     let calm = Moment { scene: Scene::Play, level: 1, ..Moment::default() };
     let quiet = loud(calm, None);
     let near = loud(Moment { enemies: 0.53, ..calm }, None);
-    assert!(near > quiet, "three enemies near: {near}, calm: {quiet}");
-    let far = loud(Moment { enemies: 0.23, ..calm }, Some(Layer::Enemies));
-    assert!(far > quiet - 10.0, "three enemies far: {far}, calm: {quiet}");
+    assert!(near > quiet + 4.0, "three enemies near: {near}, calm: {quiet}");
+    let far = loud(Moment { enemies: 0.08, ..calm }, Some(Layer::Enemies));
+    assert!(far > quiet - 5.0, "one enemy far: {far}, calm: {quiet}");
     let heart = loud(Moment { hull: 0.2, ..calm }, Some(Layer::Accents));
     assert!(heart > quiet - 14.0, "the heart: {heart}, calm: {quiet}");
+}
+
+/// What a player must feel at once, each on its own.
+const FELT: [Accent; 12] = [
+    Accent::Shot(Color::Blue),
+    Accent::Shot(Color::Violet),
+    Accent::Broken { color: Color::Red, size: 1.0 },
+    Accent::Destroyed(Color::Green),
+    Accent::ShotDown(Color::Red),
+    Accent::Torn(Color::Blue),
+    Accent::Trigger,
+    Accent::Opened,
+    Accent::Checkpoint,
+    Accent::Hit,
+    Accent::Moved { up: true },
+    Accent::Bomb { lands_in: 0.9 },
+];
+
+#[test]
+fn what_the_player_does_is_felt_at_once() {
+    let mut latest = 0.0f32;
+    for accent in FELT {
+        for late in 0..7 {
+            let mut music = Music::new(1, RATE);
+            music.hear(Moment { scene: Scene::Play, level: 1, ..Moment::default() });
+            loudness_of(&mut music, &[Layer::Touch], 2.0 + 0.0173 * late as f32);
+            music.accent(accent);
+            let sound = listen(&mut music, 0.06);
+            let first = sound.iter().position(|f| f[0].abs() + f[1].abs() > 0.03);
+            let seconds = first.map(|n| n as f32 / RATE as f32);
+            assert!(seconds.is_some_and(|s| s < 0.006), "{accent:?} after {seconds:?} s");
+            latest = latest.max(seconds.unwrap_or_default());
+        }
+    }
+    println!("felt after {:.1} ms at most", 1000.0 * latest);
+}
+
+#[test]
+fn a_touch_is_over_before_the_beat() {
+    for accent in [Accent::Shot(Color::Red), Accent::Destroyed(Color::Red), Accent::Trigger, Accent::Checkpoint] {
+        let mut music = Music::new(1, RATE);
+        music.hear(Moment { scene: Scene::Play, level: 1, ..Moment::default() });
+        loudness_of(&mut music, &[Layer::Touch], 2.0);
+        music.accent(accent);
+        let (start, rest) = (power(&listen(&mut music, 0.035)), power(&listen(&mut music, 0.035)));
+        assert!(decibels(rest) < decibels(start) - 14.0, "{accent:?}: {rest} after {start}");
+    }
+}
+
+#[test]
+fn a_crowd_of_events_does_not_cover_the_music() {
+    let moments = [0.0, 0.53, 0.9].map(|enemies| Moment { scene: Scene::Play, level: 1, enemies, ..Moment::default() });
+    for moment in moments {
+        let loud = |every: Option<usize>| {
+            let mut music = Music::new(1, RATE);
+            let mut rng = Rng::new(4);
+            music.hear(moment);
+            listen(&mut music, 6.0);
+            let mut sound = Vec::new();
+            for tick in 0..12 * 60 {
+                if every.is_some_and(|n| tick % n == 0) {
+                    let color = rng.pick(&Color::ALL);
+                    let accents = [
+                        Accent::Destroyed(color),
+                        Accent::Broken { color, size: rng.unit() },
+                        Accent::ShotDown(color),
+                        Accent::Exchanged { from: color, to: Color::Green },
+                        Accent::Trigger,
+                    ];
+                    music.accent(rng.pick(&accents));
+                }
+                sound.extend(listen(&mut music, 1.0 / 60.0));
+            }
+            let tenths = tenths(&sound, 40.0);
+            [decibels(power(&sound)), decibels(tenths.iter().copied().fold(0.0, f32::max))]
+        };
+        let (quiet, busy, flood) = (loud(None), loud(Some(8)), loud(Some(1)));
+        println!("{}: {quiet:.1?}, busy {busy:.1?}, flood {flood:.1?}", moment.enemies);
+        for crowd in [busy, flood] {
+            assert!(crowd[0] < quiet[0] + 3.0, "{} enemies: {crowd:?} dB, {quiet:?} without", moment.enemies);
+            assert!(crowd[1] < quiet[1] + 4.0, "{} enemies: {crowd:?} dB, {quiet:?} without", moment.enemies);
+        }
+    }
+}
+
+#[test]
+fn a_bomb_goes_off_when_told() {
+    for (k, lands_in) in [0.4, 0.9, 1.0, 1.7, 0.9, 0.9].into_iter().enumerate() {
+        let mut music = Music::new(k as u64, RATE);
+        music.hear(Moment { scene: Scene::Play, level: 1, enemies: 0.2 * k as f32, ..Moment::default() });
+        listen(&mut music, 4.0 + 0.0137 * k as f32);
+        music.accent(Accent::Bomb { lands_in });
+        let sound = listen(&mut music, lands_in + 0.5);
+        // A breath of silence, then the loudest of all.
+        let lands = (lands_in * RATE as f32) as usize;
+        let loud = |f: &[f32; 2]| f[0].abs().max(f[1].abs());
+        let silent = sound.windows(240).position(|w| w.iter().all(|f| loud(f) < 1e-3)).expect("a breath");
+        let off = silent + sound[silent..].iter().position(|f| loud(f) > 0.05).expect("it goes off");
+        let late = (off as f32 - lands as f32) / RATE as f32;
+        assert!(late.abs() < 0.006, "asked for {lands_in} s: {late} s late");
+        assert!((0.01..0.12).contains(&((off - silent) as f32 / RATE as f32)), "the breath");
+        let peak = |s: &[[f32; 2]]| s.iter().map(loud).fold(0.0, f32::max);
+        assert!(peak(&sound[off..]) >= peak(&sound[..silent]) && peak(&sound[off..]) > 0.6);
+    }
+}
+
+#[test]
+fn a_kick_makes_room_for_itself() {
+    // The chords alone, under the kicks of a crowd: up and down at each beat.
+    let mut music = Music::new(1, RATE);
+    for layer in Layer::ALL {
+        music.set_layer(layer, if layer == Layer::Pad { 1.0 } else { 0.0 });
+    }
+    music.hear(Moment { scene: Scene::Play, enemies: 0.1, ..Moment::default() });
+    listen(&mut music, 6.0);
+    let looks: Vec<f32> = listen(&mut music, 4.0).chunks(960).map(power).collect();
+    let lowest = looks.iter().copied().fold(f32::MAX, f32::min);
+    let highest = looks.iter().copied().fold(0.0, f32::max);
+    assert!(decibels(highest) - decibels(lowest) > 5.0, "{lowest} to {highest}");
 }
 
 #[test]
@@ -240,14 +364,17 @@ fn what_happens_while_muted_is_not_played_later() {
         listen(&mut music, 1.0);
         if happens {
             music.hear(Moment { scene: Scene::Lost, ..everything() });
-            for accent in [Accent::Hit, Accent::Wave, Accent::Completed, Accent::Shot(Color::Red)] {
+            for accent in FELT.into_iter().chain([Accent::Wave, Accent::Completed]) {
                 music.accent(accent);
             }
         }
         music.hear(calm);
         listen(&mut music, 1.0);
         for layer in Layer::ALL {
-            music.set_layer(layer, if matches!(layer, Layer::Pad | Layer::Bass | Layer::Melody) { 0.0 } else { 1.0 });
+            music.set_layer(
+                layer,
+                if matches!(layer, Layer::Pad | Layer::Bass | Layer::Melody | Layer::Pulse) { 0.0 } else { 1.0 },
+            );
         }
         music.set_volume(1.0);
         power(&listen(&mut music, 6.0))

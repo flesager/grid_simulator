@@ -75,6 +75,15 @@ impl Audio {
     }
 }
 
+impl Audio {
+    /// Something happened outside of a game: in a menu.
+    pub fn accent(&mut self, accent: Accent) {
+        if let Some(queue) = &self.queue {
+            let _ = queue.try_send(Message::Accent(accent));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

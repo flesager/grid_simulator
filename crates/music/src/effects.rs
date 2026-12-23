@@ -148,10 +148,11 @@ impl Echo {
             self.delay += delay_by;
             let back = self.delay as usize;
             let part = self.delay - back as f32;
-            let read = |line: &[f32], back: usize| line[(self.at + length - back) % length];
+            let place = |back: usize| if self.at >= back { self.at - back } else { self.at + length - back };
+            let (near, far) = (place(back), place(back + 1));
             let heard: [f32; 2] = std::array::from_fn(|side| {
                 let line = &self.lines[side];
-                let (a, b) = (read(line, back), read(line, back + 1));
+                let (a, b) = (line[near], line[far]);
                 a + (b - a) * part
             });
             for (side, &v) in heard.iter().enumerate() {
@@ -162,45 +163,179 @@ impl Echo {
             // start on the left.
             self.lines[0][self.at] = (input[0][k] + input[1][k]) * 0.7 + self.dull[1] * feedback;
             self.lines[1][self.at] = self.dull[0] * feedback;
-            self.at = (self.at + 1) % length;
+            self.at = if self.at + 1 == length { 0 } else { self.at + 1 };
         }
     }
 }
 
-/// A low-pass filter (two poles, no resonance) that opens and closes
-/// smoothly, and takes away what is too low to be heard.
+/// What a `Veil` lets through, in hertz, and the seconds it takes to get there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Opening {
+    pub(crate) from: f32,
+    pub(crate) to: f32,
+    pub(crate) seconds: f32,
+}
+
+/// Lower than this, nothing is heard.
+pub(crate) const FLOOR: f32 = 22.0;
+/// Lets everything through, untouched.
+pub(crate) const WIDE_OPEN: Opening = Opening { from: 1.0, to: 60_000.0, seconds: 0.05 };
+
+/// A filter for the lows and one for the highs (two poles each, no resonance)
+/// that open and close smoothly.
 pub(crate) struct Veil {
     rate: f32,
-    cutoff: f32,
-    states: [[f32; 2]; 2],
-    slow: [f32; 2],
+    from: f32,
+    to: f32,
+    highs: [[f32; 2]; 2],
+    lows: [[f32; 2]; 2],
 }
 
 impl Veil {
-    pub(crate) fn new(rate: f32, cutoff: f32) -> Self {
-        Self { rate, cutoff, states: [[0.0; 2]; 2], slow: [0.0; 2] }
+    pub(crate) fn new(rate: f32, to: f32) -> Self {
+        Self { rate, from: FLOOR, to, highs: [[0.0; 2]; 2], lows: [[0.0; 2]; 2] }
     }
 
     /// Forgets what still goes through.
     pub(crate) fn clear(&mut self) {
-        (self.states, self.slow) = ([[0.0; 2]; 2], [0.0; 2]);
+        (self.highs, self.lows) = ([[0.0; 2]; 2], [[0.0; 2]; 2]);
     }
 
-    pub(crate) fn run(&mut self, sound: &mut Stereo, cutoff: f32) {
-        // Along octaves, in about a fifth of a second.
-        self.cutoff *= (cutoff / self.cutoff).powf((BLOCK as f32 / (0.2 * self.rate)).min(1.0));
-        let by = 1.0 - (-std::f32::consts::TAU * self.cutoff.min(0.45 * self.rate) / self.rate).exp();
-        let slow_by = std::f32::consts::TAU * 22.0 / self.rate;
+    pub(crate) fn run(&mut self, sound: &mut Stereo, goal: Opening) {
+        // Along octaves.
+        let share = (BLOCK as f32 / (goal.seconds * self.rate)).min(1.0);
+        self.from *= (goal.from / self.from).powf(share);
+        self.to *= (goal.to / self.to).powf(share);
+        let part = |hertz: f32| 1.0 - (-std::f32::consts::TAU * hertz / self.rate).exp();
+        // The second pole only from where something can be heard.
+        let lows_by = [part(self.from), part((self.from - FLOOR).max(0.0))];
+        let high_by = if self.to < 0.45 * self.rate { part(self.to) } else { 1.0 };
         for (side, sound) in sound.iter_mut().enumerate() {
             for v in sound {
-                self.slow[side] = drop_faint(self.slow[side] + (*v - self.slow[side]) * slow_by);
-                let mut x = *v - self.slow[side];
-                for state in &mut self.states[side] {
+                let mut x = *v;
+                for (state, by) in self.lows[side].iter_mut().zip(lows_by) {
                     *state = drop_faint(*state + (x - *state) * by);
+                    x -= *state;
+                }
+                for state in &mut self.highs[side] {
+                    *state = drop_faint(*state + (x - *state) * high_by);
                     x = *state;
                 }
                 *v = x;
             }
+        }
+    }
+}
+
+/// Seconds of sound the tape keeps.
+const TAPE_SECONDS: f32 = 1.5;
+/// Seconds to go from what plays to the tape, and at the ends of a slice; to
+/// come back after a slice, after a stop.
+const TAPE_CUTS: f32 = 0.002;
+const TAPE_BACK: f32 = 0.004;
+const TAPE_WAKES: f32 = 0.25;
+
+#[derive(Clone, Copy)]
+enum Reel {
+    /// What plays goes through.
+    Live,
+    /// A slice of what was just heard, again and again.
+    Again { from: usize, length: usize, played: usize, left: usize },
+    /// It slows down until it stops: how far behind it is, in frames, its
+    /// speed, and what it loses of it each frame.
+    Stops { behind: f64, speed: f64, by: f64 },
+}
+
+/// What was just heard, kept, to be played again: in slices, or slower and
+/// slower.
+pub(crate) struct Tape {
+    lines: [Vec<f32>; 2],
+    at: usize,
+    rate: f32,
+    reel: Reel,
+    /// The share of what plays, against the tape's, and how fast it comes back.
+    live: f32,
+    back: f32,
+}
+
+impl Tape {
+    pub(crate) fn new(rate: f32) -> Self {
+        let line = || vec![0.0; (TAPE_SECONDS * rate) as usize + 2 * BLOCK];
+        Self { lines: [line(), line()], at: 0, rate, reel: Reel::Live, live: 1.0, back: TAPE_BACK }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.lines.iter_mut().for_each(|l| l.fill(0.0));
+        (self.reel, self.live) = (Reel::Live, 1.0);
+    }
+
+    /// The last `seconds` heard, `times` more.
+    pub(crate) fn again(&mut self, seconds: f32, times: usize) {
+        if matches!(self.reel, Reel::Stops { .. }) {
+            return;
+        }
+        let total = self.lines[0].len();
+        let length = ((seconds * self.rate) as usize).clamp(BLOCK, total / 2);
+        let from = (self.at + total - length) % total;
+        self.reel = Reel::Again { from, length, played: 0, left: length * times };
+        self.back = TAPE_BACK;
+    }
+
+    /// Slows down to a stop in `seconds`.
+    pub(crate) fn stop(&mut self, seconds: f32) {
+        let frames = (seconds.min(2.0 * TAPE_SECONDS - 0.2) * self.rate).max(1.0);
+        self.reel = Reel::Stops { behind: 1.0, speed: 1.0, by: 1.0 / f64::from(frames) };
+        self.back = TAPE_WAKES;
+    }
+
+    pub(crate) fn run(&mut self, sound: &mut Stereo) {
+        let total = self.lines[0].len();
+        let edge = TAPE_CUTS * self.rate;
+        let [left, right] = sound;
+        for (left, right) in left.iter_mut().zip(right) {
+            let input = [*left, *right];
+            self.lines.iter_mut().zip(input).for_each(|(line, v)| line[self.at] = v);
+            let taped = match &mut self.reel {
+                Reel::Live => None,
+                Reel::Again { from, length, played, left } => {
+                    let place = *played % *length;
+                    let at = (*from + place) % total;
+                    let near = place.min(*length - 1 - place) as f32;
+                    let height = (near / edge).min(1.0);
+                    (*played, *left) = (*played + 1, *left - 1);
+                    let v = [self.lines[0][at] * height, self.lines[1][at] * height];
+                    if *left == 0 {
+                        self.reel = Reel::Live;
+                    }
+                    Some(v)
+                }
+                Reel::Stops { behind, speed, by } => {
+                    let back = *behind as usize;
+                    let part = (*behind - back as f64) as f32;
+                    let place = |back: usize| (self.at + 2 * total - back) % total;
+                    let (near, far) = (place(back), place(back + 1));
+                    let height = (3.0 * *speed as f32).min(1.0);
+                    let v = [0, 1].map(|s| {
+                        let line = &self.lines[s];
+                        (line[near] + (line[far] - line[near]) * part) * height
+                    });
+                    *behind += 1.0 - *speed;
+                    *speed -= *by;
+                    if *speed <= 0.0 {
+                        self.reel = Reel::Live;
+                    }
+                    Some(v)
+                }
+            };
+            let by = |seconds: f32| 1.0 / (seconds * self.rate);
+            self.live = match taped {
+                Some(_) => (self.live - by(TAPE_CUTS)).max(0.0),
+                None => (self.live + by(self.back)).min(1.0),
+            };
+            let taped = taped.unwrap_or_default();
+            *left = input[0] * self.live + taped[0] * (1.0 - self.live);
+            *right = input[1] * self.live + taped[1] * (1.0 - self.live);
+            self.at = if self.at + 1 == total { 0 } else { self.at + 1 };
         }
     }
 }
@@ -309,5 +444,58 @@ mod tests {
             loudest = if k as f32 * BLOCK as f32 > 19.0 * RATE { loudest.max(peak) } else { 0.0 };
         }
         assert!(loudest < 1e-5, "{loudest} after 19 s");
+    }
+
+    /// A sine, block after block, through what `run` does.
+    fn heard(frames: usize, mut run: impl FnMut(usize, &mut Stereo)) -> Vec<f32> {
+        let mut heard = Vec::new();
+        for k in 0..frames / BLOCK {
+            let place = |n: usize| 0.5 * ((k * BLOCK + n) as f32 * 0.05).sin();
+            let mut sound = [std::array::from_fn(place); 2];
+            run(k, &mut sound);
+            heard.extend(sound[0]);
+        }
+        heard
+    }
+
+    #[test]
+    fn the_tape_lets_through_repeats_and_stops_without_a_click() {
+        let steepest = |s: &[f32]| s.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        let mut tape = Tape::new(RATE);
+        let through = heard(48_000, |_, s| tape.run(s));
+        assert_eq!(through, heard(48_000, |_, _| {}));
+        for stops in [false, true] {
+            let mut tape = Tape::new(RATE);
+            let played = heard(2 * 48_000, |k, s| {
+                match k {
+                    500 if stops => tape.stop(1.0),
+                    500 => tape.again(0.05, 4),
+                    _ => {}
+                }
+                tape.run(s);
+            });
+            assert!(steepest(&played) < 1.6 * steepest(&through), "a click, stopping: {stops}");
+            assert_eq!(played.last(), heard(2 * 48_000, |_, _| {}).last(), "live again");
+            if stops {
+                // Lower and lower, then silence, then it comes back.
+                let crossings = |s: &[f32]| s.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+                let (first, late) = (&played[16_000..24_000], &played[44_000..52_000]);
+                assert!(2 * crossings(late) < crossings(first), "{} then {}", crossings(first), crossings(late));
+                assert!(played[63_600..63_900].iter().all(|v| v.abs() < 0.02), "it stopped");
+            }
+        }
+    }
+
+    #[test]
+    fn a_veil_takes_the_lows_and_the_highs() {
+        // The sine is at 380 Hz.
+        let loud = |from, to| {
+            let mut veil = Veil::new(RATE, 18_000.0);
+            let sound = heard(48_000, |_, s| veil.run(s, Opening { from, to, seconds: 0.01 }));
+            sound[24_000..].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+        };
+        assert!(loud(WIDE_OPEN.from, WIDE_OPEN.to) > 0.4995);
+        assert!(loud(FLOOR, 18_000.0) > 0.47);
+        assert!(loud(3000.0, 18_000.0) < 0.05 && loud(FLOOR, 60.0) < 0.05);
     }
 }

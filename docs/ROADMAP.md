@@ -536,56 +536,103 @@ The steps:
      head that fires closes its eyes, the beads of its tail are the hull
      points. To do with the checkpoints: how it dies and comes back.
 
-### Generated music (user's request; done, to judge by ear)
+### Generated music (user's request; done)
 
 The user asked for a generator, that follows the intensity of the shots, of
-the enemies and of the bosses.
+the enemies and of the bosses. Having heard the first version: more
+electronic, more rhythm, above all with the enemies. Out of three styles
+(synthwave, techno and acid, drum and bass), they chose techno and acid.
 
+- 131 to 141 beats a minute, a kick on each beat over a rumble, one chord or
+  two, an acid line whose filter opens as enemies press.
 - Everything is synthesized live (`crates/music`): no file, no sample. The
   same seed and the same events give the same music.
-- Each source has its own layer rather than one common volume: notes for the
-  shots, by color; a beat in five steps for the enemies; a scale, a voice, a
-  drum and a theme for each boss, dealt by its number, the order they are met
-  in: two that follow each other share none of the first three, and no two of
-  the ten share more than one (tested). A new boss has its own without any
-  work. What warns of a strike has a layer of its own, always at its level.
-- Changes wait for the bar (chords, layers, tempo) or for the next sixteenth
-  (shots, warnings, strikes): in time, 0.2 s late at worst.
-- In the calm, motifs come back changed, with more rests than notes; the key
+- Each source has its own layer rather than one common volume. The enemies
+  come in five steps (any, one near, two, three, a crowd: `ENEMY_STEPS`), a
+  part more each; a boss has a scale, a beat, a voice, a riff and a theme
+  dealt by its number, the order they are met in: two that follow each other
+  share none of the first three, and no two of the ten share more than one
+  (tested). A new boss has its own without any work. What warns of a strike
+  has a layer of its own, always at its level.
+- In time, and quick: an enemy is heard at the next beat (tested), a step more
+  at each beat; what goes, goes at the next bar. Shots are felt at
+  once, and sing on the next sixteenth; held, they play a sequence, whatever
+  the cannon's pace.
+- A strike does not wait for the bar: the beat stops during the warning, and
+  the bar starts again with the blow. The same when a boss wakes, a bar later.
+- Tones duck under each kick. The second sixteenth of each pair can come late
+  (swing). Fills end every four and eight bars.
+- In the calm, the sequence changes by a note or two every other bar, motifs
+  come back changed, the filters open and close over sixteen bars; the key
   moves with the level, and now and then within it. An hour never plays the
   same eight bars twice (tested).
 - The game tells it what goes on in `soundtrack.rs` (rules tested without
   sound), one `Soundtrack` for each game; `audio.rs` hands it over to the
-  sound card through `cpal` (Apache-2.0), on a thread of its own, about 40 ms
+  sound card through `cpal` (Apache-2.0), on a thread of its own, about 20 ms
   ahead. macroquad's own sound only plays whole recordings. No card, or one
   that fails: the game goes on in silence, and tries again, once a minute in
   the end. Without the `sound` feature, no sound library is needed at all.
 - A boss is only heard fighting while the player is in its room: thrown out,
-  one hears its theme fade, and come back on returning.
-- Measured, at full volume (`render --check`): calm -24 LUFS; as many enemies
-  as can be -16, a boss -19, all at once -12; never over -1.9 dBFS. From one
-  half second to the next, a boss that wakes, a crowd that comes or a fight
-  taken up again rise by 6 to 7 dB as a rule, 9 at worst of 60 draws (the
-  calm's own notes, by 5 to 6). A few enemies are at their level within 5 s
-  (tested). Through speakers that play nothing under 200 Hz, three enemies
-  near are louder than the calm (tested).
-- Cost: 0.4% of a core in the calm, about 1% in a fight, 2% with everything
-  at once; two or three times as much was seen on a machine busy with other
-  work.
+  one hears its theme fade, and come back on returning. Paused, the beat goes
+  on, muffled.
+- Measured, at full volume (`render --check`): calm -21 LUFS, one enemy near
+  -15, three -14, a crowd -12, a boss -14, all at once -12; never over -1.4
+  dBFS (before the card). Strong attacks a second: 7 in the calm (0.8 in the
+  first version), 10 with enemies near (4 to 7). How alike they are a beat
+  later, from 0 to 1: 0.6 in the calm (0.2), 0.7 to 0.8 with enemies (0 to
+  0.7). Through speakers that play nothing under 200 Hz, three enemies near
+  are at least 4 dB louder than the calm (tested).
+- What startles: from half a second to the next, enemies that come or a fight
+  taken up again rise by 7 dB at most, under 9 in the tests. Left out of them,
+  on purpose: the blows, when a boss wakes, strikes and falls (7 to 11 dB).
+- Cost: 0.7% of a core in the calm, 1 to 1.5% in a fight, 2% with everything
+  at once; about twice as much on a machine busy with other work.
 - To listen without playing: `cargo run --release -p music --bin render --
-  music.wav`, which tells what is heard when; `--only LAYER` for one layer,
-  `--seed N` for another draw.
-- **To tune by ear** (nobody has listened to it yet: it was made from
-  measures):
-  - tempos, loudness of each layer, hall and echo, steps of the enemies:
-    `crates/music/src/tuning.rs`;
-  - the sound of each instrument: the tables of `synth.rs`;
-  - rhythms: `composer/enemies.rs`, `composer/boss.rs`; the shots' notes:
-    `composer/shots.rs`;
+  music.wav`, which tells what is heard when; `--tour` for a longer game, with
+  every color, two bosses, a loss; `--only LAYER` for one layer, `--without
+  drums`, `--seed N` for another draw.
+- **To tune by ear**, in `crates/music/src`:
+  - tempo, patterns, lines: `style.rs`; the sound of each instrument:
+    `sounds.rs`;
+  - when each thing comes in, how loud, echo and hall: `tuning.rs`;
   - how much each enemy weighs, how fast the intensity falls: the constants of
     `crates/game/src/soundtrack.rs`.
-- Later, maybe: sound effects (there are none; the music's accents stand for
-  a hit, a break, a door), and a theme of the user's own for a boss.
+- Later, maybe: a theme of the user's own for a boss.
+
+#### What happens, played by the music (to judge by ear)
+
+The user did not want ordinary sound effects on top of the music. So each
+event is a gesture of the music itself (`composer/gestures.rs`), in two
+halves:
+
+- a touch, at once: 20 to 30 ms, dry, whatever the beat. It leaves the music
+  3 ms after the event (tested: under 6); the card adds what waits ahead of it,
+  10 to 30 ms (`PERIOD` in `crates/game/src/audio/card.rs`: half of what it
+  was; a machine that cannot follow goes back to the old one by itself);
+- its body, on the next sixteenth (0.11 s late at worst), in the key.
+
+Some act on the music rather than add to it: the filter closes (a blow, a
+door), the beat stutters (a blow, a part of a boss torn off: `Tape` in
+`effects.rs`), the lows go (the hull's last point), the chord comes home (a
+checkpoint), the tape stops (the ship is lost).
+
+- Never a crowd: things that break in a row wait for their turn, six at most,
+  each a step higher; each gesture makes the next ones softer; riffs leave them
+  their sixteenth. Seven events a second raise the calm by 1 dB, a fight not at
+  all; sixty a second no more on average (tested: under 3).
+- What the waves wear out is told as it goes (`Moment::ringing`): of all that
+  is hit, the nearest to giving way.
+- **The bomb** (`Accent::Bomb { lands_in }`, `composer/bomb.rs`), told when it
+  is dropped, with the seconds until it goes off. The slots start again from
+  there, as many as fit: it goes off on a first beat, 3 ms after the time given
+  (tested: under 6). Meanwhile no beat, the lows sucked away, sparks, the four
+  colors' notes piling up from violet to blue; a breath of nothing; then the
+  drop, and the whole beat for two bars. A pause holds it back.
+- To listen: `cargo run --release -p music --bin render -- sounds.wav --sounds`,
+  each event alone, then all together, then the bomb.
+- To tune: `tuning.rs` (how muffled, how thin, how many, how long), the sounds
+  at the end of `sounds.rs`, the loudness of the layers `accents` and `touch`.
+- The mouse on a line of a menu makes no sound: the menu does not tell yet.
 
 ### V3: a squad on a larger map
 

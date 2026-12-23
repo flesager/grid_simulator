@@ -13,9 +13,12 @@ use music::Music;
 
 use super::{Cards, Message, QUEUE};
 
-/// Frames the card asks for at a time, if it can: two of these wait ahead,
-/// 40 ms, enough for a busy machine and too little to be felt.
-const PERIOD: u32 = 1024;
+/// Frames the card asks for at a time, if it can: two of these wait ahead, 20
+/// ms, for a shot to be heard as it leaves. A machine too busy for that gets
+/// twice as many, once the card ran dry `HICCUPS` times within a stretch.
+const PERIOD: u32 = 512;
+const SAFE_PERIOD: u32 = 1024;
+const HICCUPS: u32 = 4;
 /// How long to wait before trying a card that failed again: at first, twice as
 /// long each time, and at most. It never gives up: a headset may come back.
 const RETRY: Duration = Duration::from_secs(2);
@@ -39,10 +42,10 @@ pub(super) fn start() -> Cards {
 }
 
 fn keep_playing(cards: &Sender<SyncSender<Message>>) {
-    let mut failures = 0;
+    let (mut failures, mut period) = (0, PERIOD);
     loop {
         let start = Instant::now();
-        let error = match open(cards) {
+        let error = match open(cards, period) {
             // Until the card fails, or for ever.
             Ok((stream, failed)) => {
                 let error = failed.recv();
@@ -52,6 +55,11 @@ fn keep_playing(cards: &Sender<SyncSender<Message>>) {
             }
             Err(e) => e,
         };
+        if error.kind() == ErrorKind::Xrun && period < SAFE_PERIOD {
+            // It works, but for being late: again at once, further ahead.
+            period = SAFE_PERIOD;
+            continue;
+        }
         if start.elapsed() > WORKED {
             failures = 0;
         }
@@ -76,7 +84,7 @@ fn first_line(text: &str) -> &str {
 type Playing = (cpal::Stream, Receiver<cpal::Error>);
 
 /// Opens the default sound card, and gives its queue to the game.
-fn open(cards: &Sender<SyncSender<Message>>) -> Result<Playing, cpal::Error> {
+fn open(cards: &Sender<SyncSender<Message>>, period: u32) -> Result<Playing, cpal::Error> {
     // ALSA writes what goes wrong to the terminal, several lines at each try:
     // to a buffer instead, for this thread, emptied each time.
     #[cfg(target_os = "linux")]
@@ -87,9 +95,9 @@ fn open(cards: &Sender<SyncSender<Message>>) -> Result<Playing, cpal::Error> {
     let supported = device.default_output_config()?;
     let mut config: StreamConfig = supported.config();
     if let SupportedBufferSize::Range { min, max } = *supported.buffer_size()
-        && (min..=max).contains(&PERIOD)
+        && (min..=max).contains(&period)
     {
-        config.buffer_size = BufferSize::Fixed(PERIOD);
+        config.buffer_size = BufferSize::Fixed(period);
     }
     let format = supported.sample_format();
     let (playing, queue) = run_as(&device, format, config).or_else(|_| {
@@ -127,10 +135,11 @@ fn run<T: SizedSample + FromSample<f32>>(
     let (failed, failures) = channel();
     let too_fast = failed.clone();
     let channels = usize::from(config.channels.max(1));
+    let quick = matches!(config.buffer_size, BufferSize::Fixed(PERIOD));
     let mut music = Music::new(crate::clock_seed(), config.sample_rate);
     // Silent until told how loud.
     music.set_volume(0.0);
-    let mut pace = Pace::new(config.sample_rate);
+    let (mut pace, mut hiccups) = (Pace::new(config.sample_rate), Hiccups::default());
     let stream = device.build_output_stream(
         config,
         move |out: &mut [T], _| {
@@ -149,8 +158,10 @@ fn run<T: SizedSample + FromSample<f32>>(
             fill(&mut music, out, channels);
         },
         move |error: cpal::Error| match error.kind() {
-            // A hiccup, or news: it plays on.
-            ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {}
+            // It ran dry, and plays on; not if it goes on like that.
+            ErrorKind::Xrun if !(quick && hiccups.are_too_many(Instant::now())) => {}
+            // News.
+            ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied => {}
             _ => {
                 let _ = failed.send(error);
             }
@@ -159,6 +170,24 @@ fn run<T: SizedSample + FromSample<f32>>(
     )?;
     stream.play()?;
     Ok(((stream, failures), queue))
+}
+
+/// How many times a card ran dry, over a stretch at a time.
+#[derive(Default)]
+struct Hiccups {
+    since: Option<Instant>,
+    count: u32,
+}
+
+impl Hiccups {
+    /// Counts one more, and tells whether there are too many.
+    fn are_too_many(&mut self, now: Instant) -> bool {
+        if self.since.is_none_or(|since| now - since > STRETCH) {
+            (self.since, self.count) = (Some(now), 0);
+        }
+        self.count += 1;
+        self.count == HICCUPS
+    }
 }
 
 /// What a card asked for, against the time that passed, over a stretch at a
@@ -231,6 +260,17 @@ mod tests {
         let waits: Vec<u64> = (0..8).map(|n| wait_before_retry(n).as_secs()).collect();
         assert_eq!(waits, [2, 4, 8, 16, 32, 60, 60, 60]);
         assert_eq!(wait_before_retry(u32::MAX), RETRY_AT_MOST);
+    }
+
+    #[test]
+    fn a_card_that_often_runs_dry_is_told_once() {
+        let start = Instant::now();
+        let told = |every: u64| {
+            let mut hiccups = Hiccups::default();
+            (0..100).filter(|k| hiccups.are_too_many(start + Duration::from_secs(k * every))).count()
+        };
+        assert_eq!(told(40), 0, "now and then");
+        assert!(told(1) >= 1, "all the time");
     }
 
     #[test]

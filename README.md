@@ -195,17 +195,36 @@ shot's own color.
 ## Music
 
 The game makes its music as it is played: no recording, every note and every
-sound is computed, from a seed and from what goes on. Exploring is calm:
-slow chords, a few notes. Then each danger is heard for itself:
+sound is computed, from a seed and from what goes on. It is techno and acid,
+and goes by the beat. Exploring has a light one, under a sequence of notes. Then
+each danger is heard for itself:
 
+- **Enemies** bring in the drums, at the next beat from the very first one, and
+  a part more for each step they press: a bass that runs, sixteenths, a riff,
+  chords, a voice. The nearer they are, the wider the sounds open.
 - **Your shots** are notes in the key of the moment, high for blue, lower for
-  green, then red, then violet; held fire is an arpeggio.
-- **Enemies** bring in a beat, step by step as they are more and nearer: a
-  distant drum, then rattles, a bass that runs, toms. Many of them turn the
-  chords darker.
-- **A boss** has its own scale, theme, voice and drum. Asleep, it is a low
-  drone that grows as you come near; notes climb when it is about to strike;
-  stunned, the drum stops.
+  green, then red, then violet; held fire is a sequence in time with the bass.
+- **A boss** has its own scale, riff, theme and drums. Asleep, it is a low
+  drone that grows as you come near. It wakes: everything stops for a bar,
+  then its beat drops. The beat stops again when it is about to strike, and
+  falls with the blow; stunned, all goes half as fast.
+
+There are no sound effects over it: what happens is played by the music, in
+its key and on its beat. What you do is felt at once, by a tick; the rest of
+it comes on the next sixteenth.
+
+- **Waves landing** on something of their color make it ring, higher and
+  quicker as it wears: one hears it about to break, or a trigger about to go
+  off. Then it breaks, a squeal that falls, longer and lower for a large
+  thing.
+- **Enemies destroyed** one after the other climb the scale, a step each, in a
+  roll if they go together. The riff leaves them its place.
+- **A blow on your hull** muffles the music and makes the beat stutter. With one
+  point left, the music loses its lows, and the heart is heard. The ship lost,
+  it stops like a tape.
+- **A door** closes the music's filter, which opens again as the next bar lands;
+  a checkpoint brings the chord home; an exchanger slides from a color's note
+  to the other's.
 
 The volume is in the settings (0: off). Without a sound card, the game plays
 silently, and looks for one now and then.
@@ -270,8 +289,11 @@ whatever the number.
 - `crates/music`: the music. Pure logic too: no sound card, no dependency.
   - `moment.rs`: what it is told of the game; `composer.rs` and `composer/`:
     what is played, and when, a file for each part; `harmony.rs`, `theme.rs`:
-    scales, chords, motifs, the bosses' themes; `synth.rs`: the instruments;
-    `effects.rs`: hall, echo, limiter; `tuning.rs`: what to change by ear.
+    scales, chords, motifs, the bosses' themes; `pattern.rs`: rhythms and the
+    lines that follow them; `synth.rs` and `synth/`: tones and drums;
+    `effects.rs`: hall, echo, limiter.
+  - to change by ear, data only: `style.rs`, what is played; `sounds.rs`, how
+    it sounds; `tuning.rs`, when each thing comes in, how loud.
   - `bin/render`: a scripted game to a sound file, or measured (`--check`).
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share:

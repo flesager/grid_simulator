@@ -3,15 +3,15 @@
 //! events into the music's `Moment` and `Accent`s. No sound here (see
 //! `audio`), so that they can be tested.
 //!
-//! Fire and enemies are smoothed: quick to rise, slow to fall, so that the
-//! music neither lags behind a fight nor stops at each lull.
+//! Fire and enemies are smoothed, just enough for the music not to stop at each
+//! lull: it takes them up on its own beats, and must not be late.
 
-use music::{Accent, Boss, BossState, Color, Moment, Scene};
+use music::{Accent, Boss, BossState, Color, Moment, Ringing, Scene};
 use sim::TICKS_PER_SECOND;
 use sim::adventure::Progress;
 use sim::arena::{Arena, Events};
 use sim::boss::Role;
-use sim::structure::Kind;
+use sim::structure::{Kind, Structure};
 use sim::tuning::{PLAYER_HULL, SHOT_LEVELS, VIOLET};
 
 use crate::play::Play;
@@ -22,9 +22,12 @@ use crate::play::Play;
 const SHOT_WEIGHTS: [f32; 2] = [0.12, 0.28];
 /// Seconds the fire's intensity takes to fall by two thirds.
 const FIRE_FALLS: f32 = 1.5;
-/// The same for the enemies' pressure, and for it to rise.
-const ENEMIES_RISE: f32 = 0.5;
-const ENEMIES_FALL: f32 = 3.0;
+/// The same for the enemies' pressure, and for it to rise: an enemy is heard at
+/// the next beat, and the beat goes a bar or so after the last one.
+const ENEMIES_RISE: f32 = 0.08;
+const ENEMIES_FALL: f32 = 0.5;
+/// Under this, there is none left.
+const ENEMIES_GONE: f32 = 0.015;
 
 /// How pressing an enemy is, far away and close; a generator, wherever it is;
 /// a projectile. Added up, `PRESSING` of it is a pressure of about two thirds.
@@ -46,6 +49,11 @@ const STRIKE_TICKS: u64 = 110;
 /// How long the player must be out of the boss's room for the fight to be over
 /// for the music, in ticks (1 s): a strike often throws them out.
 const LEFT_TICKS: u32 = 180;
+
+/// A structure hit less hard than this does not ring (see `Structure::stress`).
+const RINGS_FROM: f32 = 0.15;
+/// A structure as large as this, in cells, is as large as can be when it breaks.
+const LARGE: f32 = 3600.0;
 
 /// Shots of the two cannons this close, in ticks, blend into green: about the
 /// red one's reload.
@@ -77,7 +85,8 @@ impl Soundtrack {
         self.lost = arena.is_over();
         self.hear_shots(arena, events);
         self.hear_events(arena, events, progress);
-        self.game.enemies = toward(self.game.enemies, pressure(arena), ENEMIES_RISE, ENEMIES_FALL);
+        self.game.ringing = ringing(arena);
+        self.game.enemies = enemies_after(self.game.enemies, pressure(arena));
         self.game.hull = arena.player().hull() as f32 / PLAYER_HULL as f32;
         self.game.level = play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| a.level());
         // Bosses are met every other level: the first, the second...
@@ -112,15 +121,14 @@ impl Soundtrack {
         }
         for &i in &events.exchanged {
             if let Kind::Exchanger(e) = arena.structures()[i].kind() {
-                self.accents.push(Accent::Shot(color_of(e.output)));
+                self.accents.push(Accent::Exchanged { from: color_of(e.input), to: color_of(e.output) });
             }
         }
     }
 
     fn hear_events(&mut self, arena: &Arena, events: &Events, progress: &Progress) {
-        let broken = events.broken.iter().filter_map(|&i| arena.structures()[i].color());
-        let shot_down = events.shot_down.iter().map(|p| p.color);
-        self.accents.extend(broken.chain(shot_down).map(|color| Accent::Broken(color_of(color))));
+        self.accents.extend(events.broken.iter().filter_map(|&i| breaks(&arena.structures()[i])));
+        self.accents.extend(events.shot_down.iter().map(|p| Accent::ShotDown(color_of(p.color))));
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
@@ -162,6 +170,34 @@ impl Soundtrack {
     }
 }
 
+/// How something that breaks is heard.
+fn breaks(s: &Structure) -> Option<Accent> {
+    let color = color_of(s.color()?);
+    if s.is_of_a_boss() {
+        return Some(Accent::Torn(color));
+    }
+    if s.is_enemy() && s.spawner().is_none() {
+        return Some(Accent::Destroyed(color));
+    }
+    let (left, top, right, bottom) = s.bounds();
+    let size = ((right - left) * (bottom - top)) as f32 / LARGE;
+    Some(Accent::Broken { color, size: size.sqrt().min(1.0) })
+}
+
+/// What rings with the waves now: of all that is hit, the nearest to giving
+/// way.
+fn ringing(arena: &Arena) -> Option<Ringing> {
+    let hit = arena.structures().iter().filter(|s| !s.is_broken() && s.stress() > RINGS_FROM).filter_map(|s| {
+        let (color, wear) = match s.kind() {
+            Kind::Breakable { color, .. } => (color, s.damage()),
+            Kind::Trigger(t) if !s.is_on() => (t.color, s.charge()),
+            Kind::Trigger(_) | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Scenery => return None,
+        };
+        Some(Ringing { color: color_of(color), strength: s.stress(), wear })
+    });
+    hit.max_by(|a, b| a.wear.total_cmp(&b.wear))
+}
+
 /// The color of the music nearest to a wavelength, in cells.
 fn color_of(wavelength: f32) -> Color {
     let [blue, green, red] = SHOT_LEVELS;
@@ -187,6 +223,12 @@ fn pressure(arena: &Arena) -> f32 {
     });
     let sum = enemies.sum::<f32>() + PROJECTILE * arena.projectiles().len() as f32;
     1.0 - (-sum / PRESSING).exp()
+}
+
+/// The enemies' pressure as heard a tick later, `pressure` being what it is.
+fn enemies_after(heard: f32, pressure: f32) -> f32 {
+    let after = toward(heard, pressure, ENEMIES_RISE, ENEMIES_FALL);
+    if pressure == 0.0 && after < ENEMIES_GONE { 0.0 } else { after }
 }
 
 /// What is left after a tick of what falls by two thirds in `seconds`.
@@ -267,6 +309,27 @@ mod tests {
     }
 
     #[test]
+    fn the_first_enemy_is_heard_at_once_and_the_last_forgotten_soon() {
+        let far = 1.0 - (-ENEMY_FAR / PRESSING).exp();
+        let mut heard = 0.0;
+        let ticks = |heard: &mut f32, pressure, until: &dyn Fn(f32) -> bool| {
+            (0..)
+                .take_while(|_| {
+                    *heard = enemies_after(*heard, pressure);
+                    !until(*heard)
+                })
+                .count() as f32
+                / TICKS_PER_SECOND as f32
+        };
+        // The beat comes in from 0.02 on.
+        let seconds = ticks(&mut heard, far, &|h| h > 0.02);
+        assert!(seconds < 0.05, "one far away, after {seconds} s");
+        ticks(&mut heard, 0.9, &|h| h > 0.85);
+        let seconds = ticks(&mut heard, 0.0, &|h| h == 0.0);
+        assert!((0.5..2.5).contains(&seconds), "gone after {seconds} s");
+    }
+
+    #[test]
     fn a_wave_of_enemies_is_heard_coming() {
         let mut play = MapSource::Random(3).start();
         let mut s = Soundtrack::default();
@@ -305,6 +368,46 @@ mod tests {
     }
 
     #[test]
+    fn what_breaks_is_heard_for_what_it_is() {
+        let block = |side: usize| Structure::breakable((40, 40, 40 + side, 40 + side), SHOT_LEVELS[2]);
+        assert_eq!(breaks(&block(12)), Some(Accent::Broken { color: Color::Red, size: 0.2 }));
+        assert_eq!(breaks(&block(90)), Some(Accent::Broken { color: Color::Red, size: 1.0 }));
+        assert_eq!(breaks(&block(12).as_enemy()), Some(Accent::Destroyed(Color::Red)));
+        assert_eq!(breaks(&Structure::scenery((40, 40, 50, 50))), None);
+        let play = MapSource::Adventure { seed: 3, level: 2 }.start();
+        let arena = play.arena();
+        let limb = arena.boss().expect("a boss").parts(Role::Limb).next().expect("a limb");
+        assert_eq!(breaks(&arena.structures()[limb]), Some(Accent::Torn(Color::Blue)));
+    }
+
+    #[test]
+    fn what_is_shot_at_rings_more_and_more_worn_until_it_breaks() {
+        let play = |color| {
+            let block = Structure::breakable((180, 90, 204, 114), color);
+            Play::Survival(Box::new(Arena::with_layout((100.0, 102.0), &[block])))
+        };
+        let shoot = |play: &mut Play, s: &mut Soundtrack| {
+            let (events, progress) = play.step(Input { fire: [true, false], aim: (400.0, 102.0), ..Input::default() });
+            s.tick(play, &events, &progress);
+            s.moment(Scene::Play).ringing
+        };
+        let (mut blue, mut s) = (play(SHOT_LEVELS[0]), Soundtrack::default());
+        let mut worn = Vec::new();
+        for _ in 0..1800 {
+            worn.extend(shoot(&mut blue, &mut s).map(|r| (r.color, r.wear)));
+            if s.accents().any(|a| matches!(a, Accent::Broken { .. })) {
+                break;
+            }
+        }
+        assert!(worn.len() > 60 && worn.iter().all(|w| w.0 == Color::Blue), "{} ticks", worn.len());
+        assert!(worn.windows(2).all(|w| w[1].1 >= w[0].1) && worn.last().unwrap().1 > 0.8, "more and more");
+        assert_eq!(shoot(&mut blue, &mut s), None, "broken, it rings no more");
+        // Blue waves on something violet: hardly a sound.
+        let (mut violet, mut s) = (play(VIOLET), Soundtrack::default());
+        assert!((0..540).all(|_| shoot(&mut violet, &mut s).is_none()));
+    }
+
+    #[test]
     fn what_happens_is_told_once() {
         let play = open_ground();
         let mut s = Soundtrack::default();
@@ -312,7 +415,8 @@ mod tests {
         let progress = Progress { checkpoint: Some(1), ..Progress::default() };
         s.tick(&play, &events, &progress);
         let heard: Vec<Accent> = s.accents().collect();
-        assert_eq!(heard, [Accent::Broken(Color::Blue), Accent::Checkpoint, Accent::Wave, Accent::Hit]);
+        let broken = Accent::Broken { color: Color::Blue, size: 0.4 };
+        assert_eq!(heard, [broken, Accent::Checkpoint, Accent::Wave, Accent::Hit]);
         s.tick(&play, &Events::default(), &Progress::default());
         assert_eq!(s.accents().count(), 0);
     }

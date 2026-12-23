@@ -9,17 +9,6 @@ use crate::rng::Rng;
 /// Sixteenths in a bar.
 pub(crate) const SIXTEENTHS: usize = 16;
 
-/// `hits` hits spread as evenly as can be over the sixteenths of a bar
-/// (Euclid's rhythm), starting `turn` sixteenths later. Bit `k` is sixteenth `k`.
-pub(crate) fn even_rhythm(hits: usize, turn: usize) -> u16 {
-    let hits = hits.min(SIXTEENTHS);
-    let mut bits = 0u16;
-    for h in 0..hits {
-        bits |= 1 << ((h * SIXTEENTHS).div_ceil(hits) % SIXTEENTHS);
-    }
-    bits.rotate_left(turn as u32 % 16)
-}
-
 /// Notes in a motif at most.
 pub(crate) const MOTIF_NOTES: usize = 8;
 
@@ -93,12 +82,13 @@ impl Motif {
     }
 }
 
-/// How many voices a boss's theme can be sung by.
-pub(crate) const LEADS: usize = 3;
+/// How many voices a boss's theme can be sung by, and how many beats a style
+/// has for them.
+pub(crate) const VOICES: usize = 3;
+pub(crate) const BOSS_BEATS: usize = 5;
 
-/// The bosses' drums, by sixteenth: groups of three and two, never plain fours.
-const BOSS_DRUMS: [u16; 5] =
-    [0b0001_0000_1001_0001, 0b0001_0100_0100_1001, 0b0000_0100_1001_0001, 0b0100_0100_0010_1001, 0b0001_0001_0100_0101];
+/// The notes a riff is made of, in steps of its scale: the root most of all.
+const RIFF_NOTES: [i32; 12] = [0, 0, 0, 0, 1, 2, 3, 4, 4, 7, 7, 8];
 
 /// A boss's own music.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,28 +97,37 @@ pub(crate) struct BossTheme {
     pub(crate) theme: Motif,
     pub(crate) answer: Motif,
     pub(crate) chords: [i32; PHRASE],
-    /// Its drum, by sixteenth.
-    pub(crate) drum: u16,
-    /// The voice that sings it, below `LEADS`.
-    pub(crate) lead: usize,
+    /// Its riff, by sixteenth.
+    pub(crate) riff: [i32; SIXTEENTHS],
+    /// Which of the style's beats is its own, below `BOSS_BEATS`: its drums,
+    /// and the rhythm of its riff.
+    pub(crate) beat: usize,
+    /// The voice that sings it, below `VOICES`.
+    pub(crate) voice: usize,
 }
 
 impl BossTheme {
-    /// The music of the boss met in this place. Scale, drum and voice are dealt
+    /// The music of the boss met in this place. Scale, beat and voice are dealt
     /// in turn, not drawn: four, five and three of them, which come back
     /// together only after sixty bosses, and even two of them only after
-    /// twelve. Its melodies and chords are drawn from its number.
+    /// twelve. Its melodies, riff and chords are drawn from its number.
     pub(crate) fn new(number: u32) -> Self {
         let turn = number as usize;
         let scale = BOSS_SCALES[turn % BOSS_SCALES.len()];
         let mut rng = Rng::new(u64::from(number));
+        // Two beats that come back, the second one ending otherwise.
+        let mut riff = [0; SIXTEENTHS];
+        for k in 1..SIXTEENTHS {
+            riff[k] = if (8..12).contains(&k) { riff[k - 8] } else { rng.pick(&RIFF_NOTES) };
+        }
         Self {
             scale,
             theme: Motif::new(5 + rng.below(3), 2, &mut rng),
             answer: Motif::new(4 + rng.below(3), 2, &mut rng),
             chords: phrase(&Key { root: 36, scale }, &mut rng),
-            drum: BOSS_DRUMS[turn % BOSS_DRUMS.len()],
-            lead: turn % LEADS,
+            riff,
+            beat: turn % BOSS_BEATS,
+            voice: turn % VOICES,
         }
     }
 }
@@ -136,17 +135,6 @@ impl BossTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn even_rhythms_have_their_hits_spread() {
-        assert_eq!(even_rhythm(4, 0), 0b0001_0001_0001_0001);
-        assert_eq!(even_rhythm(0, 3), 0);
-        for hits in 0..=16 {
-            for turn in 0..16 {
-                assert_eq!(even_rhythm(hits, turn).count_ones() as usize, hits);
-            }
-        }
-    }
 
     #[test]
     fn motifs_go_forward_and_end_within_two_bars() {
@@ -166,14 +154,15 @@ mod tests {
     fn ten_bosses_in_a_row_are_told_apart_by_ear() {
         let bosses: Vec<BossTheme> = (1..=10).map(BossTheme::new).collect();
         let shared = |a: &BossTheme, b: &BossTheme| {
-            [a.scale == b.scale, a.drum == b.drum, a.lead == b.lead].into_iter().filter(|&same| same).count()
+            [a.scale == b.scale, a.beat == b.beat, a.voice == b.voice].into_iter().filter(|&same| same).count()
         };
         for (k, boss) in bosses.iter().enumerate() {
             assert_eq!(*boss, BossTheme::new(k as u32 + 1), "the same each time");
             for (n, other) in bosses[..k].iter().enumerate() {
                 let most = if n + 1 == k { 0 } else { 1 };
                 assert!(shared(boss, other) <= most, "bosses {} and {} sound alike", n + 1, k + 1);
-                assert!(boss.theme != other.theme, "bosses {} and {} sing the same", n + 1, k + 1);
+                let same = boss.theme == other.theme || boss.riff == other.riff;
+                assert!(!same, "bosses {} and {} play the same", n + 1, k + 1);
             }
         }
     }

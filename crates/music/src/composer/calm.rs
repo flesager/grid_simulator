@@ -1,62 +1,76 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The melody of the calm: a motif, a silence, the motif changed, a silence
-//! or an answer; and now and then a few notes of the chord, far away. More
-//! rests than notes: one must be able to stay here for long.
+//! The tune of the calm: a sequence that goes on and on, a note or two
+//! changing now and then, its filter opening and closing; and a motif over
+//! it, a silence, the motif changed, a silence or an answer. One must be able
+//! to stay here for long.
 
-use super::{BAR, Mood, Now, Score};
+use super::{BAR, Mood, Now, SIXTEENTH, Score};
+use crate::pattern::Sequence;
 use crate::rng::Rng;
-use crate::synth::Instrument;
+use crate::style::CALM_ARP;
+use crate::synth::{Instrument, Layer};
 use crate::theme::Motif;
 
-/// Where the melody sits: around the E over middle C's octave.
+/// Where the melody sits; the lowest chord root of the sequence.
 const AROUND: i32 = 73;
+const ARP_FROM: i32 = 57;
 
 pub(super) struct Melody {
+    sequence: Sequence,
     motifs: [Motif; 2],
     /// What the two bars under way play: a motif, and the octave under or not.
     line: Option<(Motif, i32)>,
     /// Steps the motif is moved by.
     shift: i32,
-    /// The chance a note of the chord comes by itself on an eighth.
-    drops: f32,
     /// Times the four lines went round.
     rounds: usize,
 }
 
 impl Melody {
     pub(super) fn new(rng: &mut Rng) -> Self {
-        Self { motifs: [new_motif(rng), new_motif(rng)], line: None, shift: 0, drops: 0.1, rounds: 0 }
+        Self { sequence: Sequence::NONE, motifs: [new_motif(rng), new_motif(rng)], line: None, shift: 0, rounds: 0 }
     }
 
     pub(super) fn play(&mut self, now: &Now, rng: &mut Rng, score: &mut Score) {
-        if !matches!(now.mood, Mood::Calm | Mood::Relief) {
+        if !matches!(now.mood, Mood::Calm | Mood::Relief) || now.held {
             self.line = None;
             return;
         }
         let slot = now.slot + BAR * (now.bar % 2);
         if slot == 0 {
+            if self.sequence.is_silent() || now.bar.is_multiple_of(8) {
+                self.sequence = Sequence::draw(&CALM_ARP, rng);
+            } else {
+                self.sequence.change(&CALM_ARP, rng);
+            }
             self.next_line(now.bar / 2 % 4, rng);
         }
         let Some(at) = now.at_sixteenth() else { return };
-        let mut sang = false;
-        if let Some((motif, octave)) = self.line {
-            let base = now.key.chord_step(now.chord, AROUND + octave) + self.shift;
-            let place = at + (BAR / 2) * (now.bar % 2);
-            for note in motif.notes().iter().filter(|n| n.at == place) {
-                let mut step = base + note.step;
-                // On the beat, or held: a note of the chord.
-                if note.at % 4 == 0 || note.length > 4 {
-                    step = now.key.onto_chord(now.chord, step);
-                }
-                let velocity = 0.62 + 0.12 * rng.around() - if octave < 0 { 0.15 } else { 0.0 };
-                let length = note.length as f32 * now.sixteenth;
-                score.play(Instrument::Bell, now.key.pitch(step), velocity, length, 0.25 * rng.around());
-                sang = true;
-            }
+        if let Some(note) = self.sequence.at(now.bar, at) {
+            let velocity = 0.75 * note.velocity * (1.0 + 0.1 * rng.around());
+            score.sing(
+                Layer::Melody,
+                Instrument::Arp,
+                now.low(ARP_FROM, note.step),
+                velocity,
+                note.length * now.sixteenth,
+            );
+            score.last().open = 0.9 * now.sweep + if now.mood == Mood::Relief { 0.6 } else { 0.0 };
+            score.last().pan = if at % 4 < 2 { -0.3 } else { 0.3 };
         }
-        if !sang && at % 2 == 0 && rng.chance(self.drops) {
-            let pitch = now.key.chord_pitch(now.chord, 64, rng.below(5) as i32);
-            score.play(Instrument::Bell, pitch, 0.22 + 0.1 * rng.unit(), 1.0, 0.8 * rng.around());
+        let Some((motif, octave)) = self.line else { return };
+        let base = now.key.chord_step(now.chord, AROUND + octave) + self.shift;
+        let place = at + (BAR / SIXTEENTH) * (now.bar % 2);
+        for note in motif.notes().iter().filter(|n| n.at == place) {
+            let mut step = base + note.step;
+            // On the beat, or held: a note of the chord.
+            if note.at % 4 == 0 || note.length > 4 {
+                step = now.key.onto_chord(now.chord, step);
+            }
+            let velocity = 0.66 + 0.1 * rng.around() - if octave < 0 { 0.1 } else { 0.0 };
+            let length = 0.9 * note.length.min(8) as f32 * now.sixteenth;
+            score.sing(Layer::Melody, Instrument::Bell, now.key.pitch(step), velocity, length);
+            score.last().pan = 0.2 * rng.around();
         }
     }
 
@@ -64,15 +78,14 @@ impl Melody {
     fn next_line(&mut self, line: usize, rng: &mut Rng) {
         if line == 0 {
             self.rounds += 1;
-            self.drops = 0.05 + 0.18 * rng.unit();
             // The motifs stay for a few rounds, long enough to be known.
             if self.rounds.is_multiple_of(4) {
                 self.motifs[1] = self.motifs[0];
                 self.motifs[0] = new_motif(rng);
             }
         }
-        // Some rounds have no melody at all.
-        let silent = self.rounds % 5 == 3;
+        // Some rounds leave the sequence alone.
+        let silent = self.rounds % 3 == 2;
         self.shift = rng.pick(&[0, 0, 1, -1, 2]);
         self.line = match line {
             _ if silent => None,
