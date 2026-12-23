@@ -13,7 +13,7 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8)
+cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10)
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -35,10 +35,10 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Game controls
 
 The game opens on the seizure warning, to be accepted each time, then on a
-welcome menu: Adventure, Survival (see below), Settings (window size, full
-screen, color-blind friendly colors, the music's volume, and the keys of each
-action; saved in `~/.config/grid_simulator/settings.txt`), Quit. Esc in a
-game goes back to it, the game waiting, paused (Continue).
+welcome menu: New adventure, New survival game (see below), Settings (window
+size, full screen, color-blind friendly colors, the music's volume, and the
+keys of each action; saved in `~/.config/grid_simulator/settings.txt`), Quit.
+Esc in a game goes back to it, the game waiting, paused (Continue).
 
 The keys below are the defaults: each can be changed in Settings, Keys.
 
@@ -100,6 +100,15 @@ breaking to its color; the white ones are armor, and reflect. For now:
   three seconds: time to go round and break the three blue floats of a side,
   after which that wing hangs open for good. A wing torn off, the net whirls and spits blue
   buoys and green bottles all around; both break in flight to their color.
+
+- **The Eagle** (level 10): all bone from the front, which reflects; all
+  feathers from behind. It stops before you, lowers its head and beats its
+  wings: the wind pushes you back, feathers come with it, to dodge or to break.
+  Then it glides round the room: follow it, and pluck it from behind, minding
+  the feathers it sheds. A wing without its blue tip, it flies askew and its
+  gusts are half as strong; without any feather it falls, turns slowly, and
+  pecks who is before its beak. Only then can its red body be hurt, from
+  behind.
 
 No other enemies on the way yet.
 

@@ -276,6 +276,43 @@ pub const NET_RING: usize = 8;
 pub const NET_RING_RESTS: u64 = 330;
 /// Nothing it spits around then starts nearer to the player, in cells.
 pub const NET_SPARES: f32 = 32.0;
+/// How much stronger the parts of the Eagle are than breakable blocks of their
+/// size.
+pub const EAGLE_TIPS: f32 = 4.0;
+pub const EAGLE_ARMS: f32 = 3.5;
+pub const EAGLE_BODY: f32 = 10.0;
+/// The Eagle in flight: its speed, in cells per tick (the player: 0.9), how
+/// much of it is left with a wing lame, how near the walls it goes, in cells,
+/// how many it goes to between two gusts, in so many ticks at most (7 s).
+pub const EAGLE_SPEED: f32 = 0.6;
+pub const EAGLE_LAME: f32 = 0.7;
+pub const EAGLE_KEEPS: i64 = 6;
+pub const EAGLE_LEGS: u32 = 3;
+pub const EAGLE_GLIDES: u64 = 1260;
+/// The ticks it gives itself to turn to the player (4 s), the gust's warning
+/// (0.9 s), how long it beats its wings (2 s), how far it pushes the player
+/// before it, in cells per tick, and how often a feather comes, how fast.
+pub const EAGLE_FACES: u64 = 720;
+pub const EAGLE_WARNING: u64 = 160;
+pub const EAGLE_BEATS: u64 = 360;
+pub const EAGLE_GUST: f32 = 0.55;
+pub const EAGLE_FEATHERS_EVERY: u64 = 45;
+pub const FEATHER_SPEED: f32 = 1.0;
+/// In flight, the ticks between two feathers it loses behind it (0.8 s), and how
+/// fast they go.
+pub const EAGLE_SHEDS: u64 = 144;
+pub const SHED_SPEED: f32 = 0.8;
+/// On the ground: its speed, how near its beak must be to peck, how far and how
+/// fast it does, in cells and cells per tick, the warning (0.7 s) and the rest
+/// after it (1.5 s).
+pub const EAGLE_HOPS: f32 = 0.25;
+/// The ticks it takes to turn to someone behind it, on the ground (1.6 s).
+pub const EAGLE_HEAVY: u32 = 290;
+pub const EAGLE_REACH: f32 = 50.0;
+pub const EAGLE_PECK: u32 = 55;
+pub const EAGLE_PECK_SPEED: f32 = 1.2;
+pub const EAGLE_PECK_WARNING: u64 = 130;
+pub const EAGLE_PECK_RESTS: u64 = 270;
 /// Radius of a projectile, in cells, and what it takes from waves before it
 /// breaks: one blue shot at point-blank, two from afar.
 pub const PROJECTILE_RADIUS: f32 = 4.0;

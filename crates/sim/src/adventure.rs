@@ -28,6 +28,7 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
         4 => Some(BossKind::Bonnacon),
         6 => Some(BossKind::Ammout),
         8 => Some(BossKind::GhostNet),
+        10 => Some(BossKind::Eagle),
         _ => None,
     }
 }
@@ -248,7 +249,7 @@ fn checkpoints(path: &PathMap) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boss::ammout;
+    use crate::boss::{self, Mood, ammout, eagle};
     use crate::tuning::{BONNACON_SPEED, BOSS_HURRY, BOSS_SPEED, NET_RING, PLAYER_HULL, SHOT_LEVELS};
 
     /// Puts the player there, as if it had flown.
@@ -387,8 +388,8 @@ mod tests {
 
     #[test]
     fn a_boss_loses_its_limbs_then_its_plate_then_the_fight() {
-        // The net has an order of its own.
-        levels_with_a_boss().filter(|&l| boss_of(l) != Some(BossKind::GhostNet)).for_each(loses_in_order);
+        // Those that have a plate.
+        [2, 4, 6].into_iter().for_each(loses_in_order);
     }
 
     /// Puts the player where the part of Ammout of this color shows: her jaws
@@ -580,7 +581,7 @@ mod tests {
 
     #[test]
     fn a_boss_turns_to_the_player_instead_of_shutting_them_in() {
-        for (seed, level) in [(0, 2), (0, 4), (1, 4), (1, 6), (1, 8)] {
+        for (seed, level) in [(0, 2), (0, 4), (1, 4), (1, 6), (1, 8), (1, 10)] {
             for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
                 let mut a = Adventure::new(seed, level);
                 a.go_to_boss();
@@ -768,7 +769,9 @@ mod tests {
                 continue;
             }
             a.arena.move_player_to(at);
-            let shoved = (0..180 * 4).any(|_| {
+            // The Eagle first ends its gust, then flies off.
+            let seconds = if level == 10 { 8 } else { 4 };
+            let shoved = (0..180 * seconds).any(|_| {
                 a.step(Input::default());
                 let v = a.arena.player().velocity();
                 v.0.hypot(v.1) > 1.5 || a.arena.boss().unwrap().facing() != facing
@@ -878,16 +881,16 @@ mod tests {
         assert!((0.2..0.4).contains(&most), "{most}");
     }
 
-    /// The point so far before the bag of the Ghost Net, and so far aside.
-    fn before_the_bag(a: &Adventure, far: f32, aside: f32) -> (f32, f32) {
+    /// The point so far before the core of the boss, and so far aside.
+    fn before_the_core(a: &Adventure, far: f32, aside: f32) -> (f32, f32) {
         let boss = a.arena.boss().unwrap();
         let (x, y) = a.arena.structures()[boss.parts(Role::Core).next().unwrap()].center();
         let (ox, oy) = outward(boss.facing());
         (x + ox * far + oy * aside, y + oy * far + ox * aside)
     }
 
-    /// The parts of the Ghost Net of this name, by number.
-    fn of_the_net(a: &Adventure, name: &'static str) -> Vec<usize> {
+    /// The parts of the boss of this name, by number.
+    fn named(a: &Adventure, name: &'static str) -> Vec<usize> {
         a.arena.boss().unwrap().named(name).collect()
     }
 
@@ -897,11 +900,11 @@ mod tests {
         a.step(Input::default());
         // It opens to who comes.
         for _ in 0..180 {
-            let at = before_the_bag(&a, 110.0, 0.0);
+            let at = before_the_core(&a, 110.0, 0.0);
             a.arena.move_player_to(at);
             a.step(Input::default());
         }
-        let at = before_the_bag(&a, 45.0, 0.0);
+        let at = before_the_core(&a, 45.0, 0.0);
         assert!(a.arena.fits(at.0, at.1));
         a.arena.move_player_to(at);
         a
@@ -918,7 +921,7 @@ mod tests {
         (0..190).for_each(|_| assert!(!a.step(Input::default()).0.hit));
         let (ox, oy) = outward(a.arena.boss().unwrap().facing());
         let out = |a: &Adventure| {
-            let (x, y) = before_the_bag(a, 80.0, 0.0);
+            let (x, y) = before_the_core(a, 80.0, 0.0);
             (a.arena.player().x - x) * ox + (a.arena.player().y - y) * oy > 0.0
         };
         let left = (0..300).find(|_| {
@@ -935,11 +938,11 @@ mod tests {
             let mut a = in_the_net(2);
             let mut hits = 0;
             for _ in 0..180 * 20 {
-                let at = before_the_bag(&a, far, 0.0);
+                let at = before_the_core(&a, far, 0.0);
                 if a.arena.fits(at.0, at.1) {
                     a.arena.move_player_to(at);
                 }
-                let (bag, p) = (before_the_bag(&a, 0.0, 0.0), a.arena.player());
+                let (bag, p) = (before_the_core(&a, 0.0, 0.0), a.arena.player());
                 let input = Input { fire: [false, true], aim: (bag.0 - p.x, bag.1 - p.y), ..Input::default() };
                 hits += a.step(input).0.hit as u32;
                 a.arena.add_hull(1);
@@ -952,8 +955,8 @@ mod tests {
     fn the_net_hits_who_stands_still_before_a_mouth_that_hangs_open() {
         for seed in 1..4 {
             let mut a = in_the_net(seed);
-            of_the_net(&a, "left floats").into_iter().for_each(|i| a.arena.break_part(i));
-            let at = before_the_bag(&a, 100.0, 0.0);
+            named(&a, "left floats").into_iter().for_each(|i| a.arena.break_part(i));
+            let at = before_the_core(&a, 100.0, 0.0);
             a.arena.move_player_to(at);
             let mut hits = 0;
             for _ in 0..180 * 20 {
@@ -1001,14 +1004,14 @@ mod tests {
     #[test]
     fn a_wing_without_its_floats_never_shuts() {
         let mut a = in_the_net(1);
-        of_the_net(&a, "left floats").into_iter().for_each(|i| a.arena.break_part(i));
+        named(&a, "left floats").into_iter().for_each(|i| a.arena.break_part(i));
         for t in 0..180 * 12 {
             a.step(Input::default());
             // Kept there; what it spits can still hit.
-            let at = before_the_bag(&a, 45.0, 0.0);
+            let at = before_the_core(&a, 45.0, 0.0);
             a.arena.move_player_to(at);
             a.arena.add_hull(1);
-            let open = before_the_bag(&a, 70.0, 0.0);
+            let open = before_the_core(&a, 70.0, 0.0);
             assert!(a.arena.fits(open.0, open.1), "tick {t}: shut");
         }
     }
@@ -1017,10 +1020,10 @@ mod tests {
     fn a_wing_takes_its_floats_with_it_and_the_net_whirls() {
         let (mut a, _) = facing_boss(1, 8);
         a.step(Input::default());
-        a.arena.break_part(of_the_net(&a, "left wing")[0]);
+        a.arena.break_part(named(&a, "left wing")[0]);
         let at = (a.arena.player().x, a.arena.player().y);
         stay(&mut a, at);
-        let gone = |a: &Adventure, name| of_the_net(a, name).iter().all(|&i| a.arena.structures()[i].is_broken());
+        let gone = |a: &Adventure, name| named(a, name).iter().all(|&i| a.arena.structures()[i].is_broken());
         assert!(gone(&a, "left floats") && gone(&a, "left ropes") && !gone(&a, "right floats"));
         let (mut most, mut faced) = (0, Vec::new());
         for _ in 0..180 * 12 {
@@ -1040,9 +1043,9 @@ mod tests {
         let hurt = |far: f32| {
             let (mut a, _) = facing_boss(1, 8);
             a.step(Input::default());
-            let bag = of_the_net(&a, "bag")[0];
+            let bag = named(&a, "bag")[0];
             for _ in 0..180 * 10 {
-                let at = before_the_bag(&a, far, 0.0);
+                let at = before_the_core(&a, far, 0.0);
                 if a.arena.fits(at.0, at.1) {
                     a.arena.move_player_to(at);
                 }
@@ -1069,7 +1072,7 @@ mod tests {
                     dir = (rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
                 }
                 if t % 700 == 0 {
-                    let at = before_the_bag(&a, 45.0, 0.0);
+                    let at = before_the_core(&a, 45.0, 0.0);
                     if a.arena.fits(at.0, at.1) {
                         a.arena.move_player_to(at);
                     }
@@ -1089,6 +1092,189 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The Eagle awake, the player before it, and the way it faces.
+    fn before_the_eagle(seed: u64) -> (Adventure, (f32, f32)) {
+        let (mut a, out) = facing_boss(seed, 10);
+        a.step(Input::default());
+        (a, out)
+    }
+
+    /// The same, about to beat its wings.
+    fn before_the_gust(seed: u64) -> (Adventure, (f32, f32)) {
+        let (mut a, _) = before_the_eagle(seed);
+        let at = (a.arena.player().x, a.arena.player().y);
+        let warned = (0..180 * 30).any(|_| {
+            stay(&mut a, at);
+            is_doing(&a, |act| matches!(act, eagle::Act::Warning { .. }))
+        });
+        assert!(warned, "seed {seed}: it never faces the player");
+        let out = outward(a.arena.boss().unwrap().facing());
+        (a, out)
+    }
+
+    fn is_doing(a: &Adventure, what: impl Fn(eagle::Act) -> bool) -> bool {
+        matches!(a.arena.boss().unwrap().mood(), Mood::Fighting(boss::Act::Eagle(act)) if what(act))
+    }
+
+    #[test]
+    fn a_blow_never_throws_the_player_out_of_the_fight() {
+        // Hit again and again, standing where they came in.
+        for level in levels_with_a_boss() {
+            let (mut a, _) = facing_boss(1, level);
+            a.step(Input::default());
+            let mut hits = 0;
+            for _ in 0..180 * 25 {
+                hits += a.step(Input::default()).0.hit as u32;
+                a.arena.add_hull(1);
+                assert!(a.arena.in_the_lair(), "level {level}: out after {hits} hits");
+            }
+            assert!(hits > 0, "level {level}: never hit");
+            // Nor with a key held across the way in, or toward the boss.
+            for (across, along) in [(1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (1.0, -1.0)] {
+                let (mut a, (ox, oy)) = facing_boss(1, level);
+                a.step(Input::default());
+                a.arena.throw_player((ox * 2.5, oy * 2.5));
+                let dir = (oy * across + ox * along, ox * across + oy * along);
+                for t in 0..180 {
+                    a.step(Input { move_dir: dir, ..Input::default() });
+                    assert!(a.arena.in_the_lair(), "level {level}, {dir:?}: out after {t} ticks");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_eagle_is_all_bone_from_the_front() {
+        // Each color held on it from the front, until it flies off.
+        for fire in [[true, false], [true, true], [false, true]] {
+            let (mut a, _) = before_the_gust(1);
+            while !is_doing(&a, |act| matches!(act, eagle::Act::Gliding { .. })) {
+                let (at, p) = (before_the_core(&a, 0.0, 0.0), a.arena.player());
+                a.step(Input { fire, aim: (at.0 - p.x, at.1 - p.y), ..Input::default() });
+            }
+            let boss = a.arena.boss().unwrap();
+            let hurt = boss.every_part().map(|i| a.arena.structures()[i].damage()).fold(0.0, f32::max);
+            assert!(hurt < 0.06, "fired {fire:?}: {hurt}");
+        }
+    }
+
+    #[test]
+    fn the_body_of_the_eagle_is_out_of_reach_until_it_falls() {
+        // Red held on it from behind, for five seconds.
+        for fallen in [false, true] {
+            let (mut a, _) = before_the_eagle(1);
+            if fallen {
+                let limbs: Vec<usize> = a.arena.boss().unwrap().parts(Role::Limb).collect();
+                limbs.into_iter().for_each(|i| a.arena.break_part(i));
+            }
+            let body = named(&a, "body")[0];
+            for _ in 0..180 * 5 {
+                let behind = before_the_core(&a, -70.0, 0.0);
+                if a.arena.fits(behind.0, behind.1) {
+                    a.arena.move_player_to(behind);
+                }
+                let (at, p) = (before_the_core(&a, 0.0, 0.0), a.arena.player());
+                a.step(Input { fire: [false, true], aim: (at.0 - p.x, at.1 - p.y), ..Input::default() });
+                a.arena.add_hull(1);
+            }
+            let hurt = a.arena.structures()[body].damage();
+            assert_eq!(hurt > 0.03, fallen, "fallen {fallen}: {hurt}");
+            assert!(fallen || hurt == 0.0);
+        }
+    }
+
+    #[test]
+    fn the_gust_pushes_the_player_never_out_of_the_room() {
+        for seed in 0..4 {
+            let pushed = |tip: bool| {
+                let (mut a, (ox, oy)) = before_the_gust(seed);
+                if tip {
+                    a.arena.break_part(named(&a, eagle::TIPS[0])[0]);
+                }
+                let near = before_the_core(&a, 75.0, 0.0);
+                a.arena.move_player_to(near);
+                let hull = a.arena.player().hull();
+                let mut far = 0.0f32;
+                while !is_doing(&a, |act| matches!(act, eagle::Act::Gliding { .. })) {
+                    a.step(Input::default());
+                    let p = a.arena.player();
+                    // Not once hit by a feather: thrown.
+                    if p.hull() == hull {
+                        far = far.max((p.x - near.0) * ox + (p.y - near.1) * oy);
+                    }
+                    assert!(a.arena.in_the_lair(), "seed {seed}: blown out of the room");
+                }
+                far
+            };
+            let (whole, lame) = (pushed(false), pushed(true));
+            assert!(whole > 10.0 && lame < whole, "seed {seed}: {whole} cells, {lame} without a tip");
+        }
+    }
+
+    #[test]
+    fn the_wings_of_the_fallen_eagle_push_and_its_beak_strikes() {
+        // As it pecks: before its beak, and before the end of a wing.
+        for (aside, struck) in [(0.0, true), (48.0, false), (-48.0, false)] {
+            let (mut a, _) = before_the_eagle(1);
+            let limbs: Vec<usize> = a.arena.boss().unwrap().parts(Role::Limb).collect();
+            limbs.into_iter().for_each(|i| a.arena.break_part(i));
+            let near = |a: &Adventure, aside: f32| before_the_core(a, 80.0, aside);
+            for _ in 0..180 * 20 {
+                let at = near(&a, 0.0);
+                if a.arena.fits(at.0, at.1) {
+                    a.arena.move_player_to(at);
+                }
+                a.step(Input::default());
+                if is_doing(&a, |act| matches!(act, eagle::Act::Pecking { .. })) {
+                    break;
+                }
+            }
+            let at = near(&a, aside);
+            assert!(a.arena.fits(at.0, at.1), "no room there");
+            a.arena.move_player_to(at);
+            let mut hit = false;
+            while is_doing(&a, |act| matches!(act, eagle::Act::Pecking { .. })) {
+                hit |= a.step(Input::default()).0.hit;
+            }
+            assert_eq!(hit, struck, "{aside} cells aside");
+        }
+    }
+
+    #[test]
+    fn the_eagle_turns_its_back_in_flight() {
+        for seed in 0..4 {
+            let (mut a, _) = before_the_eagle(seed);
+            let at = (a.arena.player().x, a.arena.player().y);
+            let mut behind = 0;
+            for _ in 0..180 * 25 {
+                stay(&mut a, at);
+                let (side, p) = (a.arena.boss().unwrap().facing(), a.arena.player());
+                let (bag, (ox, oy)) = (before_the_core(&a, 0.0, 0.0), outward(side));
+                behind += ((p.x - bag.0) * ox + (p.y - bag.1) * oy < 0.0) as u32;
+            }
+            assert!(behind > 180 * 3, "seed {seed}: its back shown {behind} ticks in 25 seconds");
+        }
+    }
+
+    #[test]
+    fn the_eagle_without_feathers_stays_on_the_ground_and_pecks() {
+        let (mut a, _) = before_the_eagle(1);
+        let limbs: Vec<usize> = a.arena.boss().unwrap().parts(Role::Limb).collect();
+        limbs.into_iter().for_each(|i| a.arena.break_part(i));
+        let mut hits = 0;
+        for t in 0..180 * 20 {
+            // Back before its beak now and then, wherever it was thrown.
+            let near = before_the_core(&a, 85.0, 0.0);
+            if t % 360 == 0 && a.arena.fits(near.0, near.1) {
+                a.arena.move_player_to(near);
+            }
+            hits += a.step(Input::default()).0.hit as u32;
+            a.arena.add_hull(1);
+            assert!(!is_doing(&a, |act| matches!(act, eagle::Act::Gliding { .. } | eagle::Act::Beating { .. })));
+        }
+        assert!(hits >= 3, "{hits} hits in 20 seconds");
     }
 
     #[test]

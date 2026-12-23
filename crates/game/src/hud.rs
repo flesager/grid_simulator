@@ -6,7 +6,7 @@
 use crate::echo::{Part, Shape};
 use sim::arena::{Arena, Cannon, Projectile, UNIT_RADIUS};
 use sim::boss::{Boss, Role, Warning};
-use sim::footprint::Footprint;
+use sim::footprint::{Footprint, Side};
 use sim::structure::{Exchanger, Structure, outward};
 use sim::tuning::{PROJECTILE_RADIUS, SHOT_LEVELS};
 
@@ -280,6 +280,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
             signs.push(Part { shape: Shape::Disc(at, 2.2), color: WARNING });
         }
     }
+    signs.extend(wind_streaks(arena));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
         let pivot =
@@ -304,6 +305,39 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     signs
 }
 
+/// The wind of the Eagle's wings: so many streaks, so long, in cells, that go so
+/// far a tick, and their color.
+const STREAKS: usize = 26;
+const STREAK_LONG: f32 = 16.0;
+const STREAK_SPEED: f32 = 1.6;
+const STREAK_COLOR: [u8; 4] = [200, 215, 235, 110];
+
+/// Streaks running with the wind of the Eagle, where it blows.
+fn wind_streaks(arena: &Arena) -> Vec<Part> {
+    let Some(((x0, y0, x1, y1), side)) = arena.wind() else { return Vec::new() };
+    let (wide, long) = if matches!(side, Side::Top | Side::Bottom) {
+        ((x1 - x0) as f32, (y1 - y0) as f32)
+    } else {
+        ((y1 - y0) as f32, (x1 - x0) as f32)
+    };
+    let streak = |k: usize| {
+        // Spread evenly without looking so: steps of the golden ratio.
+        let (across, start) = ((k as f32 * 0.618_034).fract() * wide, (k as f32 * 0.381_966 * 3.7).fract() * long);
+        let head = (start + arena.tick() as f32 * STREAK_SPEED) % long.max(1.0);
+        let tail = (head - STREAK_LONG).max(0.0);
+        // From the wings on, whatever way they face.
+        let place = |across: f32, along: f32| match side {
+            Side::Top => (x0 as f32 + across, y1 as f32 - along),
+            Side::Bottom => (x0 as f32 + across, y0 as f32 + along),
+            Side::Left => (x1 as f32 - along, y0 as f32 + across),
+            Side::Right => (x0 as f32 + along, y0 as f32 + across),
+        };
+        let corners = [(across, tail), (across + 0.8, tail), (across + 0.8, head), (across, head)];
+        Part { shape: Shape::Fan(corners.map(|(a, b)| place(a, b)).into()), color: STREAK_COLOR }
+    };
+    (0..STREAKS).map(streak).collect()
+}
+
 /// How a projectile looks: discs, first one first (radius in cells, color).
 pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     // It throbs, to be seen among waves of its color.
@@ -312,10 +346,12 @@ pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     [(r + 1.2, OUTLINE), (r, crate::colors::shot_color(p.color)), (0.5 * r + throb, PLAYER)]
 }
 
-/// Whether this structure is the core of a boss, its plate standing.
+/// Whether this structure is the core of a boss, out of reach for now.
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
     let is = |i: usize| std::ptr::eq(&arena.structures()[i], s);
-    arena.boss().is_some_and(|b| b.parts(Role::Core).any(is) && is_plate_up(arena, b))
+    arena.boss().is_some_and(|b| {
+        b.parts(Role::Core).any(|i| is(i) && (is_plate_up(arena, b) || (b.is_awake() && arena.is_sheltered(i))))
+    })
 }
 
 fn warning_shake(tick: u64) -> (f32, f32) {

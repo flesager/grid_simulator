@@ -10,7 +10,7 @@ use crate::arena::{Arena, Events};
 use crate::boss::ghost_net::{
     Act, HALF_SHUT, SHUT, SIDES, SIZE, is_against_a_tip, is_before_the_mouth, is_in_the_mouth, is_past_the_tips, shift,
 };
-use crate::boss::{Memory, Role, drawn, turned};
+use crate::boss::{Memory, Role, drawn, next, turned};
 use crate::footprint::{Footprint, Side};
 use crate::structure::Structure;
 use crate::tuning::{
@@ -92,7 +92,7 @@ impl Arena {
 
     /// How much of its speed the player keeps: the mesh holds who is in the
     /// mouth of the net.
-    pub(in crate::arena) fn drag(&self) -> f32 {
+    pub(super) fn drag(&self) -> f32 {
         if self.in_the_mouth() && self.can_shut() { NET_DRAG } else { 1.0 }
     }
 
@@ -118,11 +118,6 @@ impl Arena {
             Side::Right => (w - y, x),
             Side::Left => (y, h - x),
         })
-    }
-
-    /// Whether any part of this name still stands.
-    fn stands(&self, name: &'static str) -> bool {
-        self.boss.as_ref().is_some_and(|b| b.named(name).any(|i| !self.structures[i].is_broken()))
     }
 
     /// Goes to the player, swaying. True if a wall keeps it from getting them
@@ -203,13 +198,7 @@ impl Arena {
             return Act::Whirling { at, to, shows: tick + NET_WARNING >= at };
         }
         self.spit_around();
-        let next = match facing {
-            Side::Top => Side::Right,
-            Side::Right => Side::Bottom,
-            Side::Bottom => Side::Left,
-            Side::Left => Side::Top,
-        };
-        Act::Whirling { at: tick + NET_RING_RESTS, to: next, shows: false }
+        Act::Whirling { at: tick + NET_RING_RESTS, to: next(facing), shows: false }
     }
 
     fn spit_around(&mut self) {
@@ -268,68 +257,39 @@ impl Arena {
             _ if near => 0,
             _ => HALF_SHUT,
         };
-        let step = |k: usize| {
-            if shut[k] < wanted(k) { shut[k] + 1 } else { shut[k].saturating_sub((shut[k] > wanted(k)) as u32) }
-        };
-        let next = [step(0), step(1)];
+        let steps = [0, 1].map(|k| wanted(k).cmp(&shut[k]) as i32);
         // One held by the rock does not hold the other.
-        let ways = [next, [next[0], shut[1]], [shut[0], next[1]]];
-        next == shut || ways.into_iter().filter(|&w| w != shut).any(|w| self.move_wings(shut, w))
+        let moved = [0, 1].map(|k| steps[k] != 0 && self.move_wing(k, steps[k]));
+        steps == [0, 0] || moved.contains(&true)
     }
 
-    /// Puts the wings, shut that far `from`, a step further or nearer, the
-    /// player in their way pushed along: false, and nothing done, if something
-    /// holds them.
-    fn move_wings(&mut self, from: [u32; 2], shut: [u32; 2]) -> bool {
+    /// Puts wing `k` a step further shut (`by` 1) or open (-1), the player in
+    /// its way pushed along: false, and nothing done, if something holds it.
+    fn move_wing(&mut self, k: usize, by: i32) -> bool {
         let (Some(boss), Some(lair)) = (self.boss.as_ref(), self.lair.as_ref()) else { return false };
+        let Memory::Shut(mut shut) = boss.memory else { return false };
+        shut[k] = shut[k].saturating_add_signed(by);
         let (facing, corner) = (boss.facing, boss.corner);
-        let open = &lair.way(facing).2;
-        // The parts of each wing, by number, as they would be.
-        let moved = |k: usize| -> Vec<(usize, Structure)> {
-            let of_it = |name| name == SIDES[k].wing;
-            let parts = boss.parts.iter().zip(open).filter(|(p, _)| of_it(p.name) || p.hangs_on.is_some_and(of_it));
-            let standing = parts.filter(|(p, _)| !self.structures[p.number].is_broken());
-            let place = |c: (usize, usize)| {
-                let (x, y) = drawn(c, SIZE, facing);
-                let x = if k == 0 { x + shift(y, shut[0]) } else { x - shift(y, shut[1]) };
-                let (x, y) = turned((x, y), SIZE, facing);
-                (x + corner.0, y + corner.1)
-            };
-            standing.map(|(p, s)| (p.number, s.reshaped(place))).collect()
+        let place = |c: (usize, usize)| {
+            let (x, y) = drawn(c, SIZE, facing);
+            let x = if k == 0 { x + shift(y, shut[k]) } else { x - shift(y, shut[k]) };
+            let (x, y) = turned((x, y), SIZE, facing);
+            (x + corner.0, y + corner.1)
         };
-        let wings = [moved(0), moved(1)];
-        let mut player = self.player_cells();
-        let on = |wing: &[(usize, Structure)], player| wing.iter().any(|(_, s)| s.covers_any(player));
-        let touched = [on(&wings[0], player), on(&wings[1], player)];
-        if touched[0] || touched[1] {
-            // Along the rows of the drawing, the way the wing goes.
-            let ((x0, y0), (x1, y1)) = (turned((0, 0), SIZE, facing), turned((1, 0), SIZE, facing));
-            let way = if touched[0] { shut[0] as f32 - from[0] as f32 } else { from[1] as f32 - shut[1] as f32 };
-            let (dx, dy) = (way * (x1 as f32 - x0 as f32), way * (y1 as f32 - y0 as f32));
-            let (x, y) = (self.player.x + dx, self.player.y + dy);
-            if touched == [true, true] || !self.fits(x, y) {
-                return false;
-            }
-            let was = (self.player.x, self.player.y);
-            (self.player.x, self.player.y) = (x, y);
-            player = self.player_cells();
-            if wings.iter().any(|w| on(w, player)) {
-                (self.player.x, self.player.y) = was;
-                return false;
-            }
+        let of_it = |name| name == SIDES[k].wing;
+        let parts = boss.parts.iter().zip(&lair.way(facing).2);
+        let parts = parts.filter(|(p, _)| of_it(p.name) || p.hangs_on.is_some_and(of_it));
+        let standing = parts.filter(|(p, _)| !self.structures[p.number].is_broken());
+        let wing = standing.map(|(p, s)| (p.number, s.reshaped(place))).collect();
+        // Along the rows of the drawing, the way the wing goes.
+        let ((x0, y0), (x1, y1)) = (turned((0, 0), SIZE, facing), turned((1, 0), SIZE, facing));
+        let way = if k == 0 { by as f32 } else { -by as f32 };
+        let push = (way * (x1 as f32 - x0 as f32), way * (y1 as f32 - y0 as f32));
+        let moved = self.place_parts(wing, Some(push));
+        if moved {
+            self.boss.as_mut().expect("a boss").memory = Memory::Shut(shut);
         }
-        let mut others = self.structures.iter().filter(|s| !s.is_broken() && !s.is_of_a_boss());
-        if others.any(|o| wings.iter().flatten().any(|(_, s)| s.overlaps(o))) {
-            return false;
-        }
-        let wings: Vec<(usize, Structure)> = wings.into_iter().flatten().collect();
-        wings.iter().for_each(|&(i, _)| self.clear_cells(i));
-        for (i, s) in wings {
-            self.structures[i].turn_into(s);
-            self.fill_cells(i);
-        }
-        self.boss.as_mut().expect("a boss").memory = Memory::Shut(shut);
-        true
+        moved
     }
 }
 

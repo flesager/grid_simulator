@@ -58,8 +58,9 @@ impl Menu {
         let reached = settings.reached_level;
         self.levels_back = self.levels_back.min(reached - 1);
         let level = reached - self.levels_back;
-        let label = if reached > 1 { format!("Adventure: < level {level} >") } else { "Adventure".to_owned() };
-        let mut items = vec![(MenuChoice::Adventure(level), label), (MenuChoice::Survival, "Survival".to_owned())];
+        let label = if reached > 1 { format!("New adventure: < level {level} >") } else { "New adventure".to_owned() };
+        let mut items =
+            vec![(MenuChoice::Adventure(level), label), (MenuChoice::Survival, "New survival game".to_owned())];
         if can_continue {
             items.insert(0, (MenuChoice::Continue, "Continue".to_owned()));
         }

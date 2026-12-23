@@ -15,7 +15,12 @@ use crate::tuning::{
 mod ammout;
 mod bonnacon;
 mod carcinos;
+mod eagle;
 mod ghost_net;
+
+/// How far a boss that cannot turn where it is shifts at once, in cells, twice
+/// at most.
+const BOSS_SHIFTS: usize = 8;
 
 /// How deep the niches worn in the rock around a room are at most, in cells
 /// (see `path_gen`).
@@ -81,9 +86,22 @@ impl Arena {
     /// Whether the player is in the boss's room, the niches of its walls
     /// included: nobody hides there from a boss gone home.
     pub fn in_the_lair(&self) -> bool {
+        self.is_in_the_lair(self.player.x, self.player.y)
+    }
+
+    fn is_in_the_lair(&self, x: f32, y: f32) -> bool {
         let Some(Lair { room: (left, top, right, bottom), .. }) = self.lair else { return false };
         let within = |v: f32, low: usize, high: usize| v >= low as f32 - NICHES && v < high as f32 + NICHES;
-        within(self.player.x, left, right) && within(self.player.y, top, bottom)
+        within(x, left, right) && within(y, top, bottom)
+    }
+
+    /// Whether this move, in cells, would throw the player out of the room of a
+    /// boss they fight, not going there by themselves (`dir`): a blow does not
+    /// end the fight.
+    pub(super) fn is_thrown_out(&self, (dx, dy): (f32, f32), dir: (f32, f32)) -> bool {
+        let thrown = dx * dir.0 + dy * dir.1 <= 0.0;
+        let fights = self.boss.as_ref().is_some_and(|b| b.is_awake());
+        thrown && fights && self.in_the_lair() && !self.is_in_the_lair(self.player.x + dx, self.player.y + dy)
     }
 
     /// Puts the boss back as it was before the fight, unless it is beaten.
@@ -152,6 +170,7 @@ impl Arena {
             Act::Bonnacon(act) => Act::Bonnacon(self.run_bonnacon(act, tick, events)),
             Act::Ammout(act) => Act::Ammout(self.run_ammout(act, tick, inside, events)),
             Act::GhostNet(act) => Act::GhostNet(self.run_ghost_net(act, tick, events)),
+            Act::Eagle(act) => Act::Eagle(self.run_eagle(act, tick, events)),
         };
         self.boss.as_mut().expect("a boss").mood = Mood::Fighting(act);
     }
@@ -161,11 +180,28 @@ impl Arena {
     }
 
     /// Whether waves do nothing for now to this structure, a part of a boss.
-    pub(super) fn is_sheltered(&self, i: usize) -> bool {
+    pub fn is_sheltered(&self, i: usize) -> bool {
         self.boss.as_ref().is_some_and(|b| match b.kind {
             BossKind::Carcinos | BossKind::Bonnacon | BossKind::GhostNet => false,
+            // In flight, its body is out of reach.
+            BossKind::Eagle => self.limbs_left() > 0 && b.parts(Role::Core).any(|c| c == i),
             BossKind::Ammout => self.too_hurt() == Some(i),
         })
+    }
+
+    /// What the boss does to the player's flight: the share of their speed they
+    /// keep, and how far it pushes them, in cells per tick.
+    pub(super) fn flight(&self) -> (f32, (f32, f32)) {
+        match self.boss.as_ref().map(|b| b.kind) {
+            Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
+            Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
+            Some(BossKind::Carcinos | BossKind::Bonnacon | BossKind::Ammout) | None => (1.0, (0.0, 0.0)),
+        }
+    }
+
+    /// Whether any part of this name still stands.
+    fn stands(&self, name: &'static str) -> bool {
+        self.boss.as_ref().is_some_and(|b| b.named(name).any(|i| !self.structures[i].is_broken()))
     }
 
     /// The way the boss's front is: one cell that way.
@@ -301,7 +337,7 @@ impl Arena {
         }
     }
 
-    /// Turns the boss to face `side`, around its middle (as far as its room
+    /// Turns the boss to face `side`, around its middle (as near as its room
     /// lets it): false, and nothing done, if something is in the way.
     fn turn_boss(&mut self, side: Side) -> bool {
         let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
@@ -317,35 +353,81 @@ impl Arena {
         }
         let x = (left + w / 2).saturating_sub(nw / 2).clamp(room.0, room.2 - nw);
         let y = (top + h / 2).saturating_sub(nh / 2).clamp(room.1, room.3 - nh);
-        let shifted = |s: &Structure| {
-            let (mut s, at) = (s.clone(), s.position());
-            s.move_to((at.0 + x, at.1 + y));
-            s
+        // Held there, by the rock or the player: a little nearer the middle of
+        // the room.
+        let (mx, my) = ((room.0 + room.2 - nw) / 2, (room.1 + room.3 - nh) / 2);
+        let nearer = |v: usize, middle: usize, by: usize| {
+            if v < middle { (v + by).min(middle) } else { v.saturating_sub(by).max(middle) }
         };
-        let turned: Vec<Structure> = way.iter().map(shifted).collect();
-        let numbers: Vec<usize> = parts.iter().map(|p| p.number).collect();
-        let player = self.player_cells();
-        let clear = numbers.iter().zip(&turned).filter(|&(&i, _)| !self.structures[i].is_broken()).all(|(_, s)| {
-            let others = self.structures.iter().enumerate().filter(|(j, o)| !numbers.contains(j) && !o.is_broken());
-            !s.covers_any(player) && !others.into_iter().any(|(_, o)| o.overlaps(s))
+        let places = [0, 1, 2].map(|k| (nearer(x, mx, k * BOSS_SHIFTS), nearer(y, my, k * BOSS_SHIFTS)));
+        let way = way.clone();
+        let turned = |(x, y): (usize, usize)| {
+            let shifted = |s: &Structure| {
+                let (mut s, at) = (s.clone(), s.position());
+                s.move_to((at.0 + x, at.1 + y));
+                s
+            };
+            parts.iter().map(|p| p.number).zip(way.iter().map(shifted)).collect::<Vec<_>>()
+        };
+        let there = places.into_iter().find(|&at| {
+            let (_, standing): (Vec<_>, Vec<_>) =
+                turned(at).into_iter().partition(|&(i, _)| self.structures[i].is_broken());
+            self.place_parts(standing, None)
         });
-        if !clear {
-            return false;
-        }
-        let standing: Vec<usize> = numbers.iter().copied().filter(|&i| !self.structures[i].is_broken()).collect();
-        for &i in &standing {
-            self.clear_cells(i);
-        }
-        for (&i, s) in numbers.iter().zip(turned) {
-            self.structures[i].turn_into(s);
-        }
-        for &i in &standing {
-            self.fill_cells(i);
+        let Some((x, y)) = there else { return false };
+        // The broken ones follow, to grow back in their place.
+        for (i, s) in turned((x, y)) {
+            if self.structures[i].is_broken() {
+                self.structures[i].turn_into(s);
+            }
         }
         let boss = self.boss.as_mut().expect("a boss");
         (boss.facing, boss.corner, boss.flanked) = (side, (x, y), 0);
         boss.turns_from = self.tick + BOSS_TURNS_EVERY;
         boss.memory.turned();
+        true
+    }
+
+    /// Whether these parts of the boss, as they would be, are on the map and
+    /// on nothing else than themselves.
+    fn is_clear(&self, parts: &[(usize, Structure)]) -> bool {
+        let moves = |j: usize| parts.iter().any(|p| p.0 == j);
+        let others = || self.structures.iter().enumerate().filter(|&(j, o)| !o.is_broken() && !moves(j));
+        parts.iter().all(|(_, s)| {
+            let (_, _, right, bottom) = s.bounds();
+            right <= self.width && bottom <= self.height && !others().any(|(_, o)| o.overlaps(s))
+        })
+    }
+
+    /// Gives standing parts of the boss, by number, a new place or shape, all
+    /// at once. The player in their way is pushed along by `push`, in cells.
+    /// False, and nothing done, if something is in the way, or the player and
+    /// they cannot be pushed.
+    fn place_parts(&mut self, parts: Vec<(usize, Structure)>, push: Option<(f32, f32)>) -> bool {
+        if !self.is_clear(&parts) {
+            return false;
+        }
+        let touches = |player: Rect| parts.iter().any(|(_, s)| s.covers_any(player));
+        if touches(self.player_cells()) {
+            let Some((dx, dy)) = push else { return false };
+            let was = (self.player.x, self.player.y);
+            let (x, y) = (was.0 + dx, was.1 + dy);
+            // Nor out of the room: that would end the fight.
+            if !self.fits(x, y) || (self.in_the_lair() && !self.is_in_the_lair(x, y)) {
+                return false;
+            }
+            (self.player.x, self.player.y) = (x, y);
+            if touches(self.player_cells()) {
+                (self.player.x, self.player.y) = was;
+                return false;
+            }
+        }
+        // Their old cells first: one may take the place of another.
+        parts.iter().for_each(|&(i, _)| self.clear_cells(i));
+        for (i, s) in parts {
+            self.structures[i].turn_into(s);
+            self.fill_cells(i);
+        }
         true
     }
 
@@ -387,6 +469,19 @@ impl Arena {
         let facing = self.boss.as_ref().expect("a boss").facing;
         let wide = if matches!(facing, Side::Top | Side::Bottom) { w } else { h };
         self.player_from(part).0.abs() < wide as f32 / 2.0
+    }
+
+    /// Goes sideways to bring its core in front of the player: `None` once it
+    /// is.
+    fn sidle(&mut self, speed: f32, events: &mut Events) -> Option<Moved> {
+        let core = self.boss.as_ref().expect("a boss").parts(Role::Core).next().expect("a boss has a core");
+        let (off, _) = self.player_from(core);
+        if off.abs() <= 2.0 {
+            return None;
+        }
+        let step = off.signum() as i64;
+        let way = if self.forward().0 == 0 { (step, 0) } else { (0, step) };
+        Some(self.move_boss(way, speed, false, events))
     }
 
     /// Goes back where it was at first, facing the way in.
@@ -442,43 +537,24 @@ impl Arena {
             return Moved::Not;
         }
         let parts: Vec<usize> = boss.every_part().filter(|&i| !self.structures[i].is_broken()).collect();
-        let mut places = Vec::new();
-        for &i in &parts {
-            let s = &self.structures[i];
-            let (x0, y0, x1, y1) = s.bounds();
-            let (x, y) = (x0 as i64 + dx, y0 as i64 + dy);
-            if x < 0 || y < 0 || x as usize + x1 - x0 > self.width || y as usize + y1 - y0 > self.height {
-                return Moved::Blocked;
-            }
-            let at = (x as usize, y as usize);
-            let others = self.structures.iter().enumerate().filter(|(j, o)| !parts.contains(j) && !o.is_broken());
-            if others.into_iter().any(|(_, o)| s.overlaps_at(at, o)) {
-                return Moved::Blocked;
-            }
-            places.push(at);
-        }
+        let step = |v: usize, by: i64| v.checked_add_signed(by as isize);
+        let moved = |i: usize| {
+            let mut s = self.structures[i].clone();
+            let (x, y) = s.position();
+            s.move_to((step(x, dx)?, step(y, dy)?));
+            Some((i, s))
+        };
+        let Some(moved) = parts.into_iter().map(moved).collect::<Option<Vec<_>>>() else { return Moved::Blocked };
+        // A strike snaps a little around it; not through a wall.
         let player = self.player_cells();
-        let touches =
-            |rect: Rect| parts.iter().zip(&places).any(|(&i, &at)| self.structures[i].covers_any_at(at, rect));
-        // A strike snaps a little around it.
-        let grown = |r: Rect, by: usize| (r.0.saturating_sub(by), r.1.saturating_sub(by), r.2 + by, r.3 + by);
-        let (hit, pushed) = (strikes && touches(grown(player, BOSS_SNAP)), touches(player));
+        let by = BOSS_SNAP;
+        let around = (player.0.saturating_sub(by), player.1.saturating_sub(by), player.2 + by, player.3 + by);
+        let hit = strikes && moved.iter().any(|(_, s)| s.covers_any(around)) && self.is_clear(&moved);
         if hit {
             self.hit_player((dx as f32, dy as f32), events);
         }
-        if pushed {
-            let (x, y) = (self.player.x + dx as f32, self.player.y + dy as f32);
-            if !self.fits(x, y) {
-                return Moved::Blocked;
-            }
-            (self.player.x, self.player.y) = (x, y);
-        }
-        for &i in &parts {
-            self.clear_cells(i);
-        }
-        for (&i, &at) in parts.iter().zip(&places) {
-            self.structures[i].move_to(at);
-            self.fill_cells(i);
+        if !self.place_parts(moved, Some((dx as f32, dy as f32))) {
+            return Moved::Blocked;
         }
         let boss = self.boss.as_mut().expect("a boss");
         boss.travel -= 1.0;

@@ -500,15 +500,25 @@ The steps:
      any number of colors; a piece can hang on a limb, and falls with it. What
      a boss keeps in mind is its `Memory`; parts sheltered for a while are
      asked for in one place (`is_sheltered`).
-   - To mend: Carcinos without its claws hardly ever reaches someone who
+   - To mend: the fallen Eagle turns back and forth without pecking someone in
+     a corner of its room; Carcinos without its claws hardly ever reaches someone who
      stays in a corner of its room (7 tries of 12 without a hit in 45 s).
-   - Before the next bosses (architecture review): one way to put parts in
-     new places, for `turn_boss`, `move_boss` and `move_wings`; sheltered parts
-     that reflect rather than swallow waves; one question to each boss for
-     what it does to the player's flight (`drag`, the Eagle's gust); parts
-     added in a fight taken back after it; projectiles of several sizes;
-     mirrors and exchangers in a boss's room.
-   - Next: the Eagle (level 10), then the others in the order of
+   - **The Eagle: done** (level 10). What is new is the angle: nothing hurts it
+     from the front. Its gust pushes the player, never out of the room; the
+     feathers in it, and those it sheds in flight, are what wounds (not on its
+     card: the wind alone was no danger). Its body is out of reach until all
+     its feathers are gone: else, firing red at it from the start won in 16
+     seconds. The mirrors its card wants in the room are not there yet.
+     Simulated players win in 46 to 78 seconds, 0 to 4 hits taken. Values: `EAGLE_*`.
+   - No blow throws the player out of a boss's room, and no boss pushes them
+     out: the fight would stop, and the boss mend. One leaves by flying.
+   - Boss parts take new places in one way (`place_parts`), and one question
+     says what a boss does to the player's flight (`flight`).
+   - Before the bosses that need them (architecture review): sheltered parts
+     that reflect rather than swallow waves (the Sampo); projectiles of several
+     sizes (the Sampo); mirrors and exchangers in a boss's room (the Great
+     Ear); parts added in a fight taken back after it (Humbaba, Ullikummi).
+   - Next: the Sampo (level 12), then the others in the order of
      `art/monsters/README.md`.
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.

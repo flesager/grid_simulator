@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::footprint::{Footprint, Side};
 use crate::structure::{Rect, Structure};
 use crate::tuning::{
-    AMMOUT_BELLY, AMMOUT_JAWS, AMMOUT_MANE, BALLS_REST, BOSS_REST, BOSS_STRENGTH, NET_BAG, NET_FLOATS, NET_RESTS,
-    NET_WINGS, SHOT_LEVELS, VIOLET,
+    AMMOUT_BELLY, AMMOUT_JAWS, AMMOUT_MANE, BALLS_REST, BOSS_REST, BOSS_STRENGTH, EAGLE_ARMS, EAGLE_BODY, EAGLE_GLIDES,
+    EAGLE_TIPS, NET_BAG, NET_FLOATS, NET_RESTS, NET_WINGS, SHOT_LEVELS, VIOLET,
 };
 
 /// The bosses there are.
@@ -30,6 +30,9 @@ pub enum BossKind {
     /// dares into its mouth, between two green wings that shut as long as
     /// their blue floats hold them.
     GhostNet,
+    /// The eagle whose wings make the wind: bone in front, feathers behind,
+    /// blue at the tips of its wings, green on its arms, its body red.
+    Eagle,
 }
 
 /// What a boss is drawn from.
@@ -97,7 +100,7 @@ impl BossKind {
     fn blueprint(self) -> Blueprint {
         use Role::{Armor, Core, Limb, Plate};
         let piece = Piece::new;
-        let fill_holes = self == BossKind::GhostNet;
+        let fill_holes = matches!(self, BossKind::GhostNet | BossKind::Eagle);
         let (shape, pieces, plate_around, strength): (_, Vec<Piece>, _, fn(char) -> f32) =
             match self {
                 BossKind::Carcinos => (
@@ -163,6 +166,19 @@ impl BossKind {
                         }
                     })
                 }
+                BossKind::Eagle => {
+                    let halves = [(0, 0, 65, 98), (65, 0, 130, 98)];
+                    let mut pieces = vec![piece("body", 'r', ALL, Core), piece(eagle::BONE, '#', ALL, Armor)];
+                    pieces.extend([0, 1].map(|k| piece(eagle::TIPS[k], 'b', halves[k], Limb)));
+                    pieces.extend([0, 1].map(|k| piece(eagle::ARMS[k], 'g', halves[k], Limb)));
+                    (include_str!("../../../art/monsters/boss-aigle-du-ciel/shape.txt"), pieces, None, |letter| {
+                        match letter {
+                            'b' => EAGLE_TIPS,
+                            'g' => EAGLE_ARMS,
+                            _ => EAGLE_BODY,
+                        }
+                    })
+                }
             };
         Blueprint { shape, pieces, plate_around, strength, fill_holes }
     }
@@ -174,6 +190,7 @@ impl BossKind {
             BossKind::Bonnacon => "THE BONNACON",
             BossKind::Ammout => "AMMOUT",
             BossKind::GhostNet => "THE GHOST NET",
+            BossKind::Eagle => "THE EAGLE",
         }
     }
 
@@ -185,13 +202,15 @@ impl BossKind {
             BossKind::Bonnacon => Act::Bonnacon(bonnacon::Act::Fleeing { next: tick + BALLS_REST }),
             BossKind::Ammout => Act::Ammout(ammout::Act::Stalking { next }),
             BossKind::GhostNet => Act::GhostNet(ghost_net::Act::Drifting { fires: tick + NET_RESTS, shuts: tick }),
+            // First it shows its back.
+            BossKind::Eagle => Act::Eagle(eagle::Act::Gliding { legs: 2, until: tick + EAGLE_GLIDES }),
         }
     }
 
     /// What it has in mind as the fight begins.
     pub(crate) fn first_memory(self) -> Memory {
         match self {
-            BossKind::Carcinos | BossKind::Bonnacon => Memory::Nothing,
+            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle => Memory::Nothing,
             BossKind::Ammout => Memory::AloneSince(None),
             BossKind::GhostNet => Memory::Shut([0; 2]),
         }
@@ -327,6 +346,16 @@ pub(crate) fn turned((x, y): (usize, usize), (w, h): (usize, usize), facing: Sid
     }
 }
 
+/// The side after this one, going round.
+pub(crate) fn next(side: Side) -> Side {
+    match side {
+        Side::Top => Side::Right,
+        Side::Right => Side::Bottom,
+        Side::Bottom => Side::Left,
+        Side::Left => Side::Top,
+    }
+}
+
 /// `turned`, back: the cell of the drawing that is there on the map, from the
 /// corner of the boss's box.
 pub(crate) fn drawn((x, y): (usize, usize), (w, h): (usize, usize), facing: Side) -> (usize, usize) {
@@ -445,6 +474,7 @@ pub enum Act {
     Bonnacon(bonnacon::Act),
     Ammout(ammout::Act),
     GhostNet(ghost_net::Act),
+    Eagle(eagle::Act),
 }
 
 pub mod carcinos {
@@ -596,6 +626,40 @@ pub mod ghost_net {
     }
 }
 
+pub mod eagle {
+    use crate::footprint::Side;
+
+    /// What the eagle is doing.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Act {
+        /// Glides round the room, its back to who follows it: so many walls to
+        /// go to, until this tick at most.
+        Gliding { legs: u32, until: u64 },
+        /// Stops and turns to the player, or gives up at tick `until`.
+        Facing { until: u64 },
+        /// About to beat its wings, at tick `at`: its bones show it.
+        Warning { at: u64 },
+        /// Beats its wings until this tick: a gust, and feathers in it.
+        Beating { until: u64 },
+        /// Its feathers gone, on the ground: it can peck from tick `next`.
+        Fallen { next: u64 },
+        /// A wall holds it on the ground: comes from another side, as the crab
+        /// does.
+        Rounding { side: Side, until: u64 },
+        /// About to peck, at tick `at`: it shows.
+        Aiming { at: u64 },
+        /// Pecks: rushes forward, `left` cells to go, `gone` behind it.
+        Pecking { left: u32, gone: u32 },
+        /// Draws back, `left` cells to go.
+        Drawing { left: u32 },
+    }
+
+    /// Its parts, by name, those on the left of the drawing first.
+    pub(crate) const BONE: &str = "bone";
+    pub(crate) const TIPS: [&str; 2] = ["left tip", "right tip"];
+    pub(crate) const ARMS: [&str; 2] = ["left arm", "right arm"];
+}
+
 /// What of a boss shows that it is about to act.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
@@ -652,14 +716,25 @@ impl Boss {
                 ghost_net::Act::Luring { .. } | ghost_net::Act::Shutting => Some(Warning::Limbs),
                 _ => None,
             },
+            Mood::Fighting(Act::Eagle(eagle::Act::Warning { .. } | eagle::Act::Aiming { .. })) => {
+                self.named(eagle::BONE).next().map(Warning::Part)
+            }
             _ => None,
         }
     }
 
     /// Whether it is rushing at the player.
     pub(crate) fn is_striking(&self) -> bool {
-        use {ammout::Act::Charging, carcinos::Act::Striking};
-        matches!(self.mood, Mood::Fighting(Act::Carcinos(Striking { .. }) | Act::Ammout(Charging { .. })))
+        use {ammout::Act::Charging, carcinos::Act::Striking, eagle::Act::Pecking};
+        matches!(
+            self.mood,
+            Mood::Fighting(Act::Carcinos(Striking { .. }) | Act::Ammout(Charging { .. }) | Act::Eagle(Pecking { .. }))
+        )
+    }
+
+    /// Whether it beats its wings.
+    pub(crate) fn is_beating(&self) -> bool {
+        matches!(self.mood, Mood::Fighting(Act::Eagle(eagle::Act::Beating { .. })))
     }
 
     /// Whether it cannot do anything for a while.
@@ -724,8 +799,16 @@ mod tests {
     }
 
     #[test]
+    fn the_eagle_is_a_body_four_groups_of_feathers_and_its_bones() {
+        let parts = BossKind::Eagle.parts((0, 0), Side::Bottom);
+        let count = |name| parts.iter().filter(|p| p.name == name).count();
+        let names = ["body", eagle::BONE, eagle::TIPS[0], eagle::TIPS[1], eagle::ARMS[0], eagle::ARMS[1]];
+        assert_eq!((names.map(count), parts.len()), ([1; 6], 6));
+    }
+
+    #[test]
     fn what_hangs_on_a_limb_hangs_on_one_that_exists() {
-        for kind in [BossKind::Carcinos, BossKind::Bonnacon, BossKind::Ammout, BossKind::GhostNet] {
+        for kind in [BossKind::Carcinos, BossKind::Bonnacon, BossKind::Ammout, BossKind::GhostNet, BossKind::Eagle] {
             let parts = kind.parts((0, 0), Side::Bottom);
             for limb in parts.iter().filter_map(|p| p.hangs_on) {
                 assert!(parts.iter().any(|p| p.role == Role::Limb && p.name == limb), "{kind:?}: no {limb}");

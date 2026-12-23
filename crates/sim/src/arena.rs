@@ -452,6 +452,12 @@ impl Arena {
         (self.player.x, self.player.y) = (x, y);
     }
 
+    /// Gives the player's ship this velocity, as a blow does.
+    #[cfg(test)]
+    pub(crate) fn throw_player(&mut self, velocity: (f32, f32)) {
+        self.player.velocity = velocity;
+    }
+
     /// Takes hull points off the player's ship.
     #[cfg(test)]
     pub(crate) fn wound_player(&mut self, points: u32) {
@@ -692,11 +698,16 @@ impl Arena {
     /// axis is tried on its own, so pushing diagonally into a wall slides
     /// along it; an axis blocked by a wall loses its speed.
     fn move_player(&mut self, dir: (f32, f32)) {
-        let speed = UNIT_SPEED * self.drag();
+        let (kept, (wx, wy)) = self.flight();
+        let speed = UNIT_SPEED * kept;
         let (tx, ty) = unit(dir).map_or((0.0, 0.0), |(x, y)| (x * speed, y * speed));
+        let (tx, ty) = (tx + wx, ty + wy);
         let ease = 1.0 / UNIT_INERTIA;
         let (vx, vy) = self.player.velocity;
         let (dx, dy) = (vx + (tx - vx) * ease, vy + (ty - vy) * ease);
+        // Each way on its own: a key held across a blow is not flying out.
+        let dx = if self.is_thrown_out((dx, 0.0), dir) { 0.0 } else { dx };
+        let dy = if self.is_thrown_out((0.0, dy), dir) { 0.0 } else { dy };
         let Unit { x, y, .. } = self.player;
         let dx = if self.fits(x + dx, y) { dx } else { 0.0 };
         self.player.x += dx;
