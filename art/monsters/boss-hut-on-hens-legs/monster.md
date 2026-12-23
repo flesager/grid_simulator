@@ -37,6 +37,7 @@ Level 19, the last of the chapter of the right moment. It asks for all of it: wa
 - **Changed from the catalogue**: the legs stick out on the left and right of the walls, not in front and behind. From the front the hut is recognized at once, the door stays free between them, and each leg can be hit from the front, the back and its own side.
 - Its back is what one sees most: the same roof and logs, no door, no window.
 - The door goes down to the ground: nothing white in front of it.
+- **In the game**: one drawing is enough. Seen from above, its door is on one side: it turns whole, by small steps, to keep it away from the player. `shape-back.txt` is not used. The door opens once both legs are gone; it does not kick.
 - **To be measured**: the race at stage 2, on bots: door seen 1.5 s out of 4.
 
 ## Shape

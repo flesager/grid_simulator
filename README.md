@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 4, 7, 11, 13 and every even one end with a boss, a monster in several
+Levels 1 to 4, 7, 11, 13, 19 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
@@ -186,6 +186,10 @@ each part you have to break, in its color: edged in white while waves can hurt i
   red into violet: that is what the last radiance, over his head, takes. It falls
   before him in turn, for his mouth, which only opens while he roars: do not be
   in it when it shuts.
+
+- **The Hut on Hen's Legs** (level 19) turns its back to you, wherever you go, and
+  hops onto you; then the ground shakes all round. Break its blue legs: it sits, spits
+  embers, and turns more slowly than you run. Its red door is on the other side.
 
 - **Ullikummi** (level 20), the deaf giant of basalt that never stops growing,
   the last boss. White stone feels nothing: only his new stones do, a pair at a

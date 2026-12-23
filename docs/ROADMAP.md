@@ -501,6 +501,8 @@ The steps:
      asked for in one place (`is_sheltered`).
    - To mend: the Sampo leaves someone in peace in a hollow of its flank, and hits
      who circles it too seldom, 0 to 3 times in a minute (found by the trial).
+   - To mend: a leg of Ammout too much harmed for waves to do more to it keeps its bright
+     color, in the bars and on its body; only the scales tell.
    - To mend: the fallen Eagle turns back and forth without pecking someone in
      a corner of its room; Carcinos without its claws hardly ever reaches someone who
      stays in a corner of its room (7 tries of 12 without a hit in 45 s).
@@ -579,7 +581,10 @@ The steps:
      leaps where it aimed and fears red (`Move::Prowl`, `Move::Leap`, `feels`, the first rule
      of its own), and flees at the end instead of breaking (user's decision);
      then the Moth (level 7), drawn by waves (`strongest_wave`) and by lamps, triggers
-     of a lock without a door (`LAMPS`), that lands wherever there is room (`find_ground`);
+     of a lock without a door (`LAMPS`), that lands where there is room (`ground_near`);
+     then the Hut on Hen's Legs (level 19), which turns its front away (`Move::Hide`): one
+     drawing turned is enough, its door is on one side; it comes down far enough from the
+     walls (`Do::Aim`'s `apart`) for one to go round it once it sits;
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

@@ -55,7 +55,7 @@ const DROPS: Step = Step {
     does: &[
         Timed::first(Do::Strike { ground: Ground::Under { radius: 54.0 }, after: FALL }),
         // In a corner it cannot come over them: a prong reaches there.
-        Timed::first(Do::Aim { ahead: 0 }),
+        Timed::first(Do::Aim { ahead: 0, apart: 0.0 }),
         Timed::first(Do::Strike { ground: Ground::Prey { radius: 24.0 }, after: FALL }),
         Timed { at: FALL, every: 0, does: Do::Land },
     ],

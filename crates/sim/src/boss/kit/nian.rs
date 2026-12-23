@@ -62,7 +62,7 @@ const HERE: &[Timed] = &[aims(0), RISES, LANDS_ON, CLAWS, COMES_DOWN];
 /// Where they are going, and the ground shakes all round a moment after.
 const AHEAD: &[Timed] = &[aims(FLIES), RISES, LANDS_ON, CLAWS, SHAKES, COMES_DOWN];
 const fn aims(ahead: u64) -> Timed {
-    Timed::first(Do::Aim { ahead })
+    Timed::first(Do::Aim { ahead, apart: 0.0 })
 }
 const RISES: Timed = Timed::first(Do::TakeOff);
 const LANDS_ON: Timed = Timed::first(Do::Strike { ground: Ground::Aimed { radius: 48.0 }, after: FLIES });

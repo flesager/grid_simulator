@@ -116,6 +116,11 @@ impl Arena {
                 let away = dx.hypot(dy).max(1.0);
                 self.step_toward((dx / away, dy / away), speed, events);
             }
+            Move::Hide { every } => {
+                if (tick - play.from).is_multiple_of(every) {
+                    self.turn_by(1, 0, 0.0, true, events);
+                }
+            }
             Move::Turn { every, ahead, beside } => {
                 if (tick - play.from).is_multiple_of(every) {
                     self.turn_toward(ahead, beside, events);
@@ -201,10 +206,10 @@ impl Arena {
                     self.throw_shot((x, y), (py - y).atan2(px - x), shot);
                 }
             }
-            Do::Aim { ahead } => {
+            Do::Aim { ahead, apart } => {
                 play.left = (cx, cy);
                 play.prey = self.player_in(ahead);
-                let near = self.landing_near(play.prey);
+                let near = self.landing_near(play.prey, apart);
                 play.aimed = self.ground_near(near).unwrap_or(near);
             }
             Do::TakeOff => self.leave_the_ground(),
@@ -317,10 +322,14 @@ impl Arena {
         }
     }
 
-    /// The nearest place to a point where it could come down, its middle there.
-    fn landing_near(&self, (x, y): (f32, f32)) -> (f32, f32) {
+    /// The nearest place to a point where it could come down, its middle there, that
+    /// far at least from the walls.
+    fn landing_near(&self, (x, y): (f32, f32), apart: f32) -> (f32, f32) {
         let ((x0, y0, x1, y1), room) = (self.boss_box(), self.lair.as_ref().expect("a boss has a lair").room);
         let (w, h) = ((x1 - x0) as f32 / 2.0 + 2.0, (y1 - y0) as f32 / 2.0 + 2.0);
+        // In the middle, if the room is too small for that.
+        let (half_w, half_h) = ((room.2 - room.0) as f32 / 2.0, (room.3 - room.1) as f32 / 2.0);
+        let (w, h) = (w.max(apart).min(half_w), h.max(apart).min(half_h));
         (x.clamp(room.0 as f32 + w, room.2 as f32 - w), y.clamp(room.1 as f32 + h, room.3 as f32 - h))
     }
 
@@ -370,7 +379,7 @@ impl Arena {
     }
 
     pub(crate) fn boss_down_near(&self, at: (f32, f32)) -> (f32, f32) {
-        let near = self.landing_near(at);
+        let near = self.landing_near(at, 0.0);
         self.ground_near(near).unwrap_or(near)
     }
 

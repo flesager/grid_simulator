@@ -255,7 +255,8 @@ impl Fighter {
                 }
                 self.was = (p.x, p.y);
             }
-            round(a, 92.0, self.way)
+            // Between it and a wall too, where that circle does not fit.
+            round_what_is_there(a, round(a, 92.0, self.way))
         } else {
             (dx / far, dy / far)
         };

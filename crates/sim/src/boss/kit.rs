@@ -10,20 +10,22 @@ use crate::arena::{Arena, Events};
 
 mod claw_machine;
 mod cracked_bell;
+mod hut;
 mod moth;
 mod nian;
 mod weathercock;
 
 use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
+use hut::HUT;
 use moth::MOTH;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 5] =
-    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN)];
+pub(crate) const KIT: [(u32, &Recipe); 6] =
+    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN), (19, &HUT)];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -129,6 +131,11 @@ pub(crate) enum Move {
     Flutter {
         speed: f32,
     },
+    /// Stays there and turns its front away from the player, one step of its drawing
+    /// every so many ticks.
+    Hide {
+        every: u64,
+    },
     /// Turns its back to the player and runs.
     Bolt {
         speed: f32,
@@ -160,9 +167,10 @@ pub(crate) enum Do {
         ahead: u64,
     },
     /// Aims at the player, or where they will be in so many ticks, as near as it can
-    /// land.
+    /// land: its middle that far at least from the walls of its room, in cells.
     Aim {
         ahead: u64,
+        apart: f32,
     },
     /// Leaves the ground, or comes back to it where it is.
     TakeOff,
