@@ -25,6 +25,7 @@
 //!                       default: the game's map, maps/first.map
 //!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 20) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
+//!   --color-blind       the color-blind palette
 //!   --bomb T            drop a bomb at tick T
 //!   --generate SEED     play the game the window plays with seed SEED
 //!                       (shown on its game-over screen): that random map,
@@ -34,14 +35,16 @@
 
 use std::process::ExitCode;
 
-use game::echo::{self, Part, Shape};
+use game::echo;
 use game::play::Play;
+use game::shapes::{Part, Shape};
 use game::{MapSource, bomb, colors, hud};
 use macroquad::texture::Image;
 use sim::adventure::Adventure;
 use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
+use sim::structure::Structure;
 
 /// Largest image made, in pixels: a 24 by 24 screens map at one pixel per
 /// cell fits.
@@ -49,7 +52,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--waves SEED] [--bomb T]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--color-blind] [--waves SEED] [--bomb T]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -150,6 +153,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
             "--boss" => opts.boss = true,
+            "--color-blind" => colors::set_palette(colors::Palette::ColorBlind),
             "--bomb" => opts.bomb = Some(value("--bomb")?.parse().map_err(|_| "--bomb takes a tick".to_owned())?),
             "--path" => {
                 let v = value("--path")?;
@@ -297,6 +301,23 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
                 }
             }
         };
+    let (left, top) = (origin.0 as f32, origin.1 as f32);
+    let view = (left, top, left + size.0 as f32, top + size.1 as f32);
+    let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
+    let paint = |canvas: &mut Canvas, parts: Vec<Part>| {
+        for Part { shape, color } in parts {
+            match shape {
+                Shape::Disc(center, radius) => fill_disc(canvas, to_pixels(center), radius * s as f32, color),
+                Shape::Fan(points) => {
+                    let points: Vec<_> = points.into_iter().map(to_pixels).collect();
+                    for pair in points[1..].windows(2) {
+                        fill_triangle(canvas, [points[0], pair[0], pair[1]], color);
+                    }
+                }
+            }
+        }
+    };
+    paint(&mut canvas, game::decor::dust(arena, view));
     // The adventure's checkpoints, under them.
     for (at, passed) in play.adventure().into_iter().flat_map(|a| a.checkpoints()) {
         for (radius, alpha) in hud::checkpoint_rings(passed) {
@@ -309,32 +330,39 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
         }
     }
     let mut bars = Vec::new();
-    for st in arena.structures() {
-        let Some(look) = hud::structure_look(arena, st) else { continue };
+    // The rock, in the theme of the level.
+    let theme = game::decor::Theme::of(play);
+    if let Some(rock) = game::decor::Bedrock::of(arena).map(|rock| rock.paint(theme, colors::palette())) {
+        for j in 0..h {
+            for i in 0..w {
+                let at = |v: usize, from: usize| from as f32 + (v as f32 + 0.5) / s as f32;
+                if let Some(color) = rock.color(at(i, origin.0), at(j, origin.1)) {
+                    canvas.put(i as i64, j as i64, color);
+                }
+            }
+        }
+    }
+    let mut draw = |canvas: &mut Canvas, st: &Structure| {
+        let Some(look) = hud::structure_look(arena, st) else { return };
         let (ox, oy) = look.origin;
         for &(y, x0, x1) in look.shape.spans() {
             let row = (ox + x0 as f32, oy + y as f32, (x1 - x0) as f32, 1.0);
-            fill_rect(&mut canvas, row, &|_, _, _, _| look.fill);
+            fill_rect(canvas, row, &|_, _, _, _| look.fill);
         }
         let at = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
         if let Some((shape, (left, top))) = look.marks {
             for &(y, x0, x1) in shape.spans() {
-                fill_rect(&mut canvas, (left + x0 as f32, top + y as f32, (x1 - x0) as f32, 1.0), &|_, _, _, _| {
-                    hud::BARREL
-                });
+                fill_rect(canvas, (left + x0 as f32, top + y as f32, (x1 - x0) as f32, 1.0), &|_, _, _, _| hud::BARREL);
             }
         }
         if let Some(e) = &look.exchanger {
-            fill_rect(&mut canvas, e.band, &|_, _, _, _| e.band_color);
-            fill_triangle(&mut canvas, e.arrow.map(at), e.arrow_color);
+            fill_rect(canvas, e.band, &|_, _, _, _| e.band_color);
+            fill_triangle(canvas, e.arrow.map(at), e.arrow_color);
         }
         if let Some((corners, color)) = look.diamond {
             let [a, b, c, d] = corners.map(at);
-            fill_triangle(&mut canvas, [a, b, c], color);
-            fill_triangle(&mut canvas, [a, c, d], color);
-        }
-        for (part, color) in look.band.map(|b| (b, hud::BARREL)).into_iter().chain(look.lights) {
-            fill_rect(&mut canvas, part, &|_, _, _, _| color);
+            fill_triangle(canvas, [a, b, c], color);
+            fill_triangle(canvas, [a, c, d], color);
         }
         // The outline: one pixel inside each side the shape shows.
         for edge in look.shape.outline() {
@@ -353,7 +381,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
         }
         // A generator's core and a shield's ring, as in the game.
         if let Some(core) = look.core {
-            fill_rect(&mut canvas, core, &|_, _, _, _| hud::BARREL);
+            fill_rect(canvas, core, &|_, _, _, _| hud::BARREL);
         }
         if let Some(((cx, cy), radius)) = look.ring {
             let points = (radius * s as f32 * std::f32::consts::TAU).ceil() as usize * 2;
@@ -363,7 +391,12 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             }
         }
         bars.extend(look.bar);
-    }
+    };
+    // Those of a boss last, over the decor.
+    let (of_a_boss, others): (Vec<_>, Vec<_>) = arena.structures().iter().partition(|s| s.is_of_a_boss());
+    others.into_iter().filter(|s| !s.is_bedrock()).for_each(|s| draw(&mut canvas, s));
+    paint(&mut canvas, game::decor::things(arena, theme, view));
+    of_a_boss.into_iter().for_each(|s| draw(&mut canvas, s));
     for hud::StrengthBar { at: bar, filled, color, .. } in bars {
         let ((x, y, w, h), edge) = (bar, hud::STRENGTH_BAR_EDGE);
         let around = (x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge);
@@ -402,24 +435,9 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             canvas.blend(x, y, light, light[3] as f32 / 255.0);
         }
     }
-    let (left, top) = (origin.0 as f32, origin.1 as f32);
-    let view = (left, top, left + size.0 as f32, top + size.1 as f32);
-    let to_pixels = |(x, y): (f32, f32)| ((x - origin.0 as f32) * s as f32, (y - origin.1 as f32) * s as f32);
-    for Part { shape, color } in hud::boss_signs(arena, view)
-        .into_iter()
-        .chain(bomb::look(arena))
-        .chain(echo::look(arena.player(), arena.tick()))
-    {
-        match shape {
-            Shape::Disc(center, radius) => fill_disc(&mut canvas, to_pixels(center), radius * s as f32, color),
-            Shape::Fan(points) => {
-                let points: Vec<_> = points.into_iter().map(to_pixels).collect();
-                for pair in points[1..].windows(2) {
-                    fill_triangle(&mut canvas, [points[0], pair[0], pair[1]], color);
-                }
-            }
-        }
-    }
+    paint(&mut canvas, hud::boss_signs(arena, view));
+    paint(&mut canvas, bomb::look(arena));
+    paint(&mut canvas, echo::look(arena.player(), arena.tick()));
     // The boss's bar, without its name.
     for hud::StrengthBar { at: (x, y, w, h), filled, color, edged } in hud::boss_bar(arena).into_iter().flatten() {
         let (wide, high) = (size.0 as f32, size.1 as f32);

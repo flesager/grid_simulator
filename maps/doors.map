@@ -1,6 +1,6 @@
 ; A trial of triggers and doors (two screens by one, characters of 12 cells).
 ; A trigger (a block with a diamond) hit long enough by its color goes on for
-; good. A door shows a light for each trigger it still waits for, in its
+; good. A door has a string for each trigger it still waits for, in its
 ; color, and opens when all are on. The last one waits for violet: only the
 ; exchanger on top of its room makes some, fired at from the right place.
 ;   t  a trigger     d  a door     e  an exchanger     %  the rock

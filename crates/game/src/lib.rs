@@ -5,12 +5,14 @@
 pub mod audio;
 pub mod bomb;
 pub mod colors;
+pub mod decor;
 pub mod echo;
 pub mod hud;
 pub mod keys;
 pub mod picture;
 pub mod play;
 pub mod settings;
+pub mod shapes;
 pub mod soundtrack;
 
 use sim::adventure::{self, Adventure, LEVELS};

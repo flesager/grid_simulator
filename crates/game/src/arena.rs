@@ -5,10 +5,12 @@
 use game::MapSource;
 use game::bomb;
 use game::colors;
-use game::echo::{self, Part, Shape};
+use game::decor;
+use game::echo;
 use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::Keys;
 use game::play::Play;
+use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
@@ -17,15 +19,16 @@ use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
 use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
+use crate::backdrop::Backdrop;
 use crate::controls::{Aim, Commands, Controls};
 use crate::view::{BACKGROUND, FixedStep, GridImage, Layout};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
 
-/// A shared color, at an opacity.
-const fn rgba([r, g, b, _]: [u8; 4], alpha: f32) -> Color {
-    Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, alpha)
+/// A shared color, at a share of its own opacity.
+const fn rgba([r, g, b, a]: [u8; 4], alpha: f32) -> Color {
+    Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0 * alpha)
 }
 
 /// How long the view flashes red when the ship is rammed, and how long a
@@ -75,6 +78,8 @@ pub struct ArenaView {
     /// What the music hears of this game.
     soundtrack: Soundtrack,
     grid: GridImage,
+    /// The rock of a level, over the waves.
+    backdrop: Backdrop,
     controls: Controls,
     /// The help shown while paused, naming the keys in use: two lines.
     help: [String; 2],
@@ -133,6 +138,7 @@ impl ArenaView {
             konami_at: None,
             soundtrack: Soundtrack::default(),
             grid: GridImage::default(),
+            backdrop: Backdrop::default(),
             play,
             help,
             show_fps: false,
@@ -411,11 +417,30 @@ impl ArenaView {
         self.grid.draw(layout, |x, y| {
             colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
         });
-        self.draw_checkpoints(layout);
-        self.draw_structures(layout);
-        self.draw_debris(layout);
         let (left, top) = layout.camera;
         let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
+        draw_parts(layout, decor::dust(self.arena(), view));
+        self.draw_checkpoints(layout);
+        let level = self.play.adventure().map_or(0, |a| a.level());
+        let arena = self.play.arena();
+        let theme = decor::Theme::of(&self.play);
+        self.backdrop.draw(layout, &self.play, (self.source.seed(), level), |boxes| {
+            for rock in arena.structures().iter().filter(|s| s.is_bedrock()) {
+                for (y, x0, x1) in boxes.iter().flat_map(|&part| rock.spans_in(part)) {
+                    let corner = layout.grid_to_screen((x0 as f32, y as f32));
+                    let (w, h) = ((x1 - x0) as f32 * layout.cell, layout.cell);
+                    draw_rectangle(corner.x, corner.y, w, h, rgba(colors::BEDROCK, 1.0));
+                }
+                let (x0, y0, ..) = rock.bounds();
+                let [r, g, b] = theme.edge(colors::palette()).map(|c| c as u8);
+                draw_outline(layout, rock.shape(), (x0 as f32, y0 as f32), 0.0, rgba([r, g, b, 255], 1.0));
+            }
+        });
+        // What flies in a boss's room goes over what stands there.
+        self.draw_structures(layout, false);
+        draw_parts(layout, decor::things(self.arena(), theme, view));
+        self.draw_structures(layout, true);
+        self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
         for p in self.arena().projectiles() {
             let center = layout.grid_to_screen(p.at);
@@ -598,14 +623,15 @@ impl ArenaView {
     }
 
     /// Structures over the grid: their color, its strength bar showing damage, and a
-    /// shake while they are being hit. Broken ones are gone.
-    fn draw_structures(&self, layout: &Layout) {
+    /// shake while they are being hit. Broken ones are gone. Those of a boss, or the others;
+    /// the rock is drawn already.
+    fn draw_structures(&self, layout: &Layout, of_a_boss: bool) {
         let rect = |(x, y, w, h): (f32, f32, f32, f32)| {
             let corner = layout.grid_to_screen((x, y));
             (corner.x, corner.y, w * layout.cell, h * layout.cell)
         };
         // Only what is in view, a few cells more for what a structure shows
-        // around it and when it shakes: a path's rock covers its whole map.
+        // around it and when it shakes.
         let (left, top) = (layout.camera.0 as usize, layout.camera.1 as usize);
         let more = VIEW_MARGIN;
         let seen = (
@@ -615,7 +641,7 @@ impl ArenaView {
             top + layout.view.1 + 1 + more,
         );
         let mut bars = Vec::new();
-        for s in self.arena().structures() {
+        for s in self.arena().structures().iter().filter(|s| !s.is_bedrock() && s.is_of_a_boss() == of_a_boss) {
             let (x0, y0, x1, y1) = s.bounds();
             if x1 <= seen.0 || y1 <= seen.1 || x0 >= seen.2 || y0 >= seen.3 {
                 continue;
@@ -642,10 +668,6 @@ impl ArenaView {
                 let [a, b, c, d] = corners.map(|p| layout.grid_to_screen(p));
                 draw_triangle(a, b, c, rgba(color, 1.0));
                 draw_triangle(a, c, d, rgba(color, 1.0));
-            }
-            for (part, color) in look.band.map(|b| (b, hud::BARREL)).into_iter().chain(look.lights) {
-                let (x, y, w, h) = rect(part);
-                draw_rectangle(x, y, w, h, rgba(color, 1.0));
             }
             draw_outline(layout, look.shape, look.origin, 0.0, rgba(hud::STRUCTURE_OUTLINE, 1.0));
             if let Some((x, y, w, h)) = look.core.map(rect) {
@@ -801,6 +823,12 @@ fn shadowed(text: &str, x: f32, y: f32, size: f32, color: Color) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_is_faint_is_drawn_faint() {
+        assert_eq!(super::rgba([255, 0, 0, 51], 1.0).a, 0.2);
+        assert_eq!(super::rgba([255, 0, 0, 255], 0.5).a, 0.5);
+    }
+
     use super::*;
     use music::{BossState, Moment, Scene};
 

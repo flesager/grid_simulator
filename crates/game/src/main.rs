@@ -3,6 +3,7 @@
 //! and driven by `arena`.
 
 mod arena;
+mod backdrop;
 mod controls;
 mod menu;
 mod view;

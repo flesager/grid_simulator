@@ -101,12 +101,12 @@ const FULL_BRIGHTNESS: f32 = 0.5;
 const TROUGH: f32 = 0.45;
 /// Scenery: much lighter than any wave, so it is never mistaken for one.
 pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
-/// The rock around the adventure's path: it fills most of the screen, so
-/// darker than the other scenery, and still lighter than the open ground.
-const BEDROCK: [u8; 4] = [92, 96, 112, 255];
-/// The same with the color-blind palette, whose waves take on every darker
+/// The rock around the adventure's path, before `decor` paints it: it fills most of
+/// the screen, so nearly as dark as the ground. Its edge is what tells it apart.
+pub const BEDROCK: [u8; 4] = [30, 31, 43, 255];
+/// The edge of the rock with the color-blind palette, whose waves take on every darker
 /// shade a color-blind viewer can tell: lighter than all of them.
-const BEDROCK_COLOR_BLIND: [u8; 4] = [192, 192, 202, 255];
+pub const EDGE_COLOR_BLIND: [f32; 3] = [192.0, 192.0, 202.0];
 /// Mirrors: scenery too, a pale cyan to tell them apart.
 pub const MIRROR: [u8; 4] = [150, 215, 235, 255];
 
@@ -165,10 +165,7 @@ pub fn structure_color(s: &Structure) -> [u8; 4] {
     match color {
         Some(color) => shot_color(color),
         None if s.is_mirror() => MIRROR,
-        None if s.is_bedrock() => match palette() {
-            Palette::Classic => BEDROCK,
-            Palette::ColorBlind => BEDROCK_COLOR_BLIND,
-        },
+        None if s.is_bedrock() => BEDROCK,
         None => SCENERY,
     }
 }
@@ -199,6 +196,7 @@ pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decor::Theme;
 
     fn to_linear(c: f32) -> f32 {
         let c = c / 255.0;
@@ -297,11 +295,11 @@ mod tests {
     }
 
     #[test]
-    fn the_adventures_rock_stands_out_from_every_wave_and_the_ground() {
+    fn the_edge_of_the_rock_stands_out_from_every_wave_and_the_ground() {
         // Waves of any strength, faint ones included: a crest against the
         // rock must not look like more rock.
-        let apart = |rock: [u8; 4], hue: fn(f32) -> [f32; 3], vision| {
-            let rock = seen_with([0, 1, 2].map(|k| rock[k] as f32), vision);
+        let apart = |rock: [f32; 3], hue: fn(f32) -> [f32; 3], vision| {
+            let rock = seen_with(rock, vision);
             let waves = (12..=VIOLET as u32).flat_map(|w| (0..=40).map(move |s| (w as f32, s as f32 / 40.0)));
             waves
                 .map(|(w, s)| {
@@ -310,10 +308,12 @@ mod tests {
                 })
                 .fold(f32::MAX, f32::min)
         };
-        let classic = apart(BEDROCK, classic_hue, VISIONS[0].1);
-        assert!(classic > 15.0, "classic: ΔE {classic}");
+        for theme in Theme::ALL {
+            let classic = apart(theme.edge(Palette::Classic), classic_hue, VISIONS[0].1);
+            assert!(classic > 15.0, "{theme:?}: ΔE {classic}");
+        }
         for (name, vision) in VISIONS {
-            let delta = apart(BEDROCK_COLOR_BLIND, color_blind_hue, vision);
+            let delta = apart(EDGE_COLOR_BLIND, color_blind_hue, vision);
             assert!(delta > 12.0, "{name}: ΔE {delta}");
         }
     }

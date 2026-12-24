@@ -624,6 +624,15 @@ The steps:
      for 3 s the first time one comes in: its parts light up in turn, the view glides
      toward it, its name shows (user's request). Then, after a death, it fights at
      once.
+   - **The decor: done** (user's request: players found it poor, mirrors and doors ugly;
+     drawings chosen from `art/decor`). One theme of rock for each chapter of ten levels:
+     the old country (1 to 10), the works (11 to 20), the drowned shore (from 21). Only its
+     edge is light, the rest steps back behind the waves. Mirrors are silvered glass, with
+     arrows on the side a wave comes back from; doors have a string for each trigger, that
+     snaps once it is on; triggers carry the same sign, read without their color; waves
+     stir the dust. Still to come, with the rooms they belong to: the gong of a door one
+     shoots, the room before a boss, the marks on the ground. (Mended on the way: the
+     window drew all that is faint as opaque, the light of the bomb first of all.)
    - **Then, enemies on the way** (user's request, once the ten bosses are
      done), to make the levels more alive: four are drawn in `art/monsters`.
    - A seizure warning shows each time the game starts, before the menu, and
@@ -843,7 +852,8 @@ designer proposes ideas for the next one, and the user picks.
   simulation is deterministic, so every rule can be tested headless.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
-  [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]` plays a scripted
+  [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]
+  [--path SEED:LEVEL [--boss]] [--color-blind]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

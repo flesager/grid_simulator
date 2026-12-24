@@ -242,8 +242,9 @@ the wave, the best wave reached, the enemies left and the ship's hull.
 ### Structures
 
 - **Scenery** (near-white): reflects waves, never breaks.
-- **Mirrors** (thin, pale cyan): scenery too, plates at any angle to bounce
-  shots around corners.
+- **Mirrors** (silvered glass in a dark frame): scenery too, plates at any
+  angle to bounce shots around corners. Arrows light up on the side a wave
+  comes back from.
 - **Breakable** (colored, with a strength bar above): its color is the
   wavelength it absorbs best. Its skin absorbs part of each wave, much more
   near its color, and what it absorbs damages it; its strength bar shows
@@ -254,10 +255,11 @@ the wave, the best wave reached, the enemies left and the ship's hull.
   charges (its arrow lights up) and sends its body's color back, at the
   same angle: where you fire from decides where it goes. The only way to
   make violet waves, which alone break violet structures.
-- **Triggers** (a colored block with a diamond) and **doors** (a dark band
-  with lights): hit long enough by its color, a trigger goes on for good. A
-  door shows a light for each trigger it waits for, and opens when all are
-  on.
+- **Triggers** (a colored block with a diamond, and on it the sign of its
+  wave: the shorter, the more bends) and **doors** (a dark slab with strings
+  across it): hit long enough by its color, a trigger goes on for good. A
+  door has a string for each trigger it waits for, that sings its wave and
+  snaps once it is on; it opens when all have.
 - Some breakable structures patrol back and forth.
 - Structures can have any shape (an L, a U, a ring...), not only
   rectangles.
@@ -408,11 +410,14 @@ whatever the number.
   - `bin/render`: a scripted game to a sound file, or measured (`--check`).
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share:
-    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers); and the
+    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers), `shapes.rs`
+    (what they are drawn with), `decor.rs` and
+    `decor/` (the rock in the theme of its chapter, mirrors, doors, dust); and the
     music's link to the game: `soundtrack.rs`, what it hears of it,
     `audio.rs`, how it is told, and `audio/card.rs`, the sound card (feature
     `sound`, on by default).
   - `main.rs`: window and main loop; `arena.rs`: the game view;
+    `backdrop.rs`: the rock, painted square by square on a thread of its own;
     `controls.rs`: mouse and keyboard to commands (gamepads later);
     `view.rs`: layout, grid drawing, fixed timestep.
   - `bin/snapshot.rs`: headless snapshots of scripted game scenarios.

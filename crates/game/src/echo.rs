@@ -11,24 +11,11 @@ use sim::tuning::{PLAYER_HULL, UNIT_SPEED};
 
 use crate::colors::shot_color;
 use crate::hud::{BARREL, OUTLINE, PLAYER};
+use crate::shapes::{Part, Shape};
 
 /// A point: in cells of the drawing (right, back: Echo faces up), or in map
 /// cells.
 type Point = (f32, f32);
-
-/// A flat shape of the drawing, in map cells.
-pub enum Shape {
-    /// Its center and radius.
-    Disc(Point, f32),
-    /// Its corners, in turn; all of it can be seen from the first one.
-    Fan(Vec<Point>),
-}
-
-/// A shape and its color, in the order they are painted.
-pub struct Part {
-    pub shape: Shape,
-    pub color: [u8; 4],
-}
 
 /// Map cells per cell of the drawing: its heads stay clear of the walls in
 /// the middle of the narrowest passages. (Along a wall they overlap it: the

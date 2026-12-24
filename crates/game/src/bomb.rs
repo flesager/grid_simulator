@@ -8,7 +8,7 @@ use sim::arena::Arena;
 use sim::tuning::{SHOT_LEVELS, VIOLET};
 
 use crate::colors::shot_color;
-use crate::echo::{Part, Shape};
+use crate::shapes::{Part, Shape, line};
 
 /// The ticks an arc keeps its shape before it jumps to another.
 const FLICKER: u64 = 5;
@@ -44,15 +44,6 @@ fn noise(a: u64, b: u64) -> f32 {
     ((h ^ (h >> 32)) & 0xFFFF) as f32 / 32_767.5 - 1.0
 }
 
-/// A straight stroke, that wide in cells.
-fn stroke((ax, ay): (f32, f32), (bx, by): (f32, f32), wide: f32, color: [u8; 4]) -> Part {
-    let (dx, dy) = (bx - ax, by - ay);
-    let long = dx.hypot(dy).max(1e-3);
-    let (nx, ny) = (-dy / long * wide / 2.0, dx / long * wide / 2.0);
-    let corners = vec![(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)];
-    Part { shape: Shape::Fan(corners), color }
-}
-
 /// The arcs of the bomb under way, first part first: a glow, the color, a white
 /// core that grows as they do. Nothing when there is none.
 pub fn look(arena: &Arena) -> Vec<Part> {
@@ -76,9 +67,9 @@ pub fn look(arena: &Arena) -> Vec<Part> {
         let wide = (THIN + THICK * (arc.weight as f32).sqrt()) * (0.6 + power);
         let color = hue(arc.color + if discharge.is_some() { jump as usize } else { 0 });
         for (from, to) in [(arc.from, middle), (middle, arc.to)] {
-            glows.push(stroke(from, to, 4.5 * wide, with_alpha(color, 0.16 * power)));
-            colors.push(stroke(from, to, wide, with_alpha(color, 0.5 + 0.5 * power)));
-            cores.push(stroke(from, to, 0.4 * wide, with_alpha(WHITE, 0.3 + 0.7 * power)));
+            glows.push(line(from, to, 4.5 * wide, with_alpha(color, 0.16 * power)));
+            colors.push(line(from, to, wide, with_alpha(color, 0.5 + 0.5 * power)));
+            cores.push(line(from, to, 0.4 * wide, with_alpha(WHITE, 0.3 + 0.7 * power)));
         }
         // Sparks where it is getting to.
         if discharge.is_none() && grown - arc.far < 0.05 {
