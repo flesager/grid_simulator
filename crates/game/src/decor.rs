@@ -7,6 +7,8 @@ mod buffer;
 mod creatures;
 mod devices;
 mod ground;
+mod hazards;
+mod machines;
 mod rock;
 mod set_off;
 mod things;
@@ -116,7 +118,7 @@ mod tests {
                 ("nest", buffer::DULL),
             ] {
                 assert!(count(level, color) > 0, "level {level}: no {what}");
-                assert_eq!(count(5, color), 0, "level 5 has no {what}");
+                assert_eq!(count(15, color), 0, "level 15 has no {what}");
             }
         }
         assert!(count(2, ground::WELL) > 0 && count(1, ground::WELL) == 0, "the well");

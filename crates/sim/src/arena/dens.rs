@@ -202,10 +202,20 @@ impl Arena {
         self.dens.iter().find_map(of).map(|o| o.member)
     }
 
-    /// Whether structure `i` has come near enough: who mends the others stays back.
+    /// Whether structure `i` has come near enough: who mends the others stays back, while
+    /// there are some.
     pub(super) fn stays_back(&self, i: usize) -> bool {
         let (x, y) = self.structures[i].center();
-        (x - self.player.x).hypot(y - self.player.y) < TRIO_BACK && self.part_in_a_trio(i) == Some(MENDS)
+        let near = (x - self.player.x).hypot(y - self.player.y) < TRIO_BACK;
+        near && self.part_in_a_trio(i) == Some(MENDS) && self.has_someone_to_mend(i)
+    }
+
+    /// Whether another of the pack of structure `i` is alive, or still to come out.
+    fn has_someone_to_mend(&self, i: usize) -> bool {
+        self.dens.iter().any(|d| {
+            let pack = d.out.iter().find(|o| o.i == i).map(|o| o.pack);
+            pack.is_some_and(|p| self.out_of(d, p) > 1 || !d.inside[p].is_empty())
+        })
     }
 
     /// Structure `i` reached the ship: true if it only shoves it, and does so now.

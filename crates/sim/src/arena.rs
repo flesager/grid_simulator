@@ -25,7 +25,7 @@
 //! not on the map.
 
 use crate::boss::Boss;
-use crate::map::{Map, MapError};
+use crate::map::{Keeper, Map, MapError};
 use crate::structure::{self, Absorbed, Motion, Rect, Structure};
 use crate::tuning::{
     BOMBS_AT_START, BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS,
@@ -40,12 +40,17 @@ mod dens;
 mod enemies;
 mod eyes;
 mod flow;
+mod furnaces;
 mod gauges;
+mod jaws;
 mod medium;
 mod moths;
 mod projectiles;
 mod strikes;
+mod trains;
 mod vanes;
+mod vats;
+mod vines;
 mod winds;
 
 pub use bomb::{Bolt, Bomb};
@@ -55,10 +60,16 @@ pub(crate) use bosses::necks::NeckAct;
 pub use charge::Well;
 pub use dens::{Burrow, Den, Pack};
 pub use eyes::Eye;
+pub use furnaces::{Furnace, FurnaceLook};
+pub use jaws::{Bite, Jaws};
 pub use moths::{Flight, Moth};
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};
+pub use trains::{Train, TrainLook, Wagon, smooth};
+pub(crate) use vanes::SWEEPS;
 pub use vanes::{ARROW, Gusts, Vane};
+pub use vats::{Vat, is_close};
+pub use vines::Vine;
 pub use winds::Wind;
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
@@ -112,6 +123,14 @@ pub struct Events {
     pub shut: Vec<usize>,
     /// Projectiles that a wave broke in flight this tick, as they were.
     pub shot_down: Vec<Projectile>,
+    /// Projectiles that ended against a wall, or on the player, as they were.
+    pub missed: Vec<Projectile>,
+    /// The player was spat out of jaws this tick.
+    pub spat: bool,
+    /// Vats that spilled this tick, by index of their body.
+    pub spilled: Vec<usize>,
+    /// Furnaces that choked this tick, by index of their body.
+    pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
     pub boss_woke: bool,
     /// The player entered the room of a boss for the first time: it wakes up.
@@ -307,6 +326,13 @@ pub struct Arena {
     moths: Vec<moths::Flying>,
     /// The eyes, and whether each was open a tick ago.
     eyes: Vec<(Eye, bool)>,
+    furnaces: Vec<furnaces::Burning>,
+    trains: Vec<trains::Running>,
+    /// What keeps doors shut, and the lock each is for.
+    keepers: Vec<(usize, Keeper)>,
+    vats: Vec<Vat>,
+    vines: Vec<vines::Growing>,
+    jaws: Vec<(Jaws, Bite)>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -363,6 +389,12 @@ impl Arena {
             vanes: map.vanes.iter().map(|&v| vanes::Turning::new(v)).collect(),
             moths: Vec::new(),
             eyes: map.eyes.iter().map(|&e| (e, false)).collect(),
+            keepers: map.keepers(),
+            vats: map.vats.clone(),
+            vines: map.vines.iter().map(|&v| vines::Growing::new(v)).collect(),
+            jaws: map.jaws.iter().map(|&j| (j, Bite::Waits)).collect(),
+            trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
+            furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
             tick: 0,
             flow: FlowField::new((width, height)),
@@ -517,11 +549,15 @@ impl Arena {
     /// boss still standing: it is back as before the fight.
     pub(crate) fn put_player(&mut self, at: (f32, f32)) {
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
+        // Trains go on from where they are, and vats keep what they hold.
         self.restore_boss();
         self.go_back_to_the_dens();
+        self.let_the_vines_be();
         self.put_out_the_charge();
         self.still_the_vanes();
         self.call_the_moths_back();
+        self.calm_the_furnaces();
+        self.open_the_jaws();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -619,6 +655,10 @@ impl Arena {
                 self.run_vanes(tick);
                 self.run_moths(tick);
                 self.run_eyes(&mut events);
+                self.run_furnaces(tick);
+                self.run_trains(tick, &mut events);
+                self.run_vines(tick);
+                self.run_jaws(tick, &mut events);
             }
         }
         self.run_charge(tick, &events);
@@ -631,6 +671,7 @@ impl Arena {
             for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
                 total.energy += step.energy;
                 total.sideways += step.sideways;
+                total.red += step.red;
             }
             self.medium.step();
         }
@@ -672,6 +713,8 @@ impl Arena {
                 }
             }
         }
+        self.feed_the_furnaces(&mut events);
+        self.run_vats(tick, &mut events);
         self.run_gauges(tick, &mut events);
         events
     }
@@ -685,13 +728,21 @@ impl Arena {
 
     /// What a lock waits for, by number: the color and state of each of its triggers,
     /// then of each pack of enemies that keeps it shut.
-    /// (All that `Map::holds` counts.)
     pub fn lock(&self, lock: usize) -> impl Iterator<Item = (f32, bool)> + '_ {
-        let of_lock = move |s: &Structure| s.as_trigger().filter(|t| t.lock == lock).map(|t| (t.color, s.is_on()));
-        let packs = self.dens.iter().filter(move |d| d.den.lock == lock).flat_map(|d| self.packs_of(d));
-        let eyes = self.eyes.iter().map(|(e, _)| e).filter(move |e| e.lock == lock);
-        let eyes = eyes.map(|e| &self.structures[e.iris]).map(|s| (SHOT_LEVELS[2], s.is_broken()));
-        self.structures.iter().filter_map(of_lock).chain(packs).chain(eyes)
+        self.keepers.iter().filter(move |(l, _)| *l == lock).flat_map(|&(_, keeper)| match keeper {
+            Keeper::Trigger(i) => {
+                let s = &self.structures[i];
+                vec![(s.as_trigger().expect("a trigger").color, s.is_on())]
+            }
+            Keeper::Den(k) => self.packs_of(&self.dens[k]).collect(),
+            Keeper::Eye(k) => vec![(SHOT_LEVELS[2], self.structures[self.eyes[k].0.iris].is_broken())],
+            Keeper::Furnace(k) => {
+                let f = &self.furnaces[k];
+                vec![(*f.furnace.colors.last().expect("a color"), f.is_choked())]
+            }
+            // Blue and red, each as its column is right: what to pour.
+            Keeper::Vat(k) => self.right_columns(k).into(),
+        })
     }
 
     /// Something a lock waits for just happened: opens its doors if it was the last one
@@ -820,7 +871,9 @@ impl Arena {
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
         for ((x, y), damping, i, wavelength) in cells {
             let velocity = self.medium.velocity(x, y);
-            absorbed[i].energy += structure::absorbed(velocity, wavelength, damping);
+            let taken = self.structures[i].split(structure::absorbed(velocity, wavelength, damping), wavelength);
+            absorbed[i].energy += taken.energy;
+            absorbed[i].red += taken.red;
             if let Some(e) = self.structures[i].exchange() {
                 let slope = self.medium.slope(x, y, e.along());
                 absorbed[i].sideways += structure::sideways(velocity, slope, wavelength, damping);

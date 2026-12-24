@@ -643,11 +643,14 @@ The steps:
      was set: it now stays lit, and a wave goes from it to its door. Level 3 followed, with a
      gauge (an accumulator: `arena/gauges.rs`) and a small vane (`arena/vanes.rs`). Level 7
      too, with a small moth (`arena/moths.rs`), an eye (`arena/eyes.rs`) and weasels by trios.
-     Next: levels 4 to 6, then the others. An idea of the user's for later: walls that absorb waves, as a part of the game.
+     Then the rest of the first ten, each with a small piece of what its boss does: furnaces,
+     trains, vats (the user's mixtures), jaws, vines, a bird on its perch (`arena/furnaces.rs`,
+     `trains.rs`, `vats.rs`, `jaws.rs`, `vines.rs`, `vanes.rs`). Next: levels 11 to 20. An idea
+     of the user's for later: walls that absorb waves, as a part of the game (the rock does).
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
-     `art/monsters`) are the first, on levels 1 to 3 and 7, where they
-     come as trios too. They wake as one comes in, never leave their
-     room, and keep its door shut. The eye of Balor followed, on level 7. Two others are drawn.
+     `art/monsters`) are the first, on the first ten levels, as trios
+     too from the seventh. They wake as one comes in, never leave their
+     room, and keep its door shut. The eye of Balor followed, from level 7. Two others are drawn.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by

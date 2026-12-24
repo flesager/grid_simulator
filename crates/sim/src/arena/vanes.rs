@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Small weathervanes: one turns its arrow to the player, stops, creaks, and a gust goes
 //! where it points. It wounds nobody; the trigger is on its tail, behind its fin: one
-//! has to go round it while it is still.
+//! has to go round it while it is still. A bird on its perch is one that never rests: it
+//! faces the player whatever they do, and only mirrors see its back.
 
 use super::winds::to_the_wall;
 use super::{Arena, Wind, Zone};
 use crate::footprint::Footprint;
 use crate::structure::{Rect, Structure};
+use crate::tuning::PERCH_TURN;
 use crate::tuning::{VANE_BLOWS, VANE_CREAKS, VANE_GUST, VANE_LANE, VANE_STILL, VANE_TURN, VANE_TURNS_FOR, VANE_WAKES};
 use std::f32::consts::{PI, TAU};
 
@@ -14,6 +16,8 @@ use std::f32::consts::{PI, TAU};
 /// far the middle of its tail is, and its radius; in cells.
 const FIN: (f32, f32, f32) = (11.0, 3.0, 24.0);
 const TAIL: (f32, f32) = (26.0, 11.0);
+/// How far from its mast its tail reaches, in cells.
+pub(crate) const SWEEPS: f32 = TAIL.0 + TAIL.1;
 /// So many ticks between two of its steps as it turns.
 const EVERY: u64 = 3;
 /// How long its arrow is, from its mast.
@@ -31,6 +35,8 @@ pub struct Vane {
     /// Its fin and its tail, a trigger, by number.
     pub fin: usize,
     pub tail: usize,
+    /// Whether it is a bird on its perch.
+    pub is_a_bird: bool,
 }
 
 impl Vane {
@@ -59,6 +65,12 @@ fn shapes((x, y): (f32, f32), angle: f32) -> [(Footprint, (usize, usize)); 2] {
         cells(&|back, aside| (back - far).abs() <= half && aside.abs() <= wide),
         cells(&|back, aside| (back - TAIL.0).hypot(aside) <= TAIL.1),
     ]
+}
+
+/// How far a vane is from pointing there, in radians.
+fn turn_to(vane: Vane, (x, y): (f32, f32)) -> f32 {
+    let to = (y - vane.at.1).atan2(x - vane.at.0);
+    (to - vane.angle + PI).rem_euclid(TAU) - PI
 }
 
 /// What it does, until some tick.
@@ -105,10 +117,17 @@ impl Arena {
                 continue;
             }
             let (px, py) = (self.player.x, self.player.y);
+            if vane.is_a_bird {
+                if tick.is_multiple_of(EVERY) {
+                    let off = turn_to(vane, (px, py));
+                    self.turn_a_vane(&mut vane, off.clamp(-PERCH_TURN * EVERY as f32, PERCH_TURN * EVERY as f32));
+                }
+                self.vanes[k] = Turning { vane, does: Gusts::Turns, until: None };
+                continue;
+            }
             let mut until = until.unwrap_or(tick + VANE_WAKES);
             if does == Gusts::Turns {
-                let to = (py - vane.at.1).atan2(px - vane.at.0);
-                let off = (to - vane.angle + PI).rem_euclid(TAU) - PI;
+                let off = turn_to(vane, (px, py));
                 if off.abs() < VANE_TURN {
                     until = tick;
                 } else if tick.is_multiple_of(EVERY) {
@@ -188,7 +207,7 @@ mod tests {
         let walls = [(0, 0, 256, 20), (0, 176, 256, 196), (0, 20, 20, 176), (236, 20, 256, 176)].map(rock);
         let parts = Vane::parts(AT, PI, SHOT_LEVELS[1], 0);
         let mut map = Map::one_screen((40.0, 98.0), walls.into_iter().chain(parts).collect());
-        map.vanes = vec![Vane { at: AT, angle: PI, room: ROOM, fin: 4, tail: 5 }];
+        map.vanes = vec![Vane { at: AT, angle: PI, room: ROOM, fin: 4, tail: 5, is_a_bird: false }];
         Arena::from_map(&map)
     }
 
@@ -214,6 +233,34 @@ mod tests {
         assert_eq!(seen[..5], [Gusts::Still, Gusts::Turns, Gusts::Creaks, Gusts::Blows, Gusts::Still]);
         assert!(a.player().y < 30.0, "blown to the wall: {}", a.player().y);
         assert_eq!(a.player().hull(), crate::tuning::PLAYER_HULL);
+    }
+
+    /// The bird faces whoever flies round it, and nothing reaches its back but by a mirror.
+    #[test]
+    fn nobody_gets_behind_a_bird_but_by_a_mirror() {
+        for mirror in [false, true] {
+            let mut a = arena();
+            a.vanes[0].vane.is_a_bird = true;
+            if mirror {
+                a.add_structure(Structure::mirror_shaped((40, 24), Footprint::rect(176, 6)));
+            }
+            a.move_player_to((60.0, 98.0));
+            // Its back is at (154, 98): seen in the mirror, over there.
+            let aim = if mirror { (94.0, -136.0) } else { (1.0, 0.0) };
+            let input = Input { fire: [true; 2], aim, ..Input::default() };
+            let on = (0..180 * 12).any(|_| !a.step(input).triggered.is_empty());
+            assert_eq!(on, mirror, "with a mirror: {mirror}");
+        }
+        let mut a = arena();
+        a.vanes[0].vane.is_a_bird = true;
+        for t in 0..180 * 6 {
+            let (dx, dy) = toward(&a, AT);
+            let near = (dx.hypot(dy) - 66.0) / 20.0;
+            let move_dir = (dy + near * dx, -dx + near * dy);
+            a.step(Input { move_dir, ..Input::default() });
+            let off = turn_to(a.vanes().next().unwrap().0, (a.player().x, a.player().y));
+            assert!(t < 120 || off.abs() < 0.4, "{off} at {t}");
+        }
     }
 
     #[test]

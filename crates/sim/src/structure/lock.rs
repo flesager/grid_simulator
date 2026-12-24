@@ -120,6 +120,16 @@ impl Structure {
         }
     }
 
+    /// For a trigger: whether it takes waves in, for now.
+    pub(crate) fn listens(&mut self, listens: bool) {
+        self.deaf = !listens;
+    }
+
+    /// Whether it is a trigger that takes nothing in for now.
+    pub fn is_deaf(&self) -> bool {
+        self.deaf
+    }
+
     /// Goes out: it can be set off again.
     pub(crate) fn switch_off(&mut self) {
         self.on = None;

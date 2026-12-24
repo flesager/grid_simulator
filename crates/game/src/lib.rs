@@ -37,7 +37,7 @@ pub fn load_map(path: Option<&str>) -> Result<Map, String> {
 #[derive(Clone, Debug)]
 pub enum MapSource {
     Random(u64),
-    Fixed(Map, u64),
+    Fixed(Box<Map>, u64),
     Adventure { seed: u64, level: u32 },
 }
 
@@ -49,7 +49,7 @@ impl MapSource {
 
     /// A fixed map, with waves from a seed taken from the clock.
     pub fn fixed(map: Map) -> Self {
-        MapSource::Fixed(map, clock_seed())
+        MapSource::Fixed(Box::new(map), clock_seed())
     }
 
     /// A level of the adventure, from a seed taken from the clock.
@@ -71,7 +71,7 @@ impl MapSource {
     pub fn map(&self) -> Map {
         match self {
             MapSource::Random(seed) => Map::random(*seed),
-            MapSource::Fixed(map, _) => map.clone(),
+            MapSource::Fixed(map, _) => (**map).clone(),
             MapSource::Adventure { seed, level } => adventure::path_of(*seed, *level).map,
         }
     }

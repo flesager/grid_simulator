@@ -654,8 +654,8 @@ fn warning_shake(tick: u64) -> (f32, f32) {
 /// view: a target, but for a boss still asleep.
 pub fn is_shown_the_way_to(arena: &Arena, s: &Structure) -> bool {
     let asleep = arena.boss().is_some_and(|b| !b.is_awake());
-    // An eye, only to who is in its room.
-    let is_hidden = (asleep && s.is_of_a_boss()) || arena.is_an_iris_elsewhere(s);
+    // An eye or a vine, only to who is in its room.
+    let is_hidden = (asleep && s.is_of_a_boss()) || arena.is_of_another_room(s);
     s.is_breakable() && !s.is_broken() && !is_hidden
 }
 

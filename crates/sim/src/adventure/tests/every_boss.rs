@@ -233,22 +233,27 @@ fn a_boss_turns_to_the_player_instead_of_shutting_them_in() {
             };
             let Some(&(x, y)) = places.iter().min_by_key(|p| far(p)) else { continue };
             a.arena.move_player_to((x as f32, y as f32));
-            // The player waits there: it faces them within a few seconds.
+            // The player waits there: it turns to their side within a few seconds, and leaves
+            // them a way to the door.
             let front = |a: &Adventure| {
                 let ((x0, y0, x1, y1), p) = (boxes(a), a.arena.player());
                 match a.arena.boss().unwrap().facing() {
-                    Side::Left => p.x < x0 as f32,
-                    Side::Right => p.x > x1 as f32,
-                    Side::Top => p.y < y0 as f32,
-                    Side::Bottom => p.y > y1 as f32,
+                    Side::Left => 2.0 * p.x < (x0 + x1) as f32,
+                    Side::Right => 2.0 * p.x > (x0 + x1) as f32,
+                    Side::Top => 2.0 * p.y < (y0 + y1) as f32,
+                    Side::Bottom => 2.0 * p.y > (y0 + y1) as f32,
                 }
+            };
+            let has_a_way = |a: &Adventure| {
+                let p = (a.arena.player().x, a.arena.player().y);
+                places_from_the_door(a).iter().any(|q| (q.0 - p.0).hypot(q.1 - p.1) < 3.0)
             };
             let faced = (0..180 * 8).find(|_| {
                 a.step(Input::default());
                 a.arena.add_hull(1);
-                front(&a)
+                front(&a) && has_a_way(&a)
             });
-            assert!(faced.is_some(), "seed {seed}, from the {side:?} at ({x}, {y}): never faced");
+            assert!(faced.is_some(), "level {level}, seed {seed}, from the {side:?} at ({x}, {y}): never faced");
         }
     }
 }

@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, set_off};
+use super::{Theme, buffer, creatures, devices, hazards, machines, set_off};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -54,6 +54,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             continue;
         }
         if s.is_plain_wall() && on_a_path {
+            if s.is_broken() {
+                continue;
+            }
             // Plain walls, less loud than on the open maps.
             let [r, g, b] = theme.edge(palette()).map(|c| (0.92 * c) as u8);
             let seen = (x0, y0, x1, y1);
@@ -116,9 +119,15 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
         }
     }
+    machines::machines(arena, view, &mut parts);
+    hazards::hazards(arena, theme, view, &mut parts);
     creatures::creatures(arena, view, &mut parts);
     for (v, does) in arena.vanes().filter(|(v, _)| is_near(view, v.at)) {
-        devices::vane(v, does, theme, arena.tick(), &mut parts);
+        if v.is_a_bird {
+            hazards::bird(v, arena.structures()[v.tail].is_on(), arena.tick(), &mut parts);
+        } else {
+            devices::vane(v, does, theme, arena.tick(), &mut parts);
+        }
     }
     creatures::moths(arena, view, &mut parts);
     parts

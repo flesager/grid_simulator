@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What bosses fire: small colored bodies that fly straight, sway, curve or
 //! bounce. One that touches the player hits them; a wave of its color breaks it in flight; it
-//! goes out against a wall. Waves pass it as if it were not there.
+//! goes out against a wall. Waves pass it as if it were not there. Those of a furnace
+//! shove, and do not wound.
 
 use super::{Arena, Events, UNIT_RADIUS};
 use crate::structure::exposure;
-use crate::tuning::{PROJECTILE_RADIUS, PROJECTILE_STRENGTH};
+use crate::tuning::{FURNACE_SHOVE, PROJECTILE_RADIUS, PROJECTILE_STRENGTH};
 
 /// How fast a body that sways swings, in radians per tick: a swing takes two
 /// seconds.
@@ -41,6 +42,8 @@ pub struct Projectile {
     curl: f32,
     /// The ticks it flies at most.
     lasts: u32,
+    /// The furnace that spat it, by number.
+    furnace: Option<usize>,
 }
 
 impl Projectile {
@@ -59,6 +62,7 @@ impl Projectile {
             seen: 0,
             curl: 0.0,
             lasts: u32::MAX,
+            furnace: None,
         }
     }
 
@@ -95,6 +99,16 @@ impl Projectile {
     /// The same, that much harder to break.
     pub(super) fn tough(self, tough: f32) -> Self {
         Self { tough, ..self }
+    }
+
+    /// The same, from this furnace.
+    pub(super) fn spat_by(self, furnace: usize) -> Self {
+        Self { furnace: Some(furnace), ..self }
+    }
+
+    /// The furnace that spat it, by number, if one did.
+    pub fn of_a_furnace(&self) -> Option<usize> {
+        self.furnace
     }
 
     /// The ticks it has flown.
@@ -182,12 +196,19 @@ impl Arena {
                 continue;
             }
             if !self.has_room_for(p.at, p.radius) && !self.bounce(&mut p, (dx, dy)) {
+                events.missed.push(p);
                 continue;
             }
             let (dx, dy) = (self.player.x - p.at.0, self.player.y - p.at.1);
             if dx.hypot(dy) < p.radius + UNIT_RADIUS {
                 let speed = p.velocity.0.hypot(p.velocity.1).max(1e-3);
-                self.hit_player((p.velocity.0 / speed, p.velocity.1 / speed), events);
+                let (ux, uy) = (p.velocity.0 / speed, p.velocity.1 / speed);
+                if p.furnace.is_some() {
+                    self.player.velocity = (FURNACE_SHOVE * ux, FURNACE_SHOVE * uy);
+                } else {
+                    self.hit_player((ux, uy), events);
+                }
+                events.missed.push(p);
                 continue;
             }
             for (x, y) in around(p.at, p.radius) {

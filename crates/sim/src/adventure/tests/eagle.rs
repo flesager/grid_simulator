@@ -97,7 +97,20 @@ fn the_body_of_the_eagle_is_out_of_reach_until_it_falls() {
 
 #[test]
 fn the_gust_pushes_the_player_never_out_of_the_room() {
-    for seed in 0..4 {
+    let mut tried = 0;
+    for seed in 0..8 {
+        let (a, (ox, oy)) = before_the_gust(seed);
+        let (near, room) = (before_the_core(&a, 75.0, 0.0), a.path.rooms.last().unwrap().bounds);
+        let ahead = if ox + oy > 0.0 {
+            (room.2 as f32 - near.0) * ox + (room.3 as f32 - near.1) * oy
+        } else {
+            (room.0 as f32 - near.0) * ox + (room.1 as f32 - near.1) * oy
+        };
+        if ahead < 40.0 {
+            // It came too near the wall: nowhere to be pushed to.
+            continue;
+        }
+        tried += 1;
         let pushed = |tip: bool| {
             let (mut a, (ox, oy)) = before_the_gust(seed);
             if tip {
@@ -121,6 +134,7 @@ fn the_gust_pushes_the_player_never_out_of_the_room() {
         let (whole, lame) = (pushed(false), pushed(true));
         assert!(whole > 10.0 && lame < whole, "seed {seed}: {whole} cells, {lame} without a tip");
     }
+    assert!(tried >= 3, "{tried} seeds only had room for it");
 }
 
 #[test]

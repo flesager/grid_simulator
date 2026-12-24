@@ -3,8 +3,8 @@
 //! be taken, the floor of the room before a boss. Lines and dots, nothing one could take
 //! for a wall.
 
-use super::buffer;
 use super::things::DARK;
+use super::{buffer, machines};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -35,6 +35,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
     if let Some(a) = play.adventure() {
         buffer::floor(a, view, &mut parts);
     }
+    machines::rails(arena, super::Theme::of(play), view, &mut parts);
     parts.extend(dust(arena, view));
     for (w, full) in arena.wells().filter(|(w, _)| is_near(view, w.at)) {
         well(w, full, arena.tick(), &mut parts);

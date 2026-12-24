@@ -36,9 +36,11 @@ impl Arena {
         standing.filter(|(s, _)| !s.is_broken()).map(|(s, looks)| (s, looks, !s.is_shielded()))
     }
 
-    /// Whether this is the iris of an eye of a room where the player is not.
-    pub fn is_an_iris_elsewhere(&self, s: &Structure) -> bool {
-        self.eyes.iter().any(|(e, _)| std::ptr::eq(&self.structures[e.iris], s) && !self.is_in(e.room))
+    /// Whether this is an iris or a vine of a room where the player is not.
+    pub fn is_of_another_room(&self, s: &Structure) -> bool {
+        let eyes = self.eyes.iter().map(|(e, _)| (e.iris, e.room));
+        let mut all = eyes.chain(self.vines.iter().map(|g| (g.vine.body, g.vine.room)));
+        all.any(|(i, room)| std::ptr::eq(&self.structures[i], s) && !self.is_in(room))
     }
 
     pub(super) fn run_eyes(&mut self, events: &mut Events) {

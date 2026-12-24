@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::arena::{Den, Eye, Moth, UNIT_RADIUS, Vane, Well};
+use crate::arena::{Den, Eye, Furnace, Jaws, Moth, Train, UNIT_RADIUS, Vane, Vat, Vine, Well};
 use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
@@ -64,6 +64,26 @@ pub struct Map {
     pub moths: Vec<Moth>,
     /// Its eyes, whose irises are among its structures.
     pub eyes: Vec<Eye>,
+    /// Its furnaces, whose bodies are among its structures.
+    pub furnaces: Vec<Furnace>,
+    /// Its small trains, whose parts are among its structures.
+    pub trains: Vec<Train>,
+    /// Its vats, that are among its structures.
+    pub vats: Vec<Vat>,
+    /// Its vines and its jaws, whose parts are among its structures.
+    pub vines: Vec<Vine>,
+    pub jaws: Vec<Jaws>,
+}
+
+/// What keeps a door shut: a trigger, by the number of its structure, or something else, by
+/// its place in its list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keeper {
+    Trigger(usize),
+    Den(usize),
+    Eye(usize),
+    Furnace(usize),
+    Vat(usize),
 }
 
 /// What can be wrong with a map.
@@ -130,12 +150,18 @@ pub(crate) fn check_size(width: usize, height: usize) -> Result<(), MapError> {
 }
 
 impl Map {
-    /// Whether something keeps the doors of this lock shut until it is done with (see
-    /// `Arena::lock`, which says how far each is).
-    fn holds(&self, lock: usize) -> bool {
-        self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock))
-            || self.dens.iter().any(|d| d.lock == lock)
-            || self.eyes.iter().any(|e| e.lock == lock)
+    /// All that keeps doors shut until it is done with, and the lock each is for. The only
+    /// place that says so: `Arena::lock` tells how far each is.
+    pub(crate) fn keepers(&self) -> Vec<(usize, Keeper)> {
+        let triggers = self.structures.iter().enumerate();
+        let triggers = triggers.filter_map(|(i, s)| Some((s.as_trigger()?.lock, Keeper::Trigger(i))));
+        let dens = self.dens.iter().enumerate().map(|(k, d)| (d.lock, Keeper::Den(k)));
+        let eyes = self.eyes.iter().enumerate().map(|(k, e)| (e.lock, Keeper::Eye(k)));
+        let furnaces = self.furnaces.iter().enumerate().map(|(k, f)| (f.lock, Keeper::Furnace(k)));
+        // One without marks only spills.
+        let vats = self.vats.iter().enumerate().filter(|(_, v)| v.marks.is_some());
+        let vats = vats.map(|(k, v)| (v.lock, Keeper::Vat(k)));
+        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).collect()
     }
 
     /// Checks that the map can be played: see `MapError`.
@@ -167,8 +193,9 @@ impl Map {
                 return Err(MapError::FaceBlocked(i));
             }
         }
+        let keepers = self.keepers();
         for (i, s) in self.structures.iter().enumerate() {
-            if !s.is_open() && s.door_lock().is_some_and(|lock| !self.holds(lock)) {
+            if !s.is_open() && s.door_lock().is_some_and(|lock| !keepers.iter().any(|k| k.0 == lock)) {
                 return Err(MapError::NoTrigger(i));
             }
         }

@@ -131,7 +131,7 @@ mod tests {
     use crate::tuning::{DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, RECEIVER_MEMORY, VIOLET};
 
     fn energy(energy: f32) -> Absorbed {
-        Absorbed { energy, sideways: 0.0 }
+        Absorbed { energy, ..Absorbed::default() }
     }
 
     #[test]

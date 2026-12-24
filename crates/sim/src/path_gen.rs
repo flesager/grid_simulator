@@ -623,7 +623,7 @@ mod tests {
         const STEP: usize = BLOCK / 2;
         let (cols, rows) = (map.width / STEP, map.height / STEP);
         let mut wall = vec![false; map.width * map.height];
-        for s in &map.structures {
+        for s in map.structures.iter().filter(|s| !s.is_broken()) {
             s.cells().for_each(|(x, y)| wall[y * map.width + x] = true);
         }
         let r = UNIT_RADIUS as usize + 1;

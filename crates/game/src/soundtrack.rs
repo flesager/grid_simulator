@@ -134,7 +134,8 @@ impl Soundtrack {
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
-            (!events.shut.is_empty(), Accent::Moved { up: false }),
+            (!events.spilled.is_empty() || !events.choked.is_empty(), Accent::Trigger),
+            (!events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
@@ -202,7 +203,9 @@ fn ringing(arena: &Arena) -> Option<Ringing> {
         let (color, wear) = match s.kind() {
             Kind::Breakable { color, .. } => (color, s.damage()),
             Kind::Trigger(t) if !s.is_on() => (t.color, s.charge()),
-            Kind::Trigger(_) | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => return None,
+            Kind::Trigger(_) | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => {
+                return None;
+            }
         };
         Some(Ringing { color: color_of(color), strength: s.stress(), wear })
     });
@@ -227,7 +230,7 @@ fn distance(arena: &Arena, (x, y): (f32, f32)) -> f32 {
 fn pressure(arena: &Arena) -> f32 {
     let enemies = arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
     // Of an eye, only who is in its room knows.
-    let enemies = enemies.filter(|s| !arena.is_an_iris_elsewhere(s)).map(|s| {
+    let enemies = enemies.filter(|s| !arena.is_of_another_room(s)).map(|s| {
         if s.spawner().is_some() {
             return GENERATOR;
         }

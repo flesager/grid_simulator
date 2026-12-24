@@ -35,12 +35,143 @@ fn fight(a: &mut Adventure, door: usize) {
             return;
         }
     }
-    panic!("the door never opened");
+    let alive: Vec<_> =
+        a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken()).map(|s| s.bounds()).collect();
+    let p = a.arena.player();
+    let lock = a.arena.structures()[door].door_lock().map(|l| a.arena.lock(l).collect::<Vec<_>>());
+    panic!(
+        "seed {}, level {}: door {door} never opened: {lock:?}, player {:?}, alive {alive:?}",
+        a.seed,
+        a.level,
+        (p.x, p.y)
+    );
+}
+
+/// Chokes the furnaces of a room, stops its train, mixes what its vat waits for: as one
+/// who knows how, put at the right place at once.
+fn work_the_machines(a: &mut Adventure, room: usize) {
+    let bounds = a.path.rooms[room].bounds;
+    let here = |b: Rect| b.0 >= bounds.0 && b.0 < bounds.2 && b.1 >= bounds.1 && b.1 < bounds.3;
+    let toward = |a: &Adventure, at: (f32, f32)| (at.0 - a.arena.player().x, at.1 - a.arena.player().y);
+    let fires = |color: Option<f32>| [color == Some(SHOT_LEVELS[0]), color == Some(SHOT_LEVELS[2])];
+    a.add_hull(30);
+    let furnaces: Vec<_> = a.path.map.furnaces.iter().enumerate().filter(|(_, f)| f.room == bounds).collect();
+    for (k, furnace) in furnaces.into_iter().map(|(k, f)| (k, f.clone())).collect::<Vec<_>>() {
+        let (mouth, (ux, uy)) = (a.arena.structures()[furnace.body].center(), outward(furnace.spits));
+        let stand = (mouth.0 + 125.0 * ux, mouth.1 + 125.0 * uy);
+        let mut left = 180 * 60;
+        while a.arena.furnaces().nth(k).unwrap().lit < furnace.colors.len() {
+            a.arena.move_player_to(stand);
+            let ball = a.arena.projectiles().iter().find(|p| p.of_a_furnace() == Some(k)).map(|p| p.color);
+            // Who comes near first: they would be in the way of the waves.
+            let far = |s: &Structure| (s.center().0 - stand.0).hypot(s.center().1 - stand.1);
+            let alive = a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken() && far(s) < 100.0);
+            let near = alive.min_by(|s, o| far(s).total_cmp(&far(o))).map(|s| (s.center(), s.color()));
+            let input = match near {
+                Some((at, color)) if color == Some(SHOT_LEVELS[1]) => {
+                    Input { fire: [true; 2], aim: toward(a, at), ..Input::default() }
+                }
+                Some((at, color)) => Input { fire: fires(color), aim: toward(a, at), ..Input::default() },
+                None => Input { fire: fires(ball), aim: (-ux, -uy), ..Input::default() },
+            };
+            a.step(input);
+            left -= 1;
+            assert!(left > 0, "seed {}, level {}: a furnace never chokes", a.seed, a.level);
+        }
+    }
+    for k in (0..a.path.map.trains.len()).filter(|&k| a.path.map.trains[k].room == bounds).collect::<Vec<_>>() {
+        for _ in 0..180 * 60 {
+            let look = a.arena.trains().nth(k).unwrap();
+            let Some(&((x, y), way)) = look.wagons.first() else { break };
+            let gone = a.path.map.trains[k].wagons.len() - look.wagons.len();
+            let color = a.arena.structures()[a.path.map.trains[k].wagons[gone].trigger].as_trigger().map(|t| t.color);
+            let behind = (x - 46.0 * way.cos(), y - 46.0 * way.sin());
+            if a.arena.fits(behind.0, behind.1) {
+                a.arena.move_player_to(behind);
+            }
+            a.step(Input { fire: fires(color), aim: toward(a, (x, y)), ..Input::default() });
+        }
+        assert!(!a.arena.trains().nth(k).unwrap().runs, "seed {}, level {}: a train never stops", a.seed, a.level);
+    }
+    for vat in a.path.map.vats.clone() {
+        let at = a.arena.structures()[vat.body].center();
+        if !here(a.arena.structures()[vat.body].bounds()) {
+            continue;
+        }
+        // From where one comes in, by short presses.
+        a.arena.move_player_to(a.path.rooms[room].center);
+        let Some(marks) = vat.marks else {
+            // One that only spills: blue, red, then both, until it does.
+            for fire in [[true, false], [false, true], [true, true]] {
+                let mut left = 180 * 60;
+                while a.step(Input { fire, aim: toward(a, at), ..Input::default() }).0.spilled.is_empty() {
+                    left -= 1;
+                    assert!(left > 0, "seed {}, level {}: it never spills {fire:?}", a.seed, a.level);
+                }
+                (0..500).for_each(|_| drop(a.step(Input::default())));
+            }
+            continue;
+        };
+        let mut presses = 0;
+        while !a.arena.structures()[vat.body].is_on() {
+            let held = a.arena.structures()[vat.body].columns().unwrap();
+            let lacks = [0, 1].map(|k| held[k] < marks[k] - 0.05);
+            let fire = [lacks[0], lacks[1] && !lacks[0]];
+            a.step(Input { fire, aim: toward(a, at), ..Input::default() });
+            (0..300).for_each(|_| drop(a.step(Input::default())));
+            presses += 1;
+            assert!(presses < 30, "seed {}, level {}: a vat never right, {held:?}", a.seed, a.level);
+        }
+        println!("level {}: the vat, in {presses} presses", a.level);
+    }
+    for vine in a.path.map.vines.clone().into_iter().filter(|v| v.room == bounds) {
+        // From before it, or from before its root: whichever sees it.
+        let (body, root) = (a.arena.structures()[vine.body].bounds(), a.arena.structures()[vine.root].center());
+        let middle = ((body.0 + body.2) as f32 / 2.0, (body.1 + body.3) as f32 / 2.0);
+        let far = (root.0 - middle.0).hypot(root.1 - middle.1);
+        let before = |by: f32| (middle.0 - by * (root.0 - middle.0) / far, middle.1 - by * (root.1 - middle.1) / far);
+        a.arena.move_player_to(before(46.0));
+        let mut left = 180 * 60;
+        while !a.arena.structures()[vine.root].is_on() {
+            let cut = a.arena.structures()[vine.body].is_broken();
+            a.step(Input { fire: [!cut, cut], aim: toward(a, root), ..Input::default() });
+            left -= 1;
+            assert!(left > 0, "seed {}, level {}: a vine never burnt", a.seed, a.level);
+        }
+    }
+    for bird in a.path.map.vanes.clone().into_iter().filter(|v| v.is_a_bird && v.room == bounds) {
+        // From a place or another round it, one aim after the other: a mirror sees its back.
+        let aims = (0..32).cycle().take(96).map(|k| (k * 13 % 32) as f32 * std::f32::consts::TAU / 32.0);
+        let round = |k: i32| {
+            let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+            (bird.at.0 + 62.0 * cos, bird.at.1 + 62.0 * sin)
+        };
+        let found = aims.into_iter().enumerate().any(|(n, angle)| {
+            if n % 16 == 0 {
+                let mut places = (n as i32 / 16..).map(round);
+                let there = places.find(|&(x, y)| a.arena.fits(x, y)).expect("a place");
+                a.arena.move_player_to(there);
+            }
+            let input = Input { fire: [true, false], aim: (angle.cos(), angle.sin()), ..Input::default() };
+            (0..270).any(|_| {
+                a.step(input);
+                a.arena.structures()[bird.tail].is_on()
+            })
+        });
+        assert!(found, "seed {}, level {}: no mirror sees the back of the bird", a.seed, a.level);
+        println!("level {}: the bird, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);
+    }
 }
 
 #[test]
 fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
-    (1..=LEVELS).for_each(|level| play_to_the_boss(level as u64, level));
+    (1..=LEVELS).step_by(2).for_each(|level| play_to_the_boss(level as u64, level));
+}
+
+/// Apart from the others, for the time it takes.
+#[test]
+fn every_second_level_drawn_by_hand_can_be_played_too() {
+    (2..=LEVELS).step_by(2).for_each(|level| play_to_the_boss(level as u64, level));
 }
 
 #[test]
@@ -83,8 +214,14 @@ fn play_to_the_boss(seed: u64, level: u32) {
                     assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "seed {seed}: it never creaks");
                     a.arena.move_player_to(t.from);
                 }
-                assert!(fire_at(&mut a, t.at, t.color, |_, e| e.triggered.contains(&t.trigger)), "{t:?}");
+                // A gauge, full: the next one takes a while.
+                let done = |a: &Adventure, e: &Events| match &a.arena.structures()[t.trigger] {
+                    s if s.is_gauge() => s.charge() > 0.95,
+                    _ => e.triggered.contains(&t.trigger),
+                };
+                assert!(fire_at(&mut a, t.at, t.color, done), "{t:?}");
             }
+            work_the_machines(&mut a, here);
             if !a.arena.structures()[lock.door].is_broken() {
                 fight(&mut a, lock.door);
             }
@@ -93,6 +230,7 @@ fn play_to_the_boss(seed: u64, level: u32) {
         let bomb = a.gifts().find(|g| g.kind == GiftKind::Bomb).expect("a bomb waits").at;
         assert_eq!(go(&mut a, bomb).gift, Some(GiftKind::Bomb));
         let buffer = a.path.rooms[a.path.buffer.unwrap().room].center;
+        a.extra_hull = 0;
         a.arena.put_player(buffer);
         a.arena.wound_player(3);
         let bombs = a.arena.bombs();

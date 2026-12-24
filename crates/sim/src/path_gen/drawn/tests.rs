@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::super::tests::reached;
+use super::drawing::Drawing;
+use super::levels::{BLUE, BUFFER, EYE, PERCH, RED, START, TWO_BUTTONS, VAT};
+use super::made::LOCKS;
 use super::*;
 use crate::arena::{Arena, Gusts, Input};
+use crate::structure::Structure;
+use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// Every room that some level holds, but for the first and the last ones, by the first
 /// words of its drawing.
 fn rooms() -> Vec<(&'static str, &'static str)> {
-    let stops = (1..=crate::adventure::LEVELS).filter_map(plan).flatten().map(|s| s.drawn);
+    let stops = (1..=crate::adventure::LEVELS).filter_map(plan).flat_map(|l| l.stops).map(|s| s.drawn);
     let mut rooms: Vec<_> = stops
         .filter(|&d| d != START.drawn && d != BUFFER.drawn)
         .map(|d| (d.lines().next().unwrap_or_default(), d))
@@ -74,6 +79,8 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some()).collect();
             let mut map = path.map.clone();
             for (fire, &trigger) in fires.iter().zip(&triggers) {
+                // What only a vat spills reaches has its own test.
+                let Some(fire) = fire else { continue };
                 let (from, at) = (pose.middle(fire.from), pose.middle(fire.at));
                 assert!(reached(&map)(from), "{name}, {heading:?}, {flipped}: {fire:?} is out of reach");
                 let mut a = Arena::from_map(&Map { start: from, dens: Vec::new(), ..with_open_doors(&map) });
@@ -125,11 +132,12 @@ fn with_open_doors(map: &Map) -> Map {
 /// Where the room that is alone was put.
 fn pose_of(path: &PathMap, text: &str, heading: Point, flipped: bool) -> Pose {
     let size = Drawing::read(text).size();
-    let pose = Pose::new(size, heading, flipped);
+    let mut pose = Pose::new(size, heading, flipped);
     let b = BLOCK as i64;
     let (left, top) = (path.rooms[1].bounds.0 as i64 / b - 1, path.rooms[1].bounds.1 as i64 / b - 1);
     let now = pose.all();
-    Pose { corner: (left - now.0, top - now.1), ..pose }
+    pose.corner = (left - now.0, top - now.1);
+    pose
 }
 
 /// The weasels come out, each pack in turn, stay in, and the door opens with the last:
@@ -146,7 +154,12 @@ fn a_den_opens_in_every_position() {
 }
 
 fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
-    let dens = rooms().into_iter().filter(|(_, text)| Drawing::read(text).den == Some(1));
+    let dens = rooms().into_iter().filter(|(_, text)| {
+        let d = Drawing::read(text);
+        // Where only they keep the door shut, once the triggers are on.
+        let machines = d.furnaces.len() + d.trains.len() + d.vines.len() + d.perches.len();
+        d.den == Some(1) && machines == 0
+    });
     for (k, (name, text)) in dens.enumerate() {
         let packs = [BLUE, RED, BLUE];
         for (heading, flipped) in of_room(k + 1) {
@@ -195,7 +208,10 @@ fn a_drawn_path_goes_through_all_its_rooms() {
                 assert_eq!(path.map.check(), Ok(()), "{name}");
                 assert_eq!(path.rooms.len(), path.passages.len() + 1, "{name}");
                 let mut map = path.map.clone();
-                // The moths fly away.
+                // The moths fly away, the vines are cut.
+                for v in &path.map.vines {
+                    map.structures[v.body] = Structure::scenery((0, 0, 1, 1));
+                }
                 map.structures.iter_mut().filter(|s| s.is_moth()).for_each(|s| *s = Structure::scenery((0, 0, 1, 1)));
                 for (k, passage) in path.passages.iter().enumerate() {
                     let next = path.rooms[k + 1].center;
@@ -258,5 +274,55 @@ fn the_eye_breaks_to_who_comes_out_in_time() {
         a.step(Input::default());
         assert!(done.is_some_and(|t| t > 180 * 5), "{heading:?} {flipped}: {done:?}");
         assert!(a.structures()[door].is_open() && a.player().hull() == hull);
+    }
+}
+
+/// Too much of both, and what the vat spills lights the nook behind it: its secret.
+#[test]
+fn a_vat_that_spills_green_opens_the_nook() {
+    for (heading, flipped) in two_positions(3) {
+        let path = alone(VAT.drawn, heading, flipped, &[]);
+        let vat = path.map.vats[0];
+        let nook = (0..path.map.structures.len())
+            .find(|&i| path.map.structures[i].as_trigger().is_some())
+            .expect("a green trigger");
+        let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
+        let at = a.structures()[vat.body].center();
+        // Both buttons held, from where one comes in.
+        let p = (a.player().x, a.player().y);
+        let input = Input { fire: [true; 2], aim: (at.0 - p.0, at.1 - p.1), ..Input::default() };
+        let (mut spilled, mut last) = (false, None);
+        let on = (0..180 * 30).find(|_| {
+            let events = a.step(if spilled { Input::default() } else { input });
+            if !events.spilled.is_empty() {
+                println!("spilled, a tick after {last:?}");
+                spilled = true;
+            }
+            last = a.structures()[vat.body].columns();
+            events.triggered.contains(&nook)
+        });
+        println!("{heading:?} {flipped}: the nook opens after {:?} s", on.map(|t| t as f32 / 180.0));
+        assert!(spilled && on.is_some(), "{heading:?} {flipped}: spilled {spilled}");
+    }
+}
+
+/// Firing straight at the bird from where one comes in does nothing; by a mirror, it does.
+#[test]
+fn the_bird_is_only_reached_by_the_mirrors() {
+    for (heading, flipped) in two_positions(4) {
+        let path = alone(PERCH.drawn, heading, flipped, &[]);
+        let bird = path.map.vanes[0];
+        let start = path.rooms[1].center;
+        let ahead = (bird.at.1 - start.1).atan2(bird.at.0 - start.0);
+        let when = |angle: f32| {
+            let mut a = Arena::from_map(&Map { start, ..path.map.clone() });
+            let input = Input { fire: [true, false], aim: (angle.cos(), angle.sin()), ..Input::default() };
+            (0..180 * 8).find(|_| a.step(input).triggered.contains(&bird.tail))
+        };
+        let straight = when(ahead);
+        let aims = (4..8).flat_map(|k| [k as f32, -k as f32]).map(|k| ahead + k * std::f32::consts::PI / 24.0);
+        let by_a_mirror: Vec<f32> = aims.filter_map(when).map(|t| t as f32 / 180.0).collect();
+        println!("{heading:?} {flipped}: straight {straight:?}, by a mirror {by_a_mirror:?} s");
+        assert!(straight.is_none() && by_a_mirror.iter().any(|&t| t < 4.0), "{heading:?} {flipped}");
     }
 }

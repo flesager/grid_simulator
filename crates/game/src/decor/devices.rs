@@ -11,7 +11,7 @@ use sim::structure::Structure;
 use sim::tuning::{GAUGE_FALLS, GAUGE_MARK, GAUGE_SHUTS, VANE_LANE};
 
 /// What creaks, and the way of the gust to come.
-const WARNS: [u8; 3] = [255, 245, 170];
+pub(super) const WARNS: [u8; 3] = [255, 245, 170];
 
 /// A gauge: a glass that fills up, whichever way its room is turned, and the mark its door
 /// opens from.

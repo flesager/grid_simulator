@@ -35,25 +35,26 @@ fn window_conf(settings: &Settings) -> Conf {
     }
 }
 
-const USAGE: &str = "usage: game [MAP_FILE | --boss LEVEL]
+const USAGE: &str = "usage: game [MAP_FILE | --level LEVEL | --boss LEVEL]
     MAP_FILE      a map drawn as text for the survival mode, see maps/first.map
                   (default: a new random map each game)
-    --boss LEVEL  straight to the boss of this level of the adventure";
+    --level LEVEL straight to this level of the adventure
+    --boss LEVEL  straight to its boss";
 
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut boss = None;
+    let mut tried = None;
     let path = match &args[..] {
         [] => None,
-        [flag, level] if flag == "--boss" => {
+        [flag, level] if flag == "--boss" || flag == "--level" => {
             let level = level.parse().ok().filter(|&l| adventure::boss_of(l).is_some());
             let Some(level) = level else {
-                eprintln!("game: no boss at this level\n{USAGE}");
+                eprintln!("game: no such level\n{USAGE}");
                 return ExitCode::FAILURE;
             };
-            boss = Some(level);
+            tried = Some(Tried { level, boss: flag == "--boss" });
             None
         }
         [flag] if flag == "--help" || flag == "-h" => {
@@ -78,8 +79,15 @@ fn main() -> ExitCode {
     };
     let settings = Settings::load();
     colors::set_palette(settings.palette);
-    macroquad::Window::from_config(window_conf(&settings), play(source, settings, boss));
+    macroquad::Window::from_config(window_conf(&settings), play(source, settings, tried));
     ExitCode::SUCCESS
+}
+
+/// A level tried on its own, from its start or right in front of its boss.
+#[derive(Clone, Copy)]
+struct Tried {
+    level: u32,
+    boss: bool,
 }
 
 /// What the window shows.
@@ -94,8 +102,8 @@ enum Screen {
 
 /// The warning and the welcome menu first; then games, the settings, back to
 /// the menu with Esc (the game waits, paused), until the player quits. With
-/// `boss`, right in front of that level's boss once the warning is read.
-async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) {
+/// `tried`, straight to that level once the warning is read.
+async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried>) {
     let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
         (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let mut controls = Controls::default();
@@ -103,8 +111,8 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
     let mut screen = Screen::Warning;
     let mut game: Option<ArenaView> = None;
     let mut best_wave = 0;
-    // A boss tried on its own opens no level.
-    let mut counts = boss.is_none();
+    // A level tried on its own opens no other.
+    let mut counts = tried.is_none();
     loop {
         clear_background(BACKGROUND);
         let (before, mut asked) = (std::mem::discriminant(&screen), None);
@@ -113,9 +121,11 @@ async fn play(mut source: MapSource, mut settings: Settings, boss: Option<u32>) 
                 Some(WarningChoice::Play) => {
                     controls.open_menu();
                     screen = Screen::Menu;
-                    if let Some(level) = boss {
+                    if let Some(Tried { level, boss }) = tried {
                         let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
-                        g.go_to_boss();
+                        if boss {
+                            g.go_to_boss();
+                        }
                         game = Some(g);
                         screen = Screen::Game;
                     }

@@ -50,10 +50,12 @@ const PATROL_PATIENCE: u32 = 360;
 
 mod exchanger;
 mod lock;
+mod vat;
 
 pub use exchanger::Exchanger;
 pub(crate) use exchanger::sideways;
 pub use lock::Trigger;
+pub use vat::Columns;
 
 /// What a structure does with waves.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,6 +78,8 @@ pub enum Kind {
     Door { lock: usize },
     /// A door too, that a wave of any color opens once it hit it long enough.
     Gong,
+    /// Drinks blue and red, each in its column (see `vat`).
+    Vat,
 }
 
 /// What something that takes waves in listens to: a color, or any; and the damage units
@@ -98,7 +102,7 @@ struct Charge {
 impl Charge {
     /// Takes in what a skin absorbed this tick, `full` damage units being
     /// what it takes.
-    fn take_in(&mut self, Absorbed { energy, sideways }: Absorbed, full: f32) {
+    fn take_in(&mut self, Absorbed { energy, sideways, .. }: Absorbed, full: f32) {
         let share = DAMAGE_PER_ENERGY / full;
         self.level = self.level * RECEIVER_MEMORY + energy * share;
         self.lean = self.lean * RECEIVER_MEMORY + sideways * share;
@@ -123,6 +127,8 @@ impl Charge {
 pub(crate) struct Absorbed {
     pub(crate) energy: f32,
     pub(crate) sideways: f32,
+    /// For a vat, what was red: `energy` is then what was blue.
+    pub(crate) red: f32,
 }
 
 /// The unit vector out of a shape through this side.
@@ -256,10 +262,16 @@ pub struct Structure {
     enemy: Option<Enemy>,
     /// For an exchanger or a trigger: what it took in.
     charge: Charge,
-    /// For an exchanger: the ticks its last burst still lasts.
+    /// For an exchanger: the ticks its last burst still lasts. For a vat: those it does
+    /// not drink for, after it spilled.
     busy: u32,
     /// For a trigger: the tick it was set off at, if it was.
     on: Option<u64>,
+    /// For a trigger: whether it takes nothing in for now.
+    deaf: bool,
+    /// For a vat: what its columns hold, and the ticks since something was poured.
+    columns: Columns,
+    quiet: u32,
 }
 
 /// Splits a rectangle into where it starts and its shape.
@@ -316,7 +328,9 @@ impl Structure {
                 Side::Top => y < 0 && (0..w).contains(&x),
                 Side::Bottom => y >= h && (0..w).contains(&x),
             },
-            Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => true,
+            Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => {
+                true
+            }
         };
         let skin = skin.filter(|&(x, y, _)| takes_in(x, y));
         let (shape, skin) = (Arc::new(shape), skin.collect());
@@ -343,6 +357,9 @@ impl Structure {
             charge: Charge::default(),
             busy: 0,
             on: None,
+            deaf: false,
+            columns: [0.0; 2],
+            quiet: 0,
         }
     }
 
@@ -450,6 +467,19 @@ impl Structure {
     pub(crate) fn grow_back(&mut self, damage: f32) {
         self.damage = damage * self.strength().unwrap_or(0.0);
         self.broken = false;
+    }
+
+    /// Is there, whole, after it was not yet.
+    pub(crate) fn shows_up(&mut self) {
+        self.broken = false;
+    }
+
+    /// Grows back whole after it broke, that much stronger than before.
+    pub(crate) fn grows_back_stronger(&mut self, stronger: f32) {
+        self.grow_back(0.0);
+        if let Kind::Breakable { strength, .. } = &mut self.kind {
+            *strength *= stronger;
+        }
     }
 
     /// Falls with the boss it is a part of, armor or not.
@@ -606,7 +636,7 @@ impl Structure {
     pub fn strength(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { strength, .. } => Some(strength),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => None,
         }
     }
 
@@ -650,7 +680,7 @@ impl Structure {
         assert!(strength > 0.0 && strength.is_finite(), "strength {strength} must be a positive number");
         match self.kind {
             Kind::Breakable { color, .. } => Self { kind: Kind::Breakable { color, strength }, ..self },
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => self,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => self,
         }
     }
 
@@ -677,6 +707,7 @@ impl Structure {
     pub(crate) fn absorbs(&self) -> bool {
         match self.kind {
             Kind::Breakable { .. } => !self.broken,
+            Kind::Vat => self.busy == 0,
             _ => self.receives().is_some(),
         }
     }
@@ -686,10 +717,10 @@ impl Structure {
         let (color, full) = match self.kind {
             Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
             Kind::Trigger(t) if t.leaks => (Some(t.color), GAUGE_CHARGE),
-            Kind::Trigger(t) if self.on.is_none() => (Some(t.color), TRIGGER_CHARGE),
+            Kind::Trigger(t) if self.on.is_none() && !self.broken && !self.deaf => (Some(t.color), TRIGGER_CHARGE),
             Kind::Gong if !self.broken => (None, GONG_CHARGE),
             Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Gong => return None,
-            Kind::Breakable { .. } | Kind::Door { .. } | Kind::Scenery => return None,
+            Kind::Breakable { .. } | Kind::Door { .. } | Kind::Vat | Kind::Scenery => return None,
         };
         Some(Receiver { color, full })
     }
@@ -719,7 +750,7 @@ impl Structure {
     pub fn color(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { color, .. } => Some(color),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => None,
         }
     }
 
@@ -808,7 +839,7 @@ impl Structure {
     pub fn damage(&self) -> f32 {
         match self.kind {
             Kind::Breakable { strength, .. } => (self.damage / strength).min(1.0),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => 0.0,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Vat | Kind::Scenery => 0.0,
         }
     }
 
@@ -826,6 +857,7 @@ impl Structure {
             Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() => {
                 SKIN_ABSORPTION * sensitivity(color, wavelength)
             }
+            Kind::Vat if self.absorbs() => SKIN_ABSORPTION * vat::drinks(wavelength).into_iter().fold(0.0, f32::max),
             _ => self
                 .receives()
                 .map_or(0.0, |r| SKIN_ABSORPTION * r.color.map_or(1.0, |color| sensitivity(color, wavelength))),
@@ -866,6 +898,10 @@ impl Structure {
     pub(crate) fn absorb(&mut self, absorbed: Absorbed) -> bool {
         let strength = match self.kind {
             Kind::Breakable { strength, .. } if !self.broken => strength,
+            Kind::Vat => {
+                self.drink(absorbed);
+                return false;
+            }
             _ => {
                 if let Some(receiver) = self.receives() {
                     if self.is_gauge() {
@@ -964,7 +1000,7 @@ fn skin_depth(kind: Kind) -> usize {
         Kind::Exchanger(e) => e.input,
         Kind::Trigger(t) => t.color,
         // As thick as red needs: thinner, it would send it back.
-        Kind::Gong => SHOT_LEVELS[2],
+        Kind::Gong | Kind::Vat => SHOT_LEVELS[2],
         Kind::Door { .. } | Kind::Scenery => MIN_WAVELENGTH,
     };
     ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
@@ -1010,7 +1046,7 @@ mod tests {
     use crate::rng::Rng;
 
     fn energy(energy: f32) -> Absorbed {
-        Absorbed { energy, sideways: 0.0 }
+        Absorbed { energy, ..Absorbed::default() }
     }
 
     #[test]

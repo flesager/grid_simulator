@@ -13,7 +13,8 @@ break.
 
 ```sh
 cargo run --release                     # the game: adventure or survival, from the menu
-cargo run --release -- --boss 4         # straight to the boss of level 4 (or 2, 6, 8, 10, 12, 14)
+cargo run --release -- --level 7        # straight to level 7
+cargo run --release -- --boss 4         # straight to the boss of level 4
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
@@ -91,7 +92,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 3 and 7 are made of rooms drawn by hand, each in one of eight positions,
+The first ten levels are made of rooms drawn by hand, each in one of eight positions,
 joined at random; the others will follow. A small puzzle, then a fight, in turn. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
 
@@ -110,6 +111,16 @@ lit, and a wave runs from it to the door it opens:
   lands, and stays longer by a lamp that is lit;
 - an **eye** in a wall opens, and strikes what it looks at a moment later, but behind a low
   wall. Its red iris can only be hurt while it is open;
+- a **furnace** spits balls down its lane, of the colors its mouth shows: break them all in
+  a row, and it chokes; one that gets through shoves you, and it starts again;
+- a small **train** goes round its rails, and shoves whoever is before it: its trigger is on
+  its tail;
+- a **vat** drinks blue and red, each in its column. Bring both to their marks, by short
+  presses; too much, and it spills all it holds: blue, red, or green if it is mixed;
+- **jaws** leave a slit, for you and not for red. Stay behind them, and they spit you out;
+- a **vine** is cut by blue; its red root is bare for six seconds then: burn it, or it grows
+  back stronger;
+- a **bird** on its perch always faces you. Only mirrors see its back;
 - weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
   back and mends the other two;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;

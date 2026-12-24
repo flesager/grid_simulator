@@ -201,6 +201,41 @@ pub const EYE_SHUT: u32 = 320;
 pub const EYE_STRIKES: u64 = 200;
 pub const EYE_LOOKS: f32 = 42.0;
 pub const EYE_STRENGTH: f32 = 4.5;
+/// A furnace: the ticks between the end of a ball and the next one (1.4 s), and how long
+/// that one shows before it comes; the radius of a ball, in cells, how fast it flies, how
+/// tough a red one is next to the others, and how hard they shove, in cells per tick.
+pub const FURNACE_EVERY: u64 = 250;
+pub const FURNACE_WARNS: u64 = 130;
+pub const FURNACE_BALL: f32 = 7.0;
+pub const FURNACE_SPEED: f32 = 0.55;
+pub const FURNACE_RED: f32 = 0.3;
+pub const FURNACE_SHOVE: f32 = 2.4;
+/// A small train: how fast it runs, and how hard it shoves, in cells per tick (the player
+/// flies at 0.9).
+pub const TRAIN_SPEED: f32 = 0.5;
+pub const TRAIN_SHOVE: f32 = 1.8;
+/// A vat: what its blue and its red column take in before it spills, in damage units (one
+/// short press brings about as much to each); how close
+/// to their marks both have to be, as shares of that, and for how many ticks nothing must
+/// be poured (0.5 s); for how long it does not drink after it spilled, in ticks; how much of the lesser color makes what it spills green, as a share
+/// of the other.
+pub const VAT_CHARGE: [f32; 2] = [8.0, 4.0];
+pub const VAT_CLOSE: f32 = 0.1;
+pub const VAT_SETTLES: u32 = 90;
+pub const VAT_SPILLS: u32 = 300;
+pub const VAT_MIXED: f32 = 1.0 / 3.0;
+/// A bird on its perch: how fast it turns, in radians per tick (nobody gets behind it).
+pub const PERCH_TURN: f32 = 0.035;
+/// A vine: how long its root is bare once it is cut (6 s), in ticks, and how much stronger
+/// than at first it grows back at most.
+pub const VINE_BARE: u64 = 1080;
+pub const VINE_STRONGEST: f32 = 4.0;
+/// Jaws: how long one may stay behind them, how long they blink then, and how long they
+/// stay shut, in ticks; how fast they spit, in cells per tick.
+pub const JAWS_WAIT: u64 = 180;
+pub const JAWS_BLINK: u64 = 144;
+pub const JAWS_SHUT: u64 = 540;
+pub const JAWS_SPIT: f32 = 2.4;
 /// How near one takes what waits on the way, in cells.
 pub const GIFT_RADIUS: f32 = 14.0;
 /// Ticks between two hull points given back in the room before a boss.
