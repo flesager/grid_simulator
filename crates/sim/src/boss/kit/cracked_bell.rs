@@ -2,7 +2,7 @@
 //! The Cracked Bell, level 1: it swings through its room and tolls at each end.
 //! One band, one cannon: its lip is blue, its shoulder red.
 
-use super::{Do, Move, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
 
@@ -26,14 +26,7 @@ pub(crate) static CRACKED_BELL: Recipe = Recipe {
         Blueprint::new(shape, pieces, |letter| if letter == 'b' { 7.0 } else { 6.0 })
     },
     stages: &[Stage { standing: 2, pace: 1.0, steps: STEPS }, Stage { standing: 0, pace: 1.25, steps: STEPS }],
-    aside: &[],
-    flees: false,
-    lamps: false,
-    chain: false,
-    bursts: false,
-    necks: false,
-    wants_room: false,
-    rule: None,
+    ..PLAIN
 };
 
 /// A ring of ten, one at the player or where they are going. It hangs long enough

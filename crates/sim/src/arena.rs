@@ -267,12 +267,8 @@ pub struct Arena {
     /// The places it strikes.
     strikes: Vec<Strike>,
     winds: Vec<Wind>,
-    /// Those of a train, once it runs.
-    rails: Option<bosses::rails::Rails>,
-    /// The birds of a flock, once they fly.
-    flock: Option<bosses::flock::Flock>,
-    /// The necks of the Hydra, once they move.
-    necks: Option<bosses::necks::Necks>,
+    /// What a boss of several bodies keeps as it moves them.
+    moving: Option<bosses::Moving>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
@@ -324,9 +320,7 @@ impl Arena {
             projectiles: Vec::new(),
             strikes: Vec::new(),
             winds: Vec::new(),
-            rails: None,
-            flock: None,
-            necks: None,
+            moving: None,
             knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,

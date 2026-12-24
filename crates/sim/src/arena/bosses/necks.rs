@@ -2,10 +2,11 @@
 //! The necks of the Hydra: two halves each, that turn round their joints; the stump a
 //! cut one leaves, and what grows from it.
 
+use super::Moving;
 use crate::arena::{Arena, Wind, Zone};
 use crate::boss::drawing::POSES;
+use crate::boss::kit::Shot;
 use crate::boss::kit::hydra::{NECKS, REACH, STUMPS, UPPER_AT, bodies_of};
-use crate::boss::kit::{Play, Shot};
 use crate::structure::outward;
 use std::f32::consts::{PI, TAU};
 
@@ -13,9 +14,10 @@ use std::f32::consts::{PI, TAU};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NeckAct {
     Sways,
-    /// One of them draws back, the ground it is about to strike shown.
+    /// One of them draws back, the ground it is about to strike shown: the second time in a
+    /// row, always where they are going.
     Aims {
-        lasts: u64,
+        again: bool,
     },
     Strikes,
 }
@@ -86,6 +88,10 @@ impl Necks {
 }
 
 impl Arena {
+    fn the_necks(&self) -> Option<&Necks> {
+        if let Some(Moving::Necks(all)) = &self.moving { Some(all) } else { None }
+    }
+
     /// Whether a neck stands on the stump of this number among the structures: nothing
     /// hurts it then.
     pub(super) fn is_under_a_neck(&self, i: usize) -> bool {
@@ -97,7 +103,7 @@ impl Arena {
                 .enumerate()
                 .any(|(n, neck)| neck.place.is_some_and(|p| p.0 == stump) && self.stands(NECKS[n]))
         };
-        self.necks.as_ref().map_or_else(|| self.stands(NECKS[stump]), first)
+        self.the_necks().map_or_else(|| self.stands(NECKS[stump]), first)
     }
 
     /// The share of its time a bare stump has left before it grows, by number among the
@@ -105,20 +111,21 @@ impl Arena {
     pub fn stump_left(&self, i: usize) -> Option<f32> {
         let boss = self.boss.as_ref()?;
         let stump = STUMPS.iter().position(|name| boss.named(name).any(|n| n == i))?;
-        let bare = self.necks.as_ref()?.bare[stump]?;
+        let bare = self.the_necks()?.bare[stump]?;
         Some(1.0 - (self.tick.saturating_sub(bare)) as f32 / GROWS_AFTER as f32)
     }
 
     /// They move for a tick: `begins` as an act does.
-    pub(crate) fn move_necks(&mut self, act: NeckAct, begins: bool, play: &Play) {
-        let mut all = self.necks.take().unwrap_or_else(Necks::first);
+    pub(crate) fn move_necks(&mut self, act: NeckAct, begins: bool, lasts: u64) {
+        let moving = if let Some(Moving::Necks(all)) = self.moving.take() { Some(all) } else { None };
+        let mut all = moving.unwrap_or_else(Necks::first);
         let tick = self.tick;
         self.count_stumps(&mut all);
         let me = (self.player.x, self.player.y);
         if begins {
             match act {
                 NeckAct::Sways => all.striker = None,
-                NeckAct::Aims { lasts } => self.aim_a_neck(&mut all, lasts, play),
+                NeckAct::Aims { again } => self.aim_a_neck(&mut all, lasts, again),
                 NeckAct::Strikes => {
                     if let Some(k) = all.striker.filter(|_| all.spits) {
                         let [_, high] = bodies_of(k);
@@ -133,7 +140,7 @@ impl Arena {
         }
         // One tick in two: twice as far.
         if !tick.is_multiple_of(2) {
-            self.necks = Some(all);
+            self.moving = Some(Moving::Necks(all));
             return;
         }
         let was = all.clone();
@@ -161,7 +168,7 @@ impl Arena {
             // Held by someone against the rock: they wait.
             all.necks = was.necks;
         }
-        self.necks = Some(all);
+        self.moving = Some(Moving::Necks(all));
     }
 
     /// What was cut since, and what grows.
@@ -278,8 +285,8 @@ impl Arena {
 
     /// The one that can, not the one that just did if there is another: at the player,
     /// or where they are going one time in two.
-    fn aim_a_neck(&mut self, all: &mut Necks, lasts: u64, play: &Play) {
-        let ahead = if (self.tick / 64).is_multiple_of(2) && play.step < 3 { 0 } else { lasts };
+    fn aim_a_neck(&mut self, all: &mut Necks, lasts: u64, again: bool) {
+        let ahead = if (self.tick / 64).is_multiple_of(2) && !again { 0 } else { lasts };
         let (x, y) = self.player_soon_at(ahead);
         let (fx, fy) = self.ahead_of_the_trunk();
         let off = |(rx, ry): (f32, f32)| {
@@ -361,11 +368,9 @@ impl Arena {
         }
     }
 
-    /// All of her at once: the necks go over one another and over the trunk.
+    /// All of them at once: they go over one another.
     fn place_necks(&mut self, all: &Necks) -> bool {
-        let trunk = &self.boss.as_ref().expect("a boss").bodies[0];
-        let at = (trunk.corner.0 as f32 + trunk.pivot.0, trunk.corner.1 as f32 + trunk.pivot.1);
-        let mut places = vec![(0, at, trunk.pose)];
+        let mut places = Vec::new();
         for (k, neck) in all.necks.iter().enumerate().filter(|(_, n)| n.place.is_some()) {
             places.extend(self.places_of(k, *neck));
         }

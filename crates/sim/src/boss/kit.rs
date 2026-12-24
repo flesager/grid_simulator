@@ -6,7 +6,7 @@
 //! here.
 
 use super::drawing::Blueprint;
-use crate::arena::{Arena, Events, Shape};
+use crate::arena::{Arena, Events, NeckAct, Shape};
 
 mod claw_machine;
 mod cracked_bell;
@@ -74,6 +74,22 @@ pub struct Recipe {
     /// What it does besides, every tick.
     pub(crate) rule: Option<Rule>,
 }
+
+/// With nothing of its own: what a recipe does not say is as here.
+pub(crate) const PLAIN: Recipe = Recipe {
+    name: "",
+    epithet: "",
+    blueprint: || unreachable!("every boss has a drawing"),
+    stages: &[],
+    aside: &[],
+    flees: false,
+    lamps: false,
+    chain: false,
+    bursts: false,
+    necks: false,
+    wants_room: false,
+    rule: None,
+};
 
 /// The number of the first of the steps aside.
 pub(crate) const ASIDE: usize = 100;
@@ -154,6 +170,14 @@ pub(crate) enum Move {
     /// A flock: each of its bodies flies to its place in that shape, shown while the step
     /// warns, on its way after.
     Flock(Shape),
+    /// A train: it follows its rails, laid ahead of it, this fast, in cells per tick; its
+    /// engine alone runs backward.
+    Rails {
+        speed: f32,
+        backward: bool,
+    },
+    /// Necks on a trunk: what they do together.
+    Necks(NeckAct),
     /// Flutters over everything to what draws it (`Play::prey`), this fast, in cells
     /// per tick.
     Flutter {
@@ -325,6 +349,7 @@ mod tests {
     fn every_recipe_holds_together() {
         for (k, (level, recipe)) in KIT.iter().enumerate() {
             assert!(KIT[..k].iter().all(|(l, r)| l < level && r.name != recipe.name), "two {recipe:?}");
+            assert!(!recipe.name.is_empty() && !recipe.epithet.is_empty(), "level {level}: who is it?");
             let parts = BossKind::Kit(recipe).parts((200, 200), Side::Bottom);
             let colored: Vec<&str> = parts.iter().filter(|p| p.structure.is_breakable()).map(|p| p.name).collect();
             assert!(parts.iter().any(|p| p.role == Role::Core), "{recipe:?} cannot be beaten");

@@ -2,7 +2,7 @@
 //! The Claw Machine, level 11: it hangs over the room, only its shadow on the
 //! ground, that follows the player; it drops, and for a while is stuck there.
 
-use super::{Do, Ground, Move, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Ground, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
 
@@ -32,14 +32,7 @@ pub(crate) static CLAW_MACHINE: Recipe = Recipe {
             steps: &[RISES, follows(0), DROPS, HARDLY, RISES, follows(FALL), DROPS, STUCK],
         },
     ],
-    aside: &[],
-    flees: false,
-    lamps: false,
-    chain: false,
-    bursts: false,
-    necks: false,
-    wants_room: false,
-    rule: None,
+    ..PLAIN
 };
 
 const RISES: Step =

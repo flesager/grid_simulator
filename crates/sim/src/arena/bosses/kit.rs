@@ -99,6 +99,8 @@ impl Arena {
                 let done = (tick - play.from) as f32 * pace / step.lasts as f32;
                 self.fly_as(shape, step.warns, done, pace, events);
             }
+            Move::Rails { speed, backward } => self.run_on_rails(speed, backward, events),
+            Move::Necks(act) => self.move_necks(act, tick == play.from, play.until - play.from),
             Move::Flutter { speed } => {
                 let ((x, y), (cx, cy)) = (play.prey, self.body_middle(play.body));
                 let (dx, dy) = (x - cx, y - cy);

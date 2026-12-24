@@ -2,11 +2,12 @@
 //! The rails of the Night Train: laid ahead of it, through where the player is, and the
 //! train on them.
 
-use super::{TURNING_BITES, middle};
+use super::{Moving, middle};
 use crate::arena::{Arena, Events};
 use crate::boss::Body;
 use crate::boss::drawing::POSES;
 use crate::structure::{Rect, outward};
+use crate::tuning::TURNING_BITES;
 use std::f32::consts::{PI, TAU};
 
 /// How tight they bend, in cells.
@@ -116,18 +117,22 @@ impl Rails {
 }
 
 impl Arena {
+    fn the_rails(&self) -> Option<&Rails> {
+        if let Some(Moving::Train(rails)) = &self.moving { Some(rails) } else { None }
+    }
+
     /// The rails ahead of the engine, a point every cell.
     pub fn rails_ahead(&self) -> &[(f32, f32)] {
         const NOSE: usize = 36;
-        self.rails.as_ref().map_or(&[], |r| &r.points[(r.at as usize + NOSE).min(r.points.len())..])
+        self.the_rails().map_or(&[], |r| &r.points[(r.at as usize + NOSE).min(r.points.len())..])
     }
 
     /// The train goes on by a tick, this fast; the engine alone turns back, its firebox
     /// first.
     pub(crate) fn run_on_rails(&mut self, speed: f32, backward: bool, events: &mut Events) {
         let room = self.lair.as_ref().expect("a boss has a lair").room;
-        let mut rails = match self.rails.take() {
-            Some(rails) if rails.backward == backward => rails,
+        let mut rails = match self.moving.take() {
+            Some(Moving::Train(rails)) if rails.backward == backward => rails,
             _ => {
                 let (at, angle) = self.points(0);
                 let home = &self.lair.as_ref().expect("a boss has a lair").boss.bodies;
@@ -141,7 +146,7 @@ impl Arena {
             rails.lay(room, (self.player.x, self.player.y));
         }
         if self.tick < rails.leaves {
-            self.rails = Some(rails);
+            self.moving = Some(Moving::Train(rails));
             return;
         }
         let at = rails.at + speed;
@@ -158,7 +163,7 @@ impl Arena {
         if self.put_train(&places, (ex, ey), way, events) || !self.touches_the_player(&places) {
             rails.at = at;
         }
-        self.rails = Some(rails);
+        self.moving = Some(Moving::Train(rails));
     }
 
     /// The step of its turn a body points that way at, in radians.

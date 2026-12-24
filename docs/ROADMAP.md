@@ -600,6 +600,9 @@ The steps:
      then the Hydra (level 9), the last of the ten: necks of two bodies that turn round
      joints (`Blueprint::pivots`, `arena/bosses/necks.rs`), two more that come later
      (`Spare`); its stages only count the stumps (`Recipe::necks`);
+     a recipe only says what is its own, the rest is `PLAIN`; what a step does is in the
+     step, no rule reads a step number; what moves the bodies is in
+     `arena/bosses/bodies.rs`, what a boss keeps as it does in one field (`Moving`);
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

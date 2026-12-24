@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The flock of the Murmuration: where each bird goes for them all to make a shape.
 
-use super::middle;
+use super::{Moving, middle};
 use crate::arena::{Arena, Events};
 use crate::boss::drawing::POSES;
 use crate::boss::kit::murmuration::BIRDS;
@@ -62,7 +62,8 @@ impl Arena {
         let (cx, cy) = middle(room);
         let me = (self.player.x, self.player.y);
         let birds: Vec<usize> = (0..self.body_count()).filter(|&b| self.body_box(b).is_some()).collect();
-        let mut flock = self.flock.take().unwrap_or_else(|| {
+        let flying = if let Some(Moving::Flock(flock)) = self.moving.take() { Some(flock) } else { None };
+        let mut flock = flying.unwrap_or_else(|| {
             let birds = (0..self.body_count()).map(|b| self.points(b)).collect();
             Flock {
                 birds,
@@ -229,7 +230,6 @@ impl Arena {
             flock.birds[b] = to;
             places.push((b, to.0, self.bird_pose(to.1)));
         }
-        self.flock = Some(flock);
         // But not as they turn, nor on their way to a shape: it is shown first.
         let attacks = !shown && shape != Shape::Ball;
         if let Some((x, y)) = touching.filter(|_| attacks) {
@@ -239,8 +239,9 @@ impl Arena {
         }
         // Never seen: where they are drawn is where they are, then.
         if !self.place_bodies(&places, [(0.0, 0.0)]) {
-            self.flock.as_mut().expect("they fly").birds = were;
+            flock.birds = were;
         }
+        self.moving = Some(Moving::Flock(flock));
     }
 
     /// The step of its turn a bird looks that way at: one of sixteen, for it to keep it
@@ -255,9 +256,13 @@ impl Arena {
 
 #[cfg(test)]
 impl Arena {
+    fn the_flock(&self) -> Option<&Flock> {
+        if let Some(Moving::Flock(flock)) = &self.moving { Some(flock) } else { None }
+    }
+
     /// How far from its place the bird the farthest from it is drawn, in cells.
     pub(crate) fn astray(&self) -> f32 {
-        let Some(flock) = self.flock.as_ref() else { return 0.0 };
+        let Some(flock) = self.the_flock() else { return 0.0 };
         let standing = (0..self.body_count()).filter(|&b| self.body_box(b).is_some());
         let off = standing.map(|b| {
             let ((x, y), (px, py)) = (flock.birds[b].0, self.points(b).0);
@@ -269,7 +274,7 @@ impl Arena {
     /// Where someone who reads the shape goes, once they have seen it for so long: off the
     /// way of the arrow, out by the gap of the ring, to the hole of the wall.
     pub(crate) fn way_out_of_the_flock(&self, reacts: u64) -> Option<(f32, f32)> {
-        let flock = self.flock.as_ref().filter(|f| self.tick >= f.since + reacts)?;
+        let flock = self.the_flock().filter(|f| self.tick >= f.since + reacts)?;
         let room = self.lair.as_ref()?.room;
         let me = (self.player.x, self.player.y);
         let (dx, dy) = (me.0 - flock.from.0, me.1 - flock.from.1);

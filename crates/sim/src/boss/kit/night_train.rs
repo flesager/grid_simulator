@@ -3,8 +3,7 @@
 //! carriage can be broken: one fights it from the tail to the engine, that ends up
 //! running backward, its firebox first.
 
-use super::{Do, Move, Play, Recipe, Shot, Stage, Step, Timed};
-use crate::arena::{Arena, Events};
+use super::{Do, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, rows as rows_of};
 use crate::structure::Rect;
@@ -20,8 +19,6 @@ const ALL_OF_IT: &[&str] = &[TAIL, SECOND, THIRD, FIREBOX];
 const CARRIAGES_AT: [usize; 3] = [0, 52, 104];
 const ENGINE_AT: usize = 156;
 const WIDTH: usize = 32;
-/// How fast it runs, by stage, in cells per tick.
-const SPEEDS: [f32; 4] = [0.65, 0.72, 0.78, 0.72];
 
 pub(crate) static NIGHT_TRAIN: Recipe = Recipe {
     name: "THE NIGHT TRAIN",
@@ -44,20 +41,15 @@ pub(crate) static NIGHT_TRAIN: Recipe = Recipe {
         Blueprint { reads: coupled, ..Blueprint::new(shape, pieces, |_| 10.0) }
     },
     stages: &[
-        Stage { standing: 4, pace: 1.0, steps: &[RUNS, STOPS] },
-        Stage { standing: 3, pace: 1.0, steps: &[RUNS, STOPS] },
-        Stage { standing: 2, pace: 1.0, steps: &[RUNS, STOPS] },
+        Stage { standing: 4, pace: 1.0, steps: &[runs(0.65, false), STOPS] },
+        Stage { standing: 3, pace: 1.0, steps: &[runs(0.72, false), STOPS] },
+        Stage { standing: 2, pace: 1.0, steps: &[runs(0.78, false), STOPS] },
         // The engine alone, backward.
-        Stage { standing: 0, pace: 1.0, steps: &[RUNS, STOPS] },
+        Stage { standing: 0, pace: 1.0, steps: &[runs(0.72, true), STOPS] },
     ],
-    aside: &[],
-    flees: false,
-    lamps: false,
     chain: true,
-    bursts: false,
-    necks: false,
     wants_room: true,
-    rule: Some(runs),
+    ..PLAIN
 };
 
 /// Sparks from its chimney, and cinders from the stove of its first carriage, for who
@@ -67,16 +59,19 @@ const SPARK: Shot = Shot { color: 0, speed: 0.7, radius: 4.0, waits: 64, bounces
 const fn sparks(from: &'static str, at: u64, ahead: u64) -> Timed {
     Timed { at, every: 400, does: Do::Shoot { from, shot: SPARK, ahead } }
 }
-const RUNS: Step = Step {
-    lasts: 1300,
-    moves: Move::Still,
-    does: &[sparks("engine", 100, 0), sparks("third gangways", 300, 130)],
-    open: ALL_OF_IT,
-    warns: false,
-    yields: false,
-};
+const SPARKS: &[Timed] = &[sparks("engine", 100, 0), sparks("third gangways", 300, 130)];
+const fn runs(speed: f32, backward: bool) -> Step {
+    Step {
+        lasts: 1300,
+        moves: Move::Rails { speed, backward },
+        does: SPARKS,
+        open: ALL_OF_IT,
+        warns: false,
+        yields: false,
+    }
+}
 /// As in a station: the time to fire.
-const STOPS: Step = Step { lasts: 540, does: &[], ..RUNS };
+const STOPS: Step = Step { lasts: 540, moves: Move::Still, does: &[], ..runs(0.0, false) };
 
 /// The engine and its carriages in one drawing, one behind the other.
 fn coupled(engine: &[&str]) -> Vec<String> {
@@ -91,11 +86,4 @@ fn coupled(engine: &[&str]) -> Vec<String> {
         all[ENGINE_AT + y] = (*row).to_owned();
     }
     all
-}
-
-/// It follows its rails; in a station, it does not.
-fn runs(arena: &mut Arena, play: &mut Play, _: u64, events: &mut Events) {
-    if play.step == 0 {
-        arena.run_on_rails(SPEEDS[play.stage], play.stage + 1 == SPEEDS.len(), events);
-    }
 }

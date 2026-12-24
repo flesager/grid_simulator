@@ -2,8 +2,8 @@
 //! The Hydra of Lerna, level 9: blue cuts a neck, red must close its stump, or two grow
 //! in its place. Cutting them all at once is how one loses.
 
-use super::{Move, Play, Recipe, Stage, Step};
-use crate::arena::{Arena, Events, NeckAct};
+use super::{Move, PLAIN, Recipe, Stage, Step};
+use crate::arena::NeckAct;
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, Spare, rows as rows_of};
 use crate::structure::Rect;
@@ -71,21 +71,18 @@ pub(crate) static HYDRA: Recipe = Recipe {
         Stage { standing: 3, pace: 1.0, steps: &[SWAYS, AIMS, STRIKES] },
         Stage { standing: 2, pace: 1.1, steps: &[SWAYS, AIMS, STRIKES] },
         // Twice in a row.
-        Stage { standing: 0, pace: 1.2, steps: &[SWAYS, AIMS, STRIKES, AIMS, STRIKES] },
+        Stage { standing: 0, pace: 1.2, steps: &[SWAYS, AIMS, STRIKES, AIMS_AGAIN, STRIKES] },
     ],
-    aside: &[],
-    flees: false,
-    lamps: false,
-    chain: false,
-    bursts: false,
     necks: true,
     wants_room: true,
-    rule: Some(moves),
+    ..PLAIN
 };
 
-const SWAYS: Step = Step { lasts: 290, moves: Move::Still, does: &[], open: ALL_OF_IT, warns: false, yields: false };
-const AIMS: Step = Step { lasts: 190, ..SWAYS };
-const STRIKES: Step = Step { lasts: 90, ..SWAYS };
+const SWAYS: Step =
+    Step { lasts: 290, moves: Move::Necks(NeckAct::Sways), does: &[], open: ALL_OF_IT, warns: false, yields: false };
+const AIMS: Step = Step { lasts: 190, moves: Move::Necks(NeckAct::Aims { again: false }), ..SWAYS };
+const AIMS_AGAIN: Step = Step { moves: Move::Necks(NeckAct::Aims { again: true }), ..AIMS };
+const STRIKES: Step = Step { lasts: 90, moves: Move::Necks(NeckAct::Strikes), ..SWAYS };
 
 /// The trunk, the stumps and the three first necks, their heads at the end.
 fn with_necks(trunk: &[&str]) -> Vec<String> {
@@ -111,13 +108,4 @@ fn with_necks(trunk: &[&str]) -> Vec<String> {
         lay(&head, (x - 14, HEADS_AT), None);
     }
     all.into_iter().map(|r| String::from_utf8(r).expect("a drawing in ASCII")).collect()
-}
-
-fn moves(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let act = match play.step {
-        1 | 3 => NeckAct::Aims { lasts: play.until - play.from },
-        2 | 4 => NeckAct::Strikes,
-        _ => NeckAct::Sways,
-    };
-    arena.move_necks(act, tick == play.from, play);
 }

@@ -8,15 +8,25 @@ mod ammout;
 mod bakunawa;
 mod bonnacon;
 mod carcinos;
+mod claw_machine;
+mod cracked_bell;
 mod eagle;
 mod every_boss;
 mod ghost_net;
 mod great_ear;
 mod humbaba;
+mod hut;
+mod hydra;
 mod kit;
+mod moth;
+mod murmuration;
+mod nian;
+mod night_train;
 mod sampo;
+mod talos;
 mod trial;
 mod ullikummi;
+mod weathercock;
 
 /// Puts the player there, as if it had flown.
 fn go(a: &mut Adventure, at: (f32, f32)) -> Progress {

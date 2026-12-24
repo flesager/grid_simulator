@@ -2,7 +2,7 @@
 //! The Murmuration, level 17: sixteen birds that fly as one. Their shape tells what they
 //! are about to do; one that breaks sends out its color, and wears those beside it.
 
-use super::{Move, Recipe, Stage, Step};
+use super::{Move, PLAIN, Recipe, Stage, Step};
 use crate::arena::Shape;
 use crate::boss::Role;
 use crate::boss::drawing::{Blueprint, Piece};
@@ -71,14 +71,9 @@ pub(crate) static MURMURATION: Recipe = Recipe {
             ],
         },
     ],
-    aside: &[],
-    flees: false,
-    lamps: false,
-    chain: false,
     bursts: true,
-    necks: false,
     wants_room: true,
-    rule: None,
+    ..PLAIN
 };
 
 const ALL_THREE: &[Step] = &[

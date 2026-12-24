@@ -3,7 +3,7 @@
 //! creaks, and a squall goes through the room where it points. Its tail lies open
 //! while it is still, then its comb.
 
-use super::{Do, Ground, Move, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Ground, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
 
@@ -26,14 +26,7 @@ pub(crate) static WEATHERCOCK: Recipe = Recipe {
         Stage { standing: 2, pace: 1.0, steps: &[turns(0), CREAKS, STILL, turns(180), CREAKS, STILL] },
         Stage { standing: 0, pace: 1.15, steps: &[turns(0), CREAKS_TWICE, STILL, turns(180), CREAKS_TWICE, STILL] },
     ],
-    aside: &[],
-    flees: false,
-    lamps: false,
-    chain: false,
-    bursts: false,
-    necks: false,
-    wants_room: false,
-    rule: None,
+    ..PLAIN
 };
 
 /// A feather, now and then, ahead of who follows it round.
