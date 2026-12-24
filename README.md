@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 4, 7, 11, 13, 19 and every even one end with a boss, a monster in several
+Levels 1 to 4, 7, 11, 13, 15, 19 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
@@ -170,6 +170,11 @@ each part you have to break, in its color: edged in white while waves can hurt i
   cannons: broken, it is deaf to that color, and a third of it falls. Its
   violet heart is left: no cannon makes violet, the exchangers on the walls do,
   when you fire red at them.
+
+- **Talos** (level 15), the man of bronze, is so tall that one only sees his feet. One is
+  in the air, a shadow, and comes down on you, hot bronze dripping from it; the other
+  bears all his weight. Strike that one at the heel: its blue plate, then the red vein
+  under it. A foot whose vein is broken no longer rises; the other steps twice as often.
 
 - **Bakunawa** (level 16), the serpent coiled round the last moon, the six others
   in its belly. It never stops turning, faster and faster: stay away from its

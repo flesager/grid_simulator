@@ -35,6 +35,7 @@ Level 15, a large one. After the claw, a second lesson of shadow, with two bodie
 - **Missing**: Several (two bodies, each with its place and its state, one fight).
 - **What the drawing shows**: on the left, the foot that bears, its plate gone, its vein bare; on the right, the raised foot, drawn a little larger, its plate still on, over its shadow.
 - **Hot bronze** is drawn dark with a bright edge, never as a bright red part: it does not break, it burns.
+- **In the game**: the plate is the rim of the heel, 12 rows of it; the vein shows under it from the start, dark until both plates are gone. The bronze does not stay on the ground: it drips from the raised foot, as shots.
 - **To be measured**: shutting in. A foot lands only if the player's cells still reach the way in.
 - Only the foot that bears stops the waves. The raised one is a shadow for them.
 

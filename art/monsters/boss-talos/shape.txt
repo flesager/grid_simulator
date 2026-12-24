@@ -1,6 +1,6 @@
 ; Talos
 ; Boss, level 15. Front downward.
-; His two feet, 16 cells apart, the nearest they ever land. In two pieces, on purpose: each has its own place.
+; His two feet, side by side, 14 cells apart; in the game they land 16 apart at least. In two pieces, on purpose: each has its own place.
 ; b b: the plates over the heels; #: the bronze; o: toes, joints, knee guards.
 .....................bbbbbbbbbbbbbbbbbb..................................................bbbbbbbbbbbbbbbbbb.....................
 ...................bbbbbbbbbbbbbbbbbbbbbb..............................................bbbbbbbbbbbbbbbbbbbbbb...................

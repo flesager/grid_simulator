@@ -588,6 +588,8 @@ The steps:
      a boss may be several bodies (`Body`: its place, its turn, on or off the ground), cut
      from one drawing (`Piece::of_body`); its steps are about one of them (`Play::body`);
      `trial::trace` tells whether a change that should change nothing for the bosses does;
+     then Talos (level 15), two feet, one always on the ground: a rule of his gives the steps
+     to the other one, but for a drained foot, that he drags;
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

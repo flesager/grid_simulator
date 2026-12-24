@@ -6,7 +6,7 @@ use crate::arena::projectiles::Projectile;
 use crate::arena::{Arena, Events, Zone};
 use crate::boss::drawing::POSES;
 use crate::boss::kit::{ASIDE, Do, Ground, Move, Play, Recipe, Shot, Stage};
-use crate::boss::{Act, Body, BossKind, Mood, Role};
+use crate::boss::{Act, Body, BossKind, Mood, Part, Role};
 use crate::tuning::{PLANTED_LEANS, SHOT_LEVELS};
 use std::f32::consts::{PI, TAU};
 
@@ -182,14 +182,18 @@ impl Arena {
         if after >= before { (1, (after - margin).max(0.0)) } else { (-1, (before - margin).max(0.0)) }
     }
 
-    /// Whether waves can hurt this part of it now: open in this step, and its core
-    /// only once its limbs are gone.
+    /// Whether waves can hurt this part of it now: open in this step, and a core only
+    /// once the limbs of its body are gone.
     pub(super) fn is_open_now(&self, i: usize) -> bool {
         let Some(boss) = self.boss.as_ref() else { return false };
         let (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) = (boss.kind, boss.mood) else { return false };
-        let core = boss.parts(Role::Core).any(|c| c == i);
+        let part = boss.parts.iter().find(|p| p.number == i);
+        let shut = part.is_some_and(|core| {
+            let holds = |p: &&Part| p.role == Role::Limb && p.body == core.body;
+            core.role == Role::Core && boss.parts.iter().filter(holds).any(|p| !self.structures[p.number].is_broken())
+        });
         let open = recipe.step(play).map_or(&[][..], |step| step.open);
-        !(core && self.limbs_left() > 0) && open.iter().any(|name| boss.named(name).any(|n| n == i))
+        !shut && open.iter().any(|name| boss.named(name).any(|n| n == i))
     }
 
     /// Does it, at that pace: what it calls comes as much sooner as its steps go
@@ -215,7 +219,7 @@ impl Arena {
                 play.left = (cx, cy);
                 play.prey = self.player_in(ahead);
                 let near = self.landing_near(play.body, play.prey, apart);
-                play.aimed = self.ground_near(play.body, near).unwrap_or(near);
+                play.aimed = self.ground_near(play.body, near, apart).unwrap_or(near);
             }
             Do::TakeOff => self.leave_the_ground(play.body),
             Do::Land => self.land(play.body),
@@ -276,6 +280,12 @@ impl Arena {
         match ground {
             Ground::Aimed { radius } => Zone::Disc { at: play.aimed, radius },
             Ground::Shock { inner, outer } => Zone::Ring { at: play.aimed, inner, outer },
+            Ground::Sole { beyond } => {
+                let (x0, y0, x1, y1) = self.box_or_all(play.body);
+                let ((w, h), (x, y)) = (((x1 - x0) as f32 / 2.0, (y1 - y0) as f32 / 2.0), play.aimed);
+                let (dx, dy) = if w > h { (w + beyond, 0.0) } else { (0.0, h + beyond) };
+                Zone::Lane { from: (x - dx, y - dy), to: (x + dx, y + dy), half: w.min(h) + beyond }
+            }
             Ground::Prey { radius } => Zone::Disc { at: play.prey, radius },
             Ground::Under { radius } => Zone::Disc { at: self.body_middle(play.body), radius },
             Ground::Lane { half, beside, across } => {
@@ -384,7 +394,7 @@ impl Arena {
 
     pub(crate) fn boss_down_near(&self, at: (f32, f32)) -> (f32, f32) {
         let near = self.landing_near(0, at, 0.0);
-        self.ground_near(0, near).unwrap_or(near)
+        self.ground_near(0, near, 0.0).unwrap_or(near)
     }
 
     /// How much of the ground round it a wave of this color stirs: out of a few

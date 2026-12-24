@@ -13,6 +13,7 @@ mod cracked_bell;
 mod hut;
 mod moth;
 mod nian;
+mod talos;
 mod weathercock;
 
 use claw_machine::CLAW_MACHINE;
@@ -21,11 +22,12 @@ use hut::HUT;
 use moth::MOTH;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
+use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 6] =
-    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN), (19, &HUT)];
+pub(crate) const KIT: [(u32, &Recipe); 7] =
+    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN), (15, &TALOS), (19, &HUT)];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -199,6 +201,8 @@ pub(crate) enum Ground {
     Prey { radius: f32 },
     /// Round where it aimed.
     Aimed { radius: f32 },
+    /// All that its body covers where it aimed, and so many cells beyond.
+    Sole { beyond: f32 },
     /// Under it, round its middle.
     Under { radius: f32 },
     /// From wall to wall where it points, that far on each side, so many cells
@@ -298,6 +302,9 @@ mod tests {
             let parts = BossKind::Kit(recipe).parts((200, 200), Side::Bottom);
             let colored: Vec<&str> = parts.iter().filter(|p| p.structure.is_breakable()).map(|p| p.name).collect();
             assert!(parts.iter().any(|p| p.role == Role::Core), "{recipe:?} cannot be beaten");
+            // What no piece claims is of the first body.
+            let several = parts.iter().any(|p| p.body > 0);
+            assert!(!several || parts.iter().all(|p| p.name != "armor"), "{recipe:?}: whose armor?");
             let last = recipe.stages.last().expect("a stage");
             assert_eq!(last.standing, 0, "{recipe:?}: no stage for the end");
             assert!(recipe.stages.windows(2).all(|s| s[0].standing > s[1].standing), "{recipe:?}: stages in order");
@@ -319,7 +326,7 @@ mod tests {
                 let mut aloft = false;
                 for step in stage.steps {
                     aloft |= step.does.iter().any(|t| t.does == Do::TakeOff);
-                    assert!(!aloft || step.open.is_empty(), "{recipe:?}: open while it is off the ground");
+                    assert!(!aloft || several || step.open.is_empty(), "{recipe:?}: open while it is off the ground");
                     for land in step.does.iter().filter(|t| t.does == Do::Land) {
                         let falls = |t: &Timed| matches!(t.does, Do::Strike { after, .. } if t.at + after == land.at);
                         assert!(aloft && step.does.iter().any(falls), "{recipe:?}: it lands without a warning");

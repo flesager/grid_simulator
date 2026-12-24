@@ -258,6 +258,9 @@ impl Arena {
                         self.land(b);
                     }
                 }
+                // Nothing comes down any more where it was called.
+                self.strikes.clear();
+                self.winds.clear();
                 for lamp in self.lamps() {
                     self.structures[lamp].switch_off();
                 }
@@ -364,7 +367,7 @@ impl Arena {
     }
 
     /// Whether any part of this name still stands.
-    fn stands(&self, name: &'static str) -> bool {
+    pub(crate) fn stands(&self, name: &'static str) -> bool {
         self.boss.as_ref().is_some_and(|b| b.named(name).any(|i| !self.structures[i].is_broken()))
     }
 
@@ -632,22 +635,38 @@ impl Arena {
         *corner = (corner.0.saturating_add_signed(dx as isize), corner.1.saturating_add_signed(dy as isize));
     }
 
-    /// The nearest place to a point where a body could come down, its middle there:
-    /// `None` if there is none in reach.
-    fn ground_near(&self, body: usize, (x, y): (f32, f32)) -> Option<(f32, f32)> {
+    /// The nearest place to a point where a body could come down, its middle there, that
+    /// far at least from the walls: `None` if there is none in reach.
+    fn ground_near(&self, body: usize, (x, y): (f32, f32), apart: f32) -> Option<(f32, f32)> {
         let parts: Vec<(usize, Structure)> =
             self.numbers_of(body).into_iter().map(|i| (i, self.structures[i].clone())).collect();
         let room = self.lair.as_ref().expect("a boss has a lair").room;
         let b = self.body_box(body)?;
         let (cx, cy) = middle(b);
         let there = ((x - cx).round() as i64, (y - cy).round() as i64);
+        // Room to fly between it and the others.
+        const BETWEEN: usize = 16;
+        let others = (0..self.body_count()).filter(|&o| o != body && !self.is_body_aloft(o));
+        let others: Vec<Rect> = others.filter_map(|o| self.body_box(o)).collect();
+        let between = |dx: i64, dy: i64| {
+            let to = |v: usize, by: i64| v.saturating_add_signed(by as isize);
+            let (x0, y0, x1, y1) = (to(b.0, dx), to(b.1, dy), to(b.2, dx), to(b.3, dy));
+            let wide = (x0.saturating_sub(BETWEEN), y0.saturating_sub(BETWEEN), x1 + BETWEEN, y1 + BETWEEN);
+            others.iter().all(|&o| !rects_overlap(wide, o))
+        };
         let free = |&(dx, dy): &(i64, i64)| {
             let on = |v: usize, d: i64, low: usize, high: usize| {
                 (v as i64 + d) >= low as i64 - NICHES as i64 && (v as i64 + d) <= high as i64 + NICHES as i64
             };
             let inside = on(b.0, dx, room.0, room.2) && on(b.2, dx, room.0, room.2);
             let inside = inside && on(b.1, dy, room.1, room.3) && on(b.3, dy, room.1, room.3);
-            inside && {
+            // As far as the room lets it.
+            let clear = |v: f32, low: usize, high: usize| {
+                let apart = apart.min((high - low) as f32 / 2.0) - 1.0;
+                apart <= 0.0 || (v >= low as f32 + apart && v <= high as f32 - apart)
+            };
+            let inside = inside && clear(cx + dx as f32, room.0, room.2) && clear(cy + dy as f32, room.1, room.3);
+            inside && between(dx, dy) && {
                 let moved = parts.iter().filter_map(|(i, s)| {
                     let (mut s, (x, y)) = (s.clone(), s.position());
                     s.move_to((x.checked_add_signed(dx as isize)?, y.checked_add_signed(dy as isize)?));
@@ -722,7 +741,7 @@ impl Arena {
     fn land(&mut self, body: usize) {
         // Where it is, or beside if something stands there.
         let (cx, cy) = self.body_middle(body);
-        let ground = self.ground_near(body, (cx, cy));
+        let ground = self.ground_near(body, (cx, cy), 0.0);
         debug_assert!(ground.is_some() || self.numbers_of(body).is_empty(), "no ground to come down on");
         if let Some((x, y)) = ground {
             self.shift_body(body, ((x - cx).round() as i64, (y - cy).round() as i64));

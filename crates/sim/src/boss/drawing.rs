@@ -67,6 +67,11 @@ impl Piece {
         Self { apart: true, ..self }
     }
 
+    /// A part of another body than the first.
+    pub(super) const fn of_body(self, body: usize) -> Self {
+        Self { body, ..self }
+    }
+
     pub(super) const fn hanging_on(self, limb: &'static str) -> Self {
         Self { hangs_on: Some(limb), ..self }
     }
@@ -373,7 +378,7 @@ const MIRROR: char = 'm';
 const PLATE: char = '=';
 
 /// The rows of a drawing: its lines but for the comments (`;`).
-fn rows(shape: &str) -> Vec<&str> {
+pub(super) fn rows(shape: &str) -> Vec<&str> {
     shape.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).collect()
 }
 
