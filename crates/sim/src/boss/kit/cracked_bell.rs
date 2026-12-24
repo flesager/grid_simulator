@@ -29,6 +29,7 @@ pub(crate) static CRACKED_BELL: Recipe = Recipe {
     aside: &[],
     flees: false,
     lamps: false,
+    chain: false,
     wants_room: false,
     rule: None,
 };

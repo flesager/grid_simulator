@@ -13,6 +13,7 @@ mod cracked_bell;
 mod hut;
 mod moth;
 mod nian;
+mod night_train;
 mod talos;
 mod weathercock;
 
@@ -22,12 +23,21 @@ use hut::HUT;
 use moth::MOTH;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
+use night_train::NIGHT_TRAIN;
 use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 7] =
-    [(1, &CRACKED_BELL), (3, &WEATHERCOCK), (7, &MOTH), (11, &CLAW_MACHINE), (13, &NIAN), (15, &TALOS), (19, &HUT)];
+pub(crate) const KIT: [(u32, &Recipe); 8] = [
+    (1, &CRACKED_BELL),
+    (3, &WEATHERCOCK),
+    (5, &NIGHT_TRAIN),
+    (7, &MOTH),
+    (11, &CLAW_MACHINE),
+    (13, &NIAN),
+    (15, &TALOS),
+    (19, &HUT),
+];
 
 /// A boss of the kit.
 pub struct Recipe {
@@ -46,6 +56,8 @@ pub struct Recipe {
     pub(crate) flees: bool,
     /// Whether three lamps stand in its room, one for each color.
     pub(crate) lamps: bool,
+    /// Whether its bodies follow one another: only the last of them can be hurt.
+    pub(crate) chain: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
     /// What it does besides, every tick.

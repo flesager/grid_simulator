@@ -51,6 +51,7 @@ pub(crate) static HUT: Recipe = Recipe {
     aside: &[],
     flees: false,
     lamps: false,
+    chain: false,
     wants_room: true,
     rule: None,
 };

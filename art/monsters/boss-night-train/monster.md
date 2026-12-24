@@ -33,6 +33,7 @@ Level 5, a large one. The first boss that fills the room, and the first with an 
 - **Already there**: rushes; sheltered parts.
 - **Missing**: Chain (each body follows the path of the one before, 16 directions drawn ahead of time); Traces (rails: drawn, harmless).
 - **Sheltered or not**: a sheltered carriage is dark and held by two white straps with rivets; when its turn comes the straps fall, it lights up, and two white lamps burn at its end. So it reads without telling the colors apart.
+- **In the game**: three carriages, blue, red, green from the tail: five made it longer than its room. No straps: a sheltered carriage is dark. The engine throws a spark now and then, at who stays by the walls.
 - **To be measured**: never shut in. Inside a closed loop, the gaps between carriages are the way out, and it never stops as a ring. Ticks: 5,600 cells of wall that shift nearly every tick.
 - **Changed from the catalogue**: the engine is 67 by 31 cells instead of 28 by 46: with a firebox of 28, a shorter one had no room for its boiler and wheels. The straps are new. The drawing is at a smaller scale than the others, to show the whole train: compare with the ship.
 

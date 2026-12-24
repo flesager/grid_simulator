@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 4, 7, 11, 13, 15, 19 and every even one end with a boss, a monster in several
+Levels 1 to 8, 11, 13, 15, 19 and every even one end with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
@@ -113,6 +113,11 @@ each part you have to break, in its color: edged in white while waves can hurt i
   fires balls behind it: dodge them, or break them in flight with a wave of
   their color (the red one in the middle, too). Break its two blue haunches;
   the plate over its green rump falls, and it sits down.
+
+- **The Night Train** (level 5) runs on rails that light up before it, through where you
+  are. Stay on them, and the engine wounds you; the carriages only shove. Only the last
+  one can be broken: cross behind the train, and work from the tail. It stops now and
+  then, as in a station. The engine left alone runs backward, its red firebox first.
 
 - **Ammout** (level 6), the Devourer of the scales: her green jaws, from the
   front, and her red mane, from the side, must be worn evenly. The scales

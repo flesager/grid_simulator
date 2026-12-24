@@ -207,6 +207,16 @@ impl Fighter {
                 return Some(s.zone.way_out(at));
             }
         }
+        // Off the rails, on the side they are already on: the train comes, half as wide.
+        const SOON: usize = 90;
+        let rails = arena.rails_ahead();
+        let near = rails.iter().take(SOON).enumerate().map(|(k, r)| (k, (p.x - r.0).hypot(p.y - r.1)));
+        if let Some((k, far)) = near.min_by(|a, b| a.1.total_cmp(&b.1)).filter(|n| n.1 < 24.0) {
+            let (r, next) = (rails[k], rails[(k + 1).min(rails.len() - 1)]);
+            // On the very middle of them: to the left.
+            let aside = if far > 1.0 { ((p.x - r.0) / far, (p.y - r.1) / far) } else { (next.1 - r.1, r.0 - next.0) };
+            return Some(aside);
+        }
         let threat = arena.projectiles().iter().filter(|q| q.seen_for() as u64 >= self.reacts).filter_map(|q| {
             let (dx, dy) = (p.x - q.at.0, p.y - q.at.1);
             let speed = q.velocity.0.hypot(q.velocity.1).max(0.01);

@@ -267,6 +267,8 @@ pub struct Arena {
     /// The places it strikes.
     strikes: Vec<Strike>,
     winds: Vec<Wind>,
+    /// Those of a train, once it runs.
+    rails: Option<bosses::rails::Rails>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
@@ -318,6 +320,7 @@ impl Arena {
             projectiles: Vec::new(),
             strikes: Vec::new(),
             winds: Vec::new(),
+            rails: None,
             knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,

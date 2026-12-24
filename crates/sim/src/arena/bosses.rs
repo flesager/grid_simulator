@@ -26,6 +26,7 @@ mod ghost_net;
 mod great_ear;
 mod humbaba;
 pub(super) mod kit;
+pub(super) mod rails;
 mod sampo;
 mod ullikummi;
 
@@ -183,6 +184,7 @@ impl Arena {
             self.structures[p.number] = s.clone();
         }
         self.boss = Some(lair.boss.clone());
+        self.rails = None;
         for lamp in self.lamps() {
             self.structures[lamp].switch_off();
         }
@@ -215,6 +217,7 @@ impl Arena {
             self.projectiles.clear();
             self.strikes.clear();
             self.winds.clear();
+            self.rails = None;
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             self.win_bombs(BOMBS_PER_BOSS, events);
@@ -552,6 +555,51 @@ impl Arena {
         let turn = (dx * vy - dy * vx) / (far * far) * ticks as f32;
         let (sin, cos) = turn.sin_cos();
         (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+    }
+
+    /// The standing parts of a body, its middle there, at this step of its turn; and where
+    /// its drawing starts then.
+    fn body_at(&self, body: usize, (x, y): (f32, f32), pose: u32) -> (Vec<(usize, Structure)>, (usize, usize)) {
+        let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
+        let (now, home) = (&boss.bodies[body], &lair.boss.bodies[body]);
+        let of_it = |p: &&Part| p.body == body && !self.structures[p.number].is_broken();
+        let to = |v: f32, pivot: f32| (v - pivot).round().max(0.0) as usize;
+        let corner = (to(x, now.pivot.0), to(y, now.pivot.1));
+        if pose == now.pose {
+            // Only farther on.
+            let moved = |p: &Part| (p.number, moved_with(&self.structures[p.number], now.corner, corner));
+            return (boss.parts.iter().filter(of_it).map(moved).collect(), corner);
+        }
+        let drawn = boss.parts.iter().zip(&lair.structures).filter(|(p, _)| of_it(p));
+        let (numbers, drawn): (Vec<usize>, Vec<Structure>) =
+            drawn.map(|(p, s)| (p.number, moved_with(s, home.corner, corner))).unzip();
+        let pivot = (corner.0 as f32 + now.pivot.0, corner.1 as f32 + now.pivot.1);
+        (numbers.into_iter().zip(turned_by(&drawn, pivot, pose)).collect(), corner)
+    }
+
+    /// Puts bodies there, their middle and the step of their turn, all at once; the player
+    /// in their way is pushed by the first of these that does. False, and nothing done, if
+    /// none does, or rock is in the way.
+    fn place_bodies(
+        &mut self,
+        places: &[(usize, (f32, f32), u32)],
+        pushes: impl IntoIterator<Item = (f32, f32)>,
+    ) -> bool {
+        let mut parts = Vec::new();
+        let mut bodies = Vec::new();
+        for &(body, at, pose) in places {
+            let (moved, corner) = self.body_at(body, at, pose);
+            parts.extend(moved);
+            bodies.push((body, corner, pose));
+        }
+        if !pushes.into_iter().any(|push| self.place_parts(parts.clone(), Some(push))) {
+            return false;
+        }
+        let boss = self.boss.as_mut().expect("a boss");
+        for (body, corner, pose) in bodies {
+            (boss.bodies[body].corner, boss.bodies[body].pose) = (corner, pose);
+        }
+        true
     }
 
     /// Turns the parts of one of its bodies of these names round a point, to this step
@@ -1087,6 +1135,7 @@ impl Arena {
     /// Its bodies are where they were at first, as they were drawn: at once, the player
     /// is not there to see it.
     fn put_home(&mut self) {
+        self.rails = None;
         let lair = self.lair.as_ref().expect("a boss has a lair");
         let boss = self.boss.as_ref().expect("a boss");
         let is_away = |b: usize| {

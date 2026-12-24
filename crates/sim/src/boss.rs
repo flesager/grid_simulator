@@ -145,7 +145,11 @@ impl BossKind {
     /// How far behind the middle of its room one that never leaves it stands, in
     /// cells: what it needs before it.
     pub(crate) fn stands_back(self) -> f32 {
-        if self == BossKind::Humbaba { 22.0 } else { 0.0 }
+        match self {
+            BossKind::Humbaba => 22.0,
+            BossKind::Kit(recipe) if recipe.chain => 26.0,
+            _ => 0.0,
+        }
     }
 
     /// Whether it is given a larger room than the others: it takes much of it, and
@@ -462,6 +466,11 @@ impl Boss {
     /// Its parts of this role, by number among the structures.
     pub fn parts(&self, role: Role) -> impl Iterator<Item = usize> + '_ {
         self.parts.iter().filter(move |p| p.role == role).map(|p| p.number)
+    }
+
+    /// Whether its bodies follow one another, the last one the first to break.
+    pub fn is_chain(&self) -> bool {
+        matches!(self.kind, BossKind::Kit(recipe) if recipe.chain)
     }
 
     /// What has to be broken to beat it: its limbs, then its core.

@@ -590,6 +590,10 @@ The steps:
      `trial::trace` tells whether a change that should change nothing for the bosses does;
      then Talos (level 15), two feet, one always on the ground: a rule of his gives the steps
      to the other one, but for a drained foot, that he drags;
+     then the Night Train (level 5), a chain: an engine and three carriages (five would not
+     fit in the smallest room) on rails laid ahead of it (`arena/bosses/rails.rs`), from which
+     one of the two tightest bends always stays off the walls; only the last body of a chain
+     can be hurt; `place_bodies` moves them all at once;
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

@@ -6,7 +6,7 @@ In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
 Sampo, the Great Ear, Bakunawa, Humbaba and Ullikummi, cut from their `shape.txt`
 when the game is built (`crates/sim/src/boss.rs`): a retouch of these files changes the
 fights. Of the eleven new ones, below, the Cracked Bell, the Weathercock,
-the Claw Machine, Nian, the Moth, the Hut on Hen's Legs and Talos are too.
+the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos and the Night Train are too.
 
 ![All the monsters](sheet.png)
 
@@ -30,14 +30,14 @@ Two for each pair of levels, for variety.
 ### New ones
 
 For the plan of a hundred levels (docs/HUNDRED_LEVELS.md), one level each. The
-Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs and Talos are in the game. Those that move in pieces have a `shape-<part>.txt` beside
+Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos and the Night Train are in the game. Those that move in pieces have a `shape-<part>.txt` beside
 their `shape.txt`; their cards say where the joints are.
 
 | Monster | Origin | Level | Colors, in order | Shoots | In a line |
 |---|---|---|---|---|---|
 | [The Cracked Bell](boss-cracked-bell/monster.md) | An object | 1 | blue and red, in the order one likes | a ring of blue bodies | It swings along its beam: a band for each cannon |
 | [The Weathercock](boss-weathercock/monster.md) | An object | 3 | green, blue | a squall along a lane, blue feathers | Its arrow says where the wind will come through |
-| [The Night Train](boss-night-train/monster.md) | Ghost trains | 5 | blue, green, red, carriage by carriage, then red | no | Its rails light up before it; only the last carriage can be uncoupled |
+| [The Night Train](boss-night-train/monster.md) | Ghost trains | 5 | blue, red, green, carriage by carriage, then red | blue sparks | Its rails light up before it; only the last carriage can be uncoupled |
 | [The Moth](boss-moth/monster.md) | An animal | 7 | green, blue | dust that burns | It flies to where one's shots land |
 | [The Hydra of Lerna](boss-hydra/monster.md) | Greece | 9 | blue, then red, for each neck | no | Blue cuts, red closes, or two heads grow |
 | [The Claw Machine](boss-claw-machine/monster.md) | Fairgrounds | 11 | blue, green | green gift boxes that roll | Its shadow says where it drops; it only breaks on the ground |

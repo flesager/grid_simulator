@@ -193,7 +193,9 @@ impl Arena {
             core.role == Role::Core && boss.parts.iter().filter(holds).any(|p| !self.structures[p.number].is_broken())
         });
         let open = recipe.step(play).map_or(&[][..], |step| step.open);
-        !shut && open.iter().any(|name| boss.named(name).any(|n| n == i))
+        let last = (0..self.body_count()).rev().find(|&b| self.body_box(b).is_some());
+        let held = recipe.chain && part.is_some_and(|p| Some(p.body) != last);
+        !shut && !held && open.iter().any(|name| boss.named(name).any(|n| n == i))
     }
 
     /// Does it, at that pace: what it calls comes as much sooner as its steps go
@@ -266,7 +268,7 @@ impl Arena {
     }
 
     /// The point a body turns round, in map cells, and the way it points, in radians.
-    fn points(&self, body: usize) -> ((f32, f32), f32) {
+    pub(super) fn points(&self, body: usize) -> ((f32, f32), f32) {
         let boss = self.boss.as_ref().expect("a boss");
         let lair = self.lair.as_ref().expect("a boss has a lair");
         let Body { corner: (x, y), pose, pivot, .. } = boss.bodies[body];

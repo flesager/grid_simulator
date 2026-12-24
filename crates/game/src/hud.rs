@@ -306,6 +306,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     signs.extend(wind_streaks(arena));
     signs.extend(wind_lanes(arena));
     signs.extend(lamp_halos(arena));
+    signs.extend(rails(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
@@ -364,6 +365,25 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
     (0..STREAKS).map(streak).collect()
 }
 
+/// The rails ahead of a train, on their sleepers: brighter near it.
+fn rails(arena: &Arena) -> Vec<Part> {
+    const PIECE: usize = 6;
+    const APART: f32 = 7.0;
+    let points = arena.rails_ahead();
+    let pieces = points.iter().step_by(PIECE).zip(points.iter().skip(PIECE).step_by(PIECE)).enumerate();
+    let far = points.len().max(1) as f32;
+    pieces
+        .flat_map(|(k, (&from, &to))| {
+            let light = (200.0 * (1.0 - (k * PIECE) as f32 / far) + 50.0) as u8;
+            let color = [WARNING[0], WARNING[1], WARNING[2], light];
+            let long = (to.0 - from.0).hypot(to.1 - from.1) + 0.5;
+            let bar = |across: f32| along_a_lane(from, to, (0.0, long, across - 0.6, across + 0.6), color);
+            let sleeper = along_a_lane(from, to, (0.0, 1.4, -APART - 3.0, APART + 3.0), color);
+            [bar(-APART), bar(APART), sleeper]
+        })
+        .collect()
+}
+
 /// The light round the lamps of a boss's room that are lit: wider and fainter discs,
 /// that breathe.
 fn lamp_halos(arena: &Arena) -> Vec<Part> {
@@ -408,8 +428,10 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
     let boss = arena.boss().filter(|b| b.is_awake() && arena.in_the_lair())?;
     let of = |role: Role| -> Vec<&Structure> {
         let mut parts: Vec<&Structure> = boss.parts(role).map(|i| &arena.structures()[i]).collect();
-        // Those of one color side by side.
-        parts.sort_by(|a, b| a.color().unwrap_or(0.0).total_cmp(&b.color().unwrap_or(0.0)));
+        // Those of one color side by side, but where there is an order to them.
+        if !boss.is_chain() {
+            parts.sort_by(|a, b| a.color().unwrap_or(0.0).total_cmp(&b.color().unwrap_or(0.0)));
+        }
         parts
     };
     let (limbs, cores) = (of(Role::Limb), of(Role::Core));
