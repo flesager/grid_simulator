@@ -90,14 +90,35 @@ const fn latches_with(packs: &'static [f32]) -> Stop {
     Stop { drawn: include_str!("rooms/latches_den.txt"), packs }
 }
 
+const RELAY: Stop = stop(include_str!("rooms/relay.txt"));
+const TWO_MIRRORS: Stop = stop(include_str!("rooms/two_mirrors.txt"));
+
+const fn pillars(packs: &'static [f32]) -> Stop {
+    Stop { drawn: include_str!("rooms/pillars.txt"), packs }
+}
+
+const fn moat(packs: &'static [f32]) -> Stop {
+    Stop { drawn: include_str!("rooms/moat.txt"), packs }
+}
+
 const BLUE: f32 = SHOT_LEVELS[0];
 const RED: f32 = SHOT_LEVELS[2];
 
 /// Level 1, the Bell: one button for each.
-const BELL: &[Stop] = &[START, TWO_BUTTONS, bars(&[BLUE, BLUE, BLUE]), CORNER, BUFFER];
+const BELL: &[Stop] =
+    &[START, TWO_BUTTONS, bars(&[BLUE, BLUE, BLUE]), CORNER, pillars(&[RED, BLUE, RED]), RELAY, BUFFER];
 
 /// Level 2, Carcinos: break two things, and a third one opens.
-const CARCINOS: &[Stop] = &[START, LATCHES, bars(&[BLUE, RED, BLUE]), WELL, latches_with(&[BLUE, RED, BLUE]), BUFFER];
+const CARCINOS: &[Stop] = &[
+    START,
+    LATCHES,
+    bars(&[BLUE, RED, BLUE]),
+    WELL,
+    moat(&[RED, BLUE, RED]),
+    TWO_MIRRORS,
+    latches_with(&[BLUE, RED, BLUE]),
+    BUFFER,
+];
 
 /// The rooms of a level, up to its boss's: none if it is not drawn by hand yet.
 fn plan(level: u32) -> Option<&'static [Stop]> {

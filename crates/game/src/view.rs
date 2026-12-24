@@ -40,6 +40,14 @@ impl Layout {
         Self { origin, cell, camera, view, map }
     }
 
+    /// The same view, moved by so many cells, but never past the edge of the map.
+    pub fn shaken(mut self, by: (f32, f32)) -> Self {
+        let within = |at: f32, by: f32, map: usize, view: usize| (at + by).clamp(0.0, map.saturating_sub(view) as f32);
+        self.camera.0 = within(self.camera.0, by.0, self.map.0, self.view.0);
+        self.camera.1 = within(self.camera.1, by.1, self.map.1, self.view.1);
+        self
+    }
+
     /// Continuous map coordinates of a screen point (may be off the map).
     pub fn screen_to_grid(&self, pos: Vec2) -> Vec2 {
         (pos - self.origin) / self.cell + vec2(self.camera.0, self.camera.1)

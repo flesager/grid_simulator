@@ -226,7 +226,8 @@ impl ArenaView {
         // On another map, or elsewhere on it: the view placed above is not
         // the right one any more, and may not even be on the new map.
         let layout = if std::mem::take(&mut self.jumped) { self.layout() } else { layout };
-        self.draw(&layout, aim);
+        // A bomb shakes what one sees, not where one aims.
+        self.draw(&layout.shaken(bomb::shake(self.arena())), aim);
         !self.finished
     }
 
@@ -460,6 +461,7 @@ impl ArenaView {
         self.draw_structures(layout, true);
         self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
+        draw_parts(layout, decor::set_off(self.arena()));
         for p in self.arena().projectiles() {
             let center = layout.grid_to_screen(p.at);
             for (radius, color) in hud::projectile_look(p, self.arena().tick()) {
@@ -508,10 +510,8 @@ impl ArenaView {
         let name = boss.kind().name();
         let letters = ((waking - 0.2) / 0.3 * name.len() as f32).max(0.0) as usize;
         let name: String = name.chars().take(letters).collect();
-        // Not over the ship.
-        let p = self.arena().player();
-        let low = layout.grid_to_screen((p.x, p.y)).y > v.y + 0.55 * v.h;
-        let (x, y) = (v.center().x, if low { v.y + 0.22 * v.h } else { v.bottom() - 0.2 * v.h });
+        // Always there, even over the ship: a text that moves away is not read.
+        let (x, y) = (v.center().x, v.bottom() - 0.2 * v.h);
         if shown > 0.3 && !name.is_empty() {
             shadowed_centered(&name, x, y, 64.0 * k, WHITE);
         }

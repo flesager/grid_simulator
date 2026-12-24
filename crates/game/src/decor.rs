@@ -6,12 +6,14 @@
 mod buffer;
 mod ground;
 mod rock;
+mod set_off;
 mod things;
 
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;
 pub use ground::{charge, ground};
 pub use rock::Rock;
+pub use set_off::set_off;
 use sim::arena::Arena;
 pub use things::things;
 

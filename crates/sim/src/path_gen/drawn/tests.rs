@@ -126,33 +126,52 @@ fn pose_of(path: &PathMap, text: &str, heading: Point, flipped: bool) -> Pose {
 /// The weasels come out, each pack in turn, stay in, and the door opens with the last:
 /// played by someone who stands at the way in and fires at the nearest.
 #[test]
-fn the_bars_open_once_all_who_live_there_are_dead() {
-    for (heading, flipped) in two_positions(1) {
-        let path = alone(include_str!("../rooms/bars.txt"), heading, flipped, &[BLUE, BLUE, BLUE]);
-        let door = path.locks[0].door;
-        let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
-        a.add_hull(20);
-        let (mut most, mut opened) = (0, None);
-        for t in 0..180 * 60 {
-            let p = a.player();
-            let (x, y) = (p.x, p.y);
-            let alive = || a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
-            most = most.max(alive().count());
-            let far = |s: &&Structure| (s.center().0 - x).hypot(s.center().1 - y);
-            let aim = alive().min_by(|s, o| far(s).total_cmp(&far(o))).map(|s| (s.center().0 - x, s.center().1 - y));
-            let fire = [aim.is_some(), false];
-            if a.step(Input { fire, aim: aim.unwrap_or((0.0, 0.0)), ..Input::default() }).opened.contains(&door) {
-                opened = Some(t);
-                break;
+fn a_den_opens_once_all_who_live_there_are_dead() {
+    fight_in_the_dens(|k| vec![two_positions(k)[k % 2]]);
+}
+
+#[test]
+#[ignore = "long: to run after a room or the weasels changed"]
+fn a_den_opens_in_every_position() {
+    fight_in_the_dens(|_| positions().collect());
+}
+
+fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
+    let dens = rooms().into_iter().filter(|(_, text)| Drawing::read(text).den.is_some());
+    for (k, (name, text)) in dens.enumerate() {
+        let packs = [BLUE, RED, BLUE];
+        for (heading, flipped) in of_room(k + 1) {
+            let path = alone(text, heading, flipped, &packs);
+            let door = path.locks[0].door;
+            let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
+            a.add_hull(20);
+            // Only who lives there keeps the door shut.
+            let triggers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
+            triggers.for_each(|i| a.light(i));
+            let (mut most, mut opened) = (0, None);
+            for t in 0..180 * 60 {
+                let p = a.player();
+                let (x, y) = (p.x, p.y);
+                let alive = || a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
+                most = most.max(alive().count());
+                let far = |s: &&Structure| (s.center().0 - x).hypot(s.center().1 - y);
+                let nearest = alive().min_by(|s, o| far(s).total_cmp(&far(o)));
+                let aim = nearest.map(|s| (s.center().0 - x, s.center().1 - y));
+                let red = nearest.is_some_and(|s| s.color() == Some(RED));
+                let fire = [aim.is_some() && !red, red];
+                if a.step(Input { fire, aim: aim.unwrap_or((0.0, 0.0)), ..Input::default() }).opened.contains(&door) {
+                    opened = Some(t);
+                    break;
+                }
             }
+            let hull = a.player().hull();
+            println!(
+                "{name} {heading:?} {flipped}: opened after {:?} s, hull {hull} of 25, {most} at once",
+                opened.map(|t| t / 180)
+            );
+            assert!(opened.is_some_and(|t| t > 180 * 6), "{name}, {heading:?}, {flipped}: {opened:?}");
+            assert!((3..=6).contains(&most), "{name}: {most} at once");
         }
-        let hull = a.player().hull();
-        println!(
-            "{heading:?} {flipped}: opened after {:?} s, hull {hull} of 25, {most} at once",
-            opened.map(|t| t / 180)
-        );
-        assert!(opened.is_some_and(|t| t > 180 * 6), "{heading:?}, {flipped}: {opened:?}");
-        assert!((3..=6).contains(&most), "{most} at once");
     }
 }
 

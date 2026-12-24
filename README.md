@@ -92,7 +92,8 @@ The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
 The first two levels are made of rooms drawn by hand, each in one of eight positions,
-joined at random; the others will follow. A small puzzle, then a fight, in turn:
+joined at random; the others will follow. A small puzzle, then a fight, in turn. A trigger that is set stays
+lit, and a wave runs from it to the door it opens:
 
 - **ditches** (hatched ground): waves go over them, you do not;
 - **weasels** come out of their burrows, by threes, as you come in; they never leave their

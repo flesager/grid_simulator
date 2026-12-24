@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer};
+use super::{Theme, buffer, set_off};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -73,7 +73,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         if s.is_mirror() && !s.is_broken() {
             mirror(arena, s, &mut parts);
         } else if let Some(lock) = s.door_lock() {
-            let strings: Vec<(f32, bool)> = arena.lock(lock).collect();
+            // A string holds until the wave of its trigger is there.
+            let coming = |color| set_off::on_its_way(arena).any(|t| t.lock == lock && t.color == color);
+            let strings: Vec<(f32, bool)> = arena.lock(lock).map(|(color, on)| (color, on && !coming(color))).collect();
             door(s, theme, &strings, arena.tick(), &mut parts);
         } else if s.is_gong() {
             gong(s, theme, arena.tick(), &mut parts);
@@ -89,6 +91,15 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
                     arc((x, y), radius, (0.0, std::f32::consts::TAU), 0.55, [r, g, b, light as u8], &mut parts);
                 }
             }
+            if s.is_on() {
+                // Set: it stays lit, a halo round it, and a frame no other one has.
+                let [r, g, b, _] = shot_color(trigger.color);
+                let (left, top, right, bottom) = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
+                let corners = [(left, top), (right, top), (right, bottom), (left, bottom)];
+                for (half, color) in [(3.0, [r, g, b, 70]), (0.8, PLAYER)] {
+                    parts.extend((0..4).map(|k| stroke(corners[k], corners[(k + 1) % 4], half, color)));
+                }
+            }
             // On its diamond, dark at rest, light once it is set.
             let color = if s.is_on() || s.charge() > 0.5 { DARK } else { PLAYER };
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
@@ -99,7 +110,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
 
 /// How many waves fit in the sign of a color: more for a shorter one. It is told by
 /// that, without its hue.
-fn waves_of(wavelength: f32) -> f32 {
+pub(super) fn waves_of(wavelength: f32) -> f32 {
     match SHOT_LEVELS.iter().position(|&l| wavelength <= l * 1.2) {
         Some(0) => 3.0,
         Some(1) => 2.0,
@@ -321,7 +332,16 @@ fn string(thick: f32, k: usize, count: usize) -> (f32, f32) {
 /// A line that waves so many times from one point to another, that high, half as wide as
 /// that; still at both ends.
 #[expect(clippy::too_many_arguments, reason = "a drawing primitive")]
-fn wave(from: Point, to: Point, waves: f32, high: f32, half: f32, color: [u8; 4], phase: f32, parts: &mut Vec<Part>) {
+pub(super) fn wave(
+    from: Point,
+    to: Point,
+    waves: f32,
+    high: f32,
+    half: f32,
+    color: [u8; 4],
+    phase: f32,
+    parts: &mut Vec<Part>,
+) {
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let long = dx.hypot(dy).max(0.1);
     let steps = (12.0 * waves).clamp(8.0, 60.0) as usize;

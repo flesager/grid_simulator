@@ -250,8 +250,8 @@ pub struct Structure {
     charge: Charge,
     /// For an exchanger: the ticks its last burst still lasts.
     busy: u32,
-    /// For a trigger: whether it was set off.
-    on: bool,
+    /// For a trigger: the tick it was set off at, if it was.
+    on: Option<u64>,
 }
 
 /// Splits a rectangle into where it starts and its shape.
@@ -334,7 +334,7 @@ impl Structure {
             enemy: None,
             charge: Charge::default(),
             busy: 0,
-            on: false,
+            on: None,
         }
     }
 
@@ -667,7 +667,7 @@ impl Structure {
     fn receives(&self) -> Option<Receiver> {
         let (color, full) = match self.kind {
             Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
-            Kind::Trigger(t) if !self.on => (Some(t.color), TRIGGER_CHARGE),
+            Kind::Trigger(t) if self.on.is_none() => (Some(t.color), TRIGGER_CHARGE),
             Kind::Gong if !self.broken => (None, GONG_CHARGE),
             Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Gong => return None,
             Kind::Breakable { .. } | Kind::Door { .. } | Kind::Scenery => return None,

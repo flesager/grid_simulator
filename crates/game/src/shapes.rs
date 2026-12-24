@@ -46,7 +46,9 @@ pub fn stroke(from: Point, to: Point, half: f32, color: [u8; 4]) -> Part {
 
 /// An arc of a circle, from one angle to another, half as wide as that.
 pub fn arc(at: Point, radius: f32, (from, to): (f32, f32), half: f32, color: [u8; 4], parts: &mut Vec<Part>) {
-    let steps = ((to - from).abs() * radius / 2.5).ceil().max(2.0) as usize;
+    // The larger the circle, the longer a piece can be and still look round.
+    let long = (0.8 * radius).sqrt().max(2.5);
+    let steps = ((to - from).abs() * radius / long).ceil().max(2.0) as usize;
     let point = |k: usize| {
         let angle = from + (to - from) * k as f32 / steps as f32;
         (at.0 + radius * angle.cos(), at.1 + radius * angle.sin())

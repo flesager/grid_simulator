@@ -269,7 +269,7 @@ impl Arena {
                 }
             } else if self.structures[i].shock(1.0) {
                 self.break_structure(i, events);
-            } else if self.structures[i].switch_on() {
+            } else if self.structures[i].switch_on(tick) {
                 events.triggered.push(i);
             }
         }

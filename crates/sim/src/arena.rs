@@ -631,7 +631,7 @@ impl Arena {
                 self.medium.emit(burst);
                 events.exchanged.push(i);
             }
-            if self.structures[i].switch_on() {
+            if self.structures[i].switch_on(tick) {
                 events.triggered.push(i);
             }
         }
@@ -648,6 +648,13 @@ impl Arena {
             }
         }
         events
+    }
+
+    /// The triggers set off less than so many ticks ago: their number, and since when.
+    pub fn set_off_since(&self, ticks: u64) -> impl Iterator<Item = (usize, u64)> + '_ {
+        let age = |s: &Structure| s.on_since().map(|at| self.tick.saturating_sub(at));
+        let ages = self.structures.iter().enumerate().filter_map(move |(i, s)| Some((i, age(s)?)));
+        ages.filter(move |&(_, age)| age < ticks)
     }
 
     /// What a lock waits for, by number: the color and state of each of its triggers,

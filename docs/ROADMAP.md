@@ -638,8 +638,10 @@ The steps:
      joined at random; puzzles and fights in turn; the first room teaches what the boss will
      ask for; a detour is worth a hull point; and a room before the boss mends the hull and
      gives the level's bomb. Levels 1 and 2 are done, the second with a well: the action key
-     (`E`) takes the violet it holds, and lets it go elsewhere. The user plays both before
-     the others are drawn.
+     (`E`) takes the violet it holds, and lets it go elsewhere. The user played both, found
+     the way too short (seven and eight rooms since) and could not tell whether a trigger
+     was set: it now stays lit, and a wave goes from it to its door. Next: levels 3 and 7.
+     An idea of the user's for later: walls that absorb waves, as a part of the game.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on levels 1 and 2. They wake as one comes in, never leave their
      room, and keep its door shut. Three others are drawn.
@@ -670,7 +672,8 @@ the start of a game, one more for each boss.
   a coarse grid, each step's length drawn at random, make a tree; arcs run along
   it from ends drawn at random. The same tree says what is reached, and when.
 - `crates/game/src/bomb.rs`: its look, shared with `snapshot --bomb T`. On the
-  discharge, a white flash, then the four colors wash over the view in turn.
+  discharge, a white flash, then the four colors wash over the view in turn; since the
+  user asked for more brute force, four rings run out of it and the view shakes.
 - Ten at most (user's decision, 2026-12-23). A part of a boss loses 30% to the first
   of a fight, sheltered from waves or not, then 15%, then 5% each: the most they do
   together is 85%. The music builds up and drops with it.

@@ -449,6 +449,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
         }
     }
     paint(&mut canvas, hud::boss_signs(arena, view));
+    paint(&mut canvas, game::decor::set_off(arena));
     paint(&mut canvas, bomb::look(arena));
     paint(&mut canvas, game::decor::charge(arena));
     paint(&mut canvas, echo::look(arena.player(), arena.tick()));

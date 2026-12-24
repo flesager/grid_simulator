@@ -369,10 +369,11 @@ impl Arena {
         Some((lit, self.structures[lit].center()))
     }
 
-    /// Lights a lamp at once.
+    /// Lights a lamp, or sets off a trigger, at once.
     #[cfg(test)]
     pub(crate) fn light(&mut self, lamp: usize) {
         self.structures[lamp].shock(1.0);
+        self.structures[lamp].switch_on(self.tick);
     }
 
     pub(crate) fn put_out(&mut self, lamp: usize) {

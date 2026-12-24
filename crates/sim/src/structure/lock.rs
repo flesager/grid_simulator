@@ -65,19 +65,26 @@ impl Structure {
 
     /// Whether it is a trigger that was set off.
     pub fn is_on(&self) -> bool {
+        self.on.is_some()
+    }
+
+    /// The tick it was set off at, if it was.
+    pub fn on_since(&self) -> Option<u64> {
         self.on
     }
 
     /// For a trigger or a gong: goes on if it took in enough. True when it does now.
-    pub(crate) fn switch_on(&mut self) -> bool {
-        let now = (self.as_trigger().is_some() || self.is_gong()) && !self.on && self.charge.level >= 1.0;
-        self.on |= now;
+    pub(crate) fn switch_on(&mut self, tick: u64) -> bool {
+        let now = (self.as_trigger().is_some() || self.is_gong()) && self.on.is_none() && self.charge.level >= 1.0;
+        if now {
+            self.on = Some(tick);
+        }
         now
     }
 
     /// Goes out: it can be set off again.
     pub(crate) fn switch_off(&mut self) {
-        self.on = false;
+        self.on = None;
         self.charge.level = 0.0;
     }
 
