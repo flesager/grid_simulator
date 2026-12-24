@@ -195,9 +195,16 @@ fn play_to_the_boss(seed: u64, level: u32) {
             }
             for t in &lock.triggers {
                 if t.color == VIOLET {
-                    let well = a.path.map.wells[0].at;
+                    let bounds = a.path.rooms[here].bounds;
+                    let holds = |(x, y): (f32, f32)| {
+                        (bounds.0 as f32..bounds.2 as f32).contains(&x)
+                            && (bounds.1 as f32..bounds.3 as f32).contains(&y)
+                    };
+                    let well = a.path.map.wells.iter().find(|w| holds(w.at)).expect("a well in the room").at;
                     a.arena.put_player(well);
-                    a.step(Input { action: true, ..Input::default() });
+                    // Once it is full again, if the last charge came from it.
+                    let taken = (0..600).any(|_| a.step(Input { action: true, ..Input::default() }).0.taken);
+                    assert!(taken, "seed {seed}, level {level}: an empty well");
                     a.arena.move_player_to(t.from);
                     let aim = (t.at.0 - t.from.0, t.at.1 - t.from.1);
                     assert!(a.step(Input { action: true, aim, ..Input::default() }).0.let_go);

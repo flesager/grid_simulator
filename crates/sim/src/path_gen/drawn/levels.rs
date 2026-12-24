@@ -6,182 +6,149 @@ use super::Point;
 use crate::arena::Pack;
 use crate::tuning::SHOT_LEVELS;
 
-/// A room of a level: its drawing, and the packs that live there.
+/// A room of a level: its drawing (and the name of it, for the tests), and the packs that
+/// live there.
 pub(super) struct Stop {
+    #[cfg(test)]
+    pub(super) name: &'static str,
     pub(super) drawn: &'static str,
     pub(super) packs: &'static [Pack],
 }
 
-const fn stop(drawn: &'static str) -> Stop {
-    Stop { drawn, packs: &[] }
-}
-
-pub(super) const START: Stop = stop(include_str!("../rooms/start.txt"));
-pub(super) const TWO_BUTTONS: Stop = stop(include_str!("../rooms/two_buttons.txt"));
-const CORNER: Stop = stop(include_str!("../rooms/corner.txt"));
-pub(super) const BUFFER: Stop = stop(include_str!("../rooms/buffer.txt"));
-
-const fn bars(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/bars.txt"), packs }
-}
-
-const LATCHES: Stop = stop(include_str!("../rooms/latches.txt"));
-const WELL: Stop = stop(include_str!("../rooms/well.txt"));
-
-const fn latches_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/latches_den.txt"), packs }
-}
-
-const VANE: Stop = stop(include_str!("../rooms/vane.txt"));
-const MOTH: Stop = stop(include_str!("../rooms/moth.txt"));
-pub(super) const EYE: Stop = stop(include_str!("../rooms/eye.txt"));
-const RELAY: Stop = stop(include_str!("../rooms/relay.txt"));
-const TWO_MIRRORS: Stop = stop(include_str!("../rooms/two_mirrors.txt"));
-
-const fn pillars(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/pillars.txt"), packs }
-}
-
-const fn pump(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/pump.txt"), packs }
-}
-
-const fn vane_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/vane_den.txt"), packs }
-}
-
-const fn moth_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/moth_den.txt"), packs }
-}
-
-const FURNACE: Stop = stop(include_str!("../rooms/furnace.txt"));
-const CROSSING: Stop = stop(include_str!("../rooms/crossing.txt"));
-const SCALES: Stop = stop(include_str!("../rooms/scales.txt"));
-pub(super) const VAT: Stop = stop(include_str!("../rooms/vat.txt"));
-
-const fn furnace_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/furnace_den.txt"), packs }
-}
-
-const fn yard(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/yard.txt"), packs }
-}
-
-const fn scales_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/scales_den.txt"), packs }
-}
-
-const TRAP: Stop = stop(include_str!("../rooms/trap.txt"));
-const SPILL: Stop = stop(include_str!("../rooms/spill.txt"));
-const VINES: Stop = stop(include_str!("../rooms/vines.txt"));
-pub(super) const PERCH: Stop = stop(include_str!("../rooms/perch.txt"));
-
-const fn trap_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/trap_den.txt"), packs }
-}
-
-const fn vines_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/vines_den.txt"), packs }
-}
-
-const fn perch_with(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/perch_den.txt"), packs }
-}
-
-const fn moat(packs: &'static [Pack]) -> Stop {
-    Stop { drawn: include_str!("../rooms/moat.txt"), packs }
+/// A room drawn in `rooms/`, by its name, then the packs that live there.
+macro_rules! room {
+    ($name:literal $(, $pack:expr)*) => {
+        Stop {
+            #[cfg(test)]
+            name: $name,
+            drawn: include_str!(concat!("../rooms/", $name, ".txt")),
+            packs: &[$($pack),*],
+        }
+    };
 }
 
 pub(super) const BLUE: Pack = Pack::Same(SHOT_LEVELS[0]);
 pub(super) const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
+const TRIO: Pack = Pack::Trio;
 
 /// Level 1, the Bell: one button for each.
-const BELL: &[Stop] =
-    &[START, TWO_BUTTONS, bars(&[BLUE, BLUE, BLUE]), CORNER, pillars(&[RED, BLUE, RED]), RELAY, BUFFER];
+const BELL: &[Stop] = &[
+    room!("start"),
+    room!("two_buttons"),
+    room!("bars", BLUE, BLUE, BLUE),
+    room!("corner"),
+    room!("pillars", RED, BLUE, RED),
+    room!("relay"),
+    room!("buffer"),
+];
 
 /// Level 2, Carcinos: break two things, and a third one opens.
 const CARCINOS: &[Stop] = &[
-    START,
-    LATCHES,
-    bars(&[BLUE, RED, BLUE]),
-    WELL,
-    moat(&[RED, BLUE, RED]),
-    TWO_MIRRORS,
-    latches_with(&[BLUE, RED, BLUE]),
-    BUFFER,
+    room!("start_hall"),
+    room!("latches"),
+    room!("moat", RED, BLUE, RED),
+    room!("well"),
+    room!("gallery", BLUE, RED),
+    room!("two_mirrors"),
+    room!("latches_den", BLUE, RED),
+    room!("buffer_nave"),
 ];
 
 /// Level 3, the Weathercock: off its arrow, round to its tail.
 const WEATHERCOCK: &[Stop] = &[
-    START,
-    VANE,
-    pillars(&[BLUE, RED, BLUE]),
-    CORNER,
-    pump(&[BLUE, BLUE, BLUE]),
-    RELAY,
-    vane_with(&[BLUE, RED, BLUE]),
-    BUFFER,
+    room!("start_round"),
+    room!("vane"),
+    room!("bars", BLUE, RED, BLUE),
+    room!("snail"),
+    room!("pump", BLUE, BLUE, BLUE),
+    room!("relay"),
+    room!("vane_den", BLUE, RED, BLUE),
+    room!("buffer_round"),
 ];
 
 /// Level 4, the Bonnacon: what it spits breaks to its color.
 const BONNACON: &[Stop] = &[
-    START,
-    FURNACE,
-    moat(&[RED, BLUE, RED]),
-    CORNER,
-    bars(&[BLUE, RED]),
-    TWO_MIRRORS,
-    furnace_with(&[BLUE, RED]),
-    BUFFER,
+    room!("start"),
+    room!("furnace"),
+    room!("pond", RED, BLUE, RED),
+    room!("two_cups"),
+    room!("pillars", BLUE, RED),
+    room!("far_bank"),
+    room!("furnace_den", BLUE, RED),
+    room!("buffer"),
 ];
 
 /// Level 5, the Night Train: be behind it, never before it.
-const NIGHT_TRAIN: &[Stop] =
-    &[START, CROSSING, pillars(&[BLUE, RED, BLUE]), WELL, moat(&[BLUE, RED, BLUE]), RELAY, yard(&[BLUE, RED]), BUFFER];
+const NIGHT_TRAIN: &[Stop] = &[
+    room!("start_hall"),
+    room!("crossing"),
+    room!("crossroads", BLUE, RED, BLUE),
+    room!("well"),
+    room!("moat", BLUE, RED, BLUE),
+    room!("pipes"),
+    room!("yard", BLUE, RED),
+    room!("buffer_nave"),
+];
 
 /// Level 6, Ammout: keep two things up at once.
 const AMMOUT: &[Stop] = &[
-    START,
-    SCALES,
-    pillars(&[RED, BLUE]),
-    VAT,
-    bars(&[BLUE, RED]),
-    TWO_MIRRORS,
-    scales_with(&[RED, BLUE, RED]),
-    BUFFER,
+    room!("start_round"),
+    room!("scales"),
+    room!("glasses", RED, BLUE),
+    room!("vat"),
+    room!("gallery", BLUE, RED),
+    room!("two_mirrors"),
+    room!("scales_den", RED, BLUE, RED),
+    room!("buffer_round"),
 ];
 
 /// Level 7, the Moth: it comes to your shots.
 const THE_MOTH: &[Stop] = &[
-    START,
-    MOTH,
-    bars(&[Pack::Trio, BLUE, Pack::Trio]),
-    WELL,
-    EYE,
-    TWO_MIRRORS,
-    moth_with(&[RED, Pack::Trio, BLUE]),
-    BUFFER,
+    room!("start"),
+    room!("moth"),
+    room!("crossroads", TRIO, BLUE, TRIO),
+    room!("ferry"),
+    room!("eye"),
+    room!("corner"),
+    room!("moth_den", RED, TRIO, BLUE),
+    room!("buffer"),
 ];
 
 /// Level 8, the Ghost Net: the way in is the danger.
-const GHOST_NET: &[Stop] =
-    &[START, TRAP, pillars(&[Pack::Trio, BLUE, Pack::Trio]), SPILL, EYE, WELL, trap_with(&[BLUE, Pack::Trio]), BUFFER];
+const GHOST_NET: &[Stop] = &[
+    room!("start_hall"),
+    room!("trap"),
+    room!("pond", TRIO, BLUE, TRIO),
+    room!("spill"),
+    room!("slope", BLUE, TRIO),
+    room!("snail"),
+    room!("trap_den", BLUE, TRIO),
+    room!("buffer_nave"),
+];
 
 /// Level 9, the Hydra: cut, then burn, in time.
 const HYDRA: &[Stop] = &[
-    START,
-    VINES,
-    moat(&[Pack::Trio, RED, Pack::Trio]),
-    CROSSING,
-    bars(&[BLUE, Pack::Trio, Pack::Trio]),
-    CORNER,
-    vines_with(&[RED, BLUE, RED]),
-    BUFFER,
+    room!("start_round"),
+    room!("vines"),
+    room!("two_caves", BLUE, TRIO),
+    room!("crossing"),
+    room!("glasses", TRIO, RED, TRIO),
+    room!("two_cups"),
+    room!("vines_den", RED, BLUE, RED),
+    room!("buffer_round"),
 ];
 
 /// Level 10, the Eagle: not the color, the angle.
-const EAGLE: &[Stop] =
-    &[START, PERCH, EYE, VAT, furnace_with(&[Pack::Trio, BLUE]), TWO_MIRRORS, perch_with(&[BLUE, Pack::Trio]), BUFFER];
+const EAGLE: &[Stop] = &[
+    room!("start"),
+    room!("perch"),
+    room!("cage", BLUE, TRIO),
+    room!("vat"),
+    room!("furnace_den", TRIO, BLUE),
+    room!("shutter"),
+    room!("perch_den", BLUE, TRIO),
+    room!("buffer"),
+];
 
 /// A level: its rooms up to its boss's, and how large that one is, across the map and
 /// down, in blocks.

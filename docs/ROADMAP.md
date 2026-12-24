@@ -645,7 +645,11 @@ The steps:
      too, with a small moth (`arena/moths.rs`), an eye (`arena/eyes.rs`) and weasels by trios.
      Then the rest of the first ten, each with a small piece of what its boss does: furnaces,
      trains, vats (the user's mixtures), jaws, vines, a bird on its perch (`arena/furnaces.rs`,
-     `trains.rs`, `vats.rs`, `jaws.rs`, `vines.rs`, `vanes.rs`). Next: levels 11 to 20. An idea
+     `trains.rs`, `vats.rs`, `jaws.rs`, `vines.rs`, `vanes.rs`). A tester who finished all ten
+     found that some rooms came back too often (one of them in six levels, all of one size):
+     thirteen more rooms of other sizes and shapes, and a tested rule: a room is in two levels at
+     most, never in two that follow each other. The first room and the one before the boss
+     have three shapes each, and change from a level to the next. Next: levels 11 to 20. An idea
      of the user's for later: walls that absorb waves, as a part of the game (the rock does).
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on the first ten levels, as trios

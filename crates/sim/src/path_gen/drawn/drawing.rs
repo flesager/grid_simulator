@@ -43,6 +43,9 @@ use crate::footprint::Side;
 use crate::structure::Columns;
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
+/// All that a block can be: see above.
+const LETTERS: &str = "%.#m~nuwtaVdGPhbsrf+yjloQNM";
+
 /// How to set a trigger off: from where, toward where (blocks), with which color.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Fire {
@@ -129,7 +132,10 @@ impl Drawing {
                     let (from, at) = ((number(1), number(2)), (number(4), number(5)));
                     d.fires.push(Some(Fire { from, at, color: color(6) }));
                 }
-                _ => d.grid.push(line.chars().collect()),
+                _ => {
+                    assert!(line.chars().all(|c| LETTERS.contains(c)), "a letter unknown in: {line}");
+                    d.grid.push(line.chars().collect());
+                }
             }
         }
         assert!(d.grid.iter().all(|row| row.len() == d.grid[0].len()), "uneven rows: {}", d.grid[0].len());

@@ -2,24 +2,62 @@
 
 use super::super::tests::reached;
 use super::drawing::Drawing;
-use super::levels::{BLUE, BUFFER, EYE, PERCH, RED, START, TWO_BUTTONS, VAT};
+use super::levels::{BLUE, RED, Stop};
 use super::made::LOCKS;
 use super::*;
+use crate::adventure::LEVELS;
 use crate::arena::{Arena, Gusts, Input};
 use crate::structure::Structure;
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
-/// Every room that some level holds, but for the first and the last ones, by the first
-/// words of its drawing.
+/// The rooms of each level drawn by hand.
+fn levels() -> Vec<&'static [Stop]> {
+    (1..=LEVELS).filter_map(plan).map(|l| l.stops).collect()
+}
+
+/// Every room that some level holds, but for the first and the last ones: its name and its
+/// drawing.
 fn rooms() -> Vec<(&'static str, &'static str)> {
-    let stops = (1..=crate::adventure::LEVELS).filter_map(plan).flat_map(|l| l.stops).map(|s| s.drawn);
-    let mut rooms: Vec<_> = stops
-        .filter(|&d| d != START.drawn && d != BUFFER.drawn)
-        .map(|d| (d.lines().next().unwrap_or_default(), d))
-        .collect();
+    let between = |l: &'static [Stop]| l[1..l.len() - 1].iter();
+    let mut rooms: Vec<_> = levels().into_iter().flat_map(between).map(|s| (s.name, s.drawn)).collect();
     rooms.sort_unstable();
     rooms.dedup();
     rooms
+}
+
+/// The drawing of this name.
+fn drawn(name: &str) -> &'static str {
+    let all = levels().into_iter().flatten();
+    all.into_iter().find(|s| s.name == name).unwrap_or_else(|| panic!("no level holds {name}")).drawn
+}
+
+/// A room met too often is what players tire of first: two levels at most, never one after
+/// the other. The first room and the one before the boss only change from a level to the next.
+#[test]
+fn no_room_comes_back_too_often() {
+    let levels = levels();
+    for (name, _) in rooms() {
+        let times = |l: &[Stop]| l.iter().filter(|s| s.name == name).count();
+        let met: Vec<usize> = (0..levels.len()).filter(|&k| times(levels[k]) > 0).collect();
+        assert!(levels.iter().all(|l| times(l) <= 1), "{name}: twice in a level");
+        assert!(met.len() <= 2 && met.windows(2).all(|w| w[1] - w[0] > 1), "{name}: at levels {met:?}, less one");
+    }
+    for (k, two) in levels.windows(2).enumerate() {
+        let ends = |l: &[Stop]| [l[0].name, l[l.len() - 1].name];
+        assert!(ends(two[0]).iter().zip(ends(two[1])).all(|(&a, b)| a != b), "levels {} and {}", k + 1, k + 2);
+    }
+}
+
+/// One detour a level, with its hull point; and packs where there are burrows, no others.
+#[test]
+fn a_level_has_a_detour_and_its_packs_have_burrows() {
+    for (k, level) in levels().into_iter().enumerate() {
+        let drawings: Vec<Drawing> = level.iter().map(|s| Drawing::read(s.drawn)).collect();
+        assert_eq!(drawings.iter().filter(|d| d.find('h').is_some()).count(), 1, "level {}", k + 1);
+        for (stop, drawing) in level.iter().zip(&drawings) {
+            assert_eq!(drawing.den.is_some(), !stop.packs.is_empty(), "level {}, {}", k + 1, stop.name);
+        }
+    }
 }
 
 /// Two of the eight positions, others for each room: all of them take too long to be
@@ -32,7 +70,7 @@ fn two_positions(room: usize) -> Vec<(Point, bool)> {
 /// A room alone, in one of its eight positions, the start before it and the buffer room
 /// after: its number is 1.
 fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
-    let drawings = [Drawing::read(START.drawn), Drawing::read(text), Drawing::read(BUFFER.drawn)];
+    let drawings = [Drawing::read(drawn("start")), Drawing::read(text), Drawing::read(drawn("buffer"))];
     let mut rooms: Vec<Pose> = Vec::new();
     let mut passages = Vec::new();
     for d in &drawings {
@@ -99,7 +137,7 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 let input = Input { fire: if fire.color == VIOLET { [false; 2] } else { buttons }, ..input };
                 if let Some(vane) = path.map.vanes.iter().find(|v| v.tail == trigger) {
                     // It turned to who comes in, and creaks: the time to go round.
-                    a.move_player_to(pose.middle((4, 13)));
+                    a.move_player_to(path.rooms[1].center);
                     let creaks = |a: &Arena| a.vanes().any(|(v, does)| v.tail == vane.tail && does == Gusts::Creaks);
                     assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "{name}: it never creaks");
                     a.move_player_to(from);
@@ -191,7 +229,13 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 "{name} {heading:?} {flipped}: opened after {:?} s, hull {hull} of 25, {most} at once",
                 opened.map(|t| t / 180)
             );
-            assert!(opened.is_some_and(|t| t > 180 * 6), "{name}, {heading:?}, {flipped}: {opened:?}");
+            let alive = a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
+            let left: Vec<_> = alive.map(|s| (s.color(), s.bounds())).collect();
+            let place = (path.rooms[1].bounds, (a.player().x, a.player().y));
+            assert!(
+                opened.is_some_and(|t| t > 180 * 6),
+                "{name}, {heading:?}, {flipped}: {opened:?}, {left:?} left, room and player {place:?}"
+            );
             assert!((3..=6).contains(&most), "{name}: {most} at once");
         }
     }
@@ -200,7 +244,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
 /// Nobody goes through a door that is shut, and all the way is open once they are not.
 #[test]
 fn a_drawn_path_goes_through_all_its_rooms() {
-    for level in (1..=20).filter(|&l| plan(l).is_some()) {
+    for level in (1..=LEVELS).filter(|&l| plan(l).is_some()) {
         for seed in 0..40 {
             for large in [false, true] {
                 let path = generate_drawn(seed, level, large).expect("a level drawn by hand");
@@ -222,12 +266,19 @@ fn a_drawn_path_goes_through_all_its_rooms() {
                     assert_eq!((passage.from, passage.to), (k, k + 1));
                     assert!(reached(&map)(next), "{name}: no way to room {}", k + 1);
                 }
+                // Each detour, once its door is open too.
+                for s in map.structures.iter_mut().filter(|s| s.door_lock().is_some()) {
+                    *s = Structure::scenery((0, 0, 1, 1));
+                }
+                assert!(path.gifts.iter().all(|g| reached(&map)(g.at)), "{name}: a gift out of reach");
+                // Two minutes at most from the start to the boss, as the user wants it: the
+                // flight alone takes 20 s of them.
                 let long: f32 = path
                     .rooms
                     .windows(2)
                     .map(|r| (r[1].center.0 - r[0].center.0).hypot(r[1].center.1 - r[0].center.1))
                     .sum();
-                assert!(long < 2600.0, "{name}: {long} cells from room to room");
+                assert!(long < 3000.0, "{name}: {long} cells from room to room");
             }
         }
     }
@@ -236,13 +287,13 @@ fn a_drawn_path_goes_through_all_its_rooms() {
 #[test]
 #[should_panic(expected = "the way out has lock 1")]
 fn a_door_that_is_not_where_it_is_said_is_refused() {
-    Drawing::read(&TWO_BUTTONS.drawn.replace("door 37 12 1", "door 37 12 2"));
+    Drawing::read(&drawn("two_buttons").replace("door 37 12 1", "door 37 12 2"));
 }
 
 #[test]
 #[should_panic(expected = "is not a rectangle")]
 fn a_line_that_names_another_block_is_refused() {
-    Drawing::read(&TWO_BUTTONS.drawn.replace("door 37 12 1", "door 37 14 1"));
+    Drawing::read(&drawn("two_buttons").replace("door 37 12 1", "door 37 14 1"));
 }
 
 /// Whoever fires red at the eye while it is open and goes back behind a low wall in time
@@ -250,8 +301,8 @@ fn a_line_that_names_another_block_is_refused() {
 #[test]
 fn the_eye_breaks_to_who_comes_out_in_time() {
     for (heading, flipped) in two_positions(2) {
-        let path = alone(EYE.drawn, heading, flipped, &[]);
-        let pose = pose_of(&path, EYE.drawn, heading, flipped);
+        let path = alone(drawn("eye"), heading, flipped, &[]);
+        let pose = pose_of(&path, drawn("eye"), heading, flipped);
         let (out, shelter) = (pose.middle((18, 15)), pose.middle((12, 14)));
         let door = path.locks[0].door;
         let mut a = Arena::from_map(&Map { start: shelter, ..path.map.clone() });
@@ -281,7 +332,7 @@ fn the_eye_breaks_to_who_comes_out_in_time() {
 #[test]
 fn a_vat_that_spills_green_opens_the_nook() {
     for (heading, flipped) in two_positions(3) {
-        let path = alone(VAT.drawn, heading, flipped, &[]);
+        let path = alone(drawn("vat"), heading, flipped, &[]);
         let vat = path.map.vats[0];
         let nook = (0..path.map.structures.len())
             .find(|&i| path.map.structures[i].as_trigger().is_some())
@@ -310,7 +361,7 @@ fn a_vat_that_spills_green_opens_the_nook() {
 #[test]
 fn the_bird_is_only_reached_by_the_mirrors() {
     for (heading, flipped) in two_positions(4) {
-        let path = alone(PERCH.drawn, heading, flipped, &[]);
+        let path = alone(drawn("perch"), heading, flipped, &[]);
         let bird = path.map.vanes[0];
         let start = path.rooms[1].center;
         let ahead = (bird.at.1 - start.1).atan2(bird.at.0 - start.0);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The room before a boss: always the same, one knows it at once. Its floor, the nest
-//! where the hull comes back, the medal of who waits behind.
+//! The room before a boss: of a few shapes, but one knows it at once by its floor, the nest
+//! where the hull comes back, and the medal of who waits behind.
 
 use super::Theme;
 use super::ground::{cut, dashes};
