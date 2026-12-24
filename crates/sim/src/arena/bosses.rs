@@ -22,6 +22,7 @@ mod bakunawa;
 mod bonnacon;
 mod carcinos;
 mod eagle;
+pub(super) mod flock;
 mod ghost_net;
 mod great_ear;
 mod humbaba;
@@ -113,7 +114,9 @@ impl Arena {
             let (x, y) = of_it.reduce(around_both).map_or((0.0, 0.0), middle);
             if count == 1 { (w as f32 / 2.0, h as f32 / 2.0) } else { (x - FROM as f32, y - FROM as f32) }
         };
-        let bodies = (0..count).map(|b| Body { corner: at, travel: 0.0, pose: 0, pivot: pivot(b) }).collect();
+        let bodies = (0..count)
+            .map(|b| Body { corner: (at.0 as i64, at.1 as i64), travel: 0.0, pose: 0, pivot: pivot(b) })
+            .collect();
         let boss = Boss {
             kind,
             facing,
@@ -184,7 +187,7 @@ impl Arena {
             self.structures[p.number] = s.clone();
         }
         self.boss = Some(lair.boss.clone());
-        self.rails = None;
+        (self.rails, self.flock) = (None, None);
         for lamp in self.lamps() {
             self.structures[lamp].switch_off();
         }
@@ -217,7 +220,7 @@ impl Arena {
             self.projectiles.clear();
             self.strikes.clear();
             self.winds.clear();
-            self.rails = None;
+            (self.rails, self.flock) = (None, None);
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             self.win_bombs(BOMBS_PER_BOSS, events);
@@ -559,22 +562,36 @@ impl Arena {
 
     /// The standing parts of a body, its middle there, at this step of its turn; and where
     /// its drawing starts then.
-    fn body_at(&self, body: usize, (x, y): (f32, f32), pose: u32) -> (Vec<(usize, Structure)>, (usize, usize)) {
+    fn body_at(&self, body: usize, (x, y): (f32, f32), pose: u32) -> (Vec<(usize, Structure)>, (i64, i64)) {
         let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
         let (now, home) = (&boss.bodies[body], &lair.boss.bodies[body]);
         let of_it = |p: &&Part| p.body == body && !self.structures[p.number].is_broken();
-        let to = |v: f32, pivot: f32| (v - pivot).round().max(0.0) as usize;
+        let to = |v: f32, pivot: f32| (v - pivot).round() as i64;
         let corner = (to(x, now.pivot.0), to(y, now.pivot.1));
         if pose == now.pose {
             // Only farther on.
             let moved = |p: &Part| (p.number, moved_with(&self.structures[p.number], now.corner, corner));
             return (boss.parts.iter().filter(of_it).map(moved).collect(), corner);
         }
+        // Turned where it is drawn, then moved: at its place its drawing may start off the
+        // map.
         let drawn = boss.parts.iter().zip(&lair.structures).filter(|(p, _)| of_it(p));
-        let (numbers, drawn): (Vec<usize>, Vec<Structure>) =
-            drawn.map(|(p, s)| (p.number, moved_with(s, home.corner, corner))).unzip();
-        let pivot = (corner.0 as f32 + now.pivot.0, corner.1 as f32 + now.pivot.1);
-        (numbers.into_iter().zip(turned_by(&drawn, pivot, pose)).collect(), corner)
+        let (numbers, drawn): (Vec<usize>, Vec<Structure>) = drawn.map(|(p, s)| (p.number, s.clone())).unzip();
+        let pivot = (home.corner.0 as f32 + now.pivot.0, home.corner.1 as f32 + now.pivot.1);
+        let turned = turned_by(&drawn, pivot, pose).into_iter().map(|s| moved_with(&s, home.corner, corner));
+        (numbers.into_iter().zip(turned).collect(), corner)
+    }
+
+    /// Whether these parts, as they would be, are in the room of the boss and off all that
+    /// is not it: the corners of a room are not all open.
+    fn is_off_the_rock(&self, parts: &[(usize, Structure)]) -> bool {
+        let room = self.lair.as_ref().expect("a boss has a lair").room;
+        let mut rock = self.structures.iter().filter(|o| !o.is_of_a_boss() && !o.is_broken());
+        let inside = parts.iter().all(|(_, s)| {
+            let (x0, y0, x1, y1) = s.bounds();
+            x0 >= room.0 && y0 >= room.1 && x1 <= room.2 && y1 <= room.3
+        });
+        inside && !rock.any(|o| parts.iter().any(|(_, s)| o.overlaps(s)))
     }
 
     /// Puts bodies there, their middle and the step of their turn, all at once; the player
@@ -680,7 +697,7 @@ impl Arena {
     /// The drawing of a body goes with it, that moved so many cells.
     fn carry(&mut self, body: usize, (dx, dy): (i64, i64)) {
         let corner = &mut self.boss.as_mut().expect("a boss").bodies[body].corner;
-        *corner = (corner.0.saturating_add_signed(dx as isize), corner.1.saturating_add_signed(dy as isize));
+        *corner = (corner.0 + dx, corner.1 + dy);
     }
 
     /// The nearest place to a point where a body could come down, its middle there, that
@@ -926,7 +943,7 @@ impl Arena {
             }
         }
         let boss = self.boss.as_mut().expect("a boss");
-        (boss.facing, boss.bodies[0].corner, boss.flanked) = (side, (x, y), 0);
+        (boss.facing, boss.bodies[0].corner, boss.flanked) = (side, (x as i64, y as i64), 0);
         boss.turns_from = self.tick + BOSS_TURNS_EVERY;
         boss.memory.faced_anew();
         true
@@ -1030,7 +1047,7 @@ impl Arena {
         let corner = boss.bodies[boss.parts[k].body].corner;
         let mut part = lair.way(boss.facing).2[k].clone();
         let (x, y) = part.position();
-        part.move_to((x + corner.0, y + corner.1));
+        part.move_to((on_map(x as i64 + corner.0), on_map(y as i64 + corner.1)));
         self.structures[i].turn_into(part);
     }
 
@@ -1135,7 +1152,7 @@ impl Arena {
     /// Its bodies are where they were at first, as they were drawn: at once, the player
     /// is not there to see it.
     fn put_home(&mut self) {
-        self.rails = None;
+        (self.rails, self.flock) = (None, None);
         let lair = self.lair.as_ref().expect("a boss has a lair");
         let boss = self.boss.as_ref().expect("a boss");
         let is_away = |b: usize| {
@@ -1266,11 +1283,16 @@ fn with_room_behind(exchanger: &Structure, cells: usize) -> Rect {
 }
 
 /// A part of a boss as it is drawn, its box starting there instead.
-fn moved_with(part: &Structure, from: (usize, usize), to: (usize, usize)) -> Structure {
+fn moved_with(part: &Structure, from: (i64, i64), to: (i64, i64)) -> Structure {
     let mut part = part.clone();
     let (x, y) = part.position();
-    part.move_to(((x + to.0).saturating_sub(from.0), (y + to.1).saturating_sub(from.1)));
+    part.move_to((on_map(x as i64 + to.0 - from.0), on_map(y as i64 + to.1 - from.1)));
     part
+}
+
+/// A place on the map, from the left or the top: never before it.
+fn on_map(v: i64) -> usize {
+    v.max(0) as usize
 }
 
 /// The box around two.

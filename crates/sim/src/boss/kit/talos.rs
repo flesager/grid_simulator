@@ -43,6 +43,7 @@ pub(crate) static TALOS: Recipe = Recipe {
     flees: false,
     lamps: false,
     chain: false,
+    bursts: false,
     wants_room: true,
     rule: Some(changes_foot),
 };

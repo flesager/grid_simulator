@@ -34,6 +34,7 @@ Level 17. All three colors at once, in a target that opens and closes.
 - **Already there**: small ships, the wave of what breaks, circles round the player.
 - **Missing**: Swarm (up to 16 bodies that hold a formation and count as one boss).
 - **Changed from the catalogue**: behind the sixteen, a pale smoke of hundreds of specks draws the outline of the shape. Sixteen birds of 13 cells alone do not read as one creature. The smoke is only drawn: no effect, no strength, and it thins out with the birds.
+- **In the game**: the shapes come in turn, whatever the player does; with fewer than six birds, no wall. Their wings do not beat, and there is no smoke.
 - **To be measured**: whether the chain goes off too well with red; the ticks with 16 bodies in flight.
 
 ## Shape

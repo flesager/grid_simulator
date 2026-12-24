@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Levels 1 to 8, 11, 13, 15, 19 and every even one end with a boss, a monster in several
+Every level but the ninth ends with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
@@ -188,6 +188,11 @@ each part you have to break, in its color: edged in white while waves can hurt i
   straight at you. Its belly empty, its body falls and the last moon is whole:
   its flat face turns red into violet. Fire red at it when the violet throat goes
   by; the moon is a mirror, stand on one side when the head is on the other.
+
+- **The Murmuration** (level 17), sixteen birds that fly as one. They draw a shape,
+  flash, then attack: an arrow dives at you, a ring closes on you but for a gap, a wall
+  sweeps the room but for a hole. Between two they turn in a tight ball: strike then, one
+  that breaks sends out its color and wears those of the same color beside it.
 
 - **Humbaba** (level 18), the guardian of the cedar forest, and his seven
   radiances. They light up a pair at a time, blue, green, then red; those that

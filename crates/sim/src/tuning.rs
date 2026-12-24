@@ -152,6 +152,9 @@ pub const KONAMI_BOMBS: u32 = 5;
 /// height, as a source (weaker for long waves, like the cannons' shots).
 /// At 3, a red enemy breaking broke every red one within 120 cells.
 pub const DEATH_BURST_AMPLITUDE: f32 = 1.0;
+/// The same for a bird of the Murmuration, blue, green and red: they are far stronger
+/// than small ships, and it has to take a good part of its neighbors of that color.
+pub const FLOCK_BURST_AMPLITUDES: [f32; 3] = [9.5, 15.0, 8.5];
 /// Its length, in periods of the enemy's color.
 pub const DEATH_BURST_CYCLES: f32 = 2.0;
 

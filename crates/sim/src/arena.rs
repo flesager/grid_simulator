@@ -24,8 +24,6 @@
 //! kept in memory (see `medium`): the cost of a tick depends on the screen,
 //! not on the map.
 
-use std::collections::BTreeMap;
-
 use crate::boss::Boss;
 use crate::map::{Map, MapError};
 use crate::structure::{self, Absorbed, Motion, Rect, Structure};
@@ -44,6 +42,7 @@ mod projectiles;
 mod strikes;
 
 pub use bomb::{Bolt, Bomb};
+pub(crate) use bosses::flock::Shape;
 pub(crate) use bosses::kit::LAMPS;
 pub use bosses::kit::Wind;
 pub use projectiles::Projectile;
@@ -269,6 +268,8 @@ pub struct Arena {
     winds: Vec<Wind>,
     /// Those of a train, once it runs.
     rails: Option<bosses::rails::Rails>,
+    /// The birds of a flock, once they fly.
+    flock: Option<bosses::flock::Flock>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
@@ -321,6 +322,7 @@ impl Arena {
             strikes: Vec::new(),
             winds: Vec::new(),
             rails: None,
+            flock: None,
             knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,
@@ -711,9 +713,8 @@ impl Arena {
         for (x, y) in std::mem::take(&mut self.skin_cells) {
             self.medium.set_damping(x, y, 0.0);
         }
-        // Each skin cell's damping, and which structure sets it.
-        // An ordered map: the same summing order every run (determinism).
-        let mut cells: BTreeMap<(usize, usize), (f32, usize, f32)> = BTreeMap::new();
+        // Each skin cell, its damping, which structure sets it and the wavelength there.
+        let mut cells: Vec<((usize, usize), f32, usize, f32)> = Vec::new();
         // Only where waves are computed: elsewhere there is nothing to absorb.
         let area = self.medium.live();
         for (i, s) in self.structures.iter().enumerate() {
@@ -727,14 +728,15 @@ impl Arena {
                 if damping <= 0.0 || self.is_wall(x, y) {
                     continue;
                 }
-                let best = cells.entry((x, y)).or_insert((damping, i, wavelength));
-                if damping > best.0 {
-                    *best = (damping, i, wavelength);
-                }
+                cells.push(((x, y), damping, i, wavelength));
             }
         }
+        // In the same order every run (determinism), and of those that share a cell the one
+        // that absorbs most: a list sorted once, several times faster than a map.
+        cells.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
+        cells.dedup_by_key(|c| c.0);
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
-        for ((x, y), (damping, i, wavelength)) in cells {
+        for ((x, y), damping, i, wavelength) in cells {
             let velocity = self.medium.velocity(x, y);
             absorbed[i].energy += structure::absorbed(velocity, wavelength, damping);
             if let Some(e) = self.structures[i].exchange() {

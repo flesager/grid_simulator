@@ -207,6 +207,10 @@ impl Fighter {
                 return Some(s.zone.way_out(at));
             }
         }
+        // They read the shape the birds make.
+        if let Some(way) = arena.way_out_of_the_flock(self.reacts) {
+            return Some(way);
+        }
         // Off the rails, on the side they are already on: the train comes, half as wide.
         const SOON: usize = 90;
         let rails = arena.rails_ahead();

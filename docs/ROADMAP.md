@@ -594,6 +594,9 @@ The steps:
      fit in the smallest room) on rails laid ahead of it (`arena/bosses/rails.rs`), from which
      one of the two tightest bends always stays off the walls; only the last body of a chain
      can be hurt; `place_bodies` moves them all at once;
+     then the Murmuration (level 17), sixteen bodies that fly to their place in a shape
+     (`arena/bosses/flock.rs`), one in two at each tick; what breaks of it sends out its
+     color (`Recipe::bursts`), as enemies do; no smoke behind them yet;
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

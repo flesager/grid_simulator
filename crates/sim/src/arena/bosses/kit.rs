@@ -94,6 +94,11 @@ impl Arena {
                     events,
                 );
             }
+            Move::Flock(shape) => {
+                let pace = recipe.stages[play.stage].pace;
+                let done = (tick - play.from) as f32 * pace / step.lasts as f32;
+                self.fly_as(shape, step.warns, done, pace, events);
+            }
             Move::Flutter { speed } => {
                 let ((x, y), (cx, cy)) = (play.prey, self.body_middle(play.body));
                 let (dx, dy) = (x - cx, y - cy);

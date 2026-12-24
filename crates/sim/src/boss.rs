@@ -255,8 +255,9 @@ pub(crate) struct Part {
 /// drawing, and each has its own way from there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Body {
-    /// Where the box of the whole drawing starts, for its parts, broken ones included.
-    pub(crate) corner: (usize, usize),
+    /// Where the box of the whole drawing starts, for its parts, broken ones included: off
+    /// the map, sometimes, for one drawn far from there.
+    pub(crate) corner: (i64, i64),
     /// Fraction of a cell it moved since its last step.
     pub(crate) travel: f32,
     /// How far it has turned from how it is drawn, in steps (see `drawing::POSES`).
@@ -360,7 +361,8 @@ impl Boss {
 
     /// Where the box of the whole drawing of its first body starts.
     pub(crate) fn corner(&self) -> (usize, usize) {
-        self.bodies[0].corner
+        let (x, y) = self.bodies[0].corner;
+        (x.max(0) as usize, y.max(0) as usize)
     }
 
     /// The side its front is on.
@@ -471,6 +473,11 @@ impl Boss {
     /// Whether its bodies follow one another, the last one the first to break.
     pub fn is_chain(&self) -> bool {
         matches!(self.kind, BossKind::Kit(recipe) if recipe.chain)
+    }
+
+    /// Whether what breaks of it sends out its color, as enemies do.
+    pub(crate) fn bursts(&self) -> bool {
+        matches!(self.kind, BossKind::Kit(recipe) if recipe.bursts)
     }
 
     /// What has to be broken to beat it: its limbs, then its core.

@@ -37,6 +37,7 @@ pub(crate) static MOTH: Recipe = Recipe {
     flees: false,
     lamps: true,
     chain: false,
+    bursts: false,
     wants_room: false,
     rule: Some(is_drawn),
 };

@@ -7,7 +7,10 @@
 use super::{Arena, Events};
 use crate::Burst;
 use crate::structure::Structure;
-use crate::tuning::{BOMB_EVERY_WAVES, DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, SHIELD_MOVING, SHIELD_RESTING};
+use crate::tuning::{
+    BOMB_EVERY_WAVES, DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, FLOCK_BURST_AMPLITUDES, SHIELD_MOVING, SHIELD_RESTING,
+    SHOT_LEVELS,
+};
 use crate::waves::{self, EnemyKind, Waves};
 use crate::weapon::shot_strength;
 
@@ -37,11 +40,15 @@ impl Arena {
         self.clear_cells(i);
         events.broken.push(i);
         let s = &self.structures[i];
-        if let (true, Some(color)) = (s.is_enemy(), s.color()) {
+        let bursts = s.is_of_a_boss() && self.boss.as_ref().is_some_and(|b| b.bursts());
+        if let (true, Some(color)) = (s.is_enemy() || bursts, s.color()) {
             let (cx, cy) = s.center();
             let (x, y) = ((cx as usize).min(self.width - 1), (cy as usize).min(self.height - 1));
             let burst = Burst::point(x, y, color);
-            let amplitude = DEATH_BURST_AMPLITUDE * shot_strength(color);
+            let level = SHOT_LEVELS.iter().position(|&l| l == color);
+            let of_a_bird = level.filter(|_| bursts).map(|k| FLOCK_BURST_AMPLITUDES[k]);
+            let high = of_a_bird.unwrap_or(DEATH_BURST_AMPLITUDE);
+            let amplitude = high * shot_strength(color);
             self.medium.emit(Burst { amplitude, cycles: DEATH_BURST_CYCLES, ..burst });
         }
     }

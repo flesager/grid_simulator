@@ -6,12 +6,13 @@
 //! here.
 
 use super::drawing::Blueprint;
-use crate::arena::{Arena, Events};
+use crate::arena::{Arena, Events, Shape};
 
 mod claw_machine;
 mod cracked_bell;
 mod hut;
 mod moth;
+pub(crate) mod murmuration;
 mod nian;
 mod night_train;
 mod talos;
@@ -21,6 +22,7 @@ use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
 use hut::HUT;
 use moth::MOTH;
+use murmuration::MURMURATION;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
@@ -28,7 +30,7 @@ use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 8] = [
+pub(crate) const KIT: [(u32, &Recipe); 9] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -36,6 +38,7 @@ pub(crate) const KIT: [(u32, &Recipe); 8] = [
     (11, &CLAW_MACHINE),
     (13, &NIAN),
     (15, &TALOS),
+    (17, &MURMURATION),
     (19, &HUT),
 ];
 
@@ -58,6 +61,8 @@ pub struct Recipe {
     pub(crate) lamps: bool,
     /// Whether its bodies follow one another: only the last of them can be hurt.
     pub(crate) chain: bool,
+    /// Whether each part that breaks sends out its color, and wears those beside it.
+    pub(crate) bursts: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
     /// What it does besides, every tick.
@@ -140,6 +145,9 @@ pub(crate) enum Move {
         speed: f32,
         far: f32,
     },
+    /// A flock: each of its bodies flies to its place in that shape, shown while the step
+    /// warns, on its way after.
+    Flock(Shape),
     /// Flutters over everything to what draws it (`Play::prey`), this fast, in cells
     /// per tick.
     Flutter {
