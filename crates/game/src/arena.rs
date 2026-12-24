@@ -8,7 +8,7 @@ use game::colors;
 use game::decor;
 use game::echo;
 use game::hud::{self, OUTLINE_ALPHA};
-use game::keys::Keys;
+use game::keys::{Action, Keys};
 use game::play::Play;
 use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
@@ -17,6 +17,7 @@ use sim::TICKS_PER_SECOND;
 use sim::adventure::LEVELS;
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
+use sim::path_gen::GiftKind;
 use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
 use crate::backdrop::Backdrop;
@@ -38,8 +39,8 @@ const WAVE_BANNER_TICKS: u64 = 360;
 /// How long a completed level stays on screen before the next, in ticks.
 const COMPLETED_TICKS: u64 = 540;
 
-/// How long a bomb won is announced, in ticks (3 s).
-const BOMB_WON_TICKS: u64 = 540;
+/// How long a bomb or a hull point won is announced, in ticks (3 s).
+const WON_TICKS: u64 = 540;
 /// Room between the overlay and the view's edges, and the size of a hull
 /// icon, in pixels.
 const OVERLAY_MARGIN: f32 = 16.0;
@@ -90,10 +91,12 @@ pub struct ArenaView {
     pressed: [bool; 2],
     /// The bomb's key was pressed since the last tick.
     bomb_pressed: bool,
-    /// The bombs the player had as this level started, and when they last won
-    /// one.
+    action_pressed: bool,
+    /// The key that takes and lets go, as the player reads it.
+    action_key: String,
+    /// The bombs the player had as this level started; what they last won, and when.
     bombs_at_first: u32,
-    bomb_won_at: Option<u64>,
+    won: Option<(&'static str, u64)>,
     paused: bool,
     /// Whether it was paused when the menu opened.
     paused_before_menu: bool,
@@ -151,8 +154,10 @@ impl ArenaView {
             },
             pressed: [false; 2],
             bomb_pressed: false,
+            action_pressed: false,
+            action_key: keys.text(Action::Act),
             bombs_at_first: BOMBS_AT_START,
-            bomb_won_at: None,
+            won: None,
             paused: false,
             paused_before_menu: false,
             clock: FixedStep::default(),
@@ -188,6 +193,7 @@ impl ArenaView {
     pub fn resume_from_menu(&mut self, keys: &Keys) {
         self.controls.set_keys(keys.clone());
         self.help = keys.help(self.is_adventure());
+        self.action_key = keys.text(Action::Act);
         self.paused = self.paused_before_menu;
         self.controls.ignore_held_fire();
     }
@@ -247,7 +253,7 @@ impl ArenaView {
         let bombs = self.play.adventure().map(|a| a.arena().bombs());
         self.play = Self::start(&self.source);
         self.set_bombs(bombs.unwrap_or(BOMBS_AT_START));
-        self.bomb_won_at = None;
+        self.won = None;
         self.soundtrack = Soundtrack::default();
         self.hit_at = None;
         self.wave_came = None;
@@ -261,6 +267,7 @@ impl ArenaView {
         self.debris.clear();
         self.pressed = [false; 2];
         self.bomb_pressed = false;
+        self.action_pressed = false;
         self.paused = false;
         self.jumped = true;
     }
@@ -307,6 +314,7 @@ impl ArenaView {
             // resume.
             self.pressed = [false; 2];
             self.bomb_pressed = false;
+            self.action_pressed = false;
         }
         if commands.restart {
             match &mut self.play {
@@ -330,6 +338,7 @@ impl ArenaView {
         if !self.paused {
             self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
             self.bomb_pressed |= commands.bomb;
+            self.action_pressed |= commands.action;
         }
     }
 
@@ -338,7 +347,8 @@ impl ArenaView {
             let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
             self.pressed = [false; 2];
             let bomb = std::mem::take(&mut self.bomb_pressed);
-            let (events, progress) = self.play.step(Input { move_dir, fire, aim, bomb });
+            let action = std::mem::take(&mut self.action_pressed);
+            let (events, progress) = self.play.step(Input { move_dir, fire, aim, bomb, action });
             self.soundtrack.tick(&self.play, &events, &progress);
             let now = self.arena().tick();
             // Its name was in its introduction, if there was one.
@@ -371,7 +381,15 @@ impl ArenaView {
                 self.hit_at = Some(now);
             }
             if events.bomb_won {
-                self.bomb_won_at = Some(now);
+                self.won = Some(("+1 BOMB", now));
+            }
+            match progress.gift {
+                Some(GiftKind::Bomb) => self.won = Some(("+1 BOMB", now)),
+                Some(GiftKind::Hull) => {
+                    self.won = Some(("+1 HULL", now));
+                    self.most_hull += 1;
+                }
+                None => {}
             }
             self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
             for p in events.shot_down {
@@ -419,7 +437,7 @@ impl ArenaView {
         });
         let (left, top) = layout.camera;
         let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
-        draw_parts(layout, decor::dust(self.arena(), view));
+        draw_parts(layout, decor::ground(&self.play, view));
         self.draw_checkpoints(layout);
         let level = self.play.adventure().map_or(0, |a| a.level());
         let arena = self.play.arena();
@@ -438,7 +456,7 @@ impl ArenaView {
         });
         // What flies in a boss's room goes over what stands there.
         self.draw_structures(layout, false);
-        draw_parts(layout, decor::things(self.arena(), theme, view));
+        draw_parts(layout, decor::things(&self.play, view));
         self.draw_structures(layout, true);
         self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
@@ -463,7 +481,9 @@ impl ArenaView {
             draw_line(from.x, from.y, to.x, to.y, 3.5, rgba(hud::OUTLINE, OUTLINE_ALPHA * alpha));
             draw_line(from.x, from.y, to.x, to.y, 1.5, rgba(hud::TRACE, alpha));
         }
+        draw_parts(layout, decor::charge(self.arena()));
         self.draw_player(layout);
+        self.draw_action_key(layout);
 
         // Whatever was drawn past the view's edges goes under the frame.
         layout.mask_outside(BACKGROUND);
@@ -529,9 +549,9 @@ impl ArenaView {
                 draw_circle(x, y, share * r, rgba(color, 1.0));
             }
         }
-        if self.bomb_won_at.is_some_and(|at| self.arena().tick() < at + BOMB_WON_TICKS) {
+        if let Some((what, _)) = self.won.filter(|w| self.arena().tick() < w.1 + WON_TICKS) {
             let y = top + 3.1 * icon;
-            shadowed("+1 BOMB", left, y, 22.0 * k, WHITE);
+            shadowed(what, left, y, 22.0 * k, WHITE);
         }
         // The wave (once the first has come), and under it the best wave
         // and the enemies left.
@@ -615,6 +635,18 @@ impl ArenaView {
                 draw_circle_lines(center.x, center.y, radius * layout.cell, 2.0, rgba(hud::CHECKPOINT, alpha));
             }
         }
+    }
+
+    /// The key to press, over a well one can take from, then over the charge carried.
+    fn draw_action_key(&self, layout: &Layout) {
+        let p = self.arena().player();
+        let at = match self.arena().well_in_reach() {
+            Some(well) => (well.at.0, well.at.1 - 22.0),
+            None if self.arena().charge().is_some() => (p.x, p.y - 20.0),
+            None => return,
+        };
+        let (at, k) = (layout.grid_to_screen(at), layout.overlay_scale());
+        shadowed_centered(&self.action_key, at.x, at.y, 26.0 * k, WHITE);
     }
 
     /// What the player steers (see `echo`).

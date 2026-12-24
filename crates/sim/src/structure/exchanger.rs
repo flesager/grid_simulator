@@ -135,6 +135,16 @@ mod tests {
     }
 
     #[test]
+    fn an_exchanger_that_is_not_there_takes_nothing_in() {
+        let mut e = Structure::exchanger((20, 20, 38, 60), 15.0, VIOLET, Side::Right);
+        assert!(e.absorbs() && e.absorption(15.0) > 0.0);
+        e.fall();
+        assert!(!e.absorbs() && e.absorption(15.0) == 0.0);
+        e.absorb(energy(10.0 * EXCHANGER_CHARGE / DAMAGE_PER_ENERGY));
+        assert!(e.discharge().is_none());
+    }
+
+    #[test]
     fn an_exchanger_forgets_faint_waves_and_waits_for_its_burst_to_end() {
         let mut e = Structure::exchanger((20, 20, 38, 60), 15.0, VIOLET, Side::Right);
         let whole = EXCHANGER_CHARGE / DAMAGE_PER_ENERGY;

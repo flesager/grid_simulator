@@ -134,7 +134,9 @@ impl Soundtrack {
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
-            (progress.checkpoint.is_some(), Accent::Checkpoint),
+            (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
+            // A note for each hull point that comes back.
+            (progress.mended, Accent::Moved { up: true }),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),
@@ -199,7 +201,7 @@ fn ringing(arena: &Arena) -> Option<Ringing> {
         let (color, wear) = match s.kind() {
             Kind::Breakable { color, .. } => (color, s.damage()),
             Kind::Trigger(t) if !s.is_on() => (t.color, s.charge()),
-            Kind::Trigger(_) | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Scenery => return None,
+            Kind::Trigger(_) | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => return None,
         };
         Some(Ringing { color: color_of(color), strength: s.stress(), wear })
     });

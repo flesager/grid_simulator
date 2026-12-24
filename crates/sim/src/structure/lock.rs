@@ -31,6 +31,22 @@ impl Structure {
         Self::new(at, shape, Kind::Door { lock })
     }
 
+    /// A rectangular door that waves of any color open: it has no trigger but itself.
+    pub fn gong(rect: Rect) -> Self {
+        let (at, shape) = placed(rect);
+        Self::new(at, shape, Kind::Gong)
+    }
+
+    /// Whether it is a door that waves of any color open.
+    pub fn is_gong(&self) -> bool {
+        self.kind == Kind::Gong
+    }
+
+    /// Whether it is a door, of either kind.
+    pub fn is_door(&self) -> bool {
+        self.door_lock().is_some() || self.is_gong()
+    }
+
     /// What sets it off and what it opens, if it is a trigger.
     pub fn as_trigger(&self) -> Option<Trigger> {
         match self.kind {
@@ -52,9 +68,9 @@ impl Structure {
         self.on
     }
 
-    /// For a trigger: goes on if it took in enough. True when it does now.
+    /// For a trigger or a gong: goes on if it took in enough. True when it does now.
     pub(crate) fn switch_on(&mut self) -> bool {
-        let now = self.as_trigger().is_some() && !self.on && self.charge.level >= 1.0;
+        let now = (self.as_trigger().is_some() || self.is_gong()) && !self.on && self.charge.level >= 1.0;
         self.on |= now;
         now
     }
@@ -67,7 +83,7 @@ impl Structure {
 
     /// Opens a door: it is gone, like a structure that broke.
     pub(crate) fn open(&mut self) {
-        debug_assert!(self.door_lock().is_some(), "only a door opens");
+        debug_assert!(self.is_door(), "only a door opens");
         self.broken = true;
     }
 }

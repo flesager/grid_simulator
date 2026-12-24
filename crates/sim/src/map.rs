@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::arena::UNIT_RADIUS;
+use crate::arena::{Den, UNIT_RADIUS, Well};
 use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
@@ -44,7 +44,7 @@ pub fn camera(map: (usize, usize), focus: (f32, f32)) -> ((f32, f32), (usize, us
 
 /// A map: its size in cells, where the player starts (map cells), and its
 /// structures.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map {
     /// Width of the map, in cells.
     pub width: usize,
@@ -54,6 +54,10 @@ pub struct Map {
     pub start: (f32, f32),
     /// Structures, in the order the game numbers them.
     pub structures: Vec<Structure>,
+    /// The enemies that live in its rooms.
+    pub dens: Vec<Den>,
+    /// Its wells.
+    pub wells: Vec<Well>,
 }
 
 /// What can be wrong with a map.
@@ -150,7 +154,10 @@ impl Map {
             }
         }
         for (i, s) in self.structures.iter().enumerate() {
-            let has_trigger = |lock| self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock));
+            let has_trigger = |lock| {
+                self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock))
+                    || self.dens.iter().any(|d| d.lock == lock)
+            };
             if s.door_lock().is_some_and(|lock| !has_trigger(lock)) {
                 return Err(MapError::NoTrigger(i));
             }
@@ -170,7 +177,7 @@ impl Map {
 
     /// A map the size of one screen.
     pub fn one_screen(start: (f32, f32), structures: Vec<Structure>) -> Self {
-        Self { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, start, structures }
+        Self { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, start, structures, ..Self::default() }
     }
 
     /// The map the game starts on: maps/first.map, drawn by hand (see
@@ -231,7 +238,7 @@ mod tests {
     #[test]
     fn invalid_maps_say_what_is_wrong() {
         let start = (20.0, 20.0);
-        let with = |structures| Map { width: 100, height: 60, start, structures };
+        let with = |structures| Map { width: 100, height: 60, start, structures, ..Map::default() };
         let block = |r| Structure::scenery(r);
         assert_eq!(Map { width: 4, ..with(vec![]) }.check(), Err(MapError::TooSmall { width: 4, height: 60 }));
         assert_eq!(with(vec![block((90, 0, 110, 10))]).check(), Err(MapError::StructureOffMap(0)));

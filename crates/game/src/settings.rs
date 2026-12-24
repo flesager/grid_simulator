@@ -70,6 +70,7 @@ impl Settings {
     /// what is missing keeps its default.
     pub fn from_text(text: &str) -> Self {
         let mut s = Self::default();
+        let mut has_action_key = false;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             match (key.trim(), value.trim()) {
@@ -89,8 +90,14 @@ impl Settings {
                 ("music_muted", v) => s.music_muted = v == "true",
                 ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(BOMBS_MOST),
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
-                (key, value) => s.keys.read_line(key, value),
+                (key, value) => {
+                    has_action_key |= key == "key.action";
+                    s.keys.read_line(key, value);
+                }
             }
+        }
+        if !has_action_key {
+            s.keys.add_the_action_key();
         }
         s
     }
@@ -157,6 +164,23 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_file_gets_an_action_key_whatever_it_says() {
+        use crate::keys::Action;
+        use macroquad::prelude::KeyCode;
+        for (text, key) in [
+            ("", KeyCode::E),
+            ("key.bomb = Space E", KeyCode::E),
+            ("key.right = E", KeyCode::F),
+            ("# key.action is not there\nkey.right = E", KeyCode::F),
+            ("key.action = T", KeyCode::T),
+        ] {
+            assert_eq!(Settings::from_text(text).keys.of(Action::Act), [key], "{text:?}");
+        }
+        // Left without one on purpose.
+        assert!(Settings::from_text("key.action =").keys.of(Action::Act).is_empty());
+    }
 
     #[test]
     fn settings_read_back_what_they_write() {

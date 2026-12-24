@@ -1,7 +1,7 @@
 # The decor
 
 Proposals. Chosen by the user, and in the game (`crates/game/src/decor`): the three walls, mirror A with the marks of B,
-doors C, the dust; chosen and still to come: the gong, the room before a boss, the marks on the ground. The sheets are drawn in cells (4 pixels each); the
+doors C and the gong, the dust, the room before a boss; chosen and still to come: the marks on the ground. The sheets are drawn in cells (4 pixels each); the
 `in-place-*.png` lay each proposal over a real picture of the game, waves included, one screen of 480 by 300 cells.
 
 | Sheet | In place |

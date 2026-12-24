@@ -236,7 +236,9 @@ impl Arena {
             self.moving = None;
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
-            self.win_bombs(BOMBS_PER_BOSS, events);
+            if self.boss_leaves_a_bomb {
+                self.win_bombs(BOMBS_PER_BOSS, events);
+            }
         }
     }
 

@@ -35,6 +35,8 @@ use crate::waves::Waves;
 
 mod bomb;
 mod bosses;
+mod charge;
+mod dens;
 mod enemies;
 mod flow;
 mod medium;
@@ -46,6 +48,8 @@ pub(crate) use bosses::flock::Shape;
 pub(crate) use bosses::kit::LAMPS;
 pub use bosses::kit::Wind;
 pub(crate) use bosses::necks::NeckAct;
+pub use charge::Well;
+pub use dens::{Burrow, Den};
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};
 
@@ -78,6 +82,8 @@ pub struct Input {
     pub aim: (f32, f32),
     /// Drops a bomb, if there is one left and none under way.
     pub bomb: bool,
+    /// Takes the charge of the well that is there, or lets it go.
+    pub action: bool,
 }
 
 /// What happened during one tick, for the display to react to. Positions
@@ -107,6 +113,9 @@ pub struct Events {
     pub bomb_burst: bool,
     /// The player won a bomb this tick.
     pub bomb_won: bool,
+    /// A charge was taken from a well, or let go.
+    pub taken: bool,
+    pub let_go: bool,
     /// The player's ship was hit this tick: rammed, or struck by a boss.
     pub hit: bool,
     /// A wave of enemies came this tick: its number.
@@ -271,13 +280,21 @@ pub struct Arena {
     moving: Option<bosses::Moving>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
-    /// The tick until which the player takes no other hit from a boss.
+    /// The tick until which nothing hurts the ship again: neither a boss nor those who
+    /// live in a room.
     safe_until: u64,
     /// The bombs left, and the one under way.
     bombs: u32,
     bomb: Option<Bomb>,
     /// Waves of enemies, if the game is played in waves (see `start_waves`).
     waves: Option<Waves>,
+    /// The enemies that live in some of the rooms.
+    dens: Vec<dens::Lived>,
+    /// The wells, and the tick each one is full again at.
+    wells: Vec<(Well, u64)>,
+    carried: Option<charge::Carried>,
+    /// Whether a beaten boss leaves a bomb.
+    boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
     tick: u64,
     /// The way to the player's ship, for the enemies heading for it, and
@@ -326,6 +343,10 @@ impl Arena {
             bombs: BOMBS_AT_START,
             bomb: None,
             waves: None,
+            dens: map.dens.iter().cloned().map(dens::Lived::new).collect(),
+            wells: map.wells.iter().map(|&w| (w, 0)).collect(),
+            carried: None,
+            boss_leaves_a_bomb: true,
             tick: 0,
             flow: FlowField::new((width, height)),
             obstacle_changes: 0,
@@ -370,7 +391,7 @@ impl Arena {
 
     /// Whether a map cell is a wall.
     pub fn is_wall(&self, x: usize, y: usize) -> bool {
-        let standing = |s: &Structure| !s.is_broken() && !s.is_aloft() && s.covers_any((x, y, x + 1, y + 1));
+        let standing = |s: &Structure| !s.is_broken() && s.stops_waves() && s.covers_any((x, y, x + 1, y + 1));
         x < self.width
             && y < self.height
             // Far from the view, walls are not kept: ask the structures.
@@ -467,6 +488,11 @@ impl Arena {
         }
     }
 
+    /// The boss, once beaten, leaves no bomb: the way there gave one.
+    pub(crate) fn boss_leaves_no_bomb(&mut self) {
+        self.boss_leaves_a_bomb = false;
+    }
+
     /// Puts the player's ship at a free place (map cells), as at the start
     /// of a game: hull full, at rest, ready to fire. The waves are gone; the
     /// structures stay as they are, doors open and triggers on, but for a
@@ -475,6 +501,8 @@ impl Arena {
         debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
         self.restore_boss();
+        self.go_back_to_the_dens();
+        self.put_out_the_charge();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -543,6 +571,9 @@ impl Arena {
             if input.bomb {
                 self.drop_bomb(tick, &mut events);
             }
+            if input.action {
+                self.act(tick, &mut events);
+            }
             for s in &mut self.structures {
                 s.update_shield();
             }
@@ -562,8 +593,10 @@ impl Arena {
             if !self.is_over() {
                 self.run_generators();
                 self.run_waves(tick, &mut events);
+                self.run_dens(tick, &mut events);
             }
         }
+        self.run_charge(tick, &events);
         // Under way, it goes off even if the player fell.
         self.run_bomb(tick, &mut events);
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
@@ -604,21 +637,30 @@ impl Arena {
         }
         self.wear_boss(&mut events);
         for k in 0..events.triggered.len() {
-            self.open_doors(events.triggered[k], &mut events);
+            let i = events.triggered[k];
+            match self.structures[i].as_trigger() {
+                Some(trigger) => self.open_doors(trigger.lock, &mut events),
+                // A gong is its own door.
+                None => {
+                    self.open_door(i);
+                    events.opened.push(i);
+                }
+            }
         }
         events
     }
 
-    /// The triggers of a lock, by number: the color and state of each.
+    /// What a lock waits for, by number: the color and state of each of its triggers,
+    /// then of each pack of enemies that keeps it shut.
     pub fn lock(&self, lock: usize) -> impl Iterator<Item = (f32, bool)> + '_ {
         let of_lock = move |s: &Structure| s.as_trigger().filter(|t| t.lock == lock).map(|t| (t.color, s.is_on()));
-        self.structures.iter().filter_map(of_lock)
+        let packs = self.dens.iter().filter(move |d| d.den.lock == lock).flat_map(|d| self.packs_of(d));
+        self.structures.iter().filter_map(of_lock).chain(packs)
     }
 
-    /// Trigger `i` just went on: opens the doors of its lock if it was the
-    /// last one missing.
-    fn open_doors(&mut self, i: usize, events: &mut Events) {
-        let Some(lock) = self.structures[i].as_trigger().map(|t| t.lock) else { return };
+    /// Something a lock waits for just happened: opens its doors if it was the last one
+    /// missing.
+    fn open_doors(&mut self, lock: usize, events: &mut Events) {
         if self.lock(lock).any(|(_, on)| !on) {
             return;
         }
@@ -638,7 +680,7 @@ impl Arena {
     /// Opens all the doors, whatever their triggers.
     pub(crate) fn open_every_door(&mut self) {
         for d in 0..self.structures.len() {
-            if self.structures[d].door_lock().is_some() && !self.structures[d].is_broken() {
+            if self.structures[d].is_door() && !self.structures[d].is_broken() {
                 self.open_door(d);
             }
         }
@@ -656,7 +698,7 @@ impl Arena {
 
     /// Makes walls of the standing structures in the part of the map kept.
     fn restore_walls(&mut self) {
-        for s in self.structures.iter().filter(|s| !s.is_broken() && !s.is_aloft()) {
+        for s in self.structures.iter().filter(|s| !s.is_broken() && s.stops_waves()) {
             self.medium.restore_walls(s);
         }
     }
@@ -673,6 +715,9 @@ impl Arena {
             // Rammed to the end: nothing moves any more.
             if self.is_over() {
                 break;
+            }
+            if self.waits_for_the_player(i) {
+                continue;
             }
             if self.structures[i].seek_step_due() {
                 self.seek(i, events);
@@ -771,12 +816,16 @@ impl Arena {
         self.player.velocity = (dx, dy);
     }
 
-    /// Whether a unit's body fits at (x, y): on the map, off the walls.
+    /// Whether a unit's body fits at (x, y): on the map, off the walls and the ditches.
     /// Samples one point per cell across the body, so even one-cell walls
     /// are caught.
     pub(crate) fn fits(&self, x: f32, y: f32) -> bool {
         let r = UNIT_RADIUS;
         if x - r < 0.0 || y - r < 0.0 || x + r >= self.width as f32 || y + r >= self.height as f32 {
+            return false;
+        }
+        let body = ((x - r) as usize, (y - r) as usize, (x + r) as usize + 1, (y + r) as usize + 1);
+        if self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body)) {
             return false;
         }
         let steps = (2.0 * r).ceil() as usize;
@@ -824,9 +873,10 @@ impl Arena {
         }
     }
 
-    /// Makes structure `i`'s cells walls, where it is now, unless it is aloft.
+    /// Makes structure `i`'s cells walls, where it is now, unless waves go over or
+    /// under it.
     fn fill_cells(&mut self, i: usize) {
-        if !self.structures[i].is_aloft() {
+        if self.structures[i].stops_waves() {
             self.set_walls(i, true);
         }
     }
@@ -1369,7 +1419,7 @@ mod tests {
     fn scattered(seed: u64, (width, height): (usize, usize)) -> Map {
         let mut rng = Rng::new(seed);
         let start = (width as f32 / 2.0, height as f32 / 2.0);
-        let mut map = Map { width, height, start, structures: Vec::new() };
+        let mut map = Map { width, height, start, structures: Vec::new(), ..Map::default() };
         for k in 0..width * height / 6000 {
             let (w, h) = (rng.range(4, 30), rng.range(4, 30));
             let (x, y) = (rng.below(width - w + 1), rng.below(height - h + 1));
@@ -1402,7 +1452,8 @@ mod tests {
             let (x, face) = (60 + 95 * k, if k % 2 == 0 { Side::Left } else { Side::Right });
             Structure::exchanger((x, 40, x + 12, 180), SHOT_LEVELS[0], VIOLET, face)
         });
-        let exchangers = Map { width: 3000, height: 220, start: (30.0, 110.0), structures: exchangers.collect() };
+        let exchangers =
+            Map { width: 3000, height: 220, start: (30.0, 110.0), structures: exchangers.collect(), ..Map::default() };
         let mut exchanged = 0;
         let maps = [
             (scattered(1, (3000, 60)), 500),
@@ -1490,7 +1541,7 @@ mod tests {
 
     #[test]
     fn a_shot_fired_as_the_ship_is_put_elsewhere_is_not_lost() {
-        let mut a = Arena::from_map(&Map { width: 5000, height: 3000, start: (400.0, 400.0), structures: vec![] });
+        let mut a = Arena::from_map(&Map { width: 5000, height: 3000, start: (400.0, 400.0), ..Map::default() });
         a.step(Input::default());
         (a.player.x, a.player.y) = (4000.0, 2500.0);
         let events = a.step(Input { fire: [true, true], aim: (1.0, 0.0), ..Input::default() });
@@ -2117,7 +2168,8 @@ mod tests {
             let rect = ((cx - w) as usize, (cy - h) as usize, (cx + w) as usize, (cy + h) as usize);
             for from in [30.0f32, -30.0, 0.0] {
                 let exchanger = Structure::exchanger(rect, SHOT_LEVELS[0], SHOT_LEVELS[1], face);
-                let map = Map { width: 600, height: 600, start: at(from), structures: vec![exchanger] };
+                let map =
+                    Map { width: 600, height: 600, start: at(from), structures: vec![exchanger], ..Map::default() };
                 let mut a = Arena::from_map(&map);
                 let aim = (300.0 - at(from).0, 300.0 - at(from).1);
                 let probes: Vec<f32> = (-6..=6).map(|k| k as f32 * 10.0).collect();
@@ -2183,6 +2235,7 @@ mod tests {
                     Structure::exchanger((302, 42, 398, 60), SHOT_LEVELS[0], VIOLET, Side::Bottom),
                     Structure::scenery((0, far_wall, 700, far_wall + 6)),
                 ],
+                ..Map::default()
             };
             map.check().unwrap();
             let mut a = Arena::from_map(&map);

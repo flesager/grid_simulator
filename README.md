@@ -52,7 +52,8 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | Right mouse button (hold) | The right cannon fires the low level (red, 66), continuously |
 | Both buttons, or the middle one (hold) | Both cannons: their waves blend into the middle level (green) |
 | 1, 2, 3 (hold) | The left cannon, both, the right cannon |
-| Space, E | Drop a bomb |
+| Space | Drop a bomb |
+| E | Take the charge of a well, then let it go where you aim |
 | P | Pause |
 | R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
 | M | Music on or off, in the menus too |
@@ -70,7 +71,8 @@ periods, blue in three.
 
 ### The bomb
 
-Three at the start of a game, one more for each boss beaten, and, in the
+Three at the start of a game, one more on each level (in the room before the boss, or
+from the boss beaten where there is no such room yet), and, in the
 survival mode, one each time five waves are cleared; ten at most. The discs under
 the hull show those left, and they are kept from level to level. Electricity of all the
 colors crawls out of it for a second, round the rock, brighter and brighter;
@@ -88,6 +90,20 @@ more winding as they go: open its doors by setting off their triggers (see
 dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
+
+The first two levels are made of rooms drawn by hand, each in one of eight positions,
+joined at random; the others will follow. A small puzzle, then a fight, in turn:
+
+- **ditches** (hatched ground): waves go over them, you do not;
+- **weasels** come out of their burrows, by threes, as you come in; they never leave their
+  room, and the dead stay dead. The door has a string for each pack, and opens with the
+  last of them;
+- a **well** holds violet, that no cannon makes: take it with the action key, let it go
+  where you aim. One charge at a time, for ten seconds; the well fills again. None goes
+  to the boss;
+- a **detour**, in one of the rooms: behind a door, a hull point more for the level;
+- the **room before the boss**: your hull comes back, a bomb waits there, once a level, and
+  a medal shows who is behind the door. That one is a gong: fire at it, with anything.
 
 Every level ends with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
@@ -392,7 +408,10 @@ whatever the number.
   - `boss.rs`: what bosses are made of, cut from the drawings of
     `art/monsters` (`boss/drawing.rs`); `arena/bosses.rs`: how they move and
     strike; in both, a file for each boss.
-  - `path_gen.rs`: random maps of the adventure mode, by level: rooms and
+  - `path_gen/drawn.rs`: levels made of rooms drawn as text (`path_gen/rooms`), and what
+    each level holds; `arena/dens.rs`: the enemies that live in a room;
+    `arena/charge.rs`: wells, and the charge one carries.
+  - `path_gen.rs`: random maps of the other levels: rooms and
     passages through solid rock.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;

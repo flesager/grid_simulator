@@ -25,8 +25,10 @@
 //!                       default: the game's map, maps/first.map
 //!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 20) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
+//!   --room N            with --path: start in the Nth room of the way, from 0
 //!   --color-blind       the color-blind palette
 //!   --bomb T            drop a bomb at tick T
+//!   --act T,T...        press the action key at these ticks
 //!   --generate SEED     play the game the window plays with seed SEED
 //!                       (shown on its game-over screen): that random map,
 //!                       in the same waves of enemies
@@ -52,7 +54,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss]] [--color-blind] [--waves SEED] [--bomb T]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss | --room N]] [--color-blind] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -71,8 +73,12 @@ struct Options {
     generate: Option<u64>,
     path: Option<(u64, u32)>,
     boss: bool,
+    /// The room of the path to start in.
+    room: Option<usize>,
     /// The tick a bomb is dropped at.
     bomb: Option<u64>,
+    /// The ticks the action key is pressed at.
+    act: Vec<u64>,
     /// Play in waves of enemies drawn from this seed.
     waves: Option<u64>,
 }
@@ -138,7 +144,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
         generate: None,
         path: None,
         boss: false,
+        room: None,
         bomb: None,
+        act: Vec::new(),
         waves: None,
     };
     let (mut fire_at, mut no_fire) = (None, false);
@@ -153,7 +161,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
             "--boss" => opts.boss = true,
+            "--room" => opts.room = Some(value("--room")?.parse().map_err(|_| bad("--room"))?),
             "--color-blind" => colors::set_palette(colors::Palette::ColorBlind),
+            "--act" => {
+                let list = value("--act")?;
+                opts.act = list.split(',').map(|t| t.parse().map_err(|_| bad("--act"))).collect::<Result<_, _>>()?;
+            }
             "--bomb" => opts.bomb = Some(value("--bomb")?.parse().map_err(|_| "--bomb takes a tick".to_owned())?),
             "--path" => {
                 let v = value("--path")?;
@@ -273,7 +286,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
     // Walls from the structures at once: far from the view, asking cell by
     // cell looks through them all each time.
     let mut walls = vec![false; size.0 * size.1];
-    for s in arena.structures().iter().filter(|s| !s.is_broken()) {
+    for s in arena.structures().iter().filter(|s| !s.is_broken() && s.stops_waves()) {
         for (y, x0, x1) in s.spans_in((origin.0, origin.1, origin.0 + size.0, origin.1 + size.1)) {
             let row = (y - origin.1) * size.0;
             walls[row + x0 - origin.0..row + x1 - origin.0].fill(true);
@@ -317,7 +330,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
             }
         }
     };
-    paint(&mut canvas, game::decor::dust(arena, view));
+    paint(&mut canvas, game::decor::ground(play, view));
     // The adventure's checkpoints, under them.
     for (at, passed) in play.adventure().into_iter().flat_map(|a| a.checkpoints()) {
         for (radius, alpha) in hud::checkpoint_rings(passed) {
@@ -395,7 +408,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
     // Those of a boss last, over the decor.
     let (of_a_boss, others): (Vec<_>, Vec<_>) = arena.structures().iter().partition(|s| s.is_of_a_boss());
     others.into_iter().filter(|s| !s.is_bedrock()).for_each(|s| draw(&mut canvas, s));
-    paint(&mut canvas, game::decor::things(arena, theme, view));
+    paint(&mut canvas, game::decor::things(play, view));
     of_a_boss.into_iter().for_each(|s| draw(&mut canvas, s));
     for hud::StrengthBar { at: bar, filled, color, .. } in bars {
         let ((x, y, w, h), edge) = (bar, hud::STRENGTH_BAR_EDGE);
@@ -437,6 +450,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
     }
     paint(&mut canvas, hud::boss_signs(arena, view));
     paint(&mut canvas, bomb::look(arena));
+    paint(&mut canvas, game::decor::charge(arena));
     paint(&mut canvas, echo::look(arena.player(), arena.tick()));
     // The boss's bar, without its name.
     for hud::StrengthBar { at: (x, y, w, h), filled, color, edged } in hud::boss_bar(arena).into_iter().flatten() {
@@ -486,6 +500,10 @@ fn main() -> ExitCode {
     let mut play = match (opts.path, waves) {
         (Some((seed, level)), None) => {
             let mut a = Adventure::new(seed, level);
+            if opts.room.is_some_and(|room| !a.go_to_room(room)) {
+                eprintln!("snapshot: no such room at level {level}");
+                return ExitCode::FAILURE;
+            }
             if opts.boss && !a.go_to_boss() {
                 eprintln!("snapshot: no boss at level {level}");
                 return ExitCode::FAILURE;
@@ -510,7 +528,17 @@ fn main() -> ExitCode {
             aim = a;
         }
         let fire = [0, 1].map(|k| opts.hold[k] || pressed.iter().any(|s| s.cannons[k]));
-        for shot in play.step(Input { move_dir: opts.move_dir, fire, aim, bomb: opts.bomb == Some(tick) }).0.fired {
+        for shot in play
+            .step(Input {
+                move_dir: opts.move_dir,
+                fire,
+                aim,
+                bomb: opts.bomb == Some(tick),
+                action: opts.act.contains(&tick),
+            })
+            .0
+            .fired
+        {
             shots[shot.cannon] += 1;
         }
     }

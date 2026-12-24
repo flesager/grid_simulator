@@ -1,67 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What stands in the rooms: mirrors of silvered glass, doors with a string for each
-//! trigger they wait for, the sign of its wave on each trigger, the dust.
+//! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
-use super::Theme;
+use super::ground::BEAT;
+use super::{Theme, buffer};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
-use crate::shapes::{Part, Shape, along};
+use crate::play::Play;
+use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
 use sim::arena::{Arena, Unit};
-use sim::structure::Structure;
-use sim::tuning::SHOT_LEVELS;
+use sim::footprint::Side;
+use sim::structure::{Structure, outward};
+use sim::tuning::{SHOT_LEVELS, VIOLET};
 
-type Point = (f32, f32);
-/// Left, top, right, bottom, in map cells.
-type View = (f32, f32, f32, f32);
-
-const DARK: [u8; 4] = [10, 10, 16, 255];
+pub(super) const DARK: [u8; 4] = [10, 10, 16, 255];
 /// A mirror: the light on its glass, its frame and its feet.
 const SHINE: [u8; 4] = [233, 251, 255, 255];
 const FRAME: [u8; 4] = [63, 102, 116, 255];
 const FEET: [u8; 4] = [111, 150, 163, 255];
+/// The edge of a burrow's mouth, and a gong.
+pub(super) const MOUTH: [u8; 4] = [70, 70, 84, 255];
+pub(super) const BRONZE: [u8; 4] = [168, 156, 137, 255];
 /// A string that snapped.
 const SNAPPED: [u8; 4] = [107, 111, 128, 255];
-const DUST: [u8; 3] = [223, 226, 234];
 /// How high a wave is for the sign of a bounce to begin to show, and to show whole.
 const BOUNCES: (f32, f32) = (0.02, 0.08);
-/// One grain of dust in each square that wide, in cells.
-const GRAINS: f32 = 50.0;
-/// The wave that shakes a grain all it can.
-const SHAKES: f32 = 0.3;
-
-/// Drawn over the waves, under all else.
-pub fn dust(arena: &Arena, view: View) -> Vec<Part> {
-    let squares = |from: f32, to: f32| (from / GRAINS) as usize..=(to / GRAINS) as usize;
-    let mut grains = Vec::new();
-    for j in squares(view.1.max(0.0), view.3) {
-        for i in squares(view.0.max(0.0), view.2) {
-            // Always the same one in a square.
-            let toss = |k: usize| ((i * 73 + j * 179 + k * 283) as f32 * 0.618_034).fract();
-            let at = ((i as f32 + toss(1)) * GRAINS, (j as f32 + toss(2)) * GRAINS);
-            let (x, y) = (at.0 as usize, at.1 as usize);
-            let corners = [(-3, -3), (3, -3), (-3, 3), (3, 3), (0, 0)];
-            let inside = |(dx, dy): (i64, i64)| {
-                let (x, y) = (x as i64 + dx, y as i64 + dy);
-                x >= 0 && y >= 0 && x < arena.width() as i64 && y < arena.height() as i64
-            };
-            let open = |(dx, dy): (i64, i64)| !arena.is_wall((x as i64 + dx) as usize, (y as i64 + dy) as usize);
-            if !corners.into_iter().all(|c| inside(c) && open(c)) {
-                continue;
-            }
-            let shaken = (arena.value(x, y).abs() / SHAKES).min(1.0);
-            let angle = std::f32::consts::TAU * toss(3);
-            let (dx, dy) = (angle.cos() * (0.35 + 1.6 * shaken), angle.sin() * (0.35 + 1.6 * shaken));
-            let light = (255.0 * (0.26 + 0.44 * shaken)) as u8;
-            let [r, g, b] = DUST;
-            grains.push(stroke((at.0 - dx, at.1 - dy), (at.0 + dx, at.1 + dy), 0.4, [r, g, b, light]));
-        }
-    }
-    grains
-}
 
 /// Drawn over the structures: what they are becomes what one sees.
-pub fn things(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
+pub fn things(play: &Play, view: View) -> Vec<Part> {
+    let theme = Theme::of(play);
+    let mut parts = of_the_arena(play.arena(), theme, view);
+    if let Some(a) = play.adventure() {
+        buffer::medal(a, theme, view, &mut parts);
+    }
+    parts
+}
+
+fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     let mut parts = Vec::new();
+    let on_a_path = arena.structures().iter().any(Structure::is_bedrock);
+    for (b, soon) in arena.burrows().filter(|(b, _)| is_near(view, b.at)) {
+        burrow(b.at, b.out, soon.map(|color| (color, arena.tick())), &mut parts);
+    }
     for s in arena.structures().iter().filter(|s| !s.is_of_a_boss()) {
         let (x0, y0, x1, y1) = s.bounds();
         const MORE: f32 = 30.0;
@@ -72,14 +52,43 @@ pub fn things(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         if !seen {
             continue;
         }
+        if s.is_plain_wall() && on_a_path {
+            // Plain walls, less loud than on the open maps.
+            let [r, g, b] = theme.edge(palette()).map(|c| (0.92 * c) as u8);
+            let seen = (x0, y0, x1, y1);
+            for (y, a, b1) in s.spans_in(seen) {
+                let y = y as f32 + 0.5;
+                parts.push(stroke((a as f32, y), (b1 as f32, y), 0.5, [r, g, b, 255]));
+            }
+            continue;
+        }
+        if let Some((blade, (x, y))) = s.marks().filter(|_| s.is_enemy() && !s.is_broken()) {
+            // Its blade shines, and its eye.
+            for &(row, a, b) in blade.spans() {
+                let row = (y0 + y + row) as f32 + 0.5;
+                parts.push(stroke(((x0 + x + a) as f32, row), ((x0 + x + b) as f32, row), 0.5, PLAYER));
+            }
+            continue;
+        }
         if s.is_mirror() && !s.is_broken() {
             mirror(arena, s, &mut parts);
         } else if let Some(lock) = s.door_lock() {
             let strings: Vec<(f32, bool)> = arena.lock(lock).collect();
             door(s, theme, &strings, arena.tick(), &mut parts);
+        } else if s.is_gong() {
+            gong(s, theme, arena.tick(), &mut parts);
         } else if let Some(trigger) = s.as_trigger().filter(|_| !s.is_broken()) {
             let (x, y) = s.center();
             let half = 0.21 * (x1 - x0).min(y1 - y0) as f32;
+            if trigger.color == VIOLET && !s.is_on() && arena.wells().next().is_some() {
+                // What a well holds, waited for: its double ring, that beats with it.
+                let beat = 0.5 + 0.5 * (arena.tick() as f32 * BEAT).sin();
+                let [r, g, b, _] = shot_color(VIOLET);
+                for (more, light) in [(6.0, 255.0), (9.0 + 1.5 * beat, 120.0 + 130.0 * beat)] {
+                    let radius = 0.71 * (x1 - x0) as f32 + more;
+                    arc((x, y), radius, (0.0, std::f32::consts::TAU), 0.55, [r, g, b, light as u8], &mut parts);
+                }
+            }
             // On its diamond, dark at rest, light once it is set.
             let color = if s.is_on() || s.charge() > 0.5 { DARK } else { PLAYER };
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
@@ -171,6 +180,64 @@ fn bounce(ship: &Unit, at: Point, plate: Point) -> Option<(f32, f32)> {
     ahead.then_some((side, (dx * plate.0 + dy * plate.1).signum()))
 }
 
+/// The mouth of a burrow, in the wall: a dark hole, wider than what comes out of it.
+/// Eyes shine in it as they are about to come, in their color.
+fn burrow((x, y): Point, out: Side, soon: Option<(f32, u64)>, parts: &mut Vec<Part>) {
+    let (dx, dy) = outward(out);
+    let at = |deep: f32, aside: f32| (x - deep * dx - aside * dy, y - deep * dy + aside * dx);
+    for (half, deep, color) in [(9.5, 12.0, MOUTH), (8.0, 10.5, DARK)] {
+        let arch = (0..=10).map(|k| std::f32::consts::PI * k as f32 / 10.0);
+        let points = arch.map(|a| at(deep * a.sin(), half * a.cos())).collect();
+        parts.push(Part { shape: Shape::Fan(points), color });
+    }
+    // The line of the wall goes on across it no more.
+    parts.push(stroke(at(0.6, -8.0), at(0.6, 8.0), 1.2, DARK));
+    let Some((color, tick)) = soon else { return };
+    // They blink now and then.
+    if tick % 40 > 4 {
+        for aside in [-4.6, -1.8, 1.8, 4.6] {
+            parts.push(Part { shape: Shape::Disc(at(4.5, aside), 1.1), color: shot_color(color) });
+        }
+    }
+}
+
+/// The door that any wave opens: a gong hung in the doorway, its rim of the three
+/// colors, that light up in turn; it swings and rings as it is hit.
+fn gong(s: &Structure, theme: Theme, tick: u64, parts: &mut Vec<Part>) {
+    door(s, theme, &[], tick, parts);
+    if s.is_broken() {
+        return;
+    }
+    let (x0, y0, x1, y1) = s.bounds();
+    let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
+    let ((cx, cy), radius) = (s.center(), (w.max(h) / 2.0 - 1.8).min(8.6));
+    let hit = s.charge();
+    let shake = 1.2 * hit * (tick as f32 * 0.9).sin();
+    let across = if w <= h { (1.0, 0.0) } else { (0.0, 1.0) };
+    let (cx, cy) = (cx + shake * across.0, cy + shake * across.1);
+    let long = w.max(h) / 2.0;
+    const ROPE: [u8; 4] = [143, 147, 163, 255];
+    parts.push(stroke(
+        (cx - long * across.1, cy - long * across.0),
+        (cx + long * across.1, cy + long * across.0),
+        0.45,
+        ROPE,
+    ));
+    let mut disc = |r: f32, color| parts.push(Part { shape: Shape::Disc((cx, cy), r), color });
+    disc(radius + 1.1, DARK);
+    disc(radius, [111, 103, 92, 255]);
+    let lit = (tick / 40) as usize % 3;
+    for (k, &color) in SHOT_LEVELS.iter().enumerate() {
+        let [r, g, b, _] = shot_color(color);
+        let color = if k == lit || hit > 0.0 { [r, g, b, 255] } else { [r, g, b, 130] };
+        let turn = std::f32::consts::TAU / 3.0;
+        arc((cx, cy), radius - 0.8, (k as f32 * turn - 1.45, (k as f32 + 1.0) * turn - 1.7), 0.8, color, parts);
+    }
+    arc((cx, cy), radius * 0.66, (0.0, std::f32::consts::TAU), 0.45, BRONZE, parts);
+    parts.push(Part { shape: Shape::Disc((cx, cy), radius * (0.42 + 0.3 * hit)), color: BRONZE });
+    parts.push(Part { shape: Shape::Disc((cx - 0.6, cy - 0.7), radius * 0.2), color: [230, 221, 204, 255] });
+}
+
 /// The two ends of a mirror, along the middle of its plate.
 fn ends(s: &Structure) -> Option<(Point, Point)> {
     let cells: Vec<Point> = s.cells().map(|(x, y)| (x as f32 + 0.5, y as f32 + 0.5)).collect();
@@ -251,13 +318,6 @@ fn string(thick: f32, k: usize, count: usize) -> (f32, f32) {
     (apart * (k as f32 + 1.0), (0.5 * apart - STRING - 0.1).clamp(0.3, 1.5))
 }
 
-/// A straight line, half as wide as that, a little longer than from one point to the
-/// other for the next one to join it.
-fn stroke(from: Point, to: Point, half: f32, color: [u8; 4]) -> Part {
-    let long = (to.0 - from.0).hypot(to.1 - from.1);
-    along(from, to, (-0.4 * half, long + 0.4 * half, -half, half), color)
-}
-
 /// A line that waves so many times from one point to another, that high, half as wide as
 /// that; still at both ends.
 #[expect(clippy::too_many_arguments, reason = "a drawing primitive")]
@@ -311,7 +371,7 @@ mod tests {
             ],
         );
         let count = |arena: &Arena, color: [u8; 4], view: View| {
-            things(arena, Theme::Tale, view).iter().filter(|p| p.color == color).count()
+            of_the_arena(arena, Theme::Tale, view).iter().filter(|p| p.color == color).count()
         };
         let whole = (0.0, 0.0, 480.0, 300.0);
         assert_eq!(count(&arena, MIRROR, whole), 1, "its glass");

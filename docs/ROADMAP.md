@@ -630,11 +630,19 @@ The steps:
      edge is light, the rest steps back behind the waves. Mirrors are silvered glass, with
      arrows on the side a wave comes back from; doors have a string for each trigger, that
      snaps once it is on; triggers carry the same sign, read without their color; waves
-     stir the dust. Still to come, with the rooms they belong to: the gong of a door one
-     shoots, the room before a boss, the marks on the ground. (Mended on the way: the
+     stir the dust. The gong of the door one shoots and the room before a boss came with
+     the first rooms drawn by hand; the marks on the ground are still to come. (Mended on the way: the
      window drew all that is faint as opaque, the light of the bomb first of all.)
-   - **Then, enemies on the way** (user's request, once the ten bosses are
-     done), to make the levels more alive: four are drawn in `art/monsters`.
+   - **Rooms drawn by hand: under way** (user's request: the way to the boss asked for
+     nothing). A level is a few rooms from `path_gen/rooms`, each in one of eight positions,
+     joined at random; puzzles and fights in turn; the first room teaches what the boss will
+     ask for; a detour is worth a hull point; and a room before the boss mends the hull and
+     gives the level's bomb. Levels 1 and 2 are done, the second with a well: the action key
+     (`E`) takes the violet it holds, and lets it go elsewhere. The user plays both before
+     the others are drawn.
+   - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
+     `art/monsters`) are the first, on levels 1 and 2. They wake as one comes in, never leave their
+     room, and keep its door shut. Three others are drawn.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by
@@ -853,7 +861,7 @@ designer proposes ideas for the next one, and the user picks.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
   [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]
-  [--path SEED:LEVEL [--boss]] [--color-blind]` plays a scripted
+  [--path SEED:LEVEL [--boss | --room N]] [--color-blind]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

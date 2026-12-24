@@ -41,7 +41,7 @@ pub struct Lock {
     pub passage: usize,
     /// The door (its number in `Map::structures`).
     pub door: usize,
-    /// Its triggers.
+    /// Its triggers, after those of a door that hides them.
     pub triggers: Vec<TriggerPlace>,
 }
 
@@ -383,7 +383,7 @@ mod tests {
         let (mut violet, mut several, mut away) = (0, 0, 0);
         for level in 1..=MAX_LEVEL {
             for seed in 0..12 {
-                let PathMap { mut map, rooms, passages, locks } = generate(seed, level);
+                let PathMap { mut map, rooms, passages, locks, .. } = generate(seed, level);
                 let name = format!("seed {seed}, level {level}");
                 assert_eq!(map.check(), Ok(()), "{name}");
                 let boss = rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().center;

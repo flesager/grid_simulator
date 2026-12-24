@@ -306,7 +306,7 @@ impl Map {
                 None => s,
             };
         }
-        let map = Map { width: size.0, height: size.1, start, structures };
+        let map = Map { width: size.0, height: size.1, start, structures, ..Map::default() };
         map.check().map_err(|e| match e {
             MapError::BadStart(_) => MapTextError::Line(
                 start_line,

@@ -11,10 +11,10 @@
 
 use crate::footprint::Footprint;
 use crate::rng::Rng;
-use crate::structure::{Shield, Spawner, Structure};
+use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
     ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED,
-    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE,
+    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE, WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -36,6 +36,8 @@ pub enum EnemyKind {
     Shielded,
     /// A fixed block sending out small ships.
     Generator,
+    /// Kama-itachi, that lives in a room: as fast as a small ship, and tougher.
+    Weasel,
 }
 
 impl Waves {
@@ -114,6 +116,20 @@ fn shielded_shape() -> Footprint {
     Footprint::from_cells(cells.map(|(x, y)| (x as usize, y as usize))).expect("a ship has cells").0
 }
 
+/// The sickle weasel, drawn in art/monsters: all of it, and its blade and its eye.
+fn weasel_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-kama-itachi/shape.txt");
+    let rows = || DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty());
+    let cells = |of: fn(char) -> bool| {
+        rows()
+            .enumerate()
+            .flat_map(move |(y, row)| row.chars().enumerate().filter(move |&(_, c)| of(c)).map(move |(x, _)| (x, y)))
+    };
+    let (shape, corner) = Footprint::from_cells(cells(|c| c != '.')).expect("a weasel has cells");
+    let (marks, (x, y)) = Footprint::from_cells(cells(|c| matches!(c, '#' | 'o'))).expect("it has a blade");
+    (shape, (marks, (x - corner.0, y - corner.1)))
+}
+
 /// A generator's shape: a square with notched corners, 24 cells across.
 fn generator_shape() -> Footprint {
     let cells = (0..24).flat_map(|y| (0..24).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
@@ -129,6 +145,7 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Ship => ship_shape(),
         EnemyKind::Shielded => shielded_shape(),
         EnemyKind::Generator => generator_shape(),
+        EnemyKind::Weasel => weasel_shape().0,
     }
 }
 
@@ -141,6 +158,10 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
     let speed = (ENEMY_SPEED + ENEMY_SPEED_PER_WAVE * (n.max(1) - 1) as f32).min(MAX_ENEMY_SPEED);
     match kind {
         EnemyKind::Ship => s.seeking(speed),
+        EnemyKind::Weasel => {
+            let (_, blade) = weasel_shape();
+            s.with_strength(WEASEL_STRENGTH * strength).seeking(speed).with_marks(blade)
+        }
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }

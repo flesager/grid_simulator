@@ -120,6 +120,13 @@ impl Arena {
         events.bomb_won |= self.bombs > had;
     }
 
+    /// One more, found on the way: false if there is no room for it.
+    pub(crate) fn win_a_bomb(&mut self) -> bool {
+        let had = self.bombs;
+        self.set_bombs(had + 1);
+        self.bombs > had
+    }
+
     /// The bomb under way, if there is one.
     pub fn bomb(&self) -> Option<&Bomb> {
         self.bomb.as_ref()
@@ -281,7 +288,7 @@ impl Arena {
 
 /// Whether the bomb does something to this.
 fn can_strike(s: &Structure) -> bool {
-    matches!(s.kind(), Kind::Breakable { .. } | Kind::Trigger(_))
+    matches!(s.kind(), Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Gong)
 }
 
 /// Whether its electricity runs over this: what it strikes, and the armor of

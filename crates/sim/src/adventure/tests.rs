@@ -22,6 +22,7 @@ mod moth;
 mod murmuration;
 mod nian;
 mod night_train;
+mod on_the_way;
 mod sampo;
 mod talos;
 mod trial;

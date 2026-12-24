@@ -8,9 +8,11 @@ use crate::arena::{Arena, Events, Input, LAMPS};
 use crate::boss::kit::KIT;
 use crate::boss::{BossKind, Role};
 use crate::footprint::Side;
-use crate::path_gen::{self, MAX_LEVEL, PathMap, Room, RoomKind};
+use crate::path_gen::{self, Gift, GiftKind, MAX_LEVEL, PathMap, Room, RoomKind};
 use crate::structure::{Rect, Structure, outward};
-use crate::tuning::{CHECKPOINT_EVERY, END_RADIUS, RESPAWN_PAUSE, SHOT_LEVELS, VIOLET};
+use crate::tuning::{
+    CHECKPOINT_EVERY, END_RADIUS, GIFT_RADIUS, MENDS_EVERY, PLAYER_HULL, RESPAWN_PAUSE, SHOT_LEVELS, VIOLET,
+};
 
 /// Levels of the adventure: two for each difficulty of the paths, the second
 /// one with a boss at its end.
@@ -42,7 +44,9 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
 
 /// The path of a level, its last room as large as its boss wants it.
 pub fn path_of(seed: u64, level: u32) -> PathMap {
-    path_gen::generate_with(seed, difficulty(level), boss_of(level).is_some_and(BossKind::wants_room))
+    let large = boss_of(level).is_some_and(BossKind::wants_room);
+    path_gen::generate_drawn(seed, level, large)
+        .unwrap_or_else(|| path_gen::generate_with(seed, difficulty(level), large))
 }
 
 /// A level of the adventure being played.
@@ -59,9 +63,11 @@ pub struct Adventure {
     /// The tick the player died at, until it comes back.
     died_at: Option<u64>,
     completed: bool,
-    /// Hull points added to the full hull (the Konami code): kept when the
-    /// player comes back.
+    /// Hull points added to the full hull (the Konami code, one found on the way):
+    /// kept when the player comes back.
     extra_hull: u32,
+    /// The gifts of the path taken, in the same order.
+    taken: Vec<bool>,
 }
 
 /// What happened in a tick, besides the arena's events.
@@ -73,6 +79,9 @@ pub struct Progress {
     pub came_back: bool,
     /// The end of the path was reached, or its boss beaten.
     pub completed: bool,
+    /// A gift was taken, or a hull point given back in the room before the boss.
+    pub gift: Option<GiftKind>,
+    pub mended: bool,
 }
 
 impl Adventure {
@@ -86,8 +95,21 @@ impl Adventure {
             // has no boss.
             put_boss(&mut arena, &path, kind);
         }
-        let checkpoints = checkpoints(&path);
-        Self { seed, level, path, arena, checkpoints, reached: 0, died_at: None, completed: false, extra_hull: 0 }
+        if path.gifts.iter().any(|g| g.kind == GiftKind::Bomb) {
+            arena.boss_leaves_no_bomb();
+        }
+        Self {
+            seed,
+            level,
+            checkpoints: checkpoints(&path),
+            taken: vec![false; path.gifts.len()],
+            path,
+            arena,
+            reached: 0,
+            died_at: None,
+            completed: false,
+            extra_hull: 0,
+        }
     }
 
     pub fn arena(&self) -> &Arena {
@@ -110,6 +132,11 @@ impl Adventure {
     pub fn checkpoints(&self) -> impl Iterator<Item = ((f32, f32), bool)> + '_ {
         let center = |room: usize| self.path.rooms[room].center;
         self.checkpoints.iter().enumerate().map(move |(k, &room)| (center(room), k <= self.reached))
+    }
+
+    /// What still waits to be taken.
+    pub fn gifts(&self) -> impl Iterator<Item = Gift> + '_ {
+        self.path.gifts.iter().zip(&self.taken).filter(|(_, taken)| !**taken).map(|(gift, _)| *gift)
     }
 
     /// Whether the end of the path was reached.
@@ -163,6 +190,14 @@ impl Adventure {
         true
     }
 
+    /// Puts the player in this room of the path at once, its doors as they are (to look
+    /// at it without the way there): false if there is none.
+    pub fn go_to_room(&mut self, room: usize) -> bool {
+        let Some(center) = self.path.rooms.get(room).map(|r| r.center) else { return false };
+        self.arena.put_player(center);
+        true
+    }
+
     /// The boss fights as soon as the player comes in, without waking up first.
     pub fn skip_introduction(&mut self) {
         self.arena.know_the_boss();
@@ -182,12 +217,9 @@ impl Adventure {
             return (events, progress);
         }
         let (x, y) = (self.arena.player().x, self.arena.player().y);
-        let inside = |room: usize| {
-            let (left, top, right, bottom) = self.path.rooms[room].bounds;
-            (left as f32..right as f32).contains(&x) && (top as f32..bottom as f32).contains(&y)
-        };
+        self.take_what_is_near(&mut progress, tick);
         // Any one further on: going back never moves it back.
-        let passed = (self.reached + 1..self.checkpoints.len()).rev().find(|&k| inside(self.checkpoints[k]));
+        let passed = (self.reached + 1..self.checkpoints.len()).rev().find(|&k| self.is_in_room(self.checkpoints[k]));
         if let Some(k) = passed {
             self.reached = k;
             progress.checkpoint = Some(k);
@@ -201,6 +233,44 @@ impl Adventure {
             progress.completed = true;
         }
         (events, progress)
+    }
+
+    /// Takes the gifts the player touches; in the room before the boss, the hull comes
+    /// back, a point after the other.
+    fn take_what_is_near(&mut self, progress: &mut Progress, tick: u64) {
+        let (x, y) = (self.arena.player().x, self.arena.player().y);
+        for (gift, taken) in self.path.gifts.iter().zip(&mut self.taken) {
+            if *taken || (gift.at.0 - x).hypot(gift.at.1 - y) > GIFT_RADIUS {
+                continue;
+            }
+            match gift.kind {
+                GiftKind::Hull => {
+                    self.arena.add_hull(1);
+                    self.extra_hull += 1;
+                }
+                // With all one can hold, it stays there.
+                GiftKind::Bomb if !self.arena.win_a_bomb() => continue,
+                GiftKind::Bomb => {}
+            }
+            *taken = true;
+            progress.gift = Some(gift.kind);
+        }
+        let hurt = self.arena.player().hull() < PLAYER_HULL + self.extra_hull;
+        let mends = self.path.buffer.is_some_and(|b| self.is_in_room(b.room));
+        // No charge goes to the boss.
+        if mends {
+            self.arena.put_out_the_charge();
+        }
+        if hurt && mends && tick.is_multiple_of(MENDS_EVERY) {
+            self.arena.add_hull(1);
+            progress.mended = true;
+        }
+    }
+
+    fn is_in_room(&self, room: usize) -> bool {
+        let (x, y) = (self.arena.player().x, self.arena.player().y);
+        let (left, top, right, bottom) = self.path.rooms[room].bounds;
+        (left as f32..right as f32).contains(&x) && (top as f32..bottom as f32).contains(&y)
     }
 }
 

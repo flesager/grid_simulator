@@ -19,6 +19,8 @@ pub enum Action {
     FireRight,
     /// Drop a bomb.
     Bomb,
+    /// Take the charge of a well, or let it go.
+    Act,
     Pause,
     Restart,
     /// The music on or off, in the menus too.
@@ -27,7 +29,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order the settings list them.
-    pub const ALL: [Action; 11] = [
+    pub const ALL: [Action; 12] = [
         Action::MoveUp,
         Action::MoveDown,
         Action::MoveLeft,
@@ -36,6 +38,7 @@ impl Action {
         Action::FireBoth,
         Action::FireRight,
         Action::Bomb,
+        Action::Act,
         Action::Pause,
         Action::Restart,
         Action::Mute,
@@ -57,6 +60,7 @@ impl Action {
             Action::FireBoth => "fire_both",
             Action::FireRight => "fire_right",
             Action::Bomb => "bomb",
+            Action::Act => "action",
             Action::Pause => "pause",
             Action::Restart => "restart",
             Action::Mute => "mute",
@@ -74,6 +78,7 @@ impl Action {
             Action::FireBoth => "Fire both",
             Action::FireRight => "Fire right cannon",
             Action::Bomb => "Drop a bomb",
+            Action::Act => "Take, let go",
             Action::Pause => "Pause",
             Action::Restart => "Restart",
             Action::Mute => "Music on/off",
@@ -85,12 +90,12 @@ impl Action {
 /// mouse buttons are not among them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keys {
-    keys: [Vec<KeyCode>; 11],
+    keys: [Vec<KeyCode>; 12],
 }
 
 impl Default for Keys {
     /// ZQSD and WASD (AZERTY and QWERTY) and the arrows to move, 1 2 3 to
-    /// fire, the space bar or E, P, R, M.
+    /// fire, the space bar, E, P, R, M.
     fn default() -> Self {
         use KeyCode::*;
         Self {
@@ -102,8 +107,8 @@ impl Default for Keys {
                 vec![Key1, Kp1],
                 vec![Key2, Kp2],
                 vec![Key3, Kp3],
-                // Two: old settings may use one of them.
-                vec![Space, E],
+                vec![Space],
+                vec![E],
                 vec![P],
                 vec![R],
                 vec![M],
@@ -143,6 +148,20 @@ impl Keys {
                 format!("key.{} = {}\n", a.id(), names.join(" "))
             })
             .collect()
+    }
+
+    /// For settings saved before there was an action key: it takes E, a second key of the
+    /// bomb then, or the first of a few that does nothing else.
+    pub fn add_the_action_key(&mut self) {
+        use KeyCode::*;
+        let bomb = Action::Bomb.index();
+        self.keys[Action::Act.index()].clear();
+        if self.keys[bomb].len() > 1 {
+            self.keys[bomb].retain(|&k| k != E);
+        }
+        let mut first = [E, F, G, C, V, X].iter().chain(ALL_KEYS);
+        let free = first.find(|k| !self.keys.iter().any(|keys| keys.contains(k))).copied();
+        self.keys[Action::Act.index()].extend(free);
     }
 
     /// Reads one line of the settings file, if it gives an action's keys:
@@ -208,9 +227,10 @@ impl Keys {
         let [left, both, right] = crate::colors::level_names();
         // Another action may have had its key already.
         let mute = if self.of(Action::Mute).is_empty() { "" } else { &format!("   {} music", self.text(Action::Mute)) };
+        let act = if adventure { &format!("   {} take, let go", self.text(Action::Act)) } else { "" };
         [
             format!(
-                "{} move   mouse aim   {} bomb   {} pause   {} {}{}   Esc menu",
+                "{} move   mouse aim   {} bomb{act}   {} pause   {} {}{}   Esc menu",
                 self.moves_text(),
                 self.text(Action::Bomb),
                 self.text(Action::Pause),
@@ -421,6 +441,19 @@ mod tests {
         doubled.read_line("key.restart", "P");
         assert_eq!(doubled.of(Action::Pause), Vec::<KeyCode>::new());
         assert_eq!(doubled.of(Action::Restart), [KeyCode::P]);
+    }
+
+    #[test]
+    fn settings_from_before_the_action_key_give_it_one() {
+        let with = |line: &str| {
+            let mut keys = Keys::default();
+            keys.read_line("key.bomb", line);
+            keys.add_the_action_key();
+            (keys.of(Action::Bomb).to_vec(), keys.of(Action::Act).to_vec())
+        };
+        assert_eq!(with("Space E"), (vec![KeyCode::Space], vec![KeyCode::E]));
+        assert_eq!(with("Space"), (vec![KeyCode::Space], vec![KeyCode::E]));
+        assert_eq!(with("E"), (vec![KeyCode::E], vec![KeyCode::F]), "the bomb keeps its only key");
     }
 
     #[test]

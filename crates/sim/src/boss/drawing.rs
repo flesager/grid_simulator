@@ -133,6 +133,23 @@ impl BossKind {
         if matches!(facing, Side::Top | Side::Bottom) { (w, h) } else { (h, w) }
     }
 
+    /// Its shape for a medal, front downward: runs of cells (row, left, right) and
+    /// whether waves can hurt what is there, once open.
+    pub fn silhouette(self) -> Vec<(usize, usize, usize, bool)> {
+        let rows: Vec<Vec<char>> = self.rows().iter().map(|r| r.chars().collect()).collect();
+        let is_weak = |c: char| matches!(c, 'b' | 'g' | 'r' | 'v');
+        let mut runs: Vec<(usize, usize, usize, bool)> = Vec::new();
+        for (y, row) in rows.iter().enumerate() {
+            for (x, &c) in row.iter().enumerate().filter(|&(_, &c)| c != '.' && c != PLATE) {
+                match runs.last_mut() {
+                    Some(run) if (run.0, run.2, run.3) == (y, x, is_weak(c)) => run.2 += 1,
+                    _ => runs.push((y, x, x + 1, is_weak(c))),
+                }
+            }
+        }
+        runs
+    }
+
     /// The rows of its drawing, its plate added (`PLATE`) if it is not drawn;
     /// a margin around for it then.
     pub(super) fn rows(self) -> Vec<String> {

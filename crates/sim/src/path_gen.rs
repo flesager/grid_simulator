@@ -16,8 +16,10 @@ use crate::map_gen::mirror;
 use crate::rng::Rng;
 use crate::structure::{Rect, Structure};
 
+mod drawn;
 mod locks;
 
+pub use drawn::{Buffer, Gift, GiftKind, generate_drawn};
 pub use locks::{Lock, TriggerPlace};
 
 /// Cells per block: the path is dug block by block.
@@ -110,6 +112,10 @@ pub struct PathMap {
     pub passages: Vec<Passage>,
     /// The doors and what opens them, in the order of the way.
     pub locks: Vec<Lock>,
+    /// What waits to be taken.
+    pub gifts: Vec<Gift>,
+    /// The room before the boss's where one is whole again, if there is one.
+    pub buffer: Option<Buffer>,
 }
 
 /// A position or a move on the grid of tiles, or of blocks.
@@ -253,8 +259,14 @@ pub fn generate_with(seed: u64, level: u32, large: bool) -> PathMap {
         lock.door += first;
         lock.triggers.iter_mut().for_each(|t| t.trigger += first);
     }
-    let map = Map { width: rock.width * BLOCK, height: rock.height * BLOCK, start: rooms[0].center, structures };
-    PathMap { map, rooms, passages, locks }
+    let map = Map {
+        width: rock.width * BLOCK,
+        height: rock.height * BLOCK,
+        start: rooms[0].center,
+        structures,
+        ..Map::default()
+    };
+    PathMap { map, rooms, passages, locks, gifts: Vec::new(), buffer: None }
 }
 
 /// A walk of `length` tiles that never comes back on itself, going straight

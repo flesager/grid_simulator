@@ -21,8 +21,9 @@ use std::sync::Arc;
 
 use crate::footprint::{Footprint, Side};
 use crate::tuning::{
-    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, LEVEL_STRENGTH, RECEIVER_MEMORY, SHOT_LEVELS,
-    SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH, TRIGGER_CHARGE,
+    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, GONG_CHARGE, LEVEL_STRENGTH, RECEIVER_MEMORY,
+    SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
+    TRIGGER_CHARGE,
 };
 use crate::wave::{SurfaceCell, surface_factor};
 use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH};
@@ -31,6 +32,10 @@ use crate::{MIN_WAVELENGTH, SPEED};
 /// A rectangle of map cells: (left, top, right, bottom), right and bottom
 /// exclusive.
 pub type Rect = (usize, usize, usize, usize);
+
+/// Dark details drawn on a structure: their shape, and where its box starts from the
+/// structure's own.
+pub(crate) type Marks = (Footprint, (usize, usize));
 
 /// How fast the stress gauge (recent absorption) fades, per tick.
 const STRESS_DECAY: f32 = 0.95;
@@ -69,6 +74,15 @@ pub enum Kind {
     /// Reflects waves and closes a way, until all the triggers of the lock
     /// of this number are on.
     Door { lock: usize },
+    /// A door too, that a wave of any color opens once it hit it long enough.
+    Gong,
+}
+
+/// What something that takes waves in listens to: a color, or any; and the damage units
+/// it takes to set it off.
+struct Receiver {
+    color: Option<f32>,
+    full: f32,
 }
 
 /// What an exchanger or a trigger took in so far. It forgets little by
@@ -186,6 +200,8 @@ enum Material {
     Mirror,
     /// Swallows most of the waves (see `Structure::bedrock_shaped`).
     Bedrock,
+    /// A hole in the ground: waves go over it, nothing else does.
+    Ditch,
 }
 
 /// A structure on the map.
@@ -292,7 +308,7 @@ impl Structure {
                 Side::Top => y < 0 && (0..w).contains(&x),
                 Side::Bottom => y >= h && (0..w).contains(&x),
             },
-            Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => true,
+            Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => true,
         };
         let skin = skin.filter(|&(x, y, _)| takes_in(x, y));
         let (shape, skin) = (Arc::new(shape), skin.collect());
@@ -326,6 +342,12 @@ impl Structure {
     /// game shows as a reflecting element.
     pub fn mirror_shaped(at: (usize, usize), shape: Footprint) -> Self {
         Self { material: Material::Mirror, ..Self::scenery_shaped(at, shape) }
+    }
+
+    /// A ditch of any shape, its box starting at `at`: waves go over it, neither the
+    /// ship nor the enemies do.
+    pub fn ditch_shaped(at: (usize, usize), shape: Footprint) -> Self {
+        Self { material: Material::Ditch, ..Self::scenery_shaped(at, shape) }
     }
 
     /// The rock around the adventure's path, its box starting at `at`:
@@ -364,6 +386,11 @@ impl Structure {
         let (left, top) = self.at;
         let marks = marks.map(|(shape, (x, y))| (Arc::new(shape), (x - left, y - top)));
         Self { marks, of_a_boss: true, ..self }
+    }
+
+    /// The same structure with dark details drawn on it.
+    pub(crate) fn with_marks(self, (shape, at): Marks) -> Self {
+        Self { marks: Some((Arc::new(shape), at)), ..self }
     }
 
     /// Whether it is a part of a boss.
@@ -469,6 +496,21 @@ impl Structure {
         self.material == Material::Mirror
     }
 
+    /// Whether it is a ditch.
+    pub fn is_ditch(&self) -> bool {
+        self.material == Material::Ditch
+    }
+
+    /// Whether it is a wall and nothing more: not a mirror, nor the rock, nor a boss's.
+    pub fn is_plain_wall(&self) -> bool {
+        self.kind == Kind::Scenery && self.material == Material::Plain && !self.of_a_boss
+    }
+
+    /// Whether it is a wall to the waves, while it stands.
+    pub fn stops_waves(&self) -> bool {
+        !self.aloft && !self.is_ditch()
+    }
+
     /// Whether it is the rock around the adventure's path.
     pub fn is_bedrock(&self) -> bool {
         self.material == Material::Bedrock
@@ -546,7 +588,7 @@ impl Structure {
     pub fn strength(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { strength, .. } => Some(strength),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => None,
         }
     }
 
@@ -590,7 +632,7 @@ impl Structure {
         assert!(strength > 0.0 && strength.is_finite(), "strength {strength} must be a positive number");
         match self.kind {
             Kind::Breakable { color, .. } => Self { kind: Kind::Breakable { color, strength }, ..self },
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => self,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => self,
         }
     }
 
@@ -616,10 +658,21 @@ impl Structure {
     /// absorbs by its surface instead).
     pub(crate) fn absorbs(&self) -> bool {
         match self.kind {
-            Kind::Breakable { .. } | Kind::Exchanger(_) => !self.broken,
-            Kind::Trigger(_) => !self.on,
-            Kind::Door { .. } | Kind::Scenery => false,
+            Kind::Breakable { .. } => !self.broken,
+            _ => self.receives().is_some(),
         }
+    }
+
+    /// What it takes in, if it is neither broken by waves nor deaf to them for now.
+    fn receives(&self) -> Option<Receiver> {
+        let (color, full) = match self.kind {
+            Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
+            Kind::Trigger(t) if !self.on => (Some(t.color), TRIGGER_CHARGE),
+            Kind::Gong if !self.broken => (None, GONG_CHARGE),
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Gong => return None,
+            Kind::Breakable { .. } | Kind::Door { .. } | Kind::Scenery => return None,
+        };
+        Some(Receiver { color, full })
     }
 
     /// For an exchanger or a trigger: how close it is to going off, 0 to 1.
@@ -646,7 +699,7 @@ impl Structure {
     pub fn color(&self) -> Option<f32> {
         match self.kind {
             Kind::Breakable { color, .. } => Some(color),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => None,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => None,
         }
     }
 
@@ -735,7 +788,7 @@ impl Structure {
     pub fn damage(&self) -> f32 {
         match self.kind {
             Kind::Breakable { strength, .. } => (self.damage / strength).min(1.0),
-            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => 0.0,
+            Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Door { .. } | Kind::Gong | Kind::Scenery => 0.0,
         }
     }
 
@@ -753,9 +806,9 @@ impl Structure {
             Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() => {
                 SKIN_ABSORPTION * sensitivity(color, wavelength)
             }
-            Kind::Exchanger(e) => SKIN_ABSORPTION * sensitivity(e.input, wavelength),
-            Kind::Trigger(t) if !self.on => SKIN_ABSORPTION * sensitivity(t.color, wavelength),
-            Kind::Breakable { .. } | Kind::Trigger(_) | Kind::Door { .. } | Kind::Scenery => 0.0,
+            _ => self
+                .receives()
+                .map_or(0.0, |r| SKIN_ABSORPTION * r.color.map_or(1.0, |color| sensitivity(color, wavelength))),
         }
     }
 
@@ -793,15 +846,12 @@ impl Structure {
     pub(crate) fn absorb(&mut self, absorbed: Absorbed) -> bool {
         let strength = match self.kind {
             Kind::Breakable { strength, .. } if !self.broken => strength,
-            Kind::Exchanger(_) => {
-                self.charge.take_in(absorbed, EXCHANGER_CHARGE);
+            _ => {
+                if let Some(receiver) = self.receives() {
+                    self.charge.take_in(absorbed, receiver.full);
+                }
                 return false;
             }
-            Kind::Trigger(_) => {
-                self.charge.take_in(absorbed, TRIGGER_CHARGE);
-                return false;
-            }
-            Kind::Breakable { .. } | Kind::Door { .. } | Kind::Scenery => return false,
         };
         let Absorbed { energy, .. } = absorbed;
         self.recent = self.recent * STRESS_DECAY + energy;
@@ -827,11 +877,13 @@ impl Structure {
                 self.broken = self.damage >= strength;
                 self.broken
             }
-            Kind::Trigger(_) => {
-                self.charge.level = 1.0;
+            Kind::Exchanger(_) => false,
+            _ => {
+                if self.receives().is_some() {
+                    self.charge.level = 1.0;
+                }
                 false
             }
-            Kind::Breakable { .. } | Kind::Exchanger(_) | Kind::Door { .. } | Kind::Scenery => false,
         }
     }
 
@@ -887,6 +939,8 @@ fn skin_depth(kind: Kind) -> usize {
         Kind::Breakable { color, .. } => color,
         Kind::Exchanger(e) => e.input,
         Kind::Trigger(t) => t.color,
+        // As thick as red needs: thinner, it would send it back.
+        Kind::Gong => SHOT_LEVELS[2],
         Kind::Door { .. } | Kind::Scenery => MIN_WAVELENGTH,
     };
     ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)

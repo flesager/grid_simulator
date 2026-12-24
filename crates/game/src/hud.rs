@@ -115,11 +115,11 @@ pub struct ExchangerLook {
 }
 
 /// How a structure of the arena looks now, or `None` once it broke; `decor::things`
-/// is drawn over it.
+/// is drawn over it, and a ditch all by itself (`decor::ground`).
 /// Its strength bar spans its box's width, above it; a part of a boss, in the
 /// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
-    if s.is_broken() {
+    if s.is_broken() || s.is_ditch() {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();

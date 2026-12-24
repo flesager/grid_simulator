@@ -207,6 +207,9 @@ impl Arena {
             return SeekStep::Blocked;
         }
         if s.covers_any_at(at, self.player_cells()) {
+            if self.spares_the_ship(i) {
+                return SeekStep::Blocked;
+            }
             return SeekStep::Rammed;
         }
         self.clear_cells(i);
@@ -221,6 +224,7 @@ impl Arena {
         events.hit = true;
         events.game_over = self.player.hull == 0;
         self.structures[i].wreck();
+        self.rammed(i);
         self.break_structure(i, events);
     }
 

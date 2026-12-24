@@ -61,7 +61,7 @@ impl Map {
             let at = random_at(&mut rng, shape.size(), (width, height));
             place(Structure::scenery_shaped(at, shape), &mut placed);
         }
-        Map { width, height, start, structures: placed }
+        Map { width, height, start, structures: placed, ..Map::default() }
     }
 }
 

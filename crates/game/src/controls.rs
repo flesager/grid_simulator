@@ -10,8 +10,8 @@
 //! middle button, hold both, whose waves blend into green. A held trigger
 //! fires continuously. The keyboard's keys are the player's to choose (see
 //! `game::keys`): by default ZQSD, WASD or the arrows move, 1, 2 and 3
-//! hold the left, both and the right, the space bar drops a bomb, P pauses,
-//! R restarts, M mutes.
+//! hold the left, both and the right, the space bar drops a bomb, E takes a
+//! charge or lets it go, P pauses, R restarts, M mutes.
 
 use game::keys::{Action, Keys};
 use macroquad::prelude::*;
@@ -37,6 +37,8 @@ pub struct Commands {
     pub fire: [bool; 2],
     /// Drop a bomb: pressed during this frame.
     pub bomb: bool,
+    /// Take the charge of a well, or let it go: pressed during this frame.
+    pub action: bool,
     /// Toggle the pause.
     pub pause: bool,
     /// Start the map over.
@@ -234,6 +236,7 @@ impl Controls {
             aim: Aim::Pointer(mouse_position().into()),
             fire,
             bomb: self.pressed(Action::Bomb),
+            action: self.pressed(Action::Act),
             pause: self.pressed(Action::Pause),
             restart: self.pressed(Action::Restart),
             menu: is_key_pressed(KeyCode::Escape),

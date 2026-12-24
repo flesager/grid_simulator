@@ -3,6 +3,7 @@
 //! alone.
 
 use super::*;
+use crate::path_gen::GiftKind;
 
 #[test]
 fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
@@ -386,7 +387,7 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let most = parts.iter().copied().fold(0.0, f32::max);
         assert!((0.25..0.45).contains(&most), "level {level}: {parts:?}");
         assert_eq!(a.arena.bombs(), before - 1);
-        // Beaten: one more.
+        // Beaten: one more, unless the way there held one.
         let cores: Vec<usize> = a.arena.boss().unwrap().parts(Role::Core).collect();
         for i in cores {
             if !a.arena.structures()[i].is_broken() {
@@ -395,14 +396,15 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         }
         a.step(Input::default());
         assert!(a.arena.boss().unwrap().is_beaten());
-        assert_eq!(a.arena.bombs(), before, "level {level}");
+        let on_the_way = a.gifts().any(|g| g.kind == GiftKind::Bomb);
+        assert_eq!(a.arena.bombs(), before - on_the_way as u32, "level {level}");
     }
 }
 
 #[test]
 fn nobody_is_left_in_peace_next_to_a_boss() {
-    // Between its limbs, or 12 cells from its flank: within ten seconds
-    // it hits the player, shoves them off, or turns to them.
+    // Between its limbs, or 12 cells from its flank: within twelve seconds
+    // (the Bell takes ten or so to come back to the end it left) it hits the player, shoves them off, or turns to them.
     for level in levels_with_a_boss() {
         for beside in [true, false] {
             let (mut a, _) = facing_boss(1, level);
@@ -421,7 +423,7 @@ fn nobody_is_left_in_peace_next_to_a_boss() {
                 .collect();
             let Some(&at) = places.get(places.len() / 2) else { continue };
             a.arena.move_player_to(at);
-            let left_in_peace = (0..180 * 10).all(|_| {
+            let left_in_peace = (0..180 * 12).all(|_| {
                 let hit = a.step(Input::default()).0.hit;
                 let v = a.arena.player().velocity();
                 !hit && v.0.hypot(v.1) < 1.5 && a.arena.boss().unwrap().facing() == facing

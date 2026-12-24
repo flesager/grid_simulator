@@ -121,6 +121,8 @@ pub const STRUCTURE_SPEED: f32 = 0.225;
 /// What a trigger takes in before it goes on, in damage units (see
 /// `DAMAGE_PER_ENERGY`): a few good shots of its color.
 pub const TRIGGER_CHARGE: f32 = 0.4;
+/// The same for a door that any wave opens: a second or two of fire.
+pub const GONG_CHARGE: f32 = 0.4;
 /// Share of what exchangers and triggers took in that they keep from one
 /// tick to the next: half is lost in about one second.
 pub const RECEIVER_MEMORY: f32 = 0.996;
@@ -162,6 +164,15 @@ pub const DEATH_BURST_CYCLES: f32 = 2.0;
 /// boss beaten.
 pub const BOMBS_AT_START: u32 = 3;
 pub const BOMBS_PER_BOSS: u32 = 1;
+/// A well: how near one takes its charge, in cells; how long the charge lasts (10 s), and
+/// how long after it is gone the well is full again (3 s).
+pub const WELL_RADIUS: f32 = 26.0;
+pub const CHARGE_LASTS: u64 = 1800;
+pub const WELL_FILLS: u64 = 540;
+/// How near one takes what waits on the way, in cells.
+pub const GIFT_RADIUS: f32 = 14.0;
+/// Ticks between two hull points given back in the room before a boss.
+pub const MENDS_EVERY: u64 = 27;
 /// The most the player can carry.
 pub const BOMBS_MOST: u32 = 10;
 /// In the survival mode, one more each time so many waves are cleared.
@@ -513,6 +524,23 @@ pub const MAX_ENEMY_SPEED: f32 = 0.75;
 /// How much stronger enemies get each wave, as a share of their strength
 /// at the first.
 pub const ENEMY_STRENGTH_PER_WAVE: f32 = 0.15;
+
+/// The enemies that live in a room come out by packs of that many, never more than
+/// `DEN_CROWD` at once.
+pub const DEN_PACK: usize = 3;
+pub const DEN_CROWD: usize = 6;
+/// Ticks before the first pack comes out, once the player is in, or the next once nobody
+/// is left (1 s); and from one to the next at most (4 s). Their burrow shows it that long
+/// before.
+pub const DEN_WAKES: u64 = 180;
+pub const DEN_PACK_EVERY: u64 = 720;
+pub const DEN_WARNS: u64 = 120;
+/// None comes out that near the player, in cells.
+pub const DEN_APART: f32 = 48.0;
+/// How long after one rammed the ship the others spare it, in ticks (0.7 s).
+pub const DEN_SPARES: u64 = 126;
+/// How much stronger a weasel is than a small ship of its area.
+pub const WEASEL_STRENGTH: f32 = 10.0;
 /// A shielded enemy moves this many ticks...
 pub const SHIELD_MOVING: u32 = 150;
 /// ...then stops, shielded, this many.

@@ -3,14 +3,17 @@
 //! mirrors, the doors, the dust that waves stir. Only drawn: walls stand where they are.
 //! After the sheets of `art/decor`.
 
+mod buffer;
+mod ground;
 mod rock;
 mod things;
 
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;
+pub use ground::{charge, ground};
 pub use rock::Rock;
 use sim::arena::Arena;
-pub use things::{dust, things};
+pub use things::things;
 
 /// What the rock of a chapter is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,5 +94,27 @@ mod tests {
             use Theme::{Sea, Tale, Works};
             [Tale, Tale, Works, Works, Sea]
         });
+    }
+
+    #[test]
+    fn all_that_a_level_drawn_by_hand_holds_is_drawn() {
+        let count = |level, color: [u8; 4]| {
+            let play = crate::MapSource::Adventure { seed: 1, level }.start();
+            let whole = (0.0, 0.0, play.arena().width() as f32, play.arena().height() as f32);
+            ground(&play, whole).into_iter().chain(things(&play, whole)).filter(|p| p.color == color).count()
+        };
+        for level in [1, 2] {
+            for (what, color) in [
+                ("ditch", ground::DITCH),
+                ("burrow", things::MOUTH),
+                ("gong", things::BRONZE),
+                ("medal", buffer::LIGHT),
+                ("nest", buffer::DULL),
+            ] {
+                assert!(count(level, color) > 0, "level {level}: no {what}");
+                assert_eq!(count(5, color), 0, "level 5 has no {what}");
+            }
+        }
+        assert!(count(2, ground::WELL) > 0 && count(1, ground::WELL) == 0, "the well");
     }
 }
