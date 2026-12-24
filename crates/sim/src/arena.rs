@@ -45,6 +45,7 @@ pub use bomb::{Bolt, Bomb};
 pub(crate) use bosses::flock::Shape;
 pub(crate) use bosses::kit::LAMPS;
 pub use bosses::kit::Wind;
+pub(crate) use bosses::necks::NeckAct;
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};
 
@@ -270,6 +271,8 @@ pub struct Arena {
     rails: Option<bosses::rails::Rails>,
     /// The birds of a flock, once they fly.
     flock: Option<bosses::flock::Flock>,
+    /// The necks of the Hydra, once they move.
+    necks: Option<bosses::necks::Necks>,
     /// Whether the player already met the boss: it wakes up only once.
     knows_the_boss: bool,
     /// The tick until which the player takes no other hit from a boss.
@@ -323,6 +326,7 @@ impl Arena {
             winds: Vec::new(),
             rails: None,
             flock: None,
+            necks: None,
             knows_the_boss: false,
             safe_until: 0,
             bombs: BOMBS_AT_START,

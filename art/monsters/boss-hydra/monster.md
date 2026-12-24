@@ -32,6 +32,7 @@ Level 9. Two colors that answer each other: the first time that breaking a part 
 - **Missing**: Arms (a piece hung on a joint, that turns); lanes from Ground.
 - **What the drawing shows**: the fight when it is played badly: the stumps of both sides have already split, and the middle one glows. It opens with three necks (the user's choice), of 16 cells.
 - **Changed from the catalogue**: once split, the necks are 13 cells wide, the least that blue can hit.
+- **In the game**: the neck grows out of the tip of its stump, that shows from the start, dark; only the lower half of a neck is blue, the upper one is scales. The necks that come later are as thick as the first ones; all have the thin heads, or they would touch. They sway together, spread as a fan, for one to fly between two heads.
 - **To be measured**: red on a stump at 60 to 100 cells must close it in about 3 s of held fire, half of the time given. Too slow, the fight cannot be won: the first thing to try.
 
 ## Shape

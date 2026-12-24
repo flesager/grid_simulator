@@ -89,7 +89,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-Every level but the ninth ends with a boss, a monster in several
+Every level ends with a boss, a monster in several
 parts, each breaking to its color; the white ones are armor, and reflect. From outside its room one sees
 it asleep, breathing in the dark; the first time you come in, it wakes up for
 three seconds, when nothing hurts it nor you. A bar at the bottom shows the strength of
@@ -138,6 +138,11 @@ each part you have to break, in its color: edged in white while waves can hurt i
   three seconds: time to go round and break the three blue floats of a side,
   after which that wing hangs open for good. A wing torn off, the net whirls and spits blue
   buoys and green bottles all around; both break in flight to their color.
+
+- **The Hydra of Lerna** (level 9), three necks on a trunk against the far wall. Blue
+  cuts a neck; its red stump is bare then: close it within six seconds, or two grow in
+  its place, five at most, once she has blown you off its root. A dial shows the time left. A head draws back, then strikes where the ground shows it; who
+  is out of its reach is spat at. Close the three stumps.
 
 - **The Eagle** (level 10): all bone from the front, which reflects; all
   feathers from behind. It stops before you, lowers its head and beats its

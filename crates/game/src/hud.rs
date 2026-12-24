@@ -307,6 +307,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     signs.extend(wind_lanes(arena));
     signs.extend(lamp_halos(arena));
     signs.extend(rails(arena));
+    signs.extend(stumps(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
@@ -363,6 +364,30 @@ fn wind_streaks(arena: &Arena) -> Vec<Part> {
         Part { shape: Shape::Fan(corners.map(|(a, b)| place(a, b)).into()), color: STREAK_COLOR }
     };
     (0..STREAKS).map(streak).collect()
+}
+
+/// Over each stump laid bare, a dial that empties until it grows back; it blinks at the
+/// end.
+fn stumps(arena: &Arena) -> Vec<Part> {
+    const DIAL: f32 = 9.0;
+    const SLICES: usize = 36;
+    let cores = arena.boss().into_iter().flat_map(|b| b.parts(Role::Core));
+    let bare = cores.filter_map(|i| Some((arena.structures()[i].center(), arena.stump_left(i)?)));
+    bare.flat_map(|((x, y), left)| {
+        let slices = (left.clamp(0.0, 1.0) * SLICES as f32).ceil() as usize;
+        let edge = |k: usize| {
+            let angle = std::f32::consts::TAU * k as f32 / SLICES as f32 - std::f32::consts::FRAC_PI_2;
+            (x + DIAL * angle.cos(), y + DIAL * angle.sin())
+        };
+        let dial = std::iter::once((x, y)).chain((0..=slices).map(edge)).collect();
+        let blinks = left < 0.34 && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
+        [
+            // All of it: what is left is thin by then.
+            Part { shape: Shape::Disc((x, y), DIAL + 1.6), color: if blinks { WARNING } else { OUTLINE } },
+            Part { shape: Shape::Fan(dial), color: PLAYER },
+        ]
+    })
+    .collect()
 }
 
 /// The rails ahead of a train, on their sleepers: brighter near it.
@@ -428,6 +453,8 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
     let boss = arena.boss().filter(|b| b.is_awake() && arena.in_the_lair())?;
     let of = |role: Role| -> Vec<&Structure> {
         let mut parts: Vec<&Structure> = boss.parts(role).map(|i| &arena.structures()[i]).collect();
+        // A neck cut is gone from the bar: another may come, or not.
+        parts.retain(|s| !(boss.has_necks() && role == Role::Limb && s.is_broken()));
         // Those of one color side by side, but where there is an order to them.
         if !boss.is_chain() {
             parts.sort_by(|a, b| a.color().unwrap_or(0.0).total_cmp(&b.color().unwrap_or(0.0)));

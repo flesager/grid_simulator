@@ -158,7 +158,10 @@ impl Fighter {
             |all: Vec<usize>| all.into_iter().min_by(|&i, &j| away(st[i].center()).total_cmp(&away(st[j].center())));
         let standing = |role: Role| boss.parts(role).filter(|&i| !st[i].is_broken()).collect::<Vec<_>>();
         let open = |all: Vec<usize>| all.into_iter().filter(|&i| !arena.is_sheltered(i)).collect::<Vec<_>>();
-        let target = nearest(open(standing(Role::Limb)))
+        // A bare stump first: it would grow back.
+        let bare = if boss.has_necks() { nearest(open(standing(Role::Core))) } else { None };
+        let target = bare
+            .or_else(|| nearest(open(standing(Role::Limb))))
             .or_else(|| nearest(standing(Role::Limb)))
             .or_else(|| nearest(open(standing(Role::Core))))
             .or_else(|| nearest(standing(Role::Core)));

@@ -11,6 +11,7 @@ use crate::arena::{Arena, Events, Shape};
 mod claw_machine;
 mod cracked_bell;
 mod hut;
+pub(crate) mod hydra;
 mod moth;
 pub(crate) mod murmuration;
 mod nian;
@@ -21,6 +22,7 @@ mod weathercock;
 use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
 use hut::HUT;
+use hydra::HYDRA;
 use moth::MOTH;
 use murmuration::MURMURATION;
 use nian::NIAN;
@@ -30,11 +32,12 @@ use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 9] = [
+pub(crate) const KIT: [(u32, &Recipe); 10] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
     (7, &MOTH),
+    (9, &HYDRA),
     (11, &CLAW_MACHINE),
     (13, &NIAN),
     (15, &TALOS),
@@ -63,6 +66,9 @@ pub struct Recipe {
     pub(crate) chain: bool,
     /// Whether each part that breaks sends out its color, and wears those beside it.
     pub(crate) bursts: bool,
+    /// Whether it has necks that grow back, its trunk against the wall: the stages only
+    /// count what they grow from, shut while one stands there.
+    pub(crate) necks: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
     /// What it does besides, every tick.

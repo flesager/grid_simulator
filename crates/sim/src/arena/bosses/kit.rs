@@ -142,7 +142,7 @@ impl Arena {
         let body = if self.body_box(play.body).is_some() { play.body } else { self.first_body() };
         let play = Play { body, ..play };
         let boss = self.boss.as_ref().expect("a boss");
-        let colored = boss.to_break();
+        let colored = boss.that_count();
         let standing = colored.filter(|&i| !self.structures[i].is_broken()).count();
         let stage = recipe.stages.iter().position(|s| standing >= s.standing).unwrap_or(recipe.stages.len() - 1);
         // Not in the air: it comes down first.
@@ -200,7 +200,8 @@ impl Arena {
         let open = recipe.step(play).map_or(&[][..], |step| step.open);
         let last = (0..self.body_count()).rev().find(|&b| self.body_box(b).is_some());
         let held = recipe.chain && part.is_some_and(|p| Some(p.body) != last);
-        !shut && !held && open.iter().any(|name| boss.named(name).any(|n| n == i))
+        let necked = recipe.necks && self.is_under_a_neck(i);
+        !shut && !held && !necked && open.iter().any(|name| boss.named(name).any(|n| n == i))
     }
 
     /// Does it, at that pace: what it calls comes as much sooner as its steps go
@@ -261,7 +262,7 @@ impl Arena {
     }
 
     /// Throws one that way from a point of one of its bodies, once clear of it.
-    fn throw_shot(&mut self, body: usize, from: (f32, f32), angle: f32, shot: Shot) {
+    pub(super) fn throw_shot(&mut self, body: usize, from: (f32, f32), angle: f32, shot: Shot) {
         let Shot { color, speed, radius, waits, bounces } = shot;
         // Never right against the player.
         const SPARES: f32 = 24.0;

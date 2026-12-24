@@ -76,6 +76,7 @@ pub(crate) static MURMURATION: Recipe = Recipe {
     lamps: false,
     chain: false,
     bursts: true,
+    necks: false,
     wants_room: true,
     rule: None,
 };

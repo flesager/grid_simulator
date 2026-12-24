@@ -171,7 +171,7 @@ impl Soundtrack {
         // The nearest core: it may have several.
         let far = boss.parts(Role::Core).map(|i| distance(arena, part(i).center())).fold(f32::INFINITY, f32::min);
         let near = 1.0 - (far - BOSS_NEAR) / (BOSS_FAR - BOSS_NEAR);
-        let breakable = || boss.to_break();
+        let breakable = || boss.that_count();
         let worn = |i: usize| if part(i).is_broken() { 1.0 } else { part(i).damage() };
         let wear = breakable().map(worn).sum::<f32>() / breakable().count().max(1) as f32;
         Some(Boss { number, state, near: near.clamp(0.0, 1.0), wear })

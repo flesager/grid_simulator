@@ -31,6 +31,7 @@ pub(crate) static WEATHERCOCK: Recipe = Recipe {
     lamps: false,
     chain: false,
     bursts: false,
+    necks: false,
     wants_room: false,
     rule: None,
 };

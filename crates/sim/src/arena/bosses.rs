@@ -27,6 +27,7 @@ mod ghost_net;
 mod great_ear;
 mod humbaba;
 pub(super) mod kit;
+pub(super) mod necks;
 pub(super) mod rails;
 mod sampo;
 mod ullikummi;
@@ -112,6 +113,9 @@ impl Arena {
         let pivot = |body: usize| {
             let of_it = cuts.iter().filter(|p| p.body == body && !p.beside).map(|p| p.structure.bounds());
             let (x, y) = of_it.reduce(around_both).map_or((0.0, 0.0), middle);
+            if let Some(&pivot) = kind.pivots(facing).get(body) {
+                return pivot;
+            }
             if count == 1 { (w as f32 / 2.0, h as f32 / 2.0) } else { (x - FROM as f32, y - FROM as f32) }
         };
         let bodies = (0..count)
@@ -187,7 +191,7 @@ impl Arena {
             self.structures[p.number] = s.clone();
         }
         self.boss = Some(lair.boss.clone());
-        (self.rails, self.flock) = (None, None);
+        (self.rails, self.flock, self.necks) = (None, None, None);
         for lamp in self.lamps() {
             self.structures[lamp].switch_off();
         }
@@ -220,7 +224,7 @@ impl Arena {
             self.projectiles.clear();
             self.strikes.clear();
             self.winds.clear();
-            (self.rails, self.flock) = (None, None);
+            (self.rails, self.flock, self.necks) = (None, None, None);
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             self.win_bombs(BOMBS_PER_BOSS, events);
@@ -1152,7 +1156,7 @@ impl Arena {
     /// Its bodies are where they were at first, as they were drawn: at once, the player
     /// is not there to see it.
     fn put_home(&mut self) {
-        (self.rails, self.flock) = (None, None);
+        (self.rails, self.flock, self.necks) = (None, None, None);
         let lair = self.lair.as_ref().expect("a boss has a lair");
         let boss = self.boss.as_ref().expect("a boss");
         let is_away = |b: usize| {
@@ -1165,10 +1169,14 @@ impl Arena {
         if moved.is_empty() {
             return;
         }
-        // Their old cells first: one may have been where another goes.
-        for &(i, _) in &moved {
-            if !self.structures[i].is_broken() {
-                self.clear_cells(i);
+        // Their old cells first: one may have been where another goes. What only came
+        // later is gone again.
+        for (i, first) in &moved {
+            if !self.structures[*i].is_broken() {
+                self.clear_cells(*i);
+            }
+            if first.is_broken() {
+                self.structures[*i].fall();
             }
         }
         for (i, s) in moved {

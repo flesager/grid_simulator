@@ -55,6 +55,7 @@ pub(crate) static NIGHT_TRAIN: Recipe = Recipe {
     lamps: false,
     chain: true,
     bursts: false,
+    necks: false,
     wants_room: true,
     rule: Some(runs),
 };

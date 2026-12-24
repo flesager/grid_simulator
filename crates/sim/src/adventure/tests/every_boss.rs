@@ -451,9 +451,10 @@ fn ten_bombs_do_not_beat_a_boss() {
             taken += a.step(Input { bomb: true, ..Input::default() }).0.bomb_burst as u32;
             a.arena.add_hull(1);
         }
-        // A flock that crosses its room may be out of reach of one of them.
+        // A flock that crosses its room may be out of reach of one of them; a neck may stand
+        // where the player should go, who drops it from the door.
         let boss = a.arena.boss().unwrap();
-        let least = if boss.bursts() { 8 } else { 10 };
+        let least = if boss.bursts() || boss.has_necks() { 8 } else { 10 };
         assert!(taken == 10 && (least..=10).contains(&boss.bombed), "level {level}: {taken}, felt {}", boss.bombed);
         assert!(!a.arena.boss().unwrap().is_beaten(), "level {level}");
         // Dead, it all starts again.

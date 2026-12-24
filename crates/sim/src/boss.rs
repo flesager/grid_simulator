@@ -133,13 +133,8 @@ impl BossKind {
     pub(crate) fn is_planted(self) -> bool {
         matches!(
             self,
-            BossKind::Sampo
-                | BossKind::GreatEar
-                | BossKind::Bakunawa
-                | BossKind::Humbaba
-                | BossKind::Ullikummi
-                | BossKind::Kit(_)
-        )
+            BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi
+        ) || matches!(self, BossKind::Kit(recipe) if !recipe.necks)
     }
 
     /// How far behind the middle of its room one that never leaves it stands, in
@@ -473,6 +468,17 @@ impl Boss {
     /// Whether its bodies follow one another, the last one the first to break.
     pub fn is_chain(&self) -> bool {
         matches!(self.kind, BossKind::Kit(recipe) if recipe.chain)
+    }
+
+    /// Whether it has necks that grow back: only what they grow from counts.
+    pub fn has_necks(&self) -> bool {
+        matches!(self.kind, BossKind::Kit(recipe) if recipe.necks)
+    }
+
+    /// What tells how far the fight is: all it has to lose, but for necks that come and go.
+    pub fn that_count(&self) -> impl Iterator<Item = usize> + '_ {
+        let necks = self.has_necks();
+        self.to_break().filter(move |&i| !necks || self.parts(Role::Core).any(|c| c == i))
     }
 
     /// Whether what breaks of it sends out its color, as enemies do.

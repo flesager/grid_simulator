@@ -31,13 +31,35 @@ pub(super) struct Blueprint {
     /// Parts that only come later in the fight, broken until then: made round
     /// the middle of the part of this name, facing this way.
     pub(super) later: Option<(&'static str, Later)>,
+    /// Bodies that only come later too, broken until then: as others are drawn.
+    pub(super) spares: Vec<Spare>,
+    /// The point each body turns round, in the drawing, front downward; the middle of
+    /// each if there are none.
+    pub(super) pivots: Vec<(f32, f32)>,
 }
 
 impl Blueprint {
     /// With no plate but those drawn, and its shape read as it is.
     pub(super) fn new(shape: &'static str, pieces: Vec<Piece>, strength: fn(char) -> f32) -> Self {
-        Self { shape, pieces, plate_around: None, strength, reads: as_drawn, later: None }
+        Self {
+            shape,
+            pieces,
+            plate_around: None,
+            strength,
+            reads: as_drawn,
+            later: None,
+            spares: Vec::new(),
+            pivots: Vec::new(),
+        }
     }
+}
+
+/// A body like another one, that comes later: its number, and the names its parts have
+/// instead.
+pub(super) struct Spare {
+    pub(super) like: usize,
+    pub(super) body: usize,
+    pub(super) names: [(&'static str, &'static str); 2],
 }
 
 /// Some of the cells of a drawing.
@@ -134,6 +156,20 @@ impl BossKind {
             .collect()
     }
 
+    /// The points its bodies turn round, from where its box starts, facing that way: none
+    /// if each turns round its middle.
+    pub(crate) fn pivots(self, facing: Side) -> Vec<(f32, f32)> {
+        let (w, h) = self.size(Side::Bottom);
+        let (w, h) = (w as f32, h as f32);
+        let turned = |(x, y): (f32, f32)| match facing {
+            Side::Bottom => (x, y),
+            Side::Top => (w - x, h - y),
+            Side::Right => (y, w - x),
+            Side::Left => (h - y, x),
+        };
+        self.blueprint().pivots.into_iter().map(turned).collect()
+    }
+
     /// Its parts, its box starting at `at`, facing that way: in the same
     /// order whatever the way. Those that only come later in the fight are
     /// broken, and last.
@@ -142,6 +178,17 @@ impl BossKind {
         if let Some((around, later)) = self.blueprint().later {
             let (x, y) = parts.iter().find(|p| p.name == around).expect("it is drawn").structure.center();
             parts.extend(later((x as usize, y as usize), facing));
+        }
+        for spare in self.blueprint().spares {
+            let renamed = |name: &'static str| spare.names.iter().find(|n| n.0 == name).map_or(name, |n| n.1);
+            let copies = parts.iter().filter(|p| p.body == spare.like).map(|p| {
+                let mut structure = p.structure.clone();
+                structure.fall();
+                let (name, hangs_on) = (renamed(p.name), p.hangs_on.map(renamed));
+                Cut { role: p.role, name, hangs_on, beside: p.beside, body: spare.body, structure }
+            });
+            let copies: Vec<Cut> = copies.collect();
+            parts.extend(copies);
         }
         parts
     }

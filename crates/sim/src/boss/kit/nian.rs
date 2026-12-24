@@ -38,6 +38,7 @@ pub(crate) static NIAN: Recipe = Recipe {
     lamps: false,
     chain: false,
     bursts: false,
+    necks: false,
     wants_room: true,
     rule: Some(fears_red),
 };

@@ -597,6 +597,9 @@ The steps:
      then the Murmuration (level 17), sixteen bodies that fly to their place in a shape
      (`arena/bosses/flock.rs`), one in two at each tick; what breaks of it sends out its
      color (`Recipe::bursts`), as enemies do; no smoke behind them yet;
+     then the Hydra (level 9), the last of the ten: necks of two bodies that turn round
+     joints (`Blueprint::pivots`, `arena/bosses/necks.rs`), two more that come later
+     (`Spare`); its stages only count the stumps (`Recipe::necks`);
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it
