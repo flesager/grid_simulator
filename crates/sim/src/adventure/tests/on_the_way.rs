@@ -2,6 +2,7 @@
 //! The levels whose rooms are drawn by hand, played from the start to the boss's door.
 
 use super::*;
+use crate::arena::Gusts;
 use crate::path_gen::GiftKind;
 
 /// Fires at what is there from here, with the cannon of this color, until `done`.
@@ -39,7 +40,18 @@ fn fight(a: &mut Adventure, door: usize) {
 
 #[test]
 fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
-    for (seed, level) in [(1, 1), (2, 1), (1, 2), (2, 2)] {
+    (1..=LEVELS).for_each(|level| play_to_the_boss(level as u64, level));
+}
+
+#[test]
+#[ignore = "long: to run after a room changed"]
+fn a_level_drawn_by_hand_can_be_played_from_other_seeds() {
+    (1..=LEVELS).for_each(|level| (100..103).for_each(|seed| play_to_the_boss(seed, level)));
+}
+
+/// Nothing for a level that is not drawn by hand.
+fn play_to_the_boss(seed: u64, level: u32) {
+    if path_gen::generate_drawn(seed, level, false).is_some() {
         let mut a = Adventure::new(seed, level);
         a.set_bombs(3);
         let locks = a.path.locks.clone();
@@ -63,6 +75,14 @@ fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
                     continue;
                 }
                 go(&mut a, t.from);
+                if let Some(vane) = a.path.map.vanes.iter().position(|v| v.tail == t.trigger) {
+                    // It turns to who stands at the way in, and creaks: the time to go round.
+                    a.arena.move_player_to(center);
+                    a.add_hull(5);
+                    let creaks = |a: &Adventure| a.arena.vanes().nth(vane).unwrap().1 == Gusts::Creaks;
+                    assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "seed {seed}: it never creaks");
+                    a.arena.move_player_to(t.from);
+                }
                 assert!(fire_at(&mut a, t.at, t.color, |_, e| e.triggered.contains(&t.trigger)), "{t:?}");
             }
             if !a.arena.structures()[lock.door].is_broken() {
@@ -76,8 +96,8 @@ fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
         a.arena.put_player(buffer);
         a.arena.wound_player(3);
         let bombs = a.arena.bombs();
-        (0..200).for_each(|_| drop(a.step(Input::default())));
-        assert_eq!((a.arena.player().hull(), a.arena.bombs()), (PLAYER_HULL, bombs));
+        (0..600).for_each(|_| drop(a.step(Input::default())));
+        assert_eq!((a.arena.player().hull(), a.arena.bombs()), (PLAYER_HULL + a.extra_hull, bombs));
         assert_eq!(bombs, 4, "seed {seed}: one bomb");
         a.come_back();
         go(&mut a, bomb);
@@ -185,4 +205,87 @@ fn every_second_pack_comes_from_behind() {
         }
     }
     assert_eq!(seen[..6], [false, false, false, true, true, true]);
+}
+
+/// Whoever keeps firing red at the gauge, weasels or not, gets through its door in time.
+#[test]
+fn the_gauge_is_filled_and_its_door_crossed_among_the_weasels() {
+    for seed in 1..=3 {
+        let mut a = Adventure::new(seed, 3);
+        let map = &a.path.map;
+        let gauge = map.structures.iter().position(|s| s.is_gauge()).expect("level 3 has one");
+        let lock = a.path.locks.iter().find(|l| l.triggers.iter().any(|t| t.trigger == gauge)).unwrap().clone();
+        let (from, beyond) =
+            (a.path.passages[lock.passage].from, a.path.rooms[a.path.passages[lock.passage].to].center);
+        let gate = a.path.passages[lock.passage].gate;
+        let gate = ((gate.0 + gate.2) as f32 / 2.0, (gate.1 + gate.3) as f32 / 2.0);
+        a.arena.put_player(a.path.rooms[from].center);
+        let stand = lock.triggers[0].from;
+        let (mut through, mut filled) = (None, None);
+        for t in 0..180 * 40 {
+            let p = a.arena.player();
+            let at = (p.x, p.y);
+            let level = a.arena.structures()[gauge].charge();
+            if a.arena.structures()[lock.door].is_open() && level > 0.9 {
+                filled.get_or_insert(t);
+            }
+            let to = if filled.is_some() { gate } else { stand };
+            let (gx, gy) = lock.triggers[0].at;
+            let input = Input {
+                move_dir: if (to.0 - at.0).hypot(to.1 - at.1) < 2.0 { (0.0, 0.0) } else { (to.0 - at.0, to.1 - at.1) },
+                fire: [false, true],
+                aim: (gx - at.0, gy - at.1),
+                ..Input::default()
+            };
+            a.step(input);
+            if a.arena.held_open(lock.door).is_none() && a.arena.structures()[lock.door].is_open() {
+                through = Some(t);
+                break;
+            }
+        }
+        let s = |t: Option<u64>| t.map(|t| t as f32 / 180.0);
+        println!(
+            "seed {seed}: full after {:?} s, through after {:?} s, hull {}",
+            s(filled),
+            s(through),
+            a.arena.player().hull()
+        );
+        assert!(through.is_some_and(|t| t > 180 * 4), "seed {seed}");
+        // Dead or not, the way stays open.
+        a.come_back();
+        (0..180 * 8).for_each(|_| drop(a.step(Input::default())));
+        assert!(a.arena.structures()[lock.door].is_open() && a.arena.fits(beyond.0, beyond.1));
+    }
+}
+
+/// Wherever one comes back, there is room, whatever happened there.
+#[test]
+fn nothing_stands_where_one_comes_back() {
+    for level in (1..=LEVELS).filter(|&l| path_gen::generate_drawn(1, l, false).is_some()) {
+        let mut a = Adventure::new(6, level);
+        for room in a.path.rooms.iter().filter(|r| r.kind != RoomKind::End).map(|r| r.center).collect::<Vec<_>>() {
+            a.arena.put_player(room);
+            a.add_hull(20);
+            for t in 0..900 {
+                a.step(Input::default());
+                if t % 300 == 299 {
+                    a.arena.put_player(room);
+                    a.add_hull(20);
+                    assert!(a.arena.fits(room.0, room.1), "level {level}, {room:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_eye_looks_even_once_the_boss_was_woken() {
+    let mut a = Adventure::new(1, 7);
+    let eye = a.path.map.eyes[0];
+    assert!(a.go_to_boss());
+    a.skip_introduction();
+    (0..60).for_each(|_| drop(a.step(Input::default())));
+    let room = a.path.rooms.iter().find(|r| r.bounds == eye.room).unwrap().center;
+    a.arena.move_player_to(room);
+    assert!((0..1500).any(|_| (a.step(Input::default()), !a.arena.strikes().is_empty()).1));
 }

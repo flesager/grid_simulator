@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What lives in the rooms, besides the weasels: small moths, eyes in the walls, and the
+//! thread of the weasel that mends the others.
+
+use super::things::DARK;
+use crate::hud::PLAYER;
+use crate::shapes::{Part, Point, Shape, View, is_near, stroke};
+use sim::arena::{Arena, Flight};
+use sim::footprint::Side;
+use sim::structure::{Rect, Structure, outward};
+use sim::tuning::SHOT_LEVELS;
+
+/// A moth: no color, nothing hurts it. Its wings, their edge, and what is drawn on them.
+const WING: [u8; 4] = [150, 154, 172, 255];
+const EDGE: [u8; 4] = [211, 214, 224, 255];
+const SPOT: [u8; 4] = [70, 70, 84, 255];
+/// How far its wings reach, from its middle, in cells.
+const SPAN: f32 = 13.0;
+/// The lids of an eye.
+const LID: [u8; 4] = [104, 106, 122, 255];
+const CREASE: [u8; 4] = [44, 45, 56, 255];
+
+/// All of them, first part first.
+pub(super) fn creatures(arena: &Arena, view: View, parts: &mut Vec<Part>) {
+    for (iris, looks, open) in arena.eyes().filter(|(s, ..)| is_near(view, s.center())) {
+        eye(iris, looks, open, arena.tick(), parts);
+    }
+    for lamp in arena.small_lamps().map(|i| arena.structures()[i].center()) {
+        let breath = 1.5 * (arena.tick() as f32 * 0.05).sin();
+        for (radius, light) in [(36.0, 40), (27.0, 50)] {
+            parts.push(Part { shape: Shape::Disc(lamp, radius + breath), color: [255, 250, 225, light] });
+        }
+    }
+    let middle = |i: usize| arena.structures()[i].center();
+    for (from, to) in arena.mended().map(|(from, to)| (middle(from), middle(to))) {
+        thread(from, to, arena.tick(), parts);
+    }
+}
+
+/// Those that fly go over all the rest.
+pub(super) fn moths(arena: &Arena, view: View, parts: &mut Vec<Part>) {
+    for (k, (at, does, home)) in arena.moths().enumerate().filter(|(_, m)| is_near(view, m.0)) {
+        moth(at, does, home, arena.tick() + 31 * k as u64, parts);
+    }
+}
+
+fn moth((x, y): Point, does: Flight, home: Rect, tick: u64, parts: &mut Vec<Part>) {
+    let t = tick as f32;
+    // Settled, its wings are flat and shut the way; in flight, they beat.
+    let flat = matches!(does, Flight::Sits | Flight::Stays(_));
+    let spread = if flat { 1.0 - 0.06 * (0.5 + 0.5 * (t * 0.03).sin()) } else { 0.35 + 0.65 * (t * 0.22).sin().abs() };
+    let bob = if flat { 0.0 } else { 1.2 * (t * 0.11).sin() };
+    // Across the way it shuts, and always the right side up.
+    let upright = home.2 - home.0 < home.3 - home.1;
+    let place = |(across, along): Point| {
+        if upright { (x + along, y + across + bob) } else { (x + across, y + along + bob) }
+    };
+    for side in [-1.0f32, 1.0] {
+        let wing = |corners: &[Point]| {
+            Shape::Fan(corners.iter().map(|&(a, l)| place((side * a * spread * SPAN / 13.0, l))).collect())
+        };
+        let front = [(1.0, -1.5), (7.0, -6.4), (12.6, -5.6), (13.0, -1.6), (8.0, 1.4), (1.0, 1.0)];
+        let back = [(1.0, 0.6), (8.0, 0.8), (10.4, 3.6), (7.6, 6.4), (3.4, 5.4), (1.0, 2.6)];
+        for corners in [&back, &front] {
+            parts.push(Part { shape: wing(corners), color: WING });
+            for k in 1..corners.len() - 1 {
+                let on = |(a, l): Point| place((side * a * spread, l));
+                parts.push(stroke(on(corners[k]), on(corners[k + 1]), 0.45, EDGE));
+            }
+        }
+        parts.push(Part { shape: Shape::Disc(place((side * 8.4 * spread, -2.8)), 1.9 * spread.max(0.5)), color: SPOT });
+        parts.push(Part { shape: Shape::Disc(place((side * 8.4 * spread, -2.8)), 0.8), color: PLAYER });
+        parts.push(stroke(place((side * 0.4, -4.6)), place((side * 3.0, -8.0)), 0.3, EDGE));
+    }
+    parts.push(stroke(place((0.0, -4.2)), place((0.0, 5.0)), 2.0, DARK));
+    parts.push(stroke(place((0.0, -3.6)), place((0.0, 4.4)), 1.3, EDGE));
+}
+
+/// The iris is a block of its color; over it, two lids of stone, or its pupil.
+fn eye(iris: &Structure, looks: Side, open: bool, tick: u64, parts: &mut Vec<Part>) {
+    let (x0, y0, x1, y1) = iris.bounds();
+    let (x0, y0, x1, y1) = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
+    let ((x, y), (ux, uy)) = (iris.center(), outward(looks));
+    // `ahead` the way it looks, `aside` along the wall.
+    let (deep, wide) = if ux == 0.0 { ((y1 - y0) / 2.0, (x1 - x0) / 2.0) } else { ((x1 - x0) / 2.0, (y1 - y0) / 2.0) };
+    let on = |ahead: f32, aside: f32| (x + ahead * ux - aside * uy, y + ahead * uy + aside * ux);
+    let block = |a0: f32, b0: f32, a1: f32, b1: f32, color| Part {
+        shape: Shape::Fan(vec![on(a0, b0), on(a1, b0), on(a1, b1), on(a0, b1)]),
+        color,
+    };
+    if open {
+        let wanders = 1.6 * (tick as f32 * 0.05).sin();
+        parts.push(Part { shape: Shape::Disc(on(0.5, wanders), 4.6), color: DARK });
+        parts.push(Part { shape: Shape::Disc(on(1.6, wanders + 1.2), 1.4), color: PLAYER });
+        // What is left of the lids, above and below.
+        parts.push(block(-deep, -wide, -deep + 1.6, wide, LID));
+        parts.push(block(deep - 1.0, -wide, deep, wide, LID));
+        return;
+    }
+    parts.push(block(-deep, -wide, deep, wide, LID));
+    // Shut: the line where they meet, and lashes.
+    for k in 0..8 {
+        let at = |k: i32| {
+            let share = k as f32 / 8.0;
+            on(1.0 + 2.6 * (share * std::f32::consts::PI).sin(), (2.0 * share - 1.0) * (wide - 1.0))
+        };
+        parts.push(stroke(at(k), at(k + 1), 0.7, CREASE));
+    }
+    for aside in [-6.0, -2.0, 2.0, 6.0] {
+        parts.push(stroke(on(-deep + 1.5, aside), on(-deep + 4.0, 0.9 * aside), 0.5, CREASE));
+    }
+}
+
+/// Drops of green on their way to who is mended.
+fn thread(from: Point, to: Point, tick: u64, parts: &mut Vec<Part>) {
+    let [r, g, b, _] = crate::colors::shot_color(SHOT_LEVELS[1]);
+    parts.push(stroke(from, to, 0.5, [r, g, b, 110]));
+    for k in 0..4 {
+        let along = ((tick as f32 * 0.012) + 0.25 * k as f32).fract();
+        let at = (from.0 + along * (to.0 - from.0), from.1 + along * (to.1 - from.1));
+        parts.push(Part { shape: Shape::Disc(at, 1.7), color: DARK });
+        parts.push(Part { shape: Shape::Disc(at, 1.2), color: [r, g, b, 255] });
+    }
+}

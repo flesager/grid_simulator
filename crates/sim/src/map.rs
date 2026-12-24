@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::arena::{Den, UNIT_RADIUS, Well};
+use crate::arena::{Den, Eye, Moth, UNIT_RADIUS, Vane, Well};
 use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
@@ -58,6 +58,12 @@ pub struct Map {
     pub dens: Vec<Den>,
     /// Its wells.
     pub wells: Vec<Well>,
+    /// Its weathervanes, whose parts are among its structures.
+    pub vanes: Vec<Vane>,
+    /// Its moths, that are among its structures too.
+    pub moths: Vec<Moth>,
+    /// Its eyes, whose irises are among its structures.
+    pub eyes: Vec<Eye>,
 }
 
 /// What can be wrong with a map.
@@ -124,6 +130,14 @@ pub(crate) fn check_size(width: usize, height: usize) -> Result<(), MapError> {
 }
 
 impl Map {
+    /// Whether something keeps the doors of this lock shut until it is done with (see
+    /// `Arena::lock`, which says how far each is).
+    fn holds(&self, lock: usize) -> bool {
+        self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock))
+            || self.dens.iter().any(|d| d.lock == lock)
+            || self.eyes.iter().any(|e| e.lock == lock)
+    }
+
     /// Checks that the map can be played: see `MapError`.
     pub fn check(&self) -> Result<(), MapError> {
         let (w, h) = (self.width, self.height);
@@ -154,11 +168,7 @@ impl Map {
             }
         }
         for (i, s) in self.structures.iter().enumerate() {
-            let has_trigger = |lock| {
-                self.structures.iter().any(|t| t.as_trigger().is_some_and(|t| t.lock == lock))
-                    || self.dens.iter().any(|d| d.lock == lock)
-            };
-            if s.door_lock().is_some_and(|lock| !has_trigger(lock)) {
+            if !s.is_open() && s.door_lock().is_some_and(|lock| !self.holds(lock)) {
                 return Err(MapError::NoTrigger(i));
             }
         }

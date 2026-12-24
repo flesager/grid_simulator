@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Strikes on the ground: a zone shows for a while, then whoever is in it is
-//! hit. Walls do not stop them.
+//! hit. Walls only stop the looks of eyes.
 
 use super::{Arena, Events, UNIT_RADIUS};
 use crate::tuning::STRIKE_LINGERS;
@@ -85,6 +85,8 @@ pub struct Strike {
     /// The ticks it was called and lands at.
     called: u64,
     lands: u64,
+    /// Whether walls stop it: the look of an eye.
+    is_a_look: bool,
 }
 
 impl Strike {
@@ -92,6 +94,11 @@ impl Strike {
     #[cfg(test)]
     pub(crate) fn seen_for(&self, tick: u64) -> u64 {
         tick - self.called
+    }
+
+    /// Whether walls stop it (see `Arena::lit_by`).
+    pub fn is_a_look(&self) -> bool {
+        self.is_a_look
     }
 
     /// How near it is to landing at `tick`, from 0 to 1; above 1, it has, and
@@ -114,15 +121,24 @@ impl Arena {
     /// Calls a strike on this zone, in so many ticks.
     pub(super) fn call_strike(&mut self, zone: Zone, after: u64) {
         let called = self.tick;
-        self.strikes.push(Strike { zone, called, lands: called + after });
+        self.strikes.push(Strike { zone, called, lands: called + after, is_a_look: false });
+    }
+
+    /// The same, for the look of an eye: a wall shelters from it.
+    pub(super) fn call_a_look(&mut self, zone: Zone, after: u64) {
+        self.call_strike(zone, after);
+        if let Some(look) = self.strikes.last_mut() {
+            look.is_a_look = true;
+        }
     }
 
     pub(super) fn run_strikes(&mut self, events: &mut Events) {
         let tick = self.tick;
         for k in 0..self.strikes.len() {
-            let Strike { zone, lands, .. } = self.strikes[k];
+            let Strike { zone, lands, is_a_look, .. } = self.strikes[k];
             let at = (self.player.x, self.player.y);
-            if tick == lands && zone.depth(at) > -UNIT_RADIUS {
+            let struck = tick == lands && zone.depth(at) > -UNIT_RADIUS;
+            if struck && !(is_a_look && self.is_out_of_sight(zone, at)) {
                 self.hit_player(zone.way_out(at), events);
             }
         }

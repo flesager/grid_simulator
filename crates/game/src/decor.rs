@@ -4,6 +4,8 @@
 //! After the sheets of `art/decor`.
 
 mod buffer;
+mod creatures;
+mod devices;
 mod ground;
 mod rock;
 mod set_off;

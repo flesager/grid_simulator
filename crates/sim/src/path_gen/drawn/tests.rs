@@ -2,7 +2,7 @@
 
 use super::super::tests::reached;
 use super::*;
-use crate::arena::{Arena, Input};
+use crate::arena::{Arena, Gusts, Input};
 
 /// Every room that some level holds, but for the first and the last ones, by the first
 /// words of its drawing.
@@ -26,7 +26,7 @@ fn two_positions(room: usize) -> Vec<(Point, bool)> {
 
 /// A room alone, in one of its eight positions, the start before it and the buffer room
 /// after: its number is 1.
-fn alone(text: &str, heading: Point, flipped: bool, packs: &[f32]) -> PathMap {
+fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
     let drawings = [Drawing::read(START.drawn), Drawing::read(text), Drawing::read(BUFFER.drawn)];
     let mut rooms: Vec<Pose> = Vec::new();
     let mut passages = Vec::new();
@@ -90,6 +90,13 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                     assert!(a.step(Input { action: true, fire: [false; 2], ..input }).let_go);
                 }
                 let input = Input { fire: if fire.color == VIOLET { [false; 2] } else { buttons }, ..input };
+                if let Some(vane) = path.map.vanes.iter().find(|v| v.tail == trigger) {
+                    // It turned to who comes in, and creaks: the time to go round.
+                    a.move_player_to(pose.middle((4, 13)));
+                    let creaks = |a: &Arena| a.vanes().any(|(v, does)| v.tail == vane.tail && does == Gusts::Creaks);
+                    assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "{name}: it never creaks");
+                    a.move_player_to(from);
+                }
                 let when = (0..1080).find(|_| a.step(input).triggered.contains(&trigger));
                 assert!(when.is_some(), "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off in 6 s");
                 // A door inside the room, once it is open.
@@ -104,7 +111,9 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
 
 /// Doors without triggers, once dens are taken away, would be refused.
 fn with_open_doors(map: &Map) -> Map {
-    let kept = |s: &Structure| s.door_lock().is_none_or(|l| !map.dens.iter().any(|d| d.lock == l));
+    let kept = |s: &Structure| {
+        s.door_lock().is_none_or(|l| !map.dens.iter().any(|d| d.lock == l) && !map.eyes.iter().any(|e| e.lock == l))
+    };
     let mut map = map.clone();
     let doors: Vec<bool> = map.structures.iter().map(kept).collect();
     for (s, _) in map.structures.iter_mut().zip(doors).filter(|(_, kept)| !kept) {
@@ -137,7 +146,7 @@ fn a_den_opens_in_every_position() {
 }
 
 fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
-    let dens = rooms().into_iter().filter(|(_, text)| Drawing::read(text).den.is_some());
+    let dens = rooms().into_iter().filter(|(_, text)| Drawing::read(text).den == Some(1));
     for (k, (name, text)) in dens.enumerate() {
         let packs = [BLUE, RED, BLUE];
         for (heading, flipped) in of_room(k + 1) {
@@ -157,7 +166,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 let far = |s: &&Structure| (s.center().0 - x).hypot(s.center().1 - y);
                 let nearest = alive().min_by(|s, o| far(s).total_cmp(&far(o)));
                 let aim = nearest.map(|s| (s.center().0 - x, s.center().1 - y));
-                let red = nearest.is_some_and(|s| s.color() == Some(RED));
+                let red = nearest.is_some_and(|s| s.color() == Some(SHOT_LEVELS[2]));
                 let fire = [aim.is_some() && !red, red];
                 if a.step(Input { fire, aim: aim.unwrap_or((0.0, 0.0)), ..Input::default() }).opened.contains(&door) {
                     opened = Some(t);
@@ -186,6 +195,8 @@ fn a_drawn_path_goes_through_all_its_rooms() {
                 assert_eq!(path.map.check(), Ok(()), "{name}");
                 assert_eq!(path.rooms.len(), path.passages.len() + 1, "{name}");
                 let mut map = path.map.clone();
+                // The moths fly away.
+                map.structures.iter_mut().filter(|s| s.is_moth()).for_each(|s| *s = Structure::scenery((0, 0, 1, 1)));
                 for (k, passage) in path.passages.iter().enumerate() {
                     let next = path.rooms[k + 1].center;
                     if let Some(lock) = path.locks.iter().find(|l| l.passage == k) {
@@ -216,4 +227,36 @@ fn a_door_that_is_not_where_it_is_said_is_refused() {
 #[should_panic(expected = "is not a rectangle")]
 fn a_line_that_names_another_block_is_refused() {
     Drawing::read(&TWO_BUTTONS.drawn.replace("door 37 12 1", "door 37 14 1"));
+}
+
+/// Whoever fires red at the eye while it is open and goes back behind a low wall in time
+/// is not hit, and breaks it.
+#[test]
+fn the_eye_breaks_to_who_comes_out_in_time() {
+    for (heading, flipped) in two_positions(2) {
+        let path = alone(EYE.drawn, heading, flipped, &[]);
+        let pose = pose_of(&path, EYE.drawn, heading, flipped);
+        let (out, shelter) = (pose.middle((18, 15)), pose.middle((12, 14)));
+        let door = path.locks[0].door;
+        let mut a = Arena::from_map(&Map { start: shelter, ..path.map.clone() });
+        let hull = a.player().hull();
+        let mut done = None;
+        for t in 0..180 * 60 {
+            let p = (a.player().x, a.player().y);
+            let Some(iris) = a.eyes().next().map(|(s, ..)| s.center()) else {
+                done = Some(t);
+                break;
+            };
+            // Out as soon as it opens, back before it strikes.
+            let soon = a.strikes().iter().any(|s| (0.62..1.0).contains(&s.progress(a.tick())));
+            let to = if a.eyes().any(|(_, _, open)| open) && !soon { out } else { shelter };
+            let there = (to.0 - p.0).hypot(to.1 - p.1) < 2.0;
+            let move_dir = if there { (0.0, 0.0) } else { (to.0 - p.0, to.1 - p.1) };
+            a.step(Input { move_dir, fire: [false, true], aim: (iris.0 - p.0, iris.1 - p.1), ..Input::default() });
+        }
+        println!("{heading:?} {flipped}: {:?} s, hull {}", done.map(|t| t as f32 / 180.0), a.player().hull());
+        a.step(Input::default());
+        assert!(done.is_some_and(|t| t > 180 * 5), "{heading:?} {flipped}: {done:?}");
+        assert!(a.structures()[door].is_open() && a.player().hull() == hull);
+    }
 }

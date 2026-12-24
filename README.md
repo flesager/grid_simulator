@@ -91,7 +91,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-The first two levels are made of rooms drawn by hand, each in one of eight positions,
+Levels 1 to 3 and 7 are made of rooms drawn by hand, each in one of eight positions,
 joined at random; the others will follow. A small puzzle, then a fight, in turn. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
 
@@ -102,6 +102,16 @@ lit, and a wave runs from it to the door it opens:
 - a **well** holds violet, that no cannon makes: take it with the action key, let it go
   where you aim. One charge at a time, for ten seconds; the well fills again. None goes
   to the boss;
+- a **gauge** is a trigger that leaks: fill it past its mark and its door opens, until the
+  level falls again. Once you are through, it stays open;
+- a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
+  nobody; its trigger is on its tail;
+- a small **moth** sits in the way out, and nothing hurts it: it flies to wherever a shot
+  lands, and stays longer by a lamp that is lit;
+- an **eye** in a wall opens, and strikes what it looks at a moment later, but behind a low
+  wall. Its red iris can only be hurt while it is open;
+- weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
+  back and mends the other two;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;
 - the **room before the boss**: your hull comes back, a bomb waits there, once a level, and
   a medal shows who is behind the door. That one is a gong: fire at it, with anything.

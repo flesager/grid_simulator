@@ -603,7 +603,7 @@ fn main() -> ExitCode {
                 return Some(format!("#{i} trigger λ{:.0} of lock {} {state}", t.color, t.lock));
             }
             if let Some(lock) = st.door_lock() {
-                return Some(format!("#{i} door {lock} {}", if st.is_broken() { "open" } else { "closed" }));
+                return Some(format!("#{i} door {lock} {}", if st.is_open() { "open" } else { "closed" }));
             }
             let Kind::Breakable { color, .. } = st.kind() else { return None };
             let what = match (st.spawner(), st.shield()) {

@@ -21,9 +21,9 @@ use std::sync::Arc;
 
 use crate::footprint::{Footprint, Side};
 use crate::tuning::{
-    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, GONG_CHARGE, LEVEL_STRENGTH, RECEIVER_MEMORY,
-    SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA, STRUCTURE_SPEED, STRUCTURE_STRENGTH,
-    TRIGGER_CHARGE,
+    ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, GAUGE_CHARGE, GAUGE_FALLS, GONG_CHARGE,
+    LEVEL_STRENGTH, RECEIVER_MEMORY, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA,
+    STRUCTURE_SPEED, STRUCTURE_STRENGTH, TRIGGER_CHARGE,
 };
 use crate::wave::{SurfaceCell, surface_factor};
 use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH};
@@ -69,7 +69,7 @@ pub enum Kind {
     },
     /// A mirror that changes the color of the waves on one of its sides.
     Exchanger(Exchanger),
-    /// Goes on for good once hit long enough by its color.
+    /// Goes on once hit long enough by its color: for good, unless it leaks.
     Trigger(Trigger),
     /// Reflects waves and closes a way, until all the triggers of the lock
     /// of this number are on.
@@ -102,6 +102,12 @@ impl Charge {
         let share = DAMAGE_PER_ENERGY / full;
         self.level = self.level * RECEIVER_MEMORY + energy * share;
         self.lean = self.lean * RECEIVER_MEMORY + sideways * share;
+    }
+
+    /// The same for a gauge: full at most, and it empties at a steady pace.
+    fn pour_in(&mut self, Absorbed { energy, .. }: Absorbed, full: f32) {
+        let level = self.level + energy * DAMAGE_PER_ENERGY / full - GAUGE_FALLS;
+        self.level = level.clamp(0.0, 1.0);
     }
 
     /// The sine of the mean angle its waves came at.
@@ -202,6 +208,8 @@ enum Material {
     Bedrock,
     /// A hole in the ground: waves go over it, nothing else does.
     Ditch,
+    /// A small moth, wings spread in its doorway.
+    Moth,
 }
 
 /// A structure on the map.
@@ -501,6 +509,16 @@ impl Structure {
         self.material == Material::Ditch
     }
 
+    /// A moth that fills this doorway: it reflects waves, and nothing hurts it.
+    pub fn moth(rect: Rect) -> Self {
+        Self { material: Material::Moth, ..Self::scenery(rect) }
+    }
+
+    /// Whether it is a small moth.
+    pub fn is_moth(&self) -> bool {
+        self.material == Material::Moth
+    }
+
     /// Whether it is a wall and nothing more: not a mirror, nor the rock, nor a boss's.
     pub fn is_plain_wall(&self) -> bool {
         self.kind == Kind::Scenery && self.material == Material::Plain && !self.of_a_boss
@@ -667,6 +685,7 @@ impl Structure {
     fn receives(&self) -> Option<Receiver> {
         let (color, full) = match self.kind {
             Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
+            Kind::Trigger(t) if t.leaks => (Some(t.color), GAUGE_CHARGE),
             Kind::Trigger(t) if self.on.is_none() => (Some(t.color), TRIGGER_CHARGE),
             Kind::Gong if !self.broken => (None, GONG_CHARGE),
             Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Gong => return None,
@@ -675,7 +694,8 @@ impl Structure {
         Some(Receiver { color, full })
     }
 
-    /// For an exchanger or a trigger: how close it is to going off, 0 to 1.
+    /// For an exchanger or a trigger: how close it is to going off, 0 to 1. For a gauge:
+    /// its level.
     pub fn charge(&self) -> f32 {
         self.charge.level.min(1.0)
     }
@@ -848,7 +868,11 @@ impl Structure {
             Kind::Breakable { strength, .. } if !self.broken => strength,
             _ => {
                 if let Some(receiver) = self.receives() {
-                    self.charge.take_in(absorbed, receiver.full);
+                    if self.is_gauge() {
+                        self.charge.pour_in(absorbed, receiver.full);
+                    } else {
+                        self.charge.take_in(absorbed, receiver.full);
+                    }
                 }
                 return false;
             }

@@ -400,7 +400,9 @@ impl ArenaView {
                 let color = colors::shot_color(p.color);
                 self.debris.push(Debris { shape, at_cell: (corner(p.at.0), corner(p.at.1)), color, at: now });
             }
-            for i in events.broken.into_iter().chain(events.opened) {
+            // A door that only a gauge holds does not fall to pieces: it may shut again.
+            let opened = events.opened.into_iter().filter(|&d| self.play.arena().held_open(d).is_none());
+            for i in events.broken.into_iter().chain(opened) {
                 let s = &self.play.arena().structures()[i];
                 let (shape, at_cell) = (s.shape().clone(), s.position());
                 self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at: now });

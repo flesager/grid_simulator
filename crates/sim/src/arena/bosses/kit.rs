@@ -1,40 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Plays the bosses of the kit: goes through the steps of their fight.
 
-use super::NICHES;
 use crate::arena::projectiles::Projectile;
-use crate::arena::{Arena, Events, Zone};
+use crate::arena::winds::to_the_wall;
+use crate::arena::{Arena, Events, Wind, Zone};
 use crate::boss::drawing::POSES;
 use crate::boss::kit::{ASIDE, Do, Ground, Move, Play, Recipe, Shot, Stage};
 use crate::boss::{Act, Body, BossKind, Mood, Part, Role};
+use crate::structure::Rect;
 use crate::tuning::{PLANTED_LEANS, SHOT_LEVELS};
 use std::f32::consts::{PI, TAU};
 
 /// The lock the lamps of a boss's room belong to: it has no door.
 pub(crate) const LAMPS: usize = usize::MAX;
 
-/// A wind over some ground of a boss's room.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Wind {
-    pub zone: Zone,
-    /// In cells per tick.
-    pub push: (f32, f32),
-    /// It blows from one tick to another.
-    pub from: u64,
-    pub until: u64,
-}
-
 impl Arena {
-    /// The winds that blow, or are about to.
-    pub fn winds(&self) -> &[Wind] {
-        &self.winds
-    }
-
     /// It acts for one tick; what it does next.
     pub(super) fn run_kit(&mut self, recipe: &'static Recipe, play: Play, tick: u64, events: &mut Events) -> Play {
         let near = self.is_by_its_parts(PLANTED_LEANS);
         self.shake_off(near);
-        self.winds.retain(|w| tick < w.until);
         let mut play = self.next_step(recipe, play, tick);
         if let Some(rule) = recipe.rule {
             rule(self, &mut play, tick, events);
@@ -238,6 +222,7 @@ impl Arena {
                 self.call_strike(zone, sooner(after, pace));
             }
             Do::Wind { ground, after, lasts, strong } => {
+                let room = self.lair.as_ref().expect("a boss has a lair").room;
                 let zone = self.zone_of(ground, play);
                 let (dx, dy) = match zone {
                     Zone::Lane { from, to, .. } => (to.0 - from.0, to.1 - from.1),
@@ -249,7 +234,7 @@ impl Arena {
                 let long = dx.hypot(dy).max(0.01);
                 let from = self.tick + sooner(after, pace);
                 let push = (strong * dx / long, strong * dy / long);
-                self.winds.push(Wind { zone, push, from, until: from + lasts });
+                self.winds.push(Wind { zone, push, from, until: from + lasts, room });
             }
         }
     }
@@ -304,31 +289,12 @@ impl Arena {
                 let angle = if across { angle + PI / 2.0 } else { angle };
                 // From wall to wall, the niches too, not in the rooms beyond.
                 let room = self.lair.as_ref().expect("a boss has a lair").room;
-                let [left, top] = [room.0, room.1].map(|v| v as f32 - NICHES);
-                let [right, bottom] = [room.2, room.3].map(|v| v as f32 + NICHES);
                 let (ux, uy) = (angle.cos(), angle.sin());
-                let to_wall = |ux: f32, uy: f32| {
-                    let across = if ux > 0.0 { right - x } else { left - x } / ux;
-                    let along = if uy > 0.0 { bottom - y } else { top - y } / uy;
-                    // Along an axis, the other one never ends it.
-                    let far = |v: f32| if v.is_finite() { v.max(0.0) } else { f32::MAX };
-                    far(across).min(far(along))
-                };
-                let (back, ahead) = (to_wall(-ux, -uy), to_wall(ux, uy));
+                let (back, ahead) = (to_the_wall(room, (x, y), (-ux, -uy)), to_the_wall(room, (x, y), (ux, uy)));
                 let ((x0, y0), (x1, y1)) = ((x - back * ux, y - back * uy), (x + ahead * ux, y + ahead * uy));
                 Zone::Lane { from: (x0, y0), to: (x1, y1), half }
             }
         }
-    }
-
-    /// How far the winds push the player, in cells per tick: never out of the
-    /// room.
-    pub(super) fn blown(&self) -> (f32, f32) {
-        let at = (self.player.x, self.player.y);
-        let blows = |w: &&Wind| (w.from..w.until).contains(&self.tick) && w.zone.depth(at) > 0.0;
-        let all = self.winds.iter().filter(blows);
-        let (px, py) = all.fold((0.0, 0.0), |sum, w| (sum.0 + w.push.0, sum.1 + w.push.1));
-        if self.is_in_the_lair(at.0 + 10.0 * px, at.1 + 10.0 * py) { (px, py) } else { (0.0, 0.0) }
     }
 
     /// One step at most in that direction, along the axis it is the farther behind
@@ -383,11 +349,20 @@ impl Arena {
     /// Where the highest wave of the room is, far enough from the player not to be
     /// the start of a shot: if it is higher than this.
     pub(crate) fn strongest_wave(&self, least: f32) -> Option<(f32, f32)> {
-        const GRID: usize = 12;
         const NEAR: f32 = 100.0;
-        let (left, top, right, bottom) = self.lair.as_ref()?.room;
+        self.strongest_wave_in(self.lair.as_ref()?.room, NEAR, least)
+    }
+
+    /// The same in any room, that far from the player at least.
+    pub(in crate::arena) fn strongest_wave_in(
+        &self,
+        (left, top, right, bottom): Rect,
+        near: f32,
+        least: f32,
+    ) -> Option<(f32, f32)> {
+        const GRID: usize = 12;
         let places = (top..bottom).step_by(GRID).flat_map(|y| (left..right).step_by(GRID).map(move |x| (x, y)));
-        let apart = |&(x, y): &(usize, usize)| (x as f32 - self.player.x).hypot(y as f32 - self.player.y) > NEAR;
+        let apart = |&(x, y): &(usize, usize)| (x as f32 - self.player.x).hypot(y as f32 - self.player.y) > near;
         let heard = places.filter(apart).map(|(x, y)| (self.value(x, y).abs(), (x as f32, y as f32)));
         heard.filter(|h| h.0 > least).max_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1)
     }

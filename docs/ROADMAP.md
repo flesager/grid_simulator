@@ -640,11 +640,14 @@ The steps:
      gives the level's bomb. Levels 1 and 2 are done, the second with a well: the action key
      (`E`) takes the violet it holds, and lets it go elsewhere. The user played both, found
      the way too short (seven and eight rooms since) and could not tell whether a trigger
-     was set: it now stays lit, and a wave goes from it to its door. Next: levels 3 and 7.
-     An idea of the user's for later: walls that absorb waves, as a part of the game.
+     was set: it now stays lit, and a wave goes from it to its door. Level 3 followed, with a
+     gauge (an accumulator: `arena/gauges.rs`) and a small vane (`arena/vanes.rs`). Level 7
+     too, with a small moth (`arena/moths.rs`), an eye (`arena/eyes.rs`) and weasels by trios.
+     Next: levels 4 to 6, then the others. An idea of the user's for later: walls that absorb waves, as a part of the game.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
-     `art/monsters`) are the first, on levels 1 and 2. They wake as one comes in, never leave their
-     room, and keep its door shut. Three others are drawn.
+     `art/monsters`) are the first, on levels 1 to 3 and 7, where they
+     come as trios too. They wake as one comes in, never leave their
+     room, and keep its door shut. The eye of Balor followed, on level 7. Two others are drawn.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by

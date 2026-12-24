@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, set_off};
+use super::{Theme, buffer, creatures, devices, set_off};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -12,6 +12,7 @@ use sim::arena::{Arena, Unit};
 use sim::footprint::Side;
 use sim::structure::{Structure, outward};
 use sim::tuning::{SHOT_LEVELS, VIOLET};
+use std::f32::consts::TAU;
 
 pub(super) const DARK: [u8; 4] = [10, 10, 16, 255];
 /// A mirror: the light on its glass, its frame and its feet.
@@ -42,7 +43,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     for (b, soon) in arena.burrows().filter(|(b, _)| is_near(view, b.at)) {
         burrow(b.at, b.out, soon.map(|color| (color, arena.tick())), &mut parts);
     }
-    for s in arena.structures().iter().filter(|s| !s.is_of_a_boss()) {
+    for (i, s) in arena.structures().iter().enumerate().filter(|(_, s)| !s.is_of_a_boss()) {
         let (x0, y0, x1, y1) = s.bounds();
         const MORE: f32 = 30.0;
         let seen = x1 as f32 + MORE > view.0
@@ -77,8 +78,13 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             let coming = |color| set_off::on_its_way(arena).any(|t| t.lock == lock && t.color == color);
             let strings: Vec<(f32, bool)> = arena.lock(lock).map(|(color, on)| (color, on && !coming(color))).collect();
             door(s, theme, &strings, arena.tick(), &mut parts);
+            if let Some(left) = arena.held_open(i) {
+                devices::about_to_shut(s, theme, left, &mut parts);
+            }
         } else if s.is_gong() {
             gong(s, theme, arena.tick(), &mut parts);
+        } else if s.is_gauge() {
+            devices::gauge(s, &mut parts);
         } else if let Some(trigger) = s.as_trigger().filter(|_| !s.is_broken()) {
             let (x, y) = s.center();
             let half = 0.21 * (x1 - x0).min(y1 - y0) as f32;
@@ -88,16 +94,21 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
                 let [r, g, b, _] = shot_color(VIOLET);
                 for (more, light) in [(6.0, 255.0), (9.0 + 1.5 * beat, 120.0 + 130.0 * beat)] {
                     let radius = 0.71 * (x1 - x0) as f32 + more;
-                    arc((x, y), radius, (0.0, std::f32::consts::TAU), 0.55, [r, g, b, light as u8], &mut parts);
+                    arc((x, y), radius, (0.0, TAU), 0.55, [r, g, b, light as u8], &mut parts);
                 }
             }
             if s.is_on() {
                 // Set: it stays lit, a halo round it, and a frame no other one has.
                 let [r, g, b, _] = shot_color(trigger.color);
+                let round = s.shape().area() * 10 < (x1 - x0) * (y1 - y0) * 9;
                 let (left, top, right, bottom) = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
                 let corners = [(left, top), (right, top), (right, bottom), (left, bottom)];
                 for (half, color) in [(3.0, [r, g, b, 70]), (0.8, PLAYER)] {
-                    parts.extend((0..4).map(|k| stroke(corners[k], corners[(k + 1) % 4], half, color)));
+                    if round {
+                        arc((x, y), (right - left) / 2.0, (0.0, TAU), half, color, &mut parts);
+                    } else {
+                        parts.extend((0..4).map(|k| stroke(corners[k], corners[(k + 1) % 4], half, color)));
+                    }
                 }
             }
             // On its diamond, dark at rest, light once it is set.
@@ -105,6 +116,11 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
         }
     }
+    creatures::creatures(arena, view, &mut parts);
+    for (v, does) in arena.vanes().filter(|(v, _)| is_near(view, v.at)) {
+        devices::vane(v, does, theme, arena.tick(), &mut parts);
+    }
+    creatures::moths(arena, view, &mut parts);
     parts
 }
 
@@ -241,10 +257,10 @@ fn gong(s: &Structure, theme: Theme, tick: u64, parts: &mut Vec<Part>) {
     for (k, &color) in SHOT_LEVELS.iter().enumerate() {
         let [r, g, b, _] = shot_color(color);
         let color = if k == lit || hit > 0.0 { [r, g, b, 255] } else { [r, g, b, 130] };
-        let turn = std::f32::consts::TAU / 3.0;
+        let turn = TAU / 3.0;
         arc((cx, cy), radius - 0.8, (k as f32 * turn - 1.45, (k as f32 + 1.0) * turn - 1.7), 0.8, color, parts);
     }
-    arc((cx, cy), radius * 0.66, (0.0, std::f32::consts::TAU), 0.45, BRONZE, parts);
+    arc((cx, cy), radius * 0.66, (0.0, TAU), 0.45, BRONZE, parts);
     parts.push(Part { shape: Shape::Disc((cx, cy), radius * (0.42 + 0.3 * hit)), color: BRONZE });
     parts.push(Part { shape: Shape::Disc((cx - 0.6, cy - 0.7), radius * 0.2), color: [230, 221, 204, 255] });
 }
@@ -282,7 +298,7 @@ fn door(s: &Structure, theme: Theme, strings: &[(f32, bool)], tick: u64, parts: 
     };
     let edge = theme.edge(palette()).map(|c| c as u8);
     let edge = [edge[0], edge[1], edge[2], 255];
-    if !s.is_broken() {
+    if !s.is_open() {
         parts.push(block(-1.0, 0.0, thick + 1.0, long, DARK));
         parts.push(block(0.0, 0.0, thick, long, [29, 36, 48, 255]));
         parts.push(block(0.15, 0.0, 1.45, long, edge));
@@ -348,7 +364,7 @@ pub(super) fn wave(
     let point = |k: usize| {
         let share = k as f32 / steps as f32;
         let held = (8.0 * share).min(8.0 * (1.0 - share)).min(1.0);
-        let off = high * held * (std::f32::consts::TAU * waves * share + phase).sin();
+        let off = high * held * (TAU * waves * share + phase).sin();
         (from.0 + share * dx - off * dy / long, from.1 + share * dy + off * dx / long)
     };
     parts.extend((0..steps).map(|k| stroke(point(k), point(k + 1), half, color)));

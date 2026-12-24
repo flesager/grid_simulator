@@ -134,6 +134,7 @@ impl Soundtrack {
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
+            (!events.shut.is_empty(), Accent::Moved { up: false }),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
@@ -224,7 +225,9 @@ fn distance(arena: &Arena, (x, y): (f32, f32)) -> f32 {
 /// How pressing the enemies are, from 0 (none) to 1: how many, how near, and
 /// what a boss has in flight.
 fn pressure(arena: &Arena) -> f32 {
-    let enemies = arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken()).map(|s| {
+    let enemies = arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
+    // Of an eye, only who is in its room knows.
+    let enemies = enemies.filter(|s| !arena.is_an_iris_elsewhere(s)).map(|s| {
         if s.spawner().is_some() {
             return GENERATOR;
         }

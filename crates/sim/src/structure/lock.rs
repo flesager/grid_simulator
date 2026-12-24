@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Triggers and doors. A trigger hit long enough by waves of its color goes
 //! on, for good. Once all the triggers of a lock are on, its doors open.
-//! The arena, which knows them all, opens them (see `Arena::step`).
+//! The arena, which knows them all, opens them (see `Arena::step`). A gauge is a trigger
+//! that leaks: it goes off again as it empties, and its doors shut (`arena/gauges.rs`).
 
 use super::{Kind, Rect, Structure, placed};
+use crate::footprint::Footprint;
+use crate::tuning::{GAUGE_MARK, GAUGE_SHUTS};
 use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 
 /// What a trigger answers to and opens.
@@ -13,15 +16,29 @@ pub struct Trigger {
     pub color: f32,
     /// The number of the lock it belongs to: that of its doors.
     pub lock: usize,
+    /// Whether it empties by itself, and goes off with that: a gauge.
+    pub leaks: bool,
 }
 
 impl Structure {
     /// A rectangular trigger of lock number `lock`, set off by waves of
     /// this color. It never breaks.
     pub fn trigger(rect: Rect, color: f32, lock: usize) -> Self {
-        assert!((MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color), "no wave has the color {color}");
         let (at, shape) = placed(rect);
-        Self::new(at, shape, Kind::Trigger(Trigger { color, lock }))
+        Self::trigger_shaped(at, shape, color, lock)
+    }
+
+    /// The same, of any shape, its box starting at `at`.
+    pub fn trigger_shaped(at: (usize, usize), shape: Footprint, color: f32, lock: usize) -> Self {
+        assert!((MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color), "no wave has the color {color}");
+        Self::new(at, shape, Kind::Trigger(Trigger { color, lock, leaks: false }))
+    }
+
+    /// A rectangular trigger that leaks: it is only on while waves fill it faster than it
+    /// empties, and a little after.
+    pub fn gauge(rect: Rect, color: f32, lock: usize) -> Self {
+        let s = Self::trigger(rect, color, lock);
+        Self { kind: Kind::Trigger(Trigger { color, lock, leaks: true }), ..s }
     }
 
     /// A rectangular door, closed until all the triggers of lock number
@@ -63,6 +80,11 @@ impl Structure {
         }
     }
 
+    /// Whether it is a trigger that leaks.
+    pub fn is_gauge(&self) -> bool {
+        self.as_trigger().is_some_and(|t| t.leaks)
+    }
+
     /// Whether it is a trigger that was set off.
     pub fn is_on(&self) -> bool {
         self.on.is_some()
@@ -75,11 +97,27 @@ impl Structure {
 
     /// For a trigger or a gong: goes on if it took in enough. True when it does now.
     pub(crate) fn switch_on(&mut self, tick: u64) -> bool {
-        let now = (self.as_trigger().is_some() || self.is_gong()) && self.on.is_none() && self.charge.level >= 1.0;
+        let full = if self.is_gauge() { GAUGE_MARK } else { 1.0 };
+        let now = (self.as_trigger().is_some() || self.is_gong()) && self.on.is_none() && self.charge.level >= full;
         if now {
             self.on = Some(tick);
         }
         now
+    }
+
+    /// For a gauge: goes off if it is too low by now, its level kept.
+    pub(crate) fn slip_off(&mut self) {
+        if self.is_gauge() && self.charge.level < GAUGE_SHUTS {
+            self.on = None;
+        }
+    }
+
+    /// For a gauge: it leaks no more, it is on for good.
+    pub(crate) fn seal(&mut self, tick: u64) {
+        if let Kind::Trigger(t) = &mut self.kind {
+            t.leaks = false;
+            self.on.get_or_insert(tick);
+        }
     }
 
     /// Goes out: it can be set off again.
@@ -92,5 +130,16 @@ impl Structure {
     pub(crate) fn open(&mut self) {
         debug_assert!(self.is_door(), "only a door opens");
         self.broken = true;
+    }
+
+    /// Whether it is a door that is open.
+    pub fn is_open(&self) -> bool {
+        self.is_door() && self.broken
+    }
+
+    /// Shuts a door that was open.
+    pub(crate) fn shut(&mut self) {
+        debug_assert!(self.is_door(), "only a door shuts");
+        self.broken = false;
     }
 }

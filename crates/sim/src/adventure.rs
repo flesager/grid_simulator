@@ -146,7 +146,7 @@ impl Adventure {
 
     /// Doors open, and how many there are.
     pub fn doors(&self) -> (usize, usize) {
-        let open = |door: usize| self.arena.structures()[door].is_broken();
+        let open = |door: usize| self.arena.structures()[door].is_open();
         (self.path.locks.iter().filter(|l| open(l.door)).count(), self.path.locks.len())
     }
 
@@ -393,7 +393,12 @@ fn way_in(room: &Room, gate: Rect) -> Side {
 /// door, and others so that there is one every `CHECKPOINT_EVERY` rooms at
 /// least. None in the last room: the boss's.
 fn checkpoints(path: &PathMap) -> Vec<usize> {
-    let after_a_door = |room: usize| path.locks.iter().any(|l| path.passages[l.passage].to == room);
+    // A moth in the way is a door too.
+    let has_a_moth = |room: usize| path.map.moths.iter().any(|m| m.room == path.rooms[room].bounds);
+    let after_a_door = |room: usize| {
+        path.locks.iter().any(|l| path.passages[l.passage].to == room)
+            || path.passages.iter().any(|p| p.to == room && has_a_moth(p.from))
+    };
     let mut since = 0;
     let way = path.rooms.iter().enumerate().take_while(|(_, r)| r.kind != RoomKind::End);
     way.filter(|&(k, _)| {

@@ -2,11 +2,15 @@
 //! The enemies that live in a room: they come out of their burrows as the player comes
 //! in, a pack after the other, never leave the room, and keep its door shut to the last
 //! one. Those that are killed stay dead; the others go back if the player falls.
+//!
+//! In a trio, each has its part: the red one shoves and does not wound, the blue one
+//! wounds, the green one stays back and mends the other two.
 
 use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, outward};
-use crate::tuning::{DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS};
+use crate::tuning::{DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, SHOT_LEVELS};
+use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
 
 /// A hole in the wall of a room, where they come out.
@@ -19,33 +23,59 @@ pub struct Burrow {
     pub behind: bool,
 }
 
+/// Those who come out together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pack {
+    /// All of this color.
+    Same(f32),
+    /// One of each color, each with its part.
+    Trio,
+}
+
+impl Pack {
+    /// The color of one of them, by its place in the pack.
+    fn color_of(self, member: usize) -> f32 {
+        match self {
+            Pack::Same(color) => color,
+            Pack::Trio => TRIO[member],
+        }
+    }
+}
+
+/// A trio, in the order they come: who shoves, who wounds, who mends.
+const TRIO: [f32; DEN_PACK] = [SHOT_LEVELS[2], SHOT_LEVELS[0], SHOT_LEVELS[1]];
+const SHOVES: usize = 0;
+const MENDS: usize = 2;
+
 /// Who lives in a room, and what they keep shut.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Den {
     /// The room, without its walls: they stay in it.
     pub room: Rect,
     pub burrows: Vec<Burrow>,
-    /// The packs, in the order they come: the color of each.
-    pub packs: Vec<f32>,
+    /// The packs, in the order they come.
+    pub packs: Vec<Pack>,
     /// The lock they keep shut.
     pub lock: usize,
 }
 
-/// One that came out: its number in the arena, its pack, and whether it threw itself on
-/// the ship.
+/// One that came out: its number in the arena, its pack and its place there, whether it
+/// threw itself on the ship, and the tick it goes on at after it shoved it.
 #[derive(Clone, Copy, Debug)]
 struct Out {
     i: usize,
     pack: usize,
+    member: usize,
     rammed: bool,
+    rests_until: u64,
 }
 
 /// A den in the arena.
 #[derive(Clone, Debug)]
 pub(super) struct Lived {
     pub(super) den: Den,
-    /// For each pack, how many are still in the burrows.
-    inside: Vec<usize>,
+    /// For each pack, who is still in the burrows: their places in it.
+    inside: Vec<Vec<usize>>,
     /// Those that came out.
     out: Vec<Out>,
     /// The tick the next ones come out at: none while nobody is there.
@@ -54,12 +84,12 @@ pub(super) struct Lived {
 
 impl Lived {
     pub(super) fn new(den: Den) -> Self {
-        Self { inside: vec![DEN_PACK; den.packs.len()], den, out: Vec::new(), next_at: None }
+        Self { inside: vec![(0..DEN_PACK).collect(); den.packs.len()], den, out: Vec::new(), next_at: None }
     }
 
     /// The pack that comes out next, if there is one.
     fn next_pack(&self) -> Option<usize> {
-        self.inside.iter().position(|&n| n > 0)
+        self.inside.iter().position(|left| !left.is_empty())
     }
 }
 
@@ -71,7 +101,7 @@ impl Arena {
             let pack = d.next_pack().filter(|_| soon);
             d.den.burrows.iter().map(move |&b| {
                 let opens = |&p: &usize| self.opens_for(d, p).any(|o| o == b);
-                (b, pack.filter(opens).map(|p| d.den.packs[p]))
+                (b, pack.filter(opens).map(|p| d.den.packs[p].color_of(d.inside[p][0])))
             })
         })
     }
@@ -86,9 +116,11 @@ impl Arena {
         d.den.burrows.iter().filter(of_the_pack).copied().filter(move |b| !some_far || far(b))
     }
 
-    /// The color of each pack of a den, and whether all of it is dead.
+    /// The color of each pack of a den (of a trio, the one that mends: the last to go, as
+    /// a rule), and whether all of it is dead.
     pub(super) fn packs_of<'a>(&'a self, d: &'a Lived) -> impl Iterator<Item = (f32, bool)> + 'a {
-        d.den.packs.iter().enumerate().map(|(k, &color)| (color, d.inside[k] == 0 && self.out_of(d, k) == 0))
+        let dead = |k: usize| d.inside[k].is_empty() && self.out_of(d, k) == 0;
+        d.den.packs.iter().enumerate().map(move |(k, pack)| (pack.color_of(MENDS), dead(k)))
     }
 
     /// How many of a pack are out, and alive.
@@ -96,7 +128,8 @@ impl Arena {
         d.out.iter().filter(|o| o.pack == pack && !self.structures[o.i].is_broken()).count()
     }
 
-    fn is_in(&self, room: Rect) -> bool {
+    /// Whether the player is in this room.
+    pub(super) fn is_in(&self, room: Rect) -> bool {
         let (x, y) = (self.player.x, self.player.y);
         (room.0 as f32..room.2 as f32).contains(&x) && (room.1 as f32..room.3 as f32).contains(&y)
     }
@@ -125,9 +158,9 @@ impl Arena {
             let latest = if out == 0 { tick + DEN_WAKES } else { u64::MAX };
             let next_at = self.dens[k].next_at.map_or(tick + DEN_WAKES, |at| at.min(latest));
             self.dens[k].next_at = Some(next_at);
-            if tick >= next_at && out + self.dens[k].inside[pack] <= DEN_CROWD {
+            if tick >= next_at && out + self.dens[k].inside[pack].len() <= DEN_CROWD {
                 self.send_out(k, pack);
-                if self.dens[k].inside[pack] == 0 {
+                if self.dens[k].inside[pack].is_empty() {
                     self.dens[k].next_at = Some(tick + DEN_PACK_EVERY);
                 }
             }
@@ -137,7 +170,6 @@ impl Arena {
     /// Sends out as many of a pack as find room before the burrows.
     fn send_out(&mut self, k: usize, pack: usize) {
         let burrows: Vec<Burrow> = self.opens_for(&self.dens[k], pack).collect();
-        let color = self.dens[k].den.packs[pack];
         let (w, h) = waves::shape(EnemyKind::Weasel).size();
         for b in 0..burrows.len() * DEN_PACK {
             let ((x, y), (dx, dy)) = (burrows[b % burrows.len()].at, outward(burrows[b % burrows.len()].out));
@@ -145,11 +177,14 @@ impl Arena {
             let far = 2.0 + (b / burrows.len()) as f32 * (w.max(h) + 2) as f32;
             let corner = |v: f32, d: f32, size: usize| v + d * (far + size as f32 / 2.0) - size as f32 / 2.0;
             let at = (corner(x, dx, w).max(0.0) as usize, corner(y, dy, h).max(0.0) as usize);
+            let Some(&member) = self.dens[k].inside[pack].first() else { return };
+            let color = self.dens[k].den.packs[pack].color_of(member);
             let weasel = waves::enemy(EnemyKind::Weasel, at, color, 1, 0);
-            if self.dens[k].inside[pack] > 0 && self.has_room(&weasel) {
+            if self.has_room(&weasel) {
                 self.add_structure(weasel);
-                self.dens[k].out.push(Out { i: self.structures.len() - 1, pack, rammed: false });
-                self.dens[k].inside[pack] -= 1;
+                let i = self.structures.len() - 1;
+                self.dens[k].out.push(Out { i, pack, member, rammed: false, rests_until: 0 });
+                self.dens[k].inside[pack].remove(0);
             }
         }
     }
@@ -157,7 +192,59 @@ impl Arena {
     /// Whether structure `i` lives in a room and just now cannot hurt the ship, that one
     /// of them has just rammed: it waits by it.
     pub(super) fn spares_the_ship(&self, i: usize) -> bool {
-        self.tick < self.safe_until && self.dens.iter().any(|d| d.out.iter().any(|o| o.i == i))
+        let one = self.dens.iter().flat_map(|d| &d.out).find(|o| o.i == i);
+        one.is_some_and(|o| self.tick < self.safe_until.max(o.rests_until))
+    }
+
+    /// The part of structure `i` in its trio, if it is of one.
+    fn part_in_a_trio(&self, i: usize) -> Option<usize> {
+        let of = |d: &Lived| d.out.iter().find(|o| o.i == i).filter(|o| d.den.packs[o.pack] == Pack::Trio).copied();
+        self.dens.iter().find_map(of).map(|o| o.member)
+    }
+
+    /// Whether structure `i` has come near enough: who mends the others stays back.
+    pub(super) fn stays_back(&self, i: usize) -> bool {
+        let (x, y) = self.structures[i].center();
+        (x - self.player.x).hypot(y - self.player.y) < TRIO_BACK && self.part_in_a_trio(i) == Some(MENDS)
+    }
+
+    /// Structure `i` reached the ship: true if it only shoves it, and does so now.
+    pub(super) fn shoves(&mut self, i: usize) -> bool {
+        if self.part_in_a_trio(i) != Some(SHOVES) {
+            return false;
+        }
+        let (x, y) = self.structures[i].center();
+        let (dx, dy) = (self.player.x - x, self.player.y - y);
+        let far = dx.hypot(dy).max(0.01);
+        self.player.velocity = (TRIO_SHOVE * dx / far, TRIO_SHOVE * dy / far);
+        let rests_until = self.tick + TRIO_RESTS;
+        if let Some(one) = self.dens.iter_mut().flat_map(|d| &mut d.out).find(|o| o.i == i) {
+            one.rests_until = rests_until;
+        }
+        true
+    }
+
+    /// Who mends whom now, by number: only those that are hurt, and near enough.
+    pub fn mended(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let trios = |d: &'_ Lived, o: &Out| d.den.packs[o.pack] == Pack::Trio && !self.structures[o.i].is_broken();
+        self.dens.iter().flat_map(move |d| {
+            let healers = d.out.iter().filter(move |o| o.member == MENDS && trios(d, o));
+            healers.flat_map(move |h| {
+                let (x, y) = self.structures[h.i].center();
+                let near =
+                    move |s: &crate::structure::Structure| (s.center().0 - x).hypot(s.center().1 - y) < TRIO_REACH;
+                let hurt = d.out.iter().filter(move |o| o.pack == h.pack && o.i != h.i && trios(d, o));
+                let hurt =
+                    hurt.map(|o| o.i).filter(move |&i| self.structures[i].damage() > 0.0 && near(&self.structures[i]));
+                hurt.map(move |i| (h.i, i))
+            })
+        })
+    }
+
+    /// Those who mend do.
+    pub(super) fn run_trios(&mut self) {
+        let mended: Vec<usize> = self.mended().map(|(_, i)| i).collect();
+        mended.into_iter().for_each(|i| self.structures[i].mend(TRIO_MENDS));
     }
 
     /// Structure `i` rammed the ship. If it lives in a room, the others wait a little;
@@ -175,14 +262,95 @@ impl Arena {
             self.dens[k].next_at = None;
             // Once all are dead, the door is open: nobody is left.
             let over = self.packs_of(&self.dens[k]).all(|(_, dead)| dead);
-            for Out { i, pack, rammed } in std::mem::take(&mut self.dens[k].out) {
+            for Out { i, pack, member, rammed, .. } in std::mem::take(&mut self.dens[k].out) {
                 let stands = !self.structures[i].is_broken();
                 if stands {
                     self.clear_cells(i);
                     self.structures[i].fall();
                 }
-                self.dens[k].inside[pack] += (!over && (stands || rammed)) as usize;
+                if !over && (stands || rammed) {
+                    self.dens[k].inside[pack].push(member);
+                }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arena::Input;
+    use crate::map::Map;
+
+    /// A trio that comes out of the right wall of a bare room.
+    fn arena() -> Arena {
+        let mut map = Map::one_screen((60.0, 150.0), Vec::new());
+        let burrow = Burrow { at: (300.0, 150.0), out: Side::Left, behind: false };
+        map.dens = vec![Den { room: (10, 10, 320, 290), burrows: vec![burrow], packs: vec![Pack::Trio], lock: 0 }];
+        Arena::from_map(&map)
+    }
+
+    /// Where each of the three is: who shoves, who wounds, who mends.
+    fn trio(a: &Arena) -> [Option<usize>; 3] {
+        TRIO.map(|color| (0..a.structures().len()).find(|&i| a.structures()[i].color() == Some(color)))
+    }
+
+    #[test]
+    fn the_red_one_shoves_the_blue_one_wounds_the_green_one_stays_back() {
+        let mut a = arena();
+        let hull = a.player().hull();
+        let (mut shoved, mut hit, mut nearest) = (None, None, f32::MAX);
+        for t in 0..180 * 14 {
+            let hurt = a.step(Input::default()).hit;
+            let v = a.player().velocity();
+            if v.0.hypot(v.1) > 2.0 && !hurt {
+                shoved.get_or_insert(t);
+            }
+            if hurt {
+                hit.get_or_insert(t);
+            }
+            if let Some(green) = trio(&a)[MENDS] {
+                let (x, y) = a.structures()[green].center();
+                nearest = nearest.min((x - a.player().x).hypot(y - a.player().y));
+            }
+        }
+        assert!(shoved.is_some() && hit.is_some(), "{shoved:?} {hit:?}");
+        assert_eq!(a.player().hull(), hull - 1, "one of them wounds");
+        let [red, blue, green] = trio(&a).map(|i| a.structures()[i.expect("it came out")].is_broken());
+        assert!(!red && blue && !green);
+        // Shoved toward it, the ship may come a little nearer.
+        assert!(nearest > 0.5 * TRIO_BACK, "{nearest}");
+    }
+
+    #[test]
+    fn the_green_one_mends_the_others_until_it_is_dead() {
+        let mut a = arena();
+        a.add_hull(20);
+        (0..400).for_each(|_| drop(a.step(Input::default())));
+        let [red, _, green] = trio(&a).map(|i| i.expect("it came out"));
+        a.wound_structure(red, 0.5);
+        assert!(a.mended().any(|m| m == (green, red)));
+        (0..180).for_each(|_| drop(a.step(Input::default())));
+        let mended = a.structures()[red].damage();
+        assert!((0.15..0.35).contains(&mended), "{mended}");
+        a.break_part(green);
+        a.wound_structure(red, 0.5);
+        let hurt = a.structures()[red].damage();
+        (0..180).for_each(|_| drop(a.step(Input::default())));
+        assert!(a.structures()[red].damage() >= hurt && a.mended().next().is_none());
+    }
+
+    #[test]
+    fn a_trio_that_goes_back_comes_out_as_it_was() {
+        let mut a = arena();
+        (0..400).for_each(|_| drop(a.step(Input::default())));
+        let blue = trio(&a)[1].unwrap();
+        a.break_part(blue);
+        a.put_player((60.0, 150.0));
+        (0..400).for_each(|_| drop(a.step(Input::default())));
+        let alive: Vec<f32> =
+            a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken()).filter_map(|s| s.color()).collect();
+        assert_eq!(alive.len(), 2);
+        assert!(!alive.contains(&TRIO[1]), "the dead stay dead");
     }
 }

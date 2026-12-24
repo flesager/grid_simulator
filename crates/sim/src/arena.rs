@@ -29,7 +29,7 @@ use crate::map::{Map, MapError};
 use crate::structure::{self, Absorbed, Motion, Rect, Structure};
 use crate::tuning::{
     BOMBS_AT_START, BURST_AMPLITUDE, BURST_CYCLES, CANNON_MOUNTS, CANNON_RELOAD_PERIODS, CANNON_WAVELENGTHS,
-    PLAYER_HULL, UNIT_INERTIA, UNIT_SPEED, WAVE_STEPS_PER_TICK,
+    PLAYER_HULL, SHOT_LEVELS, UNIT_INERTIA, UNIT_SPEED, WAVE_STEPS_PER_TICK,
 };
 use crate::waves::Waves;
 
@@ -38,20 +38,28 @@ mod bosses;
 mod charge;
 mod dens;
 mod enemies;
+mod eyes;
 mod flow;
+mod gauges;
 mod medium;
+mod moths;
 mod projectiles;
 mod strikes;
+mod vanes;
+mod winds;
 
 pub use bomb::{Bolt, Bomb};
 pub(crate) use bosses::flock::Shape;
 pub(crate) use bosses::kit::LAMPS;
-pub use bosses::kit::Wind;
 pub(crate) use bosses::necks::NeckAct;
 pub use charge::Well;
-pub use dens::{Burrow, Den};
+pub use dens::{Burrow, Den, Pack};
+pub use eyes::Eye;
+pub use moths::{Flight, Moth};
 pub use projectiles::Projectile;
 pub use strikes::{Strike, Zone};
+pub use vanes::{ARROW, Gusts, Vane};
+pub use winds::Wind;
 
 use crate::weapon::{beam_aperture, shot_strength, shot_wavelength};
 use crate::{Burst, MIN_PERIOD, SPEED, WaveField};
@@ -100,6 +108,8 @@ pub struct Events {
     pub triggered: Vec<usize>,
     /// Doors that opened this tick, by index too.
     pub opened: Vec<usize>,
+    /// Doors that shut again this tick, a gauge being too low, by index too.
+    pub shut: Vec<usize>,
     /// Projectiles that a wave broke in flight this tick, as they were.
     pub shot_down: Vec<Projectile>,
     /// The boss woke this tick: the player came into its room.
@@ -293,6 +303,10 @@ pub struct Arena {
     /// The wells, and the tick each one is full again at.
     wells: Vec<(Well, u64)>,
     carried: Option<charge::Carried>,
+    vanes: Vec<vanes::Turning>,
+    moths: Vec<moths::Flying>,
+    /// The eyes, and whether each was open a tick ago.
+    eyes: Vec<(Eye, bool)>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -346,6 +360,9 @@ impl Arena {
             dens: map.dens.iter().cloned().map(dens::Lived::new).collect(),
             wells: map.wells.iter().map(|&w| (w, 0)).collect(),
             carried: None,
+            vanes: map.vanes.iter().map(|&v| vanes::Turning::new(v)).collect(),
+            moths: Vec::new(),
+            eyes: map.eyes.iter().map(|&e| (e, false)).collect(),
             boss_leaves_a_bomb: true,
             tick: 0,
             flow: FlowField::new((width, height)),
@@ -354,6 +371,7 @@ impl Arena {
         for structure in &map.structures {
             arena.add_structure(structure.clone());
         }
+        arena.add_moths(&map.moths);
         Ok(arena)
     }
 
@@ -498,11 +516,12 @@ impl Arena {
     /// structures stay as they are, doors open and triggers on, but for a
     /// boss still standing: it is back as before the fight.
     pub(crate) fn put_player(&mut self, at: (f32, f32)) {
-        debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
         self.restore_boss();
         self.go_back_to_the_dens();
         self.put_out_the_charge();
+        self.still_the_vanes();
+        self.call_the_moths_back();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -511,6 +530,8 @@ impl Arena {
         self.medium = Medium::new((self.width, self.height), at);
         self.skin_cells.clear();
         self.restore_walls();
+        // Once all that could be there went home.
+        debug_assert!(self.fits(at.0, at.1), "no room for the ship at {at:?}");
     }
 
     /// Puts the player's ship elsewhere, nothing else changed.
@@ -594,6 +615,10 @@ impl Arena {
                 self.run_generators();
                 self.run_waves(tick, &mut events);
                 self.run_dens(tick, &mut events);
+                self.run_trios();
+                self.run_vanes(tick);
+                self.run_moths(tick);
+                self.run_eyes(&mut events);
             }
         }
         self.run_charge(tick, &events);
@@ -647,6 +672,7 @@ impl Arena {
                 }
             }
         }
+        self.run_gauges(tick, &mut events);
         events
     }
 
@@ -659,10 +685,13 @@ impl Arena {
 
     /// What a lock waits for, by number: the color and state of each of its triggers,
     /// then of each pack of enemies that keeps it shut.
+    /// (All that `Map::holds` counts.)
     pub fn lock(&self, lock: usize) -> impl Iterator<Item = (f32, bool)> + '_ {
         let of_lock = move |s: &Structure| s.as_trigger().filter(|t| t.lock == lock).map(|t| (t.color, s.is_on()));
         let packs = self.dens.iter().filter(move |d| d.den.lock == lock).flat_map(|d| self.packs_of(d));
-        self.structures.iter().filter_map(of_lock).chain(packs)
+        let eyes = self.eyes.iter().map(|(e, _)| e).filter(move |e| e.lock == lock);
+        let eyes = eyes.map(|e| &self.structures[e.iris]).map(|s| (SHOT_LEVELS[2], s.is_broken()));
+        self.structures.iter().filter_map(of_lock).chain(packs).chain(eyes)
     }
 
     /// Something a lock waits for just happened: opens its doors if it was the last one
@@ -691,6 +720,9 @@ impl Arena {
                 self.open_door(d);
             }
         }
+        // For good.
+        let tick = self.tick;
+        self.structures.iter_mut().filter(|s| s.is_gauge()).for_each(|g| g.seal(tick));
     }
 
     /// Keeps the waves around the player's view (see `Medium::follow`).
@@ -919,7 +951,7 @@ mod tests {
     use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
     use crate::path_gen;
     use crate::rng::Rng;
-    use crate::tuning::{SHOT_LEVELS, VIOLET, WAVE_PAUSE};
+    use crate::tuning::{VIOLET, WAVE_PAUSE};
     use crate::waves::{self, EnemyKind};
     use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
     use medium::MARGIN;

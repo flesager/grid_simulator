@@ -41,9 +41,7 @@ const OUT_OF_IT: u32 = 12;
 /// at most.
 const BOSS_SHIFTS: usize = 8;
 
-/// How deep the niches worn in the rock around a room are at most, in cells
-/// (see `path_gen`).
-const NICHES: f32 = 12.0;
+use super::winds::NICHES;
 
 /// What a boss of several bodies keeps as it moves them, from the first time it does until
 /// it is put back, goes home or is beaten.
@@ -176,9 +174,7 @@ impl Arena {
     }
 
     fn is_in_the_lair(&self, x: f32, y: f32) -> bool {
-        let Some(Lair { room: (left, top, right, bottom), .. }) = self.lair else { return false };
-        let within = |v: f32, low: usize, high: usize| v >= low as f32 - NICHES && v < high as f32 + NICHES;
-        within(x, left, right) && within(y, top, bottom)
+        self.lair.as_ref().is_some_and(|lair| super::winds::is_in_or_its_niches(lair.room, (x, y)))
     }
 
     /// Whether this move, in cells, would throw the player out of the room of a
@@ -231,8 +227,8 @@ impl Arena {
         }
         if beaten {
             self.projectiles.clear();
-            self.strikes.clear();
-            self.winds.clear();
+            self.strikes.retain(|s| s.is_a_look());
+            self.calm_the_winds_of(self.lair.as_ref().expect("a boss has a lair").room);
             self.moving = None;
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
@@ -279,9 +275,9 @@ impl Arena {
                         self.land(b);
                     }
                 }
-                // Nothing comes down any more where it was called.
-                self.strikes.clear();
-                self.winds.clear();
+                // Nothing comes down any more where it was called; eyes of other rooms go on.
+                self.strikes.retain(|s| s.is_a_look());
+                self.calm_the_winds_of(self.lair.as_ref().expect("a boss has a lair").room);
                 for lamp in self.lamps() {
                     self.structures[lamp].switch_off();
                 }
@@ -369,22 +365,10 @@ impl Arena {
     /// What the boss does to the player's flight: the share of their speed they
     /// keep, and how far it pushes them, in cells per tick.
     pub(super) fn flight(&self) -> (f32, (f32, f32)) {
-        match self.boss.as_ref().map(|b| b.kind) {
-            Some(BossKind::GhostNet) => (self.drag(), (0.0, 0.0)),
-            Some(BossKind::Eagle) => (1.0, self.gust().unwrap_or_default()),
-            Some(BossKind::Kit(_)) => (1.0, self.blown()),
-            Some(
-                BossKind::Carcinos
-                | BossKind::Bonnacon
-                | BossKind::Ammout
-                | BossKind::Sampo
-                | BossKind::GreatEar
-                | BossKind::Bakunawa
-                | BossKind::Humbaba
-                | BossKind::Ullikummi,
-            )
-            | None => (1.0, (0.0, 0.0)),
-        }
+        let kind = self.boss.as_ref().map(|b| b.kind);
+        let kept = if kind == Some(BossKind::GhostNet) { self.drag() } else { 1.0 };
+        let gust = if kind == Some(BossKind::Eagle) { self.gust() } else { None };
+        (kept, gust.unwrap_or_else(|| self.blown()))
     }
 
     /// Whether any part of this name still stands.

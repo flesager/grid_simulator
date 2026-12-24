@@ -152,7 +152,7 @@ fn a_checkpoint_after_every_door_and_never_far_apart() {
 
 #[test]
 fn the_player_comes_back_at_the_last_checkpoint_and_doors_stay_open() {
-    let mut a = Adventure::new(3, 7);
+    let mut a = Adventure::new(3, 8);
     let [first, second] = [1, 2].map(|k| a.path.rooms[a.checkpoints[k]].center);
     assert_eq!(go(&mut a, second).checkpoint, Some(2));
     // Going back to an earlier one changes nothing.
@@ -222,7 +222,7 @@ fn a_checkpoint_cannot_be_flown_past() {
 
 #[test]
 fn a_bomb_sets_off_the_triggers_near_it_whatever_their_color() {
-    let mut a = Adventure::new(3, 7);
+    let mut a = Adventure::new(3, 8);
     let t = a.path.locks[0].triggers[0];
     a.arena.put_player(t.from);
     a.step(Input { bomb: true, ..Input::default() });

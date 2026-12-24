@@ -274,7 +274,8 @@ impl Arena {
     fn blow_them_out(&mut self) {
         let (fx, fy) = self.ahead_of_the_trunk();
         let (from, until) = (self.tick, self.tick + BLOWS + WAITS);
-        self.winds.push(Wind { zone: self.roots(), push: (BREATH * fx, BREATH * fy), from, until });
+        let room = self.lair.as_ref().expect("a boss has a lair").room;
+        self.winds.push(Wind { zone: self.roots(), push: (BREATH * fx, BREATH * fy), from, until, room });
     }
 
     fn parts_of_a_neck(&self, neck: usize) -> Vec<usize> {

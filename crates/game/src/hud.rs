@@ -119,7 +119,7 @@ pub struct ExchangerLook {
 /// Its strength bar spans its box's width, above it; a part of a boss, in the
 /// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
-    if s.is_broken() || s.is_ditch() {
+    if s.is_broken() || s.is_ditch() || s.is_moth() {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
@@ -150,7 +150,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     });
     let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
     let exchanger = s.exchange().map(|e| exchanger_look(s, e, origin));
-    let diamond = s.as_trigger().map(|_| {
+    let diamond = s.as_trigger().filter(|t| !t.leaks).map(|_| {
         let r = TRIGGER_DIAMOND * w.min(h) as f32;
         let (x, y) = center;
         ([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], lit(if s.is_on() { 1.0 } else { s.charge() }))
@@ -243,19 +243,21 @@ const LEAN: f32 = 18.0;
 const SPARKS: usize = 5;
 const SPARKS_AWAY: f32 = 22.0;
 
-/// What shows over a boss, first part first: the scales of Ammout, the pan of
+/// What shows over a boss, first part first: the winds; the scales of Ammout, the pan of
 /// the limb more hurt the lower, blinking while it heals; sparks when it is
 /// stunned.
 /// `view`: the part of the map shown (left, top, right, bottom), which the
 /// scales never leave.
 pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
-    let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return Vec::new() };
+    // Winds blow in other rooms too, and eyes look.
+    let mut signs = wind_lanes(arena);
+    signs.extend(arena.strikes().iter().flat_map(|s| strike_look(arena, s)));
+    let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return signs };
     let boxes = boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken()).map(Structure::bounds);
     let Some((x0, y0, x1, y1)) = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))) else {
-        return Vec::new();
+        return signs;
     };
     let (x, y) = ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0);
-    let mut signs = Vec::new();
     let t = arena.tick() as f32;
     if boss.is_stunned() {
         for k in 0..SPARKS {
@@ -266,11 +268,9 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
         }
     }
     signs.extend(wind_streaks(arena));
-    signs.extend(wind_lanes(arena));
     signs.extend(lamp_halos(arena));
     signs.extend(rails(arena));
     signs.extend(stumps(arena));
-    signs.extend(arena.strikes().iter().flat_map(|s| strike_look(s, arena.tick())));
     if let Some(lean) = arena.scales() {
         let within = |v: f32, (low, high): (f32, f32), edge: f32| v.max(low + edge).min(high - edge);
         let pivot =
@@ -449,7 +449,7 @@ fn dull([r, g, b, a]: [u8; 4]) -> [u8; 4] {
     [r / 5 * 2, g / 5 * 2, b / 5 * 2, a]
 }
 
-/// Streaks running with the winds of a boss's room, each in its lane.
+/// Streaks running with the winds of a room, each in its lane.
 fn wind_lanes(arena: &Arena) -> Vec<Part> {
     let tick = arena.tick();
     let blowing = arena.winds().iter().filter(|w| (w.from..w.until).contains(&tick));
@@ -478,9 +478,17 @@ const STRIKE_PIECES: usize = 32;
 
 /// A zone struck: its edge, and a light that fills it as it is about to; then a
 /// flash that fades.
-fn strike_look(strike: &Strike, tick: u64) -> Vec<Part> {
+fn strike_look(arena: &Arena, strike: &Strike) -> Vec<Part> {
     let [r, g, b, _] = WARNING;
-    let progress = strike.progress(tick);
+    let progress = strike.progress(arena.tick());
+    if strike.is_a_look() {
+        // Behind a wall, one is safe: the light stops there.
+        let light = if progress >= 1.0 { 230.0 * (2.0 - progress).clamp(0.0, 1.0) } else { 20.0 + 90.0 * progress };
+        let color = if progress >= 1.0 { [255, 235, 235] } else { [235, 90, 80] };
+        let strips = arena.lit_by(strike);
+        let lit = [color[0], color[1], color[2], light as u8];
+        return strips.iter().flat_map(|zone| zone_filled(zone, 1.0, lit)).collect();
+    }
     if progress >= 1.0 {
         let left = (2.0 - progress).clamp(0.0, 1.0);
         return zone_filled(&strike.zone, 1.0, [255, 255, 255, (230.0 * left) as u8]);
@@ -646,7 +654,9 @@ fn warning_shake(tick: u64) -> (f32, f32) {
 /// view: a target, but for a boss still asleep.
 pub fn is_shown_the_way_to(arena: &Arena, s: &Structure) -> bool {
     let asleep = arena.boss().is_some_and(|b| !b.is_awake());
-    s.is_breakable() && !s.is_broken() && !(asleep && s.is_of_a_boss())
+    // An eye, only to who is in its room.
+    let is_hidden = (asleep && s.is_of_a_boss()) || arena.is_an_iris_elsewhere(s);
+    s.is_breakable() && !s.is_broken() && !is_hidden
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.

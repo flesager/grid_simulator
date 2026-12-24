@@ -123,6 +123,12 @@ pub const STRUCTURE_SPEED: f32 = 0.225;
 pub const TRIGGER_CHARGE: f32 = 0.4;
 /// The same for a door that any wave opens: a second or two of fire.
 pub const GONG_CHARGE: f32 = 0.4;
+/// What a gauge takes in to be full, in damage units; the shares of that its doors open
+/// from, and shut below; and what it loses each tick (from full to that in 4 s).
+pub const GAUGE_CHARGE: f32 = 3.6;
+pub const GAUGE_MARK: f32 = 0.6;
+pub const GAUGE_SHUTS: f32 = 0.55;
+pub const GAUGE_FALLS: f32 = 0.45 / 720.0;
 /// Share of what exchangers and triggers took in that they keep from one
 /// tick to the next: half is lost in about one second.
 pub const RECEIVER_MEMORY: f32 = 0.996;
@@ -169,6 +175,32 @@ pub const BOMBS_PER_BOSS: u32 = 1;
 pub const WELL_RADIUS: f32 = 26.0;
 pub const CHARGE_LASTS: u64 = 1800;
 pub const WELL_FILLS: u64 = 540;
+/// A small vane: how long it is still as one comes in, then after each gust; how long it
+/// turns at most, creaks and blows, in ticks; how fast it turns, in radians per tick
+/// (nobody outruns it: one goes round while it is still); half the width of its
+/// gust, in cells, and how strong it is, in cells per tick (the player flies at 0.9).
+pub const VANE_WAKES: u64 = 45;
+pub const VANE_STILL: u64 = 150;
+pub const VANE_TURNS_FOR: u64 = 480;
+pub const VANE_CREAKS: u64 = 150;
+pub const VANE_BLOWS: u64 = 180;
+pub const VANE_TURN: f32 = 0.0175;
+pub const VANE_LANE: f32 = 22.0;
+pub const VANE_GUST: f32 = 0.75;
+/// A small moth: how fast it flies, in cells per tick; how high a wave it feels; how long
+/// it stays where one landed (half a second) and by a lamp (4 s), in ticks.
+pub const MOTH_FLIES: f32 = 1.25;
+pub const MOTH_FEELS: f32 = 0.06;
+pub const MOTH_STAYS: u64 = 90;
+pub const MOTH_STAYS_BY_A_LAMP: u64 = 720;
+/// An eye: how long it is open, then shut, in ticks; how long after it opens what it looks
+/// at is struck; half the width of that, in cells; and how much stronger its iris is than a
+/// block of its size.
+pub const EYE_OPEN: u32 = 400;
+pub const EYE_SHUT: u32 = 320;
+pub const EYE_STRIKES: u64 = 200;
+pub const EYE_LOOKS: f32 = 42.0;
+pub const EYE_STRENGTH: f32 = 4.5;
 /// How near one takes what waits on the way, in cells.
 pub const GIFT_RADIUS: f32 = 14.0;
 /// Ticks between two hull points given back in the room before a boss.
@@ -541,6 +573,15 @@ pub const DEN_APART: f32 = 48.0;
 pub const DEN_SPARES: u64 = 126;
 /// How much stronger a weasel is than a small ship of its area.
 pub const WEASEL_STRENGTH: f32 = 10.0;
+/// A trio of weasels: how far from the ship the green one stops, from how far it mends the
+/// others, in cells, and the share of their strength it gives back each tick (a quarter in
+/// a second); how hard the red one shoves, in cells per tick, and the ticks before it
+/// comes again.
+pub const TRIO_BACK: f32 = 80.0;
+pub const TRIO_REACH: f32 = 110.0;
+pub const TRIO_MENDS: f32 = 0.25 / 180.0;
+pub const TRIO_SHOVE: f32 = 2.6;
+pub const TRIO_RESTS: u64 = 200;
 /// A shielded enemy moves this many ticks...
 pub const SHIELD_MOVING: u32 = 150;
 /// ...then stops, shielded, this many.

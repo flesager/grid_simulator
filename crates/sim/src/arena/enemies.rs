@@ -162,6 +162,9 @@ impl Arena {
     /// is blocked too). Reaching the ship, it rams it: the ship takes a hit
     /// and the seeker breaks.
     pub(super) fn seek(&mut self, i: usize, events: &mut Events) {
+        if self.stays_back(i) {
+            return;
+        }
         let s = &self.structures[i];
         let (cx, cy) = s.center();
         let (tx, ty) = self.flow.next_toward((cx, cy)).unwrap_or((self.player.x, self.player.y));
@@ -182,7 +185,9 @@ impl Arena {
             match self.try_seek_step(i, step) {
                 SeekStep::Blocked => continue,
                 SeekStep::Rammed => {
-                    self.ram(i, events);
+                    if !self.shoves(i) {
+                        self.ram(i, events);
+                    }
                     return;
                 }
                 SeekStep::Moved => {

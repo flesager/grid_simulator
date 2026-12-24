@@ -10,25 +10,32 @@
 //! - `%` the rock, `.` open ground, `#` plain wall, `m` a mirror, `~` a ditch (waves go
 //!   over it, ships do not), `n` the mouth of a burrow, in the rock, `u` one
 //!   that every second pack comes out of;
-//! - `w` a well of violet; `t` a trigger, `d` a door, `G` a door that any wave opens, `P` where the player
-//!   starts or comes back, `h` a hull point to take, `b` a bomb;
+//! - `w` a well of violet; `t` a trigger, `a` a gauge, `V` the mast of a small vane, `d` a
+//!   door, `G` a door that any wave opens, `P` where the player starts or comes back, `h` a
+//!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `r` the iris
+//!   of an eye;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
 //!
 //! Then a line for what needs one, places being those of top left blocks:
 //!
 //! - `trigger COL ROW COLOR LOCK`, `door COL ROW LOCK`: as in `map_text`. Lock 1 is that
-//!   of the way out, 9 that of a detour, 2 to 8 those of doors that hide a trigger;
+//!   of the way out, 9 that of a detour, 2 to 7 those of doors that hide a trigger, 8 that of
+//!   what opens nothing (a moth's lamps);
+//! - `gauge COL ROW COLOR LOCK`: a trigger that leaks;
+//! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
+//!   `up`, `down`), and the trigger on its tail;
+//! - `eye COL ROW WAY LOCK`: the way it looks, and the lock it keeps shut;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
-//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order,
+//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last,
 //!   for the tests to try; `v` is let go after it was taken from the well.
 
 use super::{BLOCK, BORDER, Lock, Passage, PathMap, Point, Rock, Room, RoomKind, TriggerPlace, add};
-use crate::arena::{Burrow, Den, Well};
+use crate::arena::{Burrow, Den, Eye, Moth, Pack, Vane, Well};
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
 use crate::rng::Rng;
-use crate::structure::{Rect, Structure};
+use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// Side of the passages, half of it, in blocks.
@@ -38,6 +45,8 @@ const APART: i64 = 2;
 /// The boss's room: across the map, and down; and how much longer than that a large one
 /// is, along the way in.
 const LAIR: Point = (46, 36);
+/// That of the Weathercock: in a larger one, its squalls hit nearly twice as often.
+const NARROWER: Point = (40, 32);
 const LARGER: Point = (24, 14);
 
 /// What waits to be taken on a path.
@@ -67,7 +76,7 @@ pub struct Gift {
 /// A room of a level: its drawing, and the packs that live there.
 struct Stop {
     drawn: &'static str,
-    packs: &'static [f32],
+    packs: &'static [Pack],
 }
 
 const fn stop(drawn: &'static str) -> Stop {
@@ -79,30 +88,45 @@ const TWO_BUTTONS: Stop = stop(include_str!("rooms/two_buttons.txt"));
 const CORNER: Stop = stop(include_str!("rooms/corner.txt"));
 const BUFFER: Stop = stop(include_str!("rooms/buffer.txt"));
 
-const fn bars(packs: &'static [f32]) -> Stop {
+const fn bars(packs: &'static [Pack]) -> Stop {
     Stop { drawn: include_str!("rooms/bars.txt"), packs }
 }
 
 const LATCHES: Stop = stop(include_str!("rooms/latches.txt"));
 const WELL: Stop = stop(include_str!("rooms/well.txt"));
 
-const fn latches_with(packs: &'static [f32]) -> Stop {
+const fn latches_with(packs: &'static [Pack]) -> Stop {
     Stop { drawn: include_str!("rooms/latches_den.txt"), packs }
 }
 
+const VANE: Stop = stop(include_str!("rooms/vane.txt"));
+const MOTH: Stop = stop(include_str!("rooms/moth.txt"));
+const EYE: Stop = stop(include_str!("rooms/eye.txt"));
 const RELAY: Stop = stop(include_str!("rooms/relay.txt"));
 const TWO_MIRRORS: Stop = stop(include_str!("rooms/two_mirrors.txt"));
 
-const fn pillars(packs: &'static [f32]) -> Stop {
+const fn pillars(packs: &'static [Pack]) -> Stop {
     Stop { drawn: include_str!("rooms/pillars.txt"), packs }
 }
 
-const fn moat(packs: &'static [f32]) -> Stop {
+const fn pump(packs: &'static [Pack]) -> Stop {
+    Stop { drawn: include_str!("rooms/pump.txt"), packs }
+}
+
+const fn vane_with(packs: &'static [Pack]) -> Stop {
+    Stop { drawn: include_str!("rooms/vane_den.txt"), packs }
+}
+
+const fn moth_with(packs: &'static [Pack]) -> Stop {
+    Stop { drawn: include_str!("rooms/moth_den.txt"), packs }
+}
+
+const fn moat(packs: &'static [Pack]) -> Stop {
     Stop { drawn: include_str!("rooms/moat.txt"), packs }
 }
 
-const BLUE: f32 = SHOT_LEVELS[0];
-const RED: f32 = SHOT_LEVELS[2];
+const BLUE: Pack = Pack::Same(SHOT_LEVELS[0]);
+const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] =
@@ -120,11 +144,37 @@ const CARCINOS: &[Stop] = &[
     BUFFER,
 ];
 
+/// Level 3, the Weathercock: off its arrow, round to its tail.
+const WEATHERCOCK: &[Stop] = &[
+    START,
+    VANE,
+    pillars(&[BLUE, RED, BLUE]),
+    CORNER,
+    pump(&[BLUE, BLUE, BLUE]),
+    RELAY,
+    vane_with(&[BLUE, RED, BLUE]),
+    BUFFER,
+];
+
+/// Level 7, the Moth: it comes to your shots.
+const THE_MOTH: &[Stop] = &[
+    START,
+    MOTH,
+    bars(&[Pack::Trio, BLUE, Pack::Trio]),
+    WELL,
+    EYE,
+    TWO_MIRRORS,
+    moth_with(&[RED, Pack::Trio, BLUE]),
+    BUFFER,
+];
+
 /// The rooms of a level, up to its boss's: none if it is not drawn by hand yet.
 fn plan(level: u32) -> Option<&'static [Stop]> {
     match level {
         1 => Some(BELL),
         2 => Some(CARCINOS),
+        3 => Some(WEATHERCOCK),
+        7 => Some(THE_MOTH),
         _ => None,
     }
 }
@@ -135,8 +185,9 @@ pub fn generate_drawn(seed: u64, level: u32, large: bool) -> Option<PathMap> {
     let stops = plan(level)?;
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
     let mut rng = Rng::new(seed);
-    let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, large)).flatten().next();
-    let packs: Vec<&[f32]> = stops.iter().map(|s| s.packs).collect();
+    let lair = if level == 3 { NARROWER } else { LAIR };
+    let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
+    let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
     layout.map(|l| l.dig(&drawings, &packs))
 }
 
@@ -159,9 +210,14 @@ struct Fire {
 #[derive(Clone, Debug, Default)]
 struct Drawing {
     grid: Vec<Vec<char>>,
-    triggers: Vec<(Point, f32, usize)>,
+    /// Where, their color, their lock, and whether they leak.
+    triggers: Vec<(Point, f32, usize, bool)>,
+    /// Where, the way they point, their color, their lock.
+    vanes: Vec<(Point, Side, f32, usize)>,
     doors: Vec<(Point, usize)>,
     den: Option<usize>,
+    /// Where the irises are, the side they look to, their lock.
+    eyes: Vec<(Point, Side, usize)>,
     fires: Vec<Fire>,
 }
 
@@ -179,8 +235,21 @@ impl Drawing {
                 "v" => VIOLET,
                 _ => panic!("a color in: {line}"),
             };
+            let side = |k: usize| match words[k] {
+                "left" => Side::Left,
+                "right" => Side::Right,
+                "up" => Side::Top,
+                "down" => Side::Bottom,
+                _ => panic!("a side in: {line}"),
+            };
             match words[0] {
-                "trigger" => d.triggers.push(((number(1), number(2)), color(3), number(4) as usize)),
+                kind @ ("trigger" | "gauge") => {
+                    d.triggers.push(((number(1), number(2)), color(3), number(4) as usize, kind == "gauge"))
+                }
+                "vane" => {
+                    d.vanes.push(((number(1), number(2)), side(3), color(4), number(5) as usize));
+                }
+                "eye" => d.eyes.push(((number(1), number(2)), side(3), number(4) as usize)),
                 "door" => d.doors.push(((number(1), number(2)), number(3) as usize)),
                 "den" => d.den = Some(number(1) as usize),
                 "fire" => {
@@ -198,11 +267,13 @@ impl Drawing {
     /// fills half of the way out...
     fn check(&self, text: &str) {
         let places = |letter| match letter {
-            't' => self.triggers.iter().map(|t| t.0).collect(),
+            't' | 'a' => self.triggers.iter().filter(|t| t.3 == (letter == 'a')).map(|t| t.0).collect(),
+            'r' => self.eyes.iter().map(|t| t.0).collect(),
+            'V' => self.vanes.iter().map(|t| t.0).collect(),
             'd' => self.doors.iter().map(|t| t.0).collect(),
             _ => self.find('G').into_iter().collect::<Vec<_>>(),
         };
-        for letter in ['t', 'd', 'G'] {
+        for letter in ['t', 'a', 'V', 'r', 'd', 'G'] {
             let (groups, places) = (self.groups(letter), places(letter));
             assert_eq!(groups.len(), places.len(), "a line for each `{letter}` in:\n{text}");
             for at in places {
@@ -221,8 +292,10 @@ impl Drawing {
         let (top, _) = self.way(x - 1).expect("a way out");
         let shut = self.at((x - 1, top)) == 'd';
         assert!(!shut || self.doors.contains(&((x - 1, top), 1)), "the way out has lock 1 in:\n{text}");
-        assert_eq!(self.fires.len(), self.triggers.len(), "a shot for each trigger in:\n{text}");
-        let locks = self.triggers.iter().map(|t| t.2).chain(self.doors.iter().map(|d| d.1)).chain(self.den);
+        assert_eq!(self.fires.len(), self.triggers.len() + self.vanes.len(), "a shot for each trigger in:\n{text}");
+        let vanes = self.vanes.iter().map(|v| v.3).chain(self.eyes.iter().map(|e| e.2));
+        let locks =
+            self.triggers.iter().map(|t| t.2).chain(vanes).chain(self.doors.iter().map(|d| d.1)).chain(self.den);
         assert!(locks.into_iter().all(|l| (1..LOCKS).contains(&l)), "locks from 1 to 9 in:\n{text}");
     }
 
@@ -370,7 +443,7 @@ struct Layout {
 
 impl Layout {
     /// Puts the rooms one after the other, or nothing if two of them meet.
-    fn lay(rng: &mut Rng, drawings: &[Drawing], large: bool) -> Option<Self> {
+    fn lay(rng: &mut Rng, drawings: &[Drawing], lair: Point, large: bool) -> Option<Self> {
         let mut heading = super::DIRECTIONS[rng.below(4)];
         let pose = |rng: &mut Rng, d: &Drawing, heading| Pose::new(d.size(), heading, rng.chance(0.5));
         let mut rooms = vec![pose(rng, &drawings[0], heading)];
@@ -419,7 +492,7 @@ impl Layout {
         let k = rooms.len() - 1;
         let (x, y) = rooms[k].point(drawings[k].way_out());
         let more = if large { LARGER } else { (0, 0) };
-        let (w, h) = (LAIR.0 + more.0 * heading.0.abs(), LAIR.1 + more.1 * heading.1.abs());
+        let (w, h) = (lair.0 + more.0 * heading.0.abs(), lair.1 + more.1 * heading.1.abs());
         let lair = match heading {
             (1, 0) => (x, y - h / 2, x + w, y + h / 2),
             (-1, 0) => (x - w, y - h / 2, x, y + h / 2),
@@ -432,7 +505,7 @@ impl Layout {
     }
 
     /// Digs it all, with the enemies of each room, by packs.
-    fn dig(mut self, drawings: &[Drawing], packs: &[&[f32]]) -> PathMap {
+    fn dig(mut self, drawings: &[Drawing], packs: &[&[Pack]]) -> PathMap {
         // Moved to start at the border.
         let boxes = || self.rooms.iter().map(Pose::all).chain(self.passages.iter().copied()).chain([self.lair]);
         let low = (boxes().map(|b| b.0).min().unwrap_or(0), boxes().map(|b| b.1).min().unwrap_or(0));
@@ -451,33 +524,31 @@ impl Layout {
         let lair = moved(self.lair);
         rock.fill(lair, false);
 
-        let mut made = Made::default();
-        for (k, (drawing, pose)) in drawings.iter().zip(&self.rooms).enumerate() {
+        for (drawing, pose) in drawings.iter().zip(&self.rooms) {
             for (at, letter) in drawing.blocks() {
                 if !matches!(letter, '%' | 'n' | 'u' | 'M') {
                     let (x, y) = pose.block(at);
                     rock.fill((x, y, x + 1, y + 1), false);
                 }
             }
+        }
+        // The rock first; what is numbered comes after it.
+        let mut made = Made { structures: rock.structures(), ..Made::default() };
+        for (k, (drawing, pose)) in drawings.iter().zip(&self.rooms).enumerate() {
             made.furnish(k, drawing, pose, packs[k]);
         }
         made.rooms.push(Room { kind: RoomKind::End, center: middle(cells(lair)), bounds: cells(lair) });
 
-        // The rock first; what is numbered comes after it.
-        let mut structures = rock.structures();
-        let first = structures.len();
-        structures.extend(made.structures);
-        for lock in &mut made.locks {
-            lock.door += first;
-            lock.triggers.iter_mut().for_each(|t| t.trigger += first);
-        }
         let map = Map {
             width: rock.width * BLOCK,
             height: rock.height * BLOCK,
             start: made.rooms[0].center,
-            structures,
+            structures: made.structures,
             dens: made.dens,
             wells: made.wells,
+            vanes: made.vanes,
+            moths: made.moths,
+            eyes: made.eyes,
         };
         PathMap {
             map,
@@ -515,18 +586,22 @@ struct Made {
     locks: Vec<Lock>,
     dens: Vec<Den>,
     wells: Vec<Well>,
+    vanes: Vec<Vane>,
+    moths: Vec<Moth>,
+    eyes: Vec<Eye>,
     gifts: Vec<Gift>,
     buffer: Option<Buffer>,
 }
 
 /// So many locks a room at most: they are numbered in the whole map.
 const LOCKS: usize = 10;
-/// The lock of a detour: one may leave without it.
-const DETOUR: usize = 9;
+/// The lock that shuts nothing: a moth's lamps, enemies one may leave behind. That of a
+/// detour is the next one: one may leave without either.
+const NOTHING: usize = 8;
 
 impl Made {
     /// Puts all that a room holds, and its way out.
-    fn furnish(&mut self, k: usize, drawing: &Drawing, pose: &Pose, packs: &[f32]) {
+    fn furnish(&mut self, k: usize, drawing: &Drawing, pose: &Pose, packs: &[Pack]) {
         let (w, h) = drawing.size();
         let inside = cells(pose.rect((1, 1, w - 1, h - 1)));
         let lock_of = |lock: usize| LOCKS * k + lock;
@@ -545,21 +620,37 @@ impl Made {
             }
         }
         let first_trigger = self.structures.len();
-        for &(at, color, lock) in &drawing.triggers {
+        let mut set_by: Vec<(usize, usize)> = Vec::new();
+        for (n, &(at, color, lock, leaks)) in drawing.triggers.iter().enumerate() {
             let rect = cells(pose.rect(drawing.box_from(at)));
-            self.structures.push(Structure::trigger(rect, color, lock_of(lock)));
+            let make = if leaks { Structure::gauge } else { Structure::trigger };
+            self.structures.push(make(rect, color, lock_of(lock)));
+            set_by.push((lock, first_trigger + n));
         }
         let middle_of = |at| pose.middle(at);
-        let places: Vec<(usize, TriggerPlace)> = drawing
-            .triggers
-            .iter()
-            .zip(&drawing.fires)
-            .enumerate()
-            .map(|(n, (&(_, _, lock), fire))| {
-                let (from, at) = (middle_of(fire.from), middle_of(fire.at));
-                (lock, TriggerPlace { trigger: first_trigger + n, room: k, from, at, color: fire.color })
-            })
-            .collect();
+        for &(at, side, color, lock) in &drawing.vanes {
+            let (at, (dx, dy)) = (middle_of(at), outward(pose.side(side)));
+            let angle = dy.atan2(dx);
+            let fin = self.structures.len();
+            self.structures.extend(Vane::parts(at, angle, color, lock_of(lock)));
+            self.vanes.push(Vane { at, angle, room: inside, fin, tail: fin + 1 });
+            set_by.push((lock, fin + 1));
+        }
+        for &(at, side, lock) in &drawing.eyes {
+            let iris = self.structures.len();
+            self.eyes.push(Eye { room: inside, iris, looks: pose.side(side), lock: lock_of(lock) });
+            self.structures.push(Eye::iris(cells(pose.rect(drawing.box_from(at)))));
+        }
+        for group in drawing.groups('s') {
+            let lamps = set_by.iter().filter(|s| s.0 == NOTHING).map(|s| s.1).collect();
+            self.moths.push(Moth { room: inside, body: self.structures.len(), lamps });
+            self.structures.push(Structure::moth(cells(pose.rect(box_around(&group)))));
+        }
+        let place = |(&(lock, trigger), fire): (&(usize, usize), &Fire)| {
+            let (from, at) = (middle_of(fire.from), middle_of(fire.at));
+            (lock, TriggerPlace { trigger, room: k, from, at, color: fire.color })
+        };
+        let places: Vec<(usize, TriggerPlace)> = set_by.iter().zip(&drawing.fires).map(place).collect();
 
         // Its way out, as thick as two walls: the door fills it.
         let (top, bottom) = drawing.way(w - 1).expect("a room has a way out");
@@ -571,7 +662,7 @@ impl Made {
             self.structures.push(Structure::door(rect, lock_of(lock)));
             if is_out {
                 // Those that uncover the others first.
-                let mut asked: Vec<_> = places.iter().filter(|p| p.0 != DETOUR).collect();
+                let mut asked: Vec<_> = places.iter().filter(|p| p.0 < NOTHING).collect();
                 asked.sort_by_key(|p| std::cmp::Reverse(p.0));
                 let triggers = asked.into_iter().map(|p| p.1).collect();
                 self.locks.push(Lock { passage: k, door: self.structures.len() - 1, triggers });
@@ -598,10 +689,7 @@ impl Made {
             self.gifts.extend(drawing.find(letter).map(|at| Gift { at: middle_of(at), kind }));
         }
         for group in drawing.groups('w') {
-            let (low, high) = group.iter().fold(((i64::MAX, i64::MAX), (0, 0)), |(low, high), p| {
-                ((low.0.min(p.0), low.1.min(p.1)), (high.0.max(p.0 + 1), high.1.max(p.1 + 1)))
-            });
-            let at = middle(cells(pose.rect((low.0, low.1, high.0, high.1))));
+            let at = middle(cells(pose.rect(box_around(&group))));
             self.wells.push(Well { at, color: VIOLET });
         }
         if let (Some(nest), Some(medal)) = (drawing.find('N'), drawing.find('M')) {
@@ -614,17 +702,23 @@ impl Made {
     }
 }
 
+/// The box around some blocks.
+fn box_around(group: &[Point]) -> Box {
+    group
+        .iter()
+        .fold((i64::MAX, i64::MAX, 0, 0), |b, p| (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0 + 1), b.3.max(p.1 + 1)))
+}
+
 /// A burrow, its mouth on the wall.
 fn mouth(group: &[Point], behind: bool, drawing: &Drawing, pose: &Pose) -> Burrow {
-    let low = (group.iter().map(|p| p.0).min().unwrap_or(0), group.iter().map(|p| p.1).min().unwrap_or(0));
-    let high = (group.iter().map(|p| p.0).max().unwrap_or(0) + 1, group.iter().map(|p| p.1).max().unwrap_or(0) + 1);
+    let (left, top, right, bottom) = box_around(group);
     let ways = [(Side::Left, (-1, 0)), (Side::Right, (1, 0)), (Side::Top, (0, -1)), (Side::Bottom, (0, 1))];
     let out = ways.into_iter().find(|&(_, d)| drawing.at(add(group[0], d)) == '.').expect("a burrow opens").0;
     let edge = match out {
-        Side::Left => (low.0, low.1, low.0, high.1),
-        Side::Right => (high.0, low.1, high.0, high.1),
-        Side::Top => (low.0, low.1, high.0, low.1),
-        Side::Bottom => (low.0, high.1, high.0, high.1),
+        Side::Left => (left, top, left, bottom),
+        Side::Right => (right, top, right, bottom),
+        Side::Top => (left, top, right, top),
+        Side::Bottom => (left, bottom, right, bottom),
     };
     Burrow { at: middle(cells(pose.rect(edge))), out: pose.side(out), behind }
 }
