@@ -313,7 +313,7 @@ fn a_boss_does_not_let_the_player_lean_on_it() {
     for level in levels_with_a_boss() {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
-        let (x, y) = a.arena.boss().unwrap().corner;
+        let (x, y) = a.arena.boss().unwrap().corner();
         let (w, h) = a.arena.boss().unwrap().kind().size(a.arena.boss().unwrap().facing());
         let sides = [(x as f32 - 4.0, y as f32 + h as f32 / 2.0), (x as f32 + w as f32 / 2.0, y as f32 - 4.0)];
         let facing = a.arena.boss().unwrap().facing();
@@ -408,7 +408,7 @@ fn nobody_is_left_in_peace_next_to_a_boss() {
             let (mut a, _) = facing_boss(1, level);
             a.step(Input::default());
             let boss = a.arena.boss().unwrap();
-            let ((x, y), (w, h), facing) = (boss.corner, boss.kind().size(boss.facing()), boss.facing());
+            let ((x, y), (w, h), facing) = (boss.corner(), boss.kind().size(boss.facing()), boss.facing());
             let places: Vec<(f32, f32)> = (x.saturating_sub(13)..x + w + 13)
                 .step_by(3)
                 .flat_map(|px| (y.saturating_sub(13)..y + h + 13).step_by(3).map(move |py| (px as f32, py as f32)))
@@ -465,7 +465,7 @@ fn a_boss_met_for_the_first_time_wakes_up_before_it_fights() {
         let mut a = Adventure::new(1, level);
         assert!(a.go_to_boss());
         let parts: Vec<usize> = a.arena.boss().unwrap().every_part().collect();
-        let corner = a.arena.boss().unwrap().corner;
+        let corner = a.arena.boss().unwrap().corner();
         let first = a.step(Input::default()).0;
         assert!(first.boss_met && !first.boss_woke, "level {level}");
         let mut waking = 1;
@@ -479,7 +479,7 @@ fn a_boss_met_for_the_first_time_wakes_up_before_it_fights() {
             }
             waking += 1;
             assert!(parts.iter().all(|&i| a.arena.structures()[i].damage() == 0.0), "level {level}: hurt as it wakes");
-            assert_eq!(a.arena.boss().unwrap().corner, corner);
+            assert_eq!(a.arena.boss().unwrap().corner(), corner);
         }
         assert_eq!(waking, crate::tuning::BOSS_WAKES, "level {level}");
         // Known: the next time, it fights at once.

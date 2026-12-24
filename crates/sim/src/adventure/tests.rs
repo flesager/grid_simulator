@@ -33,7 +33,7 @@ fn facing_carcinos(seed: u64) -> (Adventure, (f32, f32)) {
 /// from the front, her mane from a side, her belly from behind.
 fn go_round(a: &mut Adventure, color: f32) {
     let boss = a.arena.boss().unwrap();
-    let ((x, y), (w, h)) = (boss.corner, boss.kind().size(boss.facing()));
+    let ((x, y), (w, h)) = (boss.corner(), boss.kind().size(boss.facing()));
     let (cx, cy) = (x as f32 + w as f32 / 2.0, y as f32 + h as f32 / 2.0);
     let (ox, oy) = outward(boss.facing());
     let ways = match SHOT_LEVELS.iter().position(|&l| l == color) {

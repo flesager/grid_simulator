@@ -236,6 +236,8 @@ pub struct Play {
     pub(crate) left: (f32, f32),
     /// Where whom it aimed at was, or was going.
     pub(crate) prey: (f32, f32),
+    /// The body its steps are about: a rule of its own may choose another.
+    pub(crate) body: usize,
     /// What its own rule keeps in mind.
     pub(crate) notes: [i32; 4],
 }
@@ -253,6 +255,7 @@ impl Recipe {
             aimed: (0.0, 0.0),
             left: (0.0, 0.0),
             prey: (0.0, 0.0),
+            body: 0,
             notes: [0; 4],
         }
     }

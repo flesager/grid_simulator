@@ -3,7 +3,7 @@
 //! how it turns round the last moon, and what it does.
 
 use super::Role;
-use super::drawing::{ALL, Blueprint, Cut, Piece, coming_later, cut_from_cells, faced};
+use super::drawing::{ALL, Blueprint, Cut, Piece, coming_later, faced};
 use crate::footprint::{Footprint, Side};
 use crate::structure::{Rect, Structure};
 use crate::tuning::{BAKUNAWA_BLUE, BAKUNAWA_GREEN, BAKUNAWA_RED, BAKUNAWA_THROAT, SHOT_LEVELS, VIOLET};
@@ -16,9 +16,6 @@ pub enum Act {
     /// About to spit, at tick `at`: its throat shows it.
     Warning { at: u64 },
 }
-
-/// How many steps make a whole turn.
-pub(crate) const POSES: u32 = 240;
 
 /// Its parts, by name: the six moons in its belly, the last one, which it
 /// turns round, its throat.
@@ -113,50 +110,4 @@ fn full_moon(at: (usize, usize), face: Side) -> Vec<Cut> {
     let slab = faced((-half, flat, half, flat + FACE as i64), at, face);
     let exchanger = Structure::exchanger(slab, SHOT_LEVELS[2], VIOLET, face);
     vec![coming_later(FULL_MOON[0], Structure::mirror_shaped(corner, shape)), coming_later(FULL_MOON[1], exchanger)]
-}
-
-/// These parts of the serpent once it has turned by so many steps from how they
-/// are, round this point: in the same order.
-pub(crate) fn turned_by(parts: &[Structure], (cx, cy): (f32, f32), pose: u32) -> Vec<Structure> {
-    let (sin, cos) = (pose as f32 * std::f32::consts::TAU / POSES as f32).sin_cos();
-    // What is at each cell of how it was, 0 for nothing; dark details apart.
-    let bounds = parts.iter().map(Structure::bounds);
-    let (x0, y0, x1, y1) =
-        bounds.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).expect("parts");
-    let (w, h) = (x1 - x0, y1 - y0);
-    let mut there = vec![0u8; w * h];
-    let mut dark = vec![false; w * h];
-    for (k, part) in parts.iter().enumerate() {
-        for (x, y) in part.cells() {
-            there[(y - y0) * w + x - x0] = k as u8 + 1;
-        }
-        if let Some((marks, (mx, my))) = part.marks() {
-            let (left, top) = (part.position().0 + mx - x0, part.position().1 + my - y0);
-            marks.cells().for_each(|(x, y)| dark[(top + y) * w + left + x] = true);
-        }
-    }
-    // Each cell it may be on comes from one of them, turned back.
-    let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
-    let far = corners.map(|(x, y)| (x as f32 - cx).hypot(y as f32 - cy)).into_iter().fold(0.0, f32::max).ceil();
-    let (left, top) = ((cx - far).max(0.0) as usize, (cy - far).max(0.0) as usize);
-    let (right, bottom) = ((cx + far) as usize + 1, (cy + far) as usize + 1);
-    let mut cells = vec![(Vec::new(), Vec::new()); parts.len()];
-    for y in top..bottom {
-        for x in left..right {
-            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            let (sx, sy) = (cx + dx * cos + dy * sin - x0 as f32, cy - dx * sin + dy * cos - y0 as f32);
-            if sx < 0.0 || sy < 0.0 || sx as usize >= w || sy as usize >= h {
-                continue;
-            }
-            let from = sy as usize * w + sx as usize;
-            if there[from] > 0 {
-                let (all, marks) = &mut cells[there[from] as usize - 1];
-                all.push((x, y));
-                if dark[from] {
-                    marks.push((x, y));
-                }
-            }
-        }
-    }
-    parts.iter().zip(cells).map(|(part, (all, marks))| cut_from_cells(part, all, marks)).collect()
 }

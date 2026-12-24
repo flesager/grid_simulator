@@ -106,7 +106,7 @@ fn ammout_fights_on_with_the_player_where_her_jaws_grow_back() {
     a.arena.break_part(jaws);
     let gap = |a: &Adventure| {
         let boss = a.arena.boss().unwrap();
-        let ((x, y), (w, h)) = (boss.corner, boss.kind().size(boss.facing()));
+        let ((x, y), (w, h)) = (boss.corner(), boss.kind().size(boss.facing()));
         let (ox, oy) = outward(boss.facing());
         let (cx, cy) = (x as f32 + w as f32 / 2.0, y as f32 + h as f32 / 2.0);
         (cx + ox * 40.0, cy + oy * 40.0)

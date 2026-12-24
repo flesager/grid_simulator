@@ -106,7 +106,7 @@ impl Arena {
     /// boss and it is awake.
     fn player_on_the_net(&self) -> Option<(f32, f32)> {
         let boss = self.boss.as_ref().filter(|b| matches!(b.memory, Memory::Shut(_)) && b.is_awake())?;
-        let (x, y) = (self.player.x - boss.corner.0 as f32, self.player.y - boss.corner.1 as f32);
+        let (x, y) = (self.player.x - boss.corner().0 as f32, self.player.y - boss.corner().1 as f32);
         let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
         Some(match boss.facing {
             Side::Bottom => (x, y),
@@ -249,7 +249,7 @@ impl Arena {
         let (Some(boss), Some(lair)) = (self.boss.as_ref(), self.lair.as_ref()) else { return false };
         let Memory::Shut(mut shut) = boss.memory else { return false };
         shut[k] = shut[k].saturating_add_signed(by);
-        let (facing, corner) = (boss.facing, boss.corner);
+        let (facing, corner) = (boss.facing, boss.corner());
         let place = |c: (usize, usize)| {
             let (x, y) = drawn(c, SIZE, facing);
             let x = if k == 0 { x + shift(y, shut[k]) } else { x - shift(y, shut[k]) };

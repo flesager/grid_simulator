@@ -332,3 +332,69 @@ fn trial() {
         }
     }
 }
+
+/// Where everything is, second by second, for one fixed list of inputs: what a change
+/// that should change nothing is compared by, before and after, with the same compiler.
+#[test]
+#[ignore = "a trace, to compare before and after a change"]
+fn trace() {
+    use std::hash::{Hash, Hasher};
+    let of = |level: u32| {
+        let (mut a, _) = facing_boss(3, level);
+        let mut fighter = Fighter::new(3, reaction());
+        let inside = (a.arena.player().x, a.arena.player().y);
+        let mut line = String::new();
+        let mut all = std::hash::DefaultHasher::new();
+        for t in 0..180 * 40u64 {
+            let mut input = fighter.input(&a, t);
+            input.bomb = t == 180 * 20;
+            // Out of the room for a while, too: it goes home.
+            if t == 180 * 28 {
+                a.arena.move_player_to(middle_of(
+                    a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds,
+                ));
+            }
+            if t == 180 * 34 {
+                a.arena.move_player_to(inside);
+            }
+            // A limb, then all of them, then all the rest.
+            let whole = a.arena.boss().unwrap();
+            let armor = whole.parts(Role::Armor).filter(|&i| !a.arena.structures()[i].is_broken());
+            let has_armor = armor.count() > 0;
+            let limbs = || a.arena.boss().unwrap().parts(Role::Limb).collect::<Vec<_>>();
+            let broken: Vec<usize> = match t {
+                1800 => limbs().into_iter().take(1).collect(),
+                6480 => limbs(),
+                // But for one with nothing else: broken from outside, it would act once more
+                // with no part left.
+                6840 if has_armor => a.arena.boss().unwrap().to_break().collect(),
+                _ => Vec::new(),
+            };
+            broken.into_iter().for_each(|i| {
+                a.arena.break_part(i);
+            });
+            a.step(input);
+            a.arena.add_hull(1);
+            let p = a.arena.player();
+            (p.x.to_bits(), p.y.to_bits()).hash(&mut all);
+            for s in a.arena.structures() {
+                (s.bounds(), s.is_broken(), s.damage().to_bits(), s.is_aloft()).hash(&mut all);
+            }
+            for q in a.arena.projectiles() {
+                (q.at.0.to_bits(), q.at.1.to_bits()).hash(&mut all);
+            }
+            if t % 360 == 359 {
+                line += &format!(" {:04x}", all.finish() & 0xffff);
+            }
+        }
+        format!("{level}:{line}")
+    };
+    let levels: Vec<u32> = levels_with_a_boss().collect();
+    for some in levels.chunks(3) {
+        let lines: Vec<String> = std::thread::scope(|s| {
+            let games: Vec<_> = some.iter().map(|&level| s.spawn(move || of(level))).collect();
+            games.into_iter().map(|g| g.join().unwrap()).collect()
+        });
+        println!("TRACE {}", lines.join("\nTRACE "));
+    }
+}

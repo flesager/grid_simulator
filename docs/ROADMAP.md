@@ -585,6 +585,9 @@ The steps:
      then the Hut on Hen's Legs (level 19), which turns its front away (`Move::Hide`): one
      drawing turned is enough, its door is on one side; it comes down far enough from the
      walls (`Do::Aim`'s `apart`) for one to go round it once it sits;
+     a boss may be several bodies (`Body`: its place, its turn, on or off the ground), cut
+     from one drawing (`Piece::of_body`); its steps are about one of them (`Play::body`);
+     `trial::trace` tells whether a change that should change nothing for the bosses does;
      both cannons held do little to the blue and the red parts of these bosses
      (`BLENDED`), else no one would have to understand anything; the trial, simple players
      against any boss, who say where it leaves someone in peace and whether it

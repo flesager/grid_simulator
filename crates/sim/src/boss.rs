@@ -14,7 +14,7 @@ pub mod ammout;
 pub mod bakunawa;
 pub mod bonnacon;
 pub mod carcinos;
-mod drawing;
+pub(crate) mod drawing;
 pub mod eagle;
 pub mod ghost_net;
 pub mod great_ear;
@@ -204,11 +204,14 @@ impl BossKind {
     /// What it has in mind as the fight begins.
     pub(crate) fn first_memory(self) -> Memory {
         match self {
-            BossKind::Carcinos | BossKind::Bonnacon | BossKind::Eagle | BossKind::Sampo | BossKind::GreatEar => {
-                Memory::Nothing
-            }
+            BossKind::Carcinos
+            | BossKind::Bonnacon
+            | BossKind::Eagle
+            | BossKind::Sampo
+            | BossKind::GreatEar
+            | BossKind::Bakunawa
+            | BossKind::Kit(_) => Memory::Nothing,
             BossKind::Ammout => Memory::AloneSince(None),
-            BossKind::Bakunawa | BossKind::Kit(_) => Memory::Turned(0),
             BossKind::Humbaba => Memory::Trunks([None; 3]),
             BossKind::Ullikummi => Memory::Growth(ullikummi::Growth::first()),
             BossKind::GhostNet => Memory::Shut([0; 2]),
@@ -238,8 +241,24 @@ pub(crate) struct Part {
     pub(crate) hangs_on: Option<&'static str>,
     /// Whether it stands apart from it: what fell or grew beside a boss.
     pub(crate) beside: bool,
+    /// The body it moves with.
+    pub(crate) body: usize,
     /// Its number among the structures.
     pub(crate) number: usize,
+}
+
+/// What moves as one: most bosses are one body, some are several. All are cut from one
+/// drawing, and each has its own way from there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Body {
+    /// Where the box of the whole drawing starts, for its parts, broken ones included.
+    pub(crate) corner: (usize, usize),
+    /// Fraction of a cell it moved since its last step.
+    pub(crate) travel: f32,
+    /// How far it has turned from how it is drawn, in steps (see `drawing::POSES`).
+    pub(crate) pose: u32,
+    /// The point it turns round, from that corner, in cells.
+    pub(crate) pivot: (f32, f32),
 }
 
 /// What a boss keeps in mind through a fight, besides what it is doing.
@@ -251,9 +270,6 @@ pub(crate) enum Memory {
     /// How far each wing of the Ghost Net is shut, in steps: from 0, open, to
     /// `ghost_net::SHUT`.
     Shut([u32; 2]),
-    /// How far Bakunawa or a boss of the kit has turned, in steps (see
-    /// `bakunawa::POSES`).
-    Turned(u32),
     /// The ticks the trunks of Humbaba land at, once called.
     Trunks([Option<u64>; 3]),
     Growth(ullikummi::Growth),
@@ -320,10 +336,8 @@ pub struct Boss {
     pub(crate) facing: Side,
     pub(crate) parts: Vec<Part>,
     pub(crate) mood: Mood,
-    /// Where the box of its whole drawing starts, broken parts included.
-    pub(crate) corner: (usize, usize),
-    /// Fraction of a cell it moved since its last step.
-    pub(crate) travel: f32,
+    /// At least one; most have no other.
+    pub(crate) bodies: Vec<Body>,
     /// Ticks the player has not been in front of it, in a row.
     pub(crate) flanked: u32,
     /// The tick it can turn again from.
@@ -338,6 +352,11 @@ pub struct Boss {
 impl Boss {
     pub fn kind(&self) -> BossKind {
         self.kind
+    }
+
+    /// Where the box of the whole drawing of its first body starts.
+    pub(crate) fn corner(&self) -> (usize, usize) {
+        self.bodies[0].corner
     }
 
     /// The side its front is on.
@@ -621,8 +640,8 @@ mod tests {
             let sizes =
                 |parts: &[crate::structure::Structure]| parts.iter().map(|p| p.cells().count()).collect::<Vec<_>>();
             let drawn = sizes(&parts);
-            for pose in 0..bakunawa::POSES {
-                for (now, then) in sizes(&bakunawa::turned_by(&parts, moon, pose)).iter().zip(&drawn) {
+            for pose in 0..drawing::POSES {
+                for (now, then) in sizes(&drawing::turned_by(&parts, moon, pose)).iter().zip(&drawn) {
                     assert!(now.abs_diff(*then) <= 4 + then / 40, "{side:?}, {pose}: {now} cells for {then}");
                 }
             }

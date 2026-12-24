@@ -54,11 +54,13 @@ pub(super) struct Piece {
     apart: bool,
     /// The limb it falls with.
     hangs_on: Option<&'static str>,
+    /// The body it moves with (see `Body`).
+    body: usize,
 }
 
 impl Piece {
     pub(super) const fn new(name: &'static str, letter: char, within: Rect, role: Role) -> Self {
-        Self { name, letter, within, role, apart: false, hangs_on: None }
+        Self { name, letter, within, role, apart: false, hangs_on: None, body: 0 }
     }
 
     pub(super) const fn apart(self) -> Self {
@@ -81,6 +83,8 @@ pub(crate) struct Cut {
     pub(crate) hangs_on: Option<&'static str>,
     /// Whether it stands apart from the boss.
     pub(crate) beside: bool,
+    /// The body it moves with.
+    pub(crate) body: usize,
     pub(crate) structure: Structure,
 }
 
@@ -186,7 +190,8 @@ impl BossKind {
         let mut parts = Vec::new();
         while let Some((&first, &piece)) = pieces.iter().next() {
             let mut cells = Vec::new();
-            let same = |p: &&Piece| (p.role, p.name, p.hangs_on) == (piece.role, piece.name, piece.hangs_on);
+            let of = |p: &Piece| (p.role, p.name, p.hangs_on, p.body);
+            let same = |p: &&Piece| of(p) == of(piece);
             let mut todo = if piece.apart {
                 vec![first]
             } else {
@@ -215,8 +220,8 @@ impl BossKind {
                 Role::Armor | Role::Plate if piece.letter == MIRROR => Structure::mirror_shaped(corner, shape),
                 Role::Armor | Role::Plate => Structure::scenery_shaped(corner, shape),
             };
-            let Piece { role, name, hangs_on, .. } = *piece;
-            parts.push(Cut { role, name, hangs_on, beside: false, structure: structure.of_a_boss(marks) });
+            let Piece { role, name, hangs_on, body, .. } = *piece;
+            parts.push(Cut { role, name, hangs_on, beside: false, body, structure: structure.of_a_boss(marks) });
         }
         parts
     }
@@ -227,6 +232,55 @@ impl BossKind {
 pub(super) fn cut_from_cells(part: &Structure, cells: Vec<(usize, usize)>, dark: Vec<(usize, usize)>) -> Structure {
     let (shape, at) = Footprint::from_cells(cells).expect("a part has cells");
     part.with_shape(at, shape).of_a_boss(Footprint::from_cells(dark))
+}
+
+/// How many steps make a whole turn of a body.
+pub(crate) const POSES: u32 = 240;
+
+/// These parts of a boss once it has turned by so many steps from how they are, round
+/// this point: in the same order.
+pub(crate) fn turned_by(parts: &[Structure], (cx, cy): (f32, f32), pose: u32) -> Vec<Structure> {
+    let (sin, cos) = (pose as f32 * std::f32::consts::TAU / POSES as f32).sin_cos();
+    // What is at each cell of how it was, 0 for nothing; dark details apart.
+    let bounds = parts.iter().map(Structure::bounds);
+    let (x0, y0, x1, y1) =
+        bounds.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).expect("parts");
+    let (w, h) = (x1 - x0, y1 - y0);
+    let mut there = vec![0u8; w * h];
+    let mut dark = vec![false; w * h];
+    for (k, part) in parts.iter().enumerate() {
+        for (x, y) in part.cells() {
+            there[(y - y0) * w + x - x0] = k as u8 + 1;
+        }
+        if let Some((marks, (mx, my))) = part.marks() {
+            let (left, top) = (part.position().0 + mx - x0, part.position().1 + my - y0);
+            marks.cells().for_each(|(x, y)| dark[(top + y) * w + left + x] = true);
+        }
+    }
+    // Each cell it may be on comes from one of them, turned back.
+    let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+    let far = corners.map(|(x, y)| (x as f32 - cx).hypot(y as f32 - cy)).into_iter().fold(0.0, f32::max).ceil();
+    let (left, top) = ((cx - far).max(0.0) as usize, (cy - far).max(0.0) as usize);
+    let (right, bottom) = ((cx + far) as usize + 1, (cy + far) as usize + 1);
+    let mut cells = vec![(Vec::new(), Vec::new()); parts.len()];
+    for y in top..bottom {
+        for x in left..right {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let (sx, sy) = (cx + dx * cos + dy * sin - x0 as f32, cy - dx * sin + dy * cos - y0 as f32);
+            if sx < 0.0 || sy < 0.0 || sx as usize >= w || sy as usize >= h {
+                continue;
+            }
+            let from = sy as usize * w + sx as usize;
+            if there[from] > 0 {
+                let (all, marks) = &mut cells[there[from] as usize - 1];
+                all.push((x, y));
+                if dark[from] {
+                    marks.push((x, y));
+                }
+            }
+        }
+    }
+    parts.iter().zip(cells).map(|(part, (all, marks))| cut_from_cells(part, all, marks)).collect()
 }
 
 /// This box of a drawing whose front is downward, from a point of it, once the
@@ -257,7 +311,7 @@ pub(super) fn turned_side(side: Side, facing: Side) -> Side {
 pub(super) fn coming_later(name: &'static str, structure: Structure) -> Cut {
     let mut structure = structure.of_a_boss(None);
     structure.fall();
-    Cut { role: Role::Armor, name, hangs_on: None, beside: false, structure }
+    Cut { role: Role::Armor, name, hangs_on: None, beside: false, body: 0, structure }
 }
 
 /// Where a cell of a drawing of this size (width, height) goes once the boss

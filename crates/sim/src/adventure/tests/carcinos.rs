@@ -19,7 +19,7 @@ fn a_boss_held_by_the_walls_gathers_no_speed() {
         a.arena.add_hull(1);
         let boss = a.arena.boss().unwrap();
         // A turn moves its corner: not a step.
-        places.push(a.arena.in_the_lair().then_some((boss.facing(), boss.corner)));
+        places.push(a.arena.in_the_lair().then_some((boss.facing(), boss.corner())));
     }
     let fastest = BONNACON_SPEED.max(BOSS_SPEED * BOSS_HURRY);
     for pair in places.windows(91) {

@@ -34,10 +34,10 @@ fn the_bonnacon_trots_even_with_its_back_to_the_wall() {
     let mut moved = 0;
     for _ in 0..180 * 8 {
         a.arena.move_player_to(near);
-        let before = a.arena.boss().unwrap().corner;
+        let before = a.arena.boss().unwrap().corner();
         a.step(Input::default());
         a.arena.add_hull(1);
-        moved += (a.arena.boss().unwrap().corner != before) as u32;
+        moved += (a.arena.boss().unwrap().corner() != before) as u32;
     }
     assert!(moved > 60, "{moved} steps in 8 seconds");
 }

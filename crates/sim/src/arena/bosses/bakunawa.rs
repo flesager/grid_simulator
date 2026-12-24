@@ -5,8 +5,9 @@
 
 use crate::arena::projectiles::Projectile;
 use crate::arena::{Arena, Events};
-use crate::boss::bakunawa::{Act, FULL_MOON, HEAD, LAST_MOON, MOONS, POSES, THROAT};
-use crate::boss::{Memory, Role};
+use crate::boss::Role;
+use crate::boss::bakunawa::{Act, FULL_MOON, HEAD, LAST_MOON, MOONS, THROAT};
+use crate::boss::drawing::POSES;
 use crate::tuning::{
     BAKUNAWA_HURRY, BAKUNAWA_LANES, BAKUNAWA_REACH, BAKUNAWA_RESTS, BAKUNAWA_STEPS, BAKUNAWA_WAITS, BAKUNAWA_WARNING,
     CRESCENT_RADIUS, CRESCENT_SPEED, PLANTED_LEANS, SHOT_LEVELS,
@@ -52,10 +53,10 @@ impl Arena {
 
     /// One step more round the moon; its head bites.
     fn turn_on(&mut self, events: &mut Events) {
-        let Memory::Turned(pose) = self.boss.as_ref().expect("a boss").memory else { return };
+        let pose = self.boss.as_ref().expect("a boss").bodies[0].pose;
         // All that turns: not the moon, nor what is not there yet.
         let turns = |name: &str| name != LAST_MOON && !FULL_MOON.contains(&name);
-        self.turn_round(self.moon(), (pose + 1) % POSES, turns, true, Some(&[HEAD, THROAT]), events);
+        self.turn_round(0, self.moon(), (pose + 1) % POSES, turns, Some(&[HEAD, THROAT]), events);
     }
 
     /// Someone who slipped inside its ring is swallowed, and spat out on the
