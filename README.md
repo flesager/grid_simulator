@@ -89,12 +89,12 @@ next; only a core behind its plate is safe. It does not hurt you.
 
 ### Adventure
 
-Twenty levels, each a path through solid rock, from room to room, longer and
-more winding as they go: open its doors by setting off their triggers (see
-"Structures"), and reach the last room. Rings on the ground are checkpoints:
-dying, or R, takes you back to the last one passed, the doors staying open.
-The menu resumes it at the level you got to; a new one starts from the first
-level, and takes its place once past it.
+Twenty levels, each a path of seven or eight rooms through solid rock: open its
+doors by setting off their triggers (see "Structures"), and reach the last
+room. Rings on the ground are checkpoints: dying, or R, takes you back to the
+last one passed, the doors staying open. The menu resumes it at the level you
+got to; a new one starts from the first level, and takes its place once past
+it.
 
 The twenty levels are made of rooms drawn by hand, each in one of eight positions,
 joined at random. A small puzzle, then a fight, in turn. A trigger that is set stays
@@ -450,11 +450,9 @@ whatever the number.
   - `boss.rs`: what bosses are made of, cut from the drawings of
     `art/monsters` (`boss/drawing.rs`); `arena/bosses.rs`: how they move and
     strike; in both, a file for each boss.
-  - `path_gen/drawn.rs`: levels made of rooms drawn as text (`path_gen/rooms`), and what
-    each level holds; `arena/dens.rs`: the enemies that live in a room;
-    `arena/charge.rs`: wells, and the charge one carries.
-  - `path_gen.rs`: random maps of the other levels: rooms and
-    passages through solid rock.
+  - `path_gen.rs`: the maps of the levels, dug in solid rock; `path_gen/drawn.rs`: how they
+    are put together from rooms drawn as text (`path_gen/rooms`), and what each level
+    holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and the charge one carries.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

@@ -50,16 +50,16 @@ pub struct Gift {
     pub kind: GiftKind,
 }
 
-/// The path of a level drawn by hand, from a seed: none if it is not one. Its last room
+/// The path of a level, from a seed: the same for the same seed. Its last room
 /// is `large` if the boss wants it.
-pub fn generate_drawn(seed: u64, level: u32, large: bool) -> Option<PathMap> {
-    let Level { stops, lair, pace } = plan(level)?;
+pub fn generate(seed: u64, level: u32, large: bool) -> PathMap {
+    let Level { stops, lair, pace } = plan(level);
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
     let large = large && lair == LAIR;
     let mut rng = Rng::new(seed);
     let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
     let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
-    layout.map(|l| l.dig(&drawings, &packs, pace))
+    layout.expect("it tries until one holds").dig(&drawings, &packs, pace)
 }
 
 /// A box of blocks: left, top, right, bottom, exclusive.
@@ -154,16 +154,16 @@ impl Layout {
         let mut rock =
             Rock::new(size(low.0, high.0, crate::map::SCREEN_WIDTH), size(low.1, high.1, crate::map::SCREEN_HEIGHT));
         for &p in &self.passages {
-            rock.fill(moved(p), false);
+            rock.dig(moved(p));
         }
         let lair = moved(self.lair);
-        rock.fill(lair, false);
+        rock.dig(lair);
 
         for (drawing, pose) in drawings.iter().zip(&self.rooms) {
             for (at, letter) in drawing.blocks() {
                 if !matches!(letter, '%' | 'n' | 'u' | 'M') {
                     let (x, y) = pose.block(at);
-                    rock.fill((x, y, x + 1, y + 1), false);
+                    rock.dig((x, y, x + 1, y + 1));
                 }
             }
         }

@@ -13,7 +13,7 @@ use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// The rooms of each level drawn by hand.
 fn levels() -> Vec<&'static [Stop]> {
-    (1..=LEVELS).filter_map(plan).map(|l| l.stops).collect()
+    (1..=LEVELS).map(plan).map(|l| l.stops).collect()
 }
 
 /// Every room that some level holds, but for the first and the last ones: its name and its
@@ -259,10 +259,10 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
 /// Nobody goes through a door that is shut, and all the way is open once they are not.
 #[test]
 fn a_drawn_path_goes_through_all_its_rooms() {
-    for level in (1..=LEVELS).filter(|&l| plan(l).is_some()) {
+    for level in 1..=LEVELS {
         for seed in 0..40 {
             for large in [false, true] {
-                let path = generate_drawn(seed, level, large).expect("a level drawn by hand");
+                let path = generate(seed, level, large);
                 let name = format!("level {level}, seed {seed}, large {large}");
                 assert_eq!(path.map.check(), Ok(()), "{name}");
                 assert_eq!(path.rooms.len(), path.passages.len() + 1, "{name}");

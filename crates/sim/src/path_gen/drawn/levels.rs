@@ -288,8 +288,8 @@ const NARROWER: Point = (40, 32);
 /// long and hit twice as often.
 const FULL: Point = (42, 31);
 
-/// What a level is made of: none if it is not drawn by hand yet.
-pub(super) fn plan(level: u32) -> Option<Level> {
+/// What a level is made of.
+pub(super) fn plan(level: u32) -> Level {
     let (stops, lair) = match level {
         1 => (BELL, LAIR),
         2 => (CARCINOS, LAIR),
@@ -311,7 +311,7 @@ pub(super) fn plan(level: u32) -> Option<Level> {
         18 => (HUMBABA, FULL),
         19 => (HUT, FULL),
         20 => (ULLIKUMMI, FULL),
-        _ => return None,
+        _ => panic!("no level {level}"),
     };
-    Some(Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } })
+    Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }
 }

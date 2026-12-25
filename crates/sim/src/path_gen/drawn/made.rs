@@ -3,7 +3,7 @@
 
 use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
-use super::{Box, Buffer, Gift, GiftKind, HALF_WAY, cells};
+use super::{Box, Buffer, Gift, GiftKind, cells};
 use crate::arena::{
     Burrow, Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Pack, Post, Stone, Train, Vane, VaneKind,
     Vat, Vine, Wagon, Well, smooth,
@@ -313,7 +313,7 @@ impl Made {
         let place = |(&(lock, trigger), fire): (&(usize, usize), &Option<Fire>)| {
             let fire = fire.as_ref()?;
             let (from, at) = (pose.middle(fire.from), pose.middle(fire.at));
-            Some((lock, TriggerPlace { trigger, room: k, from, at, color: fire.color }))
+            Some((lock, TriggerPlace { trigger, from, at, color: fire.color }))
         };
         let places: Vec<(usize, TriggerPlace)> = set_by.iter().zip(&drawing.fires).filter_map(place).collect();
         let (w, _) = drawing.size();
@@ -336,12 +336,7 @@ impl Made {
             self.map.structures.push(Structure::gong(gate));
             self.locks.push(Lock { passage: k, door: self.map.structures.len() - 1, triggers: Vec::new() });
         }
-        self.passages.push(Passage {
-            from: k,
-            to: k + 1,
-            gate,
-            narrowest: ((bottom - top) as usize * BLOCK).min(2 * HALF_WAY as usize * BLOCK),
-        });
+        self.passages.push(Passage { from: k, to: k + 1, gate });
     }
 
     fn put_dens(&mut self, here: &Here, packs: &[Pack], pace: f32) {

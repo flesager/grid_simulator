@@ -80,7 +80,10 @@ chapter 1; 9 wins, 1 to 3 hits in the middle; 7 or 8 wins, 2 to 4 hits in chapte
 | Colors | all from level 5 | as it is; violet in 7 new bosses only, in their last stage |
 | Map: 24 tiles of path at most | same | as it is; the last room can be two tiles for chapter bosses |
 
-Path difficulty (the one `path_gen` knows, 1 to 10), level by level:
+(The random paths this table was made for are gone: levels are made of rooms drawn by hand, and a
+level is harder by its rooms and its packs. Its rhythm still holds: a rise, a rest at x6, a rise.)
+
+Path difficulty, level by level:
 
 | Chapter | x1 | x2 | x3 | x4 | x5 | x6 | x7 | x8 | x9 | x0 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -169,7 +172,7 @@ Each of the ten is a program of its own: about 260 lines of rules, and 200 of te
   most time: each one had a safe place at first. A quick form (one seed a boss) for every build, the long one before a chapter ships:
   the tests of a hundred levels cannot all run each time.
 - **The lair** (M, for all ninety, and above all 25, 30, 40, 51, 57, 59, 60, 74, 80, 90). The room given with the boss: its size, one tile or two,
-  bare or not, and its furniture by a small map as text, the format of `maps/`. Today rooms are dug at random and only `furnish` adds to them.
+  bare or not, and its furniture by a small map as text, the format of `maps/`. Today it is bare, of the size the level asks for (`path_gen/drawn/levels.rs`).
 
 ### The new blocks
 

@@ -316,7 +316,8 @@ tuning. All values are in `tuning.rs`.
 ### Adventure mode (user's request, under way)
 
 The game as it was, waves of enemies on an open map, is the survival mode.
-The adventure mode is a path to follow, through maps drawn at random.
+The adventure mode is a path to follow, through maps drawn at random (since: through
+rooms drawn by hand, joined at random).
 What the user asked for:
 
 - a map is a path, more complicated as the levels go, with narrow passages;
@@ -338,8 +339,9 @@ The steps:
    burst the view leaves behind is lost. What is far from the view receives
    no wave: triggers and exchangers must be played with nearby. The enemies'
    search for a way is bounded to the ship's surroundings too.
-2. **Path maps: done**, not playable from the menu yet (`path_gen.rs`; to
-   see one: `snapshot out.png --path SEED:LEVEL --scale 1`). A walk of 4 + 2
+2. **Path maps: done.** What follows, and what is said of doors and difficulties below, is
+   for the record: it tells of the generator of random paths, taken out once every level
+   was made of rooms drawn by hand. A walk of 4 + 2
    × level tiles that never crosses itself, dug in solid rock: rooms with a
    few rocks and mirrors, corridors that zigzag, passages 42 to 66 cells
    wide (36 in zigzags) or narrow (18, and 12 from level 4: twice the ship),

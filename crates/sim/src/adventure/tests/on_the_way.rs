@@ -74,85 +74,82 @@ fn a_level_drawn_by_hand_can_be_played_from_other_seeds() {
     (1..=LEVELS).for_each(|level| (100..103).for_each(|seed| play_to_the_boss(seed, level)));
 }
 
-/// Nothing for a level that is not drawn by hand.
+/// From the start to the door of the boss, as one who knows how.
 fn play_to_the_boss(seed: u64, level: u32) {
-    if path_gen::generate_drawn(seed, level, false).is_some() {
-        let mut a = Adventure::new(seed, level);
-        a.set_bombs(3);
-        let locks = a.path.locks.clone();
-        for lock in &locks {
-            let here = a.path.passages[lock.passage].from;
-            let center = a.path.rooms[here].center;
-            go(&mut a, center);
-            if a.path.buffer.is_some_and(|b| b.room == here) {
-                break;
-            }
-            break_the_stones(&mut a, here);
-            go(&mut a, center);
-            for t in &lock.triggers {
-                if t.color == VIOLET {
-                    let bounds = a.path.rooms[here].bounds;
-                    let holds = |(x, y): (f32, f32)| {
-                        (bounds.0 as f32..bounds.2 as f32).contains(&x)
-                            && (bounds.1 as f32..bounds.3 as f32).contains(&y)
-                    };
-                    let well = a.path.map.wells.iter().find(|w| holds(w.at)).expect("a well in the room").at;
-                    a.arena.put_player(well);
-                    // Once it is full again, if the last charge came from it.
-                    let taken = (0..600).any(|_| a.step(Input { action: true, ..Input::default() }).0.taken);
-                    assert!(taken, "seed {seed}, level {level}: an empty well");
-                    a.arena.move_player_to(t.from);
-                    let aim = (t.at.0 - t.from.0, t.at.1 - t.from.1);
-                    assert!(a.step(Input { action: true, aim, ..Input::default() }).0.let_go);
-                    let on = (0..720).any(|_| a.step(Input::default()).0.triggered.contains(&t.trigger));
-                    assert!(on, "{t:?}");
-                    continue;
-                }
-                go(&mut a, t.from);
-                if let Some(vane) = a.path.map.vanes.iter().position(|v| v.tail == t.trigger) {
-                    // It turns to who stands at the way in, and creaks: the time to go round.
-                    a.arena.move_player_to(center);
-                    a.add_hull(5);
-                    let creaks = |a: &Adventure| a.arena.vanes().nth(vane).unwrap().1 == Gusts::Creaks;
-                    assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "seed {seed}: it never creaks");
-                    a.arena.move_player_to(t.from);
-                }
-                // A gauge, full: the next one takes a while.
-                let done = |a: &Adventure, e: &Events| match &a.arena.structures()[t.trigger] {
-                    s if s.is_gauge() => s.charge() > 0.95,
-                    _ => e.triggered.contains(&t.trigger),
+    let mut a = Adventure::new(seed, level);
+    a.set_bombs(3);
+    let locks = a.path.locks.clone();
+    for lock in &locks {
+        let here = a.path.passages[lock.passage].from;
+        let center = a.path.rooms[here].center;
+        go(&mut a, center);
+        if a.path.buffer.is_some_and(|b| b.room == here) {
+            break;
+        }
+        break_the_stones(&mut a, here);
+        go(&mut a, center);
+        for t in &lock.triggers {
+            if t.color == VIOLET {
+                let bounds = a.path.rooms[here].bounds;
+                let holds = |(x, y): (f32, f32)| {
+                    (bounds.0 as f32..bounds.2 as f32).contains(&x) && (bounds.1 as f32..bounds.3 as f32).contains(&y)
                 };
-                assert!(fire_at(&mut a, t.at, t.color, done), "{t:?}");
+                let well = a.path.map.wells.iter().find(|w| holds(w.at)).expect("a well in the room").at;
+                a.arena.put_player(well);
+                // Once it is full again, if the last charge came from it.
+                let taken = (0..600).any(|_| a.step(Input { action: true, ..Input::default() }).0.taken);
+                assert!(taken, "seed {seed}, level {level}: an empty well");
+                a.arena.move_player_to(t.from);
+                let aim = (t.at.0 - t.from.0, t.at.1 - t.from.1);
+                assert!(a.step(Input { action: true, aim, ..Input::default() }).0.let_go);
+                let on = (0..720).any(|_| a.step(Input::default()).0.triggered.contains(&t.trigger));
+                assert!(on, "{t:?}");
+                continue;
             }
-            work_the_machines(&mut a, here);
-            if !a.arena.structures()[lock.door].is_broken() {
-                fight(&mut a, lock.door);
+            go(&mut a, t.from);
+            if let Some(vane) = a.path.map.vanes.iter().position(|v| v.tail == t.trigger) {
+                // It turns to who stands at the way in, and creaks: the time to go round.
+                a.arena.move_player_to(center);
+                a.add_hull(5);
+                let creaks = |a: &Adventure| a.arena.vanes().nth(vane).unwrap().1 == Gusts::Creaks;
+                assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "seed {seed}: it never creaks");
+                a.arena.move_player_to(t.from);
             }
+            // A gauge, full: the next one takes a while.
+            let done = |a: &Adventure, e: &Events| match &a.arena.structures()[t.trigger] {
+                s if s.is_gauge() => s.charge() > 0.95,
+                _ => e.triggered.contains(&t.trigger),
+            };
+            assert!(fire_at(&mut a, t.at, t.color, done), "{t:?}");
         }
-        // The room before the boss: whole again, one bomb, once.
-        let bomb = a.gifts().find(|g| g.kind == GiftKind::Bomb).expect("a bomb waits").at;
-        assert_eq!(go(&mut a, bomb).gift, Some(GiftKind::Bomb));
-        let buffer = a.path.rooms[a.path.buffer.unwrap().room].center;
-        a.extra_hull = 0;
+        work_the_machines(&mut a, here);
+        if !a.arena.structures()[lock.door].is_broken() {
+            fight(&mut a, lock.door);
+        }
+    }
+    // The room before the boss: whole again, one bomb, once.
+    let bomb = a.gifts().find(|g| g.kind == GiftKind::Bomb).expect("a bomb waits").at;
+    assert_eq!(go(&mut a, bomb).gift, Some(GiftKind::Bomb));
+    let buffer = a.path.rooms[a.path.buffer.unwrap().room].center;
+    a.extra_hull = 0;
+    a.arena.put_player(buffer);
+    a.arena.wound_player(3);
+    let bombs = a.arena.bombs();
+    (0..600).for_each(|_| drop(a.step(Input::default())));
+    assert_eq!((a.arena.player().hull(), a.arena.bombs()), (PLAYER_HULL + a.extra_hull, bombs));
+    assert_eq!(bombs, 4, "seed {seed}: one bomb");
+    a.come_back();
+    go(&mut a, bomb);
+    assert_eq!(a.arena.bombs(), 4, "not at each return");
+    // Its door, by any cannon.
+    let gong = locks.last().unwrap().door;
+    let at = a.arena.structures()[gong].center();
+    for color in SHOT_LEVELS {
+        let mut a = Adventure::new(seed, level);
         a.arena.put_player(buffer);
-        a.arena.wound_player(3);
-        let bombs = a.arena.bombs();
-        (0..600).for_each(|_| drop(a.step(Input::default())));
-        assert_eq!((a.arena.player().hull(), a.arena.bombs()), (PLAYER_HULL + a.extra_hull, bombs));
-        assert_eq!(bombs, 4, "seed {seed}: one bomb");
-        a.come_back();
-        go(&mut a, bomb);
-        assert_eq!(a.arena.bombs(), 4, "not at each return");
-        // Its door, by any cannon.
-        let gong = locks.last().unwrap().door;
-        let at = a.arena.structures()[gong].center();
-        for color in SHOT_LEVELS {
-            let mut a = Adventure::new(seed, level);
-            a.arena.put_player(buffer);
-            assert!(fire_at(&mut a, at, color, |_, e| e.opened.contains(&gong)), "seed {seed}: not by {color}");
-            println!("by {color}: {:.1} s", a.arena.tick() as f32 / 180.0);
-            assert!(a.arena.tick() < 360, "{color}: after {} ticks", a.arena.tick());
-        }
+        assert!(fire_at(&mut a, at, color, |_, e| e.opened.contains(&gong)), "seed {seed}: not by {color}");
+        println!("by {color}: {:.1} s", a.arena.tick() as f32 / 180.0);
+        assert!(a.arena.tick() < 360, "{color}: after {} ticks", a.arena.tick());
     }
 }
 
@@ -303,7 +300,7 @@ fn the_gauge_is_filled_and_its_door_crossed_among_the_weasels() {
 /// whatever happened there.
 #[test]
 fn nothing_stands_where_one_comes_back() {
-    for level in (1..=LEVELS).filter(|&l| path_gen::generate_drawn(1, l, false).is_some()) {
+    for level in 1..=LEVELS {
         let mut a = Adventure::new(6, level);
         for room in a.path.rooms.iter().filter(|r| r.kind != RoomKind::End).map(|r| r.center).collect::<Vec<_>>() {
             a.arena.put_player(room);

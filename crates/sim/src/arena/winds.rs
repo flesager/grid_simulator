@@ -45,8 +45,8 @@ pub(super) fn is_in_or_its_niches((left, top, right, bottom): Rect, (x, y): (f32
     within(x, left, right) && within(y, top, bottom)
 }
 
-/// How deep the niches worn in the rock around a room are at most, in cells
-/// (see `path_gen`).
+/// How far into the rock around a room winds and looks go, in cells: the walls of rooms had
+/// niches once, and the bosses were tuned with it.
 pub(super) const NICHES: f32 = 12.0;
 
 /// How far the wall of a room is from a point of it that way (a cell long), niches too.

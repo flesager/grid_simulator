@@ -42,7 +42,7 @@ use game::play::Play;
 use game::shapes::{Part, Shape};
 use game::{MapSource, bomb, colors, hud};
 use macroquad::texture::Image;
-use sim::adventure::Adventure;
+use sim::adventure::{Adventure, LEVELS};
 use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
@@ -171,7 +171,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--path" => {
                 let v = value("--path")?;
                 let (seed, level) = v.split_once(':').ok_or_else(|| bad("--path"))?;
-                let level = level.parse().map_err(|_| bad("--path"))?;
+                let level = level.parse().ok().filter(|l| (1..=LEVELS).contains(l)).ok_or_else(|| bad("--path"))?;
                 opts.path = Some((seed.parse().map_err(|_| bad("--path"))?, level));
             }
             "--generate" => opts.generate = Some(value("--generate")?.parse().map_err(|_| bad("--generate"))?),

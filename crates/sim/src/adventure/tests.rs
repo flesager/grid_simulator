@@ -140,7 +140,7 @@ fn a_checkpoint_after_every_door_and_never_far_apart() {
                 let after = a.path.passages[l.passage].to;
                 assert_eq!(marked(after), rooms[after].kind != RoomKind::End, "seed {seed}, level {level}");
             }
-            let way = rooms.iter().filter(|r| r.kind != RoomKind::Side).count() - 1;
+            let way = rooms.len() - 1;
             for k in 0..way.saturating_sub(CHECKPOINT_EVERY - 1) {
                 assert!((k..k + CHECKPOINT_EVERY).any(marked), "seed {seed}, level {level}: none from {k}");
             }

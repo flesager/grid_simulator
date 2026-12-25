@@ -8,20 +8,14 @@ use crate::arena::{Arena, Events, Input, LAMPS};
 use crate::boss::kit::KIT;
 use crate::boss::{BossKind, Role};
 use crate::footprint::Side;
-use crate::path_gen::{self, Gift, GiftKind, MAX_LEVEL, PathMap, Room, RoomKind};
+use crate::path_gen::{self, Gift, GiftKind, PathMap, Room, RoomKind};
 use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{
     CHECKPOINT_EVERY, END_RADIUS, GIFT_RADIUS, MENDS_EVERY, PLAYER_HULL, RESPAWN_PAUSE, SHOT_LEVELS, VIOLET,
 };
 
-/// Levels of the adventure: two for each difficulty of the paths, the second
-/// one with a boss at its end.
-pub const LEVELS: u32 = 2 * MAX_LEVEL;
-
-/// How hard the path of a level is (see `path_gen::generate`).
-pub fn difficulty(level: u32) -> u32 {
-    level.div_ceil(2)
-}
+/// Levels of the adventure.
+pub const LEVELS: u32 = 20;
 
 /// The boss at the end of a level, if it has one. (Drawn in art/monsters:
 /// more to come.)
@@ -45,8 +39,7 @@ pub fn boss_of(level: u32) -> Option<BossKind> {
 /// The path of a level, its last room as large as its boss wants it.
 pub fn path_of(seed: u64, level: u32) -> PathMap {
     let large = boss_of(level).is_some_and(BossKind::wants_room);
-    path_gen::generate_drawn(seed, level, large)
-        .unwrap_or_else(|| path_gen::generate_with(seed, difficulty(level), large))
+    path_gen::generate(seed, level, large)
 }
 
 /// A level of the adventure being played.

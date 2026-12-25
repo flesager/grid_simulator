@@ -1608,7 +1608,7 @@ mod tests {
         // game. The ship flies about, fires, and is now and then put
         // elsewhere. Maps long on one axis, the adventure's rock that
         // absorbs, then a game in waves of enemies on a large map.
-        let path = path_gen::generate(4, 3);
+        let path = path_gen::generate(4, 11, false);
         // Rows of exchangers, some of which the ship's fire sets off.
         let exchangers = (0..30).map(|k| {
             let (x, face) = (60 + 95 * k, if k % 2 == 0 { Side::Left } else { Side::Right });
