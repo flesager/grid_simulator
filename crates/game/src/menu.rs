@@ -66,7 +66,7 @@ impl Menu {
             (MenuChoice::Survival, text("menu.survival").to_owned()),
         ];
         if can_resume {
-            items.insert(0, (MenuChoice::Resume, text_with("menu.resume", &[("level", &settings.reached_level)])));
+            items.insert(0, (MenuChoice::Resume, text_with("menu.resume", &[("level", &settings.resumes_at())])));
         }
         if can_continue {
             items.insert(0, (MenuChoice::Continue, text("menu.continue").to_owned()));

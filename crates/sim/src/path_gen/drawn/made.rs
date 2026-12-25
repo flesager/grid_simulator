@@ -5,8 +5,8 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Pack, Post, Stone, Train, Vane, VaneKind,
-    Vat, Vine, Wagon, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post, Stone,
+    Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -74,6 +74,11 @@ impl Made {
         self.put_stones(&here);
         self.put_posts(&here);
         self.put_flocks(&here);
+        self.put_lanterns(&here);
+        self.put_conches(&here);
+        for c in drawing.things(&["current"]) {
+            self.map.currents.push(Current { bounds: here.box_from(c.at), way: pose.side(c.way()) });
+        }
         self.put_doors(&here, &set_by);
         self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
@@ -287,6 +292,25 @@ impl Made {
             let (at, first) = (here.pose.middle(f.at), self.map.structures.len());
             self.map.flocks.push(Flock { room: here.inside, at, first, lock: here.lock(f.lock) });
             self.map.structures.extend(Flock::birds(at, f.color()));
+        }
+    }
+
+    /// On floats: waves go over them, ships do not.
+    fn put_lanterns(&mut self, here: &Here) {
+        for l in here.drawing.things(&["lantern"]) {
+            let (float, lock) = (here.box_from(l.at), Some(l.lock).filter(|&l| l != NOTHING));
+            let lock = lock.map(|l| here.lock(l));
+            self.map.lanterns.push(Lantern { room: here.inside, at: middle(float), color: l.color(), lock });
+            let shape = Footprint::rect(float.2 - float.0, float.3 - float.1);
+            self.map.structures.push(Structure::ditch_shaped((float.0, float.1), shape));
+        }
+    }
+
+    fn put_conches(&mut self, here: &Here) {
+        for c in here.drawing.things(&["conch"]) {
+            let mouth = here.pose.side(c.way());
+            self.map.conches.push(Conch { body: self.map.structures.len(), mouth });
+            self.map.structures.push(Structure::conch(here.box_from(c.at), mouth));
         }
     }
 

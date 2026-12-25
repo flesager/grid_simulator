@@ -89,14 +89,14 @@ next; only a core behind its plate is safe. It does not hurt you.
 
 ### Adventure
 
-Twenty levels, each a path of seven or eight rooms through solid rock: open its
+Twenty-one levels, each a path of seven or eight rooms through solid rock: open its
 doors by setting off their triggers (see "Structures"), and reach the last
 room. Rings on the ground are checkpoints: dying, or R, takes you back to the
 last one passed, the doors staying open. The menu resumes it at the level you
 got to; a new one starts from the first level, and takes its place once past
 it.
 
-The twenty levels are made of rooms drawn by hand, each in one of eight positions,
+The levels are made of rooms drawn by hand, each in one of eight positions,
 joined at random. A small puzzle, then a fight, in turn. After 80 s without anything
 new in a room, what to use next glimmers. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
@@ -146,6 +146,8 @@ lit, and a wave runs from it to the door it opens:
   it, a blue egg in the hare, each smaller and faster;
 - weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
   back and mends the other two;
+- **bars** sort the waves: only blue goes through the fine ones, green too where they stand
+  farther apart, red wants the widest side;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;
 - the **room before the boss**: your hull comes back, a bomb waits there, once a level, and
   a medal shows who is behind the door. That one is a gong: fire at it, with anything.
@@ -272,14 +274,18 @@ each part you have to break, in its color: edged in white while waves can hurt i
   hops onto you; then the ground shakes all round. Break its blue legs: it sits, spits
   embers, and turns more slowly than you run. Its red door is on the other side.
 
-- **Ullikummi** (level 20), the deaf giant of basalt that never stops growing,
-  the last boss. White stone feels nothing: only his new stones do, a pair at a
-  time from his fists up, and only while they burn red; when they harden, part of
-  the harm is mended. Columns rise round you, red for five seconds, then white for
-  good: break them in time, or keep one as a shield from his shards. It does not
-  shelter from his fists, that strike the ground where you are, or
-  where you are going. His arms gone, the
-  blade of the myth falls in two pieces that turn red into violet: cut his feet.
+- **Ullikummi** (level 20), the deaf giant of basalt that never stops growing. White stone
+  feels nothing: only his new stones do, a pair at a time from his fists up, and only while
+  they burn red; when they harden, part of the harm is mended. Columns rise round you, red for
+  five seconds, then white for good: break them in time, or keep one as a shield from his
+  shards. It does not shelter from his fists, that strike the ground where you are, or where
+  you are going. His arms gone, the blade of the myth falls in two pieces that turn red into
+  violet: cut his feet.
+
+- **The Birdcage** (level 21) swings through its room, rattles, and turns by quarters. Its bird
+  is green, and green only gets to it by the wide sides; blue goes through the fine ones, and
+  breaks the four hinges: each takes the bars of its corner with it. Fly in, and you are
+  pecked.
 
 ### Survival: waves of enemies
 

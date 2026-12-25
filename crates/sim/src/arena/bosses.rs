@@ -370,7 +370,8 @@ impl Arena {
         let kind = self.boss.as_ref().map(|b| b.kind);
         let kept = if kind == Some(BossKind::GhostNet) { self.drag() } else { 1.0 };
         let gust = if kind == Some(BossKind::Eagle) { self.gust() } else { None };
-        (kept, gust.unwrap_or_else(|| self.blown()))
+        let (wind, water) = (self.blown(), self.carried_by_the_water());
+        (kept, gust.unwrap_or((wind.0 + water.0, wind.1 + water.1)))
     }
 
     /// Whether any part of this name still stands.

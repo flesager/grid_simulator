@@ -278,13 +278,21 @@ impl Spectrum {
     /// Wavelength of the waves at a cell: exact
     /// where one shot passes, a strength-weighted blend where several
     /// overlap. `None` where there is no wave.
+    #[cfg(test)]
     pub(crate) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
+        self.waves(x, y).map(|w| w.0)
+    }
+
+    /// The same, and how high they are there.
+    pub(crate) fn waves(&self, x: usize, y: usize) -> Option<(f32, f32)> {
         let i = y * self.high.width() + x;
         let (h, l) = (self.envelope_high[i], self.envelope_low[i]);
         let b = self.beyond.as_ref().map_or(0.0, |b| b.envelope[i]);
         let total = h + l + b;
         (total > QUIET).then(|| {
-            self.longest - (h / total) * (self.longest - self.shortest) + (b / total) * (self.furthest - self.longest)
+            let wavelength = self.longest - (h / total) * (self.longest - self.shortest)
+                + (b / total) * (self.furthest - self.longest);
+            (wavelength, total)
         })
     }
 }

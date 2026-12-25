@@ -13,12 +13,14 @@
 //! kept; the part kept starts at full cell `origin`.
 
 use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
+use crate::path_gen::BLOCK;
 use crate::spectrum::Spectrum;
 use crate::structure::{Rect, Structure};
-use crate::tuning::{WAVE_REACH, WAVE_REACH_DAMPING};
+use crate::tuning::{GLOW_FADES, GLOW_REACH, GLOWS, WAVE_REACH, WAVE_REACH_DAMPING};
 use crate::wave::{SurfaceCell, Window};
 use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{Burst, WaveField};
+use std::sync::Arc;
 
 /// Hidden absorbing layer around the map, in cells. Thick and gentle so even
 /// the longest wavelength leaves with little echo (about 10% at λ = 72, under 20% at 96).
@@ -49,6 +51,8 @@ pub(super) struct Medium {
     origin: (usize, usize),
     /// Where waves live, in full cells; `None`: everywhere.
     window: Option<Window>,
+    /// The lights that change the color of what crosses them.
+    glows: Vec<Glow>,
 }
 
 /// Thickness of the ramp past the view's edges where waves fade out.
@@ -57,7 +61,38 @@ fn ramps() -> (usize, usize) {
     (reach(SCREEN_WIDTH), reach(SCREEN_HEIGHT))
 }
 
+/// A light over some ground: no wave, it only draws the color of those that cross it toward its
+/// own, as a steady wave as high as `GLOWS` would.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Glow {
+    pub(super) at: (f32, f32),
+    pub(super) color: f32,
+    /// The ground it shines on, block by block: where that starts, in map cells, how many
+    /// blocks across, and whether each is lit.
+    pub(super) from: (usize, usize),
+    pub(super) across: usize,
+    pub(super) lit: Arc<[bool]>,
+}
+
+impl Glow {
+    /// How strong it is at a map cell, as the height of a wave.
+    pub(super) fn at_cell(&self, x: usize, y: usize) -> f32 {
+        let (Some(column), Some(row)) = (x.checked_sub(self.from.0), y.checked_sub(self.from.1)) else { return 0.0 };
+        let (column, row) = (column / BLOCK, row / BLOCK);
+        if column >= self.across || !self.lit.get(row * self.across + column).is_some_and(|&lit| lit) {
+            return 0.0;
+        }
+        let far = (x as f32 + 0.5 - self.at.0).hypot(y as f32 + 0.5 - self.at.1);
+        GLOWS / far.max(8.0).sqrt() * ((GLOW_REACH - far) / GLOW_FADES).clamp(0.0, 1.0)
+    }
+}
+
 impl Medium {
+    /// Shines these lights from now on, and no others.
+    pub(super) fn shine(&mut self, glows: Vec<Glow>) {
+        self.glows = glows;
+    }
+
     /// Still waves on a `map`-sized map, around the view of `focus`.
     pub(super) fn new(map: (usize, usize), focus: (f32, f32)) -> Self {
         let (rx, ry) = ramps();
@@ -72,7 +107,7 @@ impl Medium {
         field.set_absorbing_edges(true);
         field.set_sponge(MARGIN, MARGIN_DAMPING);
         let spectrum = Spectrum::new(&field, (MIN_SHOT_WAVELENGTH, MAX_SHOT_WAVELENGTH), LONGEST_WAVELENGTH);
-        let mut medium = Self { field, spectrum, map, origin: (0, 0), window: None };
+        let mut medium = Self { field, spectrum, map, origin: (0, 0), window: None, glows: Vec::new() };
         medium.relocate((0, 0), None);
         // Nothing is on the map yet: no walls to put back.
         let _ = medium.follow(focus);
@@ -133,9 +168,29 @@ impl Medium {
         self.cell(x, y).map_or(0.0, |(x, y)| self.field.slope(x, y, along))
     }
 
-    /// Wavelength of the waves at a map cell (see `Spectrum`).
+    /// Wavelength of the waves at a map cell (see `Spectrum`), as the lights there have it: they
+    /// draw it toward theirs, halfway at most.
     pub(super) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
-        self.cell(x, y).and_then(|(x, y)| self.spectrum.wavelength(x, y))
+        let (wavelength, height) = self.waves(x, y)?;
+        let lights = self.glows.iter().map(|g| (g.at_cell(x, y), g.color));
+        let (light, sum) = lights.fold((0.0, 0.0), |(light, sum), (h, c)| (light + h, sum + h * c));
+        if light == 0.0 {
+            return Some(wavelength);
+        }
+        Some(wavelength + (sum / light - wavelength) * (light / (light + height)).min(0.5))
+    }
+
+    /// The same in the dark.
+    pub(super) fn own_wavelength(&self, x: usize, y: usize) -> Option<f32> {
+        self.waves(x, y).map(|w| w.0)
+    }
+
+    pub(super) fn is_lit(&self) -> bool {
+        !self.glows.is_empty()
+    }
+
+    fn waves(&self, x: usize, y: usize) -> Option<(f32, f32)> {
+        self.cell(x, y).and_then(|(x, y)| self.spectrum.waves(x, y))
     }
 
     /// Whether a map cell is a wall, or `None` if it is not kept.

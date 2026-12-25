@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = il gigante sordo che cresce
 boss.20.tale = Un canto ittita narra di un gigante di pietra, cieco e sordo, che cresce fino al cielo. Una dea canta per lui: non sente nulla. Ci volle la lama che un tempo aveva separato il cielo dalla terra.
 boss.20.fight = La pietra bianca non sente nulla. La pietra nuova brucia, per un attimo. Non lasciarlo crescere.
+boss.21.name = LA GABBIA
+boss.21.epithet = un uccello annoiato, dietro le sbarre
+boss.21.tale = Una gabbia ferma l'uccello e lascia passare il suo canto. Ferma più di quanto si creda: un'onda passa tra due sbarre solo se è più corta della loro distanza. L'uccello ha avuto anni per accorgersene.
+boss.21.fight = Più le sbarre sono fitte, più corta è l'onda che passa. La gabbia gira: anche tu. Non metterci dentro le teste.

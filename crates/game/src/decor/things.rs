@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, glimmer, hazards, machines, set_off, works};
+use super::{Theme, buffer, creatures, devices, glimmer, hazards, machines, set_off, shore, works};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -11,7 +11,7 @@ use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
 use sim::arena::{Arena, Unit, VaneKind};
 use sim::footprint::Side;
 use sim::structure::{Structure, outward};
-use sim::tuning::{SHOT_LEVELS, VIOLET};
+use sim::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
 use std::f32::consts::TAU;
 
 pub(super) const DARK: [u8; 4] = [10, 10, 16, 255];
@@ -125,6 +125,8 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     works::hammers(arena, view, &mut parts);
     works::stones(arena, view, &mut parts);
     works::posts(arena, view, &mut parts);
+    shore::lanterns(arena, view, &mut parts);
+    shore::conches(arena, view, &mut parts);
     creatures::sparrows(arena, view, &mut parts);
     machines::machines(arena, view, &mut parts);
     hazards::hazards(arena, theme, view, &mut parts);
@@ -159,6 +161,9 @@ fn waits_for_a_well(arena: &Arena, (x, y): Point) -> bool {
 /// How many waves fit in the sign of a color: more for a shorter one. It is told by
 /// that, without its hue.
 pub(super) fn waves_of(wavelength: f32) -> f32 {
+    if wavelength == YELLOW {
+        return 1.5;
+    }
     match SHOT_LEVELS.iter().position(|&l| wavelength <= l * 1.2) {
         Some(0) => 3.0,
         Some(1) => 2.0,

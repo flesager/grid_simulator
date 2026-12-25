@@ -271,6 +271,18 @@ const ULLIKUMMI: &[Stop] = &[
     room!("buffer_nave"),
 ];
 
+/// Level 21, the Birdcage: the finer the bars, the shorter the wave that passes.
+const BIRDCAGE: &[Stop] = &[
+    room!("start_round"),
+    room!("fences"),
+    room!("weir", BLUE, RED, BLUE),
+    room!("net_loft"),
+    room!("yard", RED, TRIO, BLUE),
+    room!("decant"),
+    room!("cage_den", BLUE, RED),
+    room!("buffer_round"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -311,6 +323,7 @@ pub(super) fn plan(level: u32) -> Level {
         18 => (HUMBABA, FULL),
         19 => (HUT, FULL),
         20 => (ULLIKUMMI, FULL),
+        21 => (BIRDCAGE, LAIR),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

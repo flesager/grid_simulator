@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = el gigante sordo que crece
 boss.20.tale = Un canto hitita habla de un gigante de piedra, ciego y sordo, que crece hasta el cielo. Una diosa canta para él: no oye nada. Hizo falta la hoja que una vez separó el cielo de la tierra.
 boss.20.fight = La piedra blanca no siente nada. La piedra nueva arde, por un momento. No lo dejes crecer.
+boss.21.name = LA JAULA
+boss.21.epithet = un pájaro aburrido, entre rejas
+boss.21.tale = Una jaula detiene al pájaro y deja pasar su canto. Detiene más de lo que parece: una onda solo pasa entre dos barrotes si es más corta que su separación. El pájaro ha tenido años para notarlo.
+boss.21.fight = Cuanto más juntos los barrotes, más corta la onda que pasa. La jaula gira: tú también. No metas dentro las cabezas.

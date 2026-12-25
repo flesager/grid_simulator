@@ -7,6 +7,7 @@ use crate::tuning::PLAYER_HULL;
 
 mod ammout;
 mod bakunawa;
+mod birdcage;
 mod bonnacon;
 mod carcinos;
 mod claw_machine;

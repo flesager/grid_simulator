@@ -10,6 +10,7 @@ use crate::footprint::Side;
 use crate::structure::{Columns, outward};
 use crate::tuning::{
     BURST_AMPLITUDE, BURST_CYCLES, EXCHANGER_APERTURE, EXCHANGER_GAIN, SHOT_LEVELS, VAT_CLOSE, VAT_MIXED, VAT_SETTLES,
+    VAT_SPILLS,
 };
 use crate::weapon::shot_strength;
 
@@ -48,7 +49,7 @@ impl Arena {
             let Some(columns) = self.structures[body].columns() else { continue };
             let is_done = self.structures[body].is_on();
             if columns.iter().any(|&c| c >= 1.0) {
-                self.structures[body].empty();
+                self.structures[body].empty_for(VAT_SPILLS);
                 self.spill(body, columns);
                 events.spilled.push(body);
             } else if !is_done
@@ -68,21 +69,27 @@ impl Arena {
             false if blue > red => SHOT_LEVELS[0],
             false => SHOT_LEVELS[2],
         };
+        for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+            self.throw_out_of(body, side, color, EXCHANGER_GAIN);
+        }
+    }
+
+    /// Sends a wave out of a side of a structure, so many times as strong as a cannon's, unless
+    /// something stands there.
+    pub(super) fn throw_out_of(&mut self, body: usize, side: Side, color: f32, gain: f32) {
         let (x0, y0, x1, y1) = self.structures[body].bounds();
         let (x, y) = self.structures[body].center();
-        for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
-            let (ux, uy) = outward(side);
-            let (deep, wide) = if ux != 0.0 { (x1 - x0, y1 - y0) } else { (y1 - y0, x1 - x0) };
-            let far = deep as f32 / 2.0 + OUT;
-            let (sx, sy) = (x + far * ux, y + far * uy);
-            if !self.is_open(sx, sy) {
-                continue;
-            }
-            let aperture = EXCHANGER_APERTURE * wide as f32 / 2.0;
-            let beam = Burst::beam(sx as usize, sy as usize, color, (ux, uy), aperture);
-            let amplitude = BURST_AMPLITUDE * EXCHANGER_GAIN * shot_strength(color);
-            self.medium.emit(Burst { amplitude, cycles: BURST_CYCLES, ..beam });
+        let (ux, uy) = outward(side);
+        let (deep, wide) = if ux != 0.0 { (x1 - x0, y1 - y0) } else { (y1 - y0, x1 - x0) };
+        let far = deep as f32 / 2.0 + OUT;
+        let (sx, sy) = (x + far * ux, y + far * uy);
+        if !self.is_open(sx, sy) {
+            return;
         }
+        let aperture = EXCHANGER_APERTURE * wide as f32 / 2.0;
+        let beam = Burst::beam(sx as usize, sy as usize, color, (ux, uy), aperture);
+        let amplitude = BURST_AMPLITUDE * gain * shot_strength(color);
+        self.medium.emit(Burst { amplitude, cycles: BURST_CYCLES, ..beam });
     }
 }
 

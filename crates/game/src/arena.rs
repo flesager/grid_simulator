@@ -296,11 +296,10 @@ impl ArenaView {
 
     /// Where the adventure is at, if this is one: its level, and the bombs the
     /// player had as they got there. The next one as soon as the one under way
-    /// is completed.
+    /// is completed, past the last one too.
     pub fn adventure_at(&self) -> Option<(u32, u32)> {
         let a = self.play.adventure()?;
-        let next = a.is_completed() && a.level() < LEVELS;
-        Some(if next { (a.level() + 1, a.arena().bombs()) } else { (a.level(), self.bombs_at_first) })
+        Some(if a.is_completed() { (a.level() + 1, a.arena().bombs()) } else { (a.level(), self.bombs_at_first) })
     }
 
     /// Gives the player that many bombs, for a game that starts.

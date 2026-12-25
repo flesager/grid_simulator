@@ -32,6 +32,7 @@ const PICTURES: [&[u8]; LEVELS as usize] = [
     include_bytes!("../../../art/bestiary/18.png"),
     include_bytes!("../../../art/bestiary/19.png"),
     include_bytes!("../../../art/bestiary/20.png"),
+    include_bytes!("../../../art/bestiary/21.png"),
 ];
 
 /// How much of a picture shows on the page of a boss one has not met: a dim outline.

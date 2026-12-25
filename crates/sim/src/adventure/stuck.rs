@@ -71,7 +71,8 @@ impl Adventure {
         if self.all_of(room).any(|(keeper, done)| matches!(keeper, Keeper::Den(_)) && !done) {
             return Vec::new();
         }
-        let mut shown = self.next_to_open_it(room);
+        let shut = self.arena.keepers_of(LOCKS * room + WAY_OUT).any(|(_, done)| !done);
+        let mut shown = if shut { self.next_to_open_it(room) } else { Vec::new() };
         // A moth in the way: the lamp that draws it.
         let is_lit = |l: &usize| self.arena.structures()[*l].is_on();
         let sits = self.moths_of(room).filter(|(m, does)| *does != Flight::Gone && !m.lamps.iter().any(is_lit));
@@ -80,9 +81,6 @@ impl Adventure {
     }
 
     fn next_to_open_it(&self, room: usize) -> Vec<(f32, f32)> {
-        if self.arena.keepers_of(LOCKS * room + WAY_OUT).all(|(_, done)| done) {
-            return Vec::new();
-        }
         // First of all what is within reach: not behind a door that shut again, nor a hammer
         // that is up.
         let within = self.within_reach(room);
@@ -99,20 +97,24 @@ impl Adventure {
         if let Some(t) = place(i) {
             return self.what_sets_off(room, t);
         }
-        // No hand sets it off: it waits for what a vat spills.
-        let bodies = self.arena.vats().iter().map(|v| self.arena.structures()[v.body].center());
-        let bodies = bodies.filter(|&at| self.is_of(room, at));
+        // No hand sets it off: it waits for what a vat spills, or a conch throws.
+        let bodies = self.arena.vats().iter().map(|v| v.body).chain(self.arena.conches().map(|c| c.0.body));
+        let bodies = bodies.map(|b| self.arena.structures()[b].center()).filter(|&at| self.is_of(room, at));
         let at = self.arena.structures()[i].center();
         vec![nearest(bodies, at).unwrap_or(at)]
     }
 
-    /// Where to fire; before that, the well its color comes from.
+    /// Where to fire; before that, the well its color comes from; and the lantern that
+    /// changes it on its way.
     fn what_sets_off(&self, room: usize, t: &TriggerPlace) -> Vec<(f32, f32)> {
         if t.color == VIOLET && self.arena.charge().is_none() {
             let wells = self.arena.wells().map(|(w, _)| w.at).filter(|&w| self.is_of(room, w));
             return nearest(wells, t.at).into_iter().collect();
         }
-        vec![t.at]
+        let wants = self.arena.structures()[t.trigger].as_trigger().map(|t| t.color);
+        let lit = self.arena.lanterns().filter(|(l, lit)| *lit && self.is_of(room, l.at)).map(|(l, _)| l.at);
+        let lit = nearest(lit, t.at).filter(|_| wants != Some(t.color));
+        std::iter::once(t.at).chain(lit).collect()
     }
 
     /// The blocks of a room the player can fly to as its doors are now.
@@ -233,12 +235,6 @@ mod tests {
                 if let Some(vat) = vats.find(|&v| a.is_of(room, v)) {
                     assert!(shown.contains(&vat), "level {level}, room {room}: {shown:?}");
                     spills += 1;
-                }
-                // Once the way out is open, nothing more: what is left shut leads elsewhere.
-                let triggers = |k: &Keeper| if let Keeper::Trigger(i) = *k { Some(i) } else { None };
-                keepers.iter().filter_map(triggers).for_each(|i| a.arena.light(i));
-                if !lives && a.arena.keepers_of(LOCKS * room + WAY_OUT).all(|(_, done)| done) {
-                    assert!(a.next_to_open_it(room).is_empty(), "level {level}, room {room}: open");
                 }
             }
         }

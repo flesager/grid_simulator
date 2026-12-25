@@ -659,7 +659,16 @@ The steps:
      `perches.rs`), a listening post (14, `posts.rs`), hammers (15, `hammers.rs`), moss, that
      absorbs every wave as the user asked (16, `Structure::moss`), a flock (17,
      `sparrows.rs`), a hut (19, `perches.rs`), stones that harden (20, `stones.rs`). Ten rooms
-     come back, two levels at most for each. Not played by the user yet.
+     come back, two levels at most for each. The testers found them right, and liked what is
+     new.
+   - **Levels 21 to 30, the drowned shore: under way** (user's decisions). The third part is
+     about colors that are made, not picked: bars that sort waves (level 21, done with the
+     Birdcage, `boss/kit/birdcage.rs`), then currents (`arena/currents.rs`), lanterns that pull
+     a color toward theirs (`arena/lanterns.rs`), and conches (`arena/conches.rs`), the user's
+     idea of a thing that accumulates and throws back: three shots, one wave, whose color says
+     how many were red. One of its four colors is new, yellow (`tuning::YELLOW`), that nothing
+     else makes. The Geyser replaces the Chess Machine at level 26. The ten drawings are
+     chosen, the Ankou ends the chapter.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

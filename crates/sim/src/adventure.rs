@@ -17,7 +17,7 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 20;
+pub const LEVELS: u32 = 21;
 
 /// The boss at the end of a level, if it has one. (Drawn in art/monsters:
 /// more to come.)
@@ -277,7 +277,7 @@ impl Adventure {
 fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     let (number, room) = path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).expect("an end");
     let gate = path.passages.iter().find(|p| p.to == number).expect("a way in").gate;
-    let facing = way_in(room, gate);
+    let facing = kind.drawn_facing(way_in(room, gate));
     let (w, h) = kind.size(facing);
     let (left, top, right, bottom) = room.bounds;
     if right - left < w || bottom - top < h {

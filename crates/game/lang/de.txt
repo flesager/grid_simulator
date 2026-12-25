@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = der taube Riese, der wächst
 boss.20.tale = Ein hethitisches Lied erzählt von einem Riesen aus Stein, blind und taub, der bis in den Himmel wächst. Eine Göttin singt für ihn: Er hört nichts. Es brauchte die Klinge, die einst Himmel und Erde getrennt hatte.
 boss.20.fight = Weißer Stein spürt nichts. Neuer Stein glüht, für einen Augenblick. Lass ihn nicht wachsen.
+boss.21.name = DER VOGELKÄFIG
+boss.21.epithet = ein gelangweilter Vogel, hinter Gittern
+boss.21.tale = Ein Käfig hält den Vogel fest und lässt sein Lied hinaus. Er hält mehr auf, als man denkt: Eine Welle kommt nur zwischen den Stäben hindurch, wenn sie kürzer ist als deren Abstand. Der Vogel hatte Jahre, um das zu bemerken.
+boss.21.fight = Je enger die Stäbe, desto kürzer die Welle, die hindurchkommt. Der Käfig dreht sich: du dich auch. Steck die Köpfe nicht hinein.

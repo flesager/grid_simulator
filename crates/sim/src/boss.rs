@@ -167,6 +167,11 @@ impl BossKind {
         matches!(self, BossKind::Kit(recipe) if recipe.lamps)
     }
 
+    /// The way it is drawn facing, for one whose room is entered facing that way.
+    pub(crate) fn drawn_facing(self, way_in: Side) -> Side {
+        if matches!(self, BossKind::Kit(recipe) if recipe.upright) { Side::Bottom } else { way_in }
+    }
+
     /// Whether it turns to face another way.
     pub(crate) fn turns(self) -> bool {
         !matches!(

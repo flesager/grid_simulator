@@ -8,6 +8,7 @@
 use super::drawing::Blueprint;
 use crate::arena::{Arena, Events, NeckAct, Shape};
 
+mod birdcage;
 mod claw_machine;
 mod cracked_bell;
 mod hut;
@@ -19,6 +20,7 @@ mod night_train;
 mod talos;
 mod weathercock;
 
+use birdcage::BIRDCAGE;
 use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
 use hut::HUT;
@@ -32,7 +34,7 @@ use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 10] = [
+pub(crate) const KIT: [(u32, &Recipe); 11] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -43,6 +45,7 @@ pub(crate) const KIT: [(u32, &Recipe); 10] = [
     (15, &TALOS),
     (17, &MURMURATION),
     (19, &HUT),
+    (21, &BIRDCAGE),
 ];
 
 /// A boss of the kit.
@@ -71,6 +74,9 @@ pub struct Recipe {
     pub(crate) necks: bool,
     /// Whether its room is larger than the others.
     pub(crate) wants_room: bool,
+    /// Whether it is drawn as one sees it, wherever one comes in from: it would lie on its
+    /// side.
+    pub(crate) upright: bool,
     /// What it does besides, every tick.
     pub(crate) rule: Option<Rule>,
 }
@@ -88,6 +94,7 @@ pub(crate) const PLAIN: Recipe = Recipe {
     bursts: false,
     necks: false,
     wants_room: false,
+    upright: false,
     rule: None,
 };
 
@@ -192,6 +199,11 @@ pub(crate) enum Move {
     Bolt {
         speed: f32,
     },
+    /// Turns on itself, so many steps of its drawing in all, one every so many ticks.
+    Spin {
+        every: u64,
+        steps: u64,
+    },
     /// Turns to the player, or to where they will be in so many ticks, one step
     /// of its drawing every so many ticks: what points at them is that far beside
     /// its pivot, in cells.
@@ -209,6 +221,13 @@ pub(crate) enum Do {
     /// they will be in so many ticks.
     Ring {
         count: usize,
+        shot: Shot,
+        ahead: u64,
+    },
+    /// So many side by side, that far apart, in radians: the middle one as in a ring.
+    Fan {
+        count: usize,
+        spread: f32,
         shot: Shot,
         ahead: u64,
     },

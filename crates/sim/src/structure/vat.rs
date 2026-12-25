@@ -2,8 +2,9 @@
 //! Vats: one drinks blue and red, each in its own column, and keeps them. What it does
 //! once they are at their marks, or too full, is the arena's (`arena/vats.rs`).
 
-use super::{Absorbed, Kind, Rect, Structure, placed, sensitivity};
-use crate::tuning::{DAMAGE_PER_ENERGY, SHOT_LEVELS, VAT_CHARGE, VAT_SPILLS};
+use super::{Absorbed, Kind, Rect, Structure, absorbed, exposure, placed, sensitivity};
+use crate::footprint::Side;
+use crate::tuning::{DAMAGE_PER_ENERGY, SHOT_LEVELS, VAT_CHARGE, VIOLET, YELLOW, YELLOW_IS_PURE};
 
 /// What a vat holds, as shares of what makes it spill: blue, red.
 pub type Columns = [f32; 2];
@@ -25,13 +26,36 @@ impl Structure {
         Self::new(at, shape, Kind::Vat)
     }
 
+    /// A conch: it drinks as a vat does, but by its mouth, where its own echo comes back.
+    pub fn conch(rect: Rect, mouth: Side) -> Self {
+        let mut conch = Self::vat(rect);
+        let (w, h) = ((rect.2 - rect.0) as i64, (rect.3 - rect.1) as i64);
+        let before_it = |&&(x, y, _): &&(i64, i64, f32)| match mouth {
+            Side::Left => x < 0,
+            Side::Right => x >= w,
+            Side::Top => y < 0,
+            Side::Bottom => y >= h,
+        };
+        conch.skin = conch.skin.iter().filter(|c| !before_it(c)).copied().collect();
+        conch
+    }
+
     /// What its columns hold, if it is a vat.
     pub fn columns(&self) -> Option<Columns> {
         (self.kind == Kind::Vat).then_some(self.columns)
     }
 
-    /// What of its skin's absorption at a wavelength counts, and for a vat, in which column.
-    pub(crate) fn split(&self, energy: f32, wavelength: f32) -> Absorbed {
+    /// What a cell of its skin takes from a wave (how fast it moves there, its own wavelength,
+    /// and how much the skin slows it), taken for one of this wavelength: what counts, and for a
+    /// vat, in which column.
+    pub(crate) fn split(&self, (velocity, own, damping): (f32, f32, f32), wavelength: f32) -> Absorbed {
+        let energy = absorbed(velocity, own, damping);
+        if self.wants_yellow() {
+            let [blue, green, red] = SHOT_LEVELS;
+            let rest: f32 = [blue, green, red, VIOLET].map(|c| exposure(velocity, wavelength, c)).iter().sum();
+            let others = YELLOW_IS_PURE * rest - exposure(velocity, wavelength, YELLOW);
+            return Absorbed { energy, others, ..Absorbed::default() };
+        }
         if self.is_moss() {
             // It swallows all of it, and only what is red burns it.
             return Absorbed { energy: energy * sensitivity(SHOT_LEVELS[2], wavelength), ..Absorbed::default() };
@@ -42,6 +66,11 @@ impl Structure {
         let [blue, red] = drinks(wavelength);
         let all = (blue + red).max(1e-9);
         Absorbed { energy: energy * blue / all, red: energy * red / all, ..Absorbed::default() }
+    }
+
+    /// Whether it is a trigger that only a conch sets off.
+    pub(crate) fn wants_yellow(&self) -> bool {
+        self.as_trigger().is_some_and(|t| t.color == YELLOW)
     }
 
     /// Takes in what a tick brought: true if it is more than an echo.
@@ -58,10 +87,10 @@ impl Structure {
         self.quiet
     }
 
-    /// Empties it; it does not drink what it spills.
-    pub(crate) fn empty(&mut self) {
+    /// Empties it; for so many ticks it drinks nothing, what it spilled the first.
+    pub(crate) fn empty_for(&mut self, ticks: u32) {
         self.columns = [0.0; 2];
-        self.busy = VAT_SPILLS;
+        self.busy = ticks;
     }
 
     /// Pours that much in it at once.

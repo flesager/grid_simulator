@@ -197,7 +197,9 @@ impl Fighter {
         let (dx, dy) = (q.0 - c.0, q.1 - c.1);
         let far = dx.hypot(dy);
         let (ux, uy) = if far > 4.0 { (dx / far, dy / far) } else { ((p.x - c.0) / away(c), (p.y - c.1) / away(c)) };
-        (q, fire, (q.0 + 50.0 * ux, q.1 + 50.0 * uy))
+        // Not in the cage with the bird.
+        let from = if boss.kind().name() == "THE BIRDCAGE" && color == Some(SHOT_LEVELS[1]) { 80.0 } else { 50.0 };
+        (q, fire, (q.0 + from * ux, q.1 + from * uy))
     }
 
     /// The way out of what is about to hit them, if they have seen it.

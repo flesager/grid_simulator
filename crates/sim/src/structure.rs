@@ -129,6 +129,8 @@ pub(crate) struct Absorbed {
     pub(crate) sideways: f32,
     /// For a vat, what was red: `energy` is then what was blue.
     pub(crate) red: f32,
+    /// For a yellow trigger, how much more of the other colors there was than it bears.
+    pub(crate) others: f32,
 }
 
 /// The unit vector out of a shape through this side.
@@ -926,6 +928,7 @@ impl Structure {
                 return false;
             }
             _ => {
+                let absorbed = if absorbed.others > 0.0 { Absorbed::default() } else { absorbed };
                 if let Some(receiver) = self.receives() {
                     if self.is_gauge() {
                         self.charge.pour_in(absorbed, receiver.full);

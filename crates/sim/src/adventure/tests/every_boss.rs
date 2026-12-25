@@ -117,8 +117,9 @@ fn nobody_hides_from_a_boss_in_a_niche_of_its_room() {
     // be is in its room.
     for (level, seed) in levels_with_a_boss().flat_map(|l| (0..15).map(move |s| (l, s))) {
         let mut a = Adventure::new(seed, level);
-        let facing = a.arena.boss().unwrap().facing();
-        let (left, top, right, bottom) = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+        let (number, end) = a.path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).unwrap();
+        let facing = way_in(end, a.path.passages.iter().find(|p| p.to == number).unwrap().gate);
+        let (left, top, right, bottom) = end.bounds;
         // Flown to from the middle of the room, never through the way in.
         let start = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().center;
         let mut todo = vec![(start.0 as usize, start.1 as usize)];

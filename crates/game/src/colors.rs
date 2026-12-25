@@ -17,7 +17,7 @@ use crate::lang::text;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sim::structure::Structure;
-use sim::tuning::{SHOT_LEVELS, VIOLET};
+use sim::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
 use sim::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 
 /// Which colors waves and structures use.
@@ -70,6 +70,8 @@ const CLASSIC: [[f32; 3]; 3] = [
     [235.0, 50.0, 40.0],  // red
 ];
 
+/// Yellow, between green and red: what only a conch throws (see `tuning::YELLOW`).
+const CLASSIC_YELLOW: [f32; 3] = [255.0, 205.0, 40.0];
 /// Violet, past red: the color only exchangers send out (see
 /// `tuning::VIOLET`).
 const CLASSIC_VIOLET: [f32; 3] = [205.0, 80.0, 225.0];
@@ -119,16 +121,22 @@ fn hue(wavelength: f32) -> [f32; 3] {
     }
 }
 
-/// Blue, green or red at the three levels; in between (overlapping waves
+/// Blue, green or red at the three levels, yellow before red; in between (overlapping waves
 /// of different levels), a blend of the two neighbors.
 fn classic_hue(wavelength: f32) -> [f32; 3] {
     if wavelength > MAX_SHOT_WAVELENGTH {
         return toward_violet(wavelength, MAX_SHOT_WAVELENGTH, CLASSIC[2], CLASSIC_VIOLET);
     }
-    let w = wavelength.clamp(SHOT_LEVELS[0], SHOT_LEVELS[2]);
-    let k = if w <= SHOT_LEVELS[1] { 0 } else { 1 };
-    let f = (w - SHOT_LEVELS[k]) / (SHOT_LEVELS[k + 1] - SHOT_LEVELS[k]);
-    [0, 1, 2].map(|j| CLASSIC[k][j] + (CLASSIC[k + 1][j] - CLASSIC[k][j]) * f)
+    let known = [
+        (SHOT_LEVELS[0], CLASSIC[0]),
+        (SHOT_LEVELS[1], CLASSIC[1]),
+        (YELLOW, CLASSIC_YELLOW),
+        (SHOT_LEVELS[2], CLASSIC[2]),
+    ];
+    let w = wavelength.clamp(known[0].0, known[3].0);
+    let k = known[1..3].iter().filter(|(at, _)| w > *at).count();
+    let ((from, a), (to, b)) = (known[k], known[k + 1]);
+    [0, 1, 2].map(|j| a[j] + (b[j] - a[j]) * (w - from) / (to - from))
 }
 
 /// Past the longest wave a cannon fires, `from` (its hue `hue`): a blend
@@ -266,7 +274,7 @@ mod tests {
     #[test]
     fn color_blind_palette_keeps_the_levels_distinct() {
         // The structures' colors, which the player must tell apart.
-        let presets = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET];
+        let presets = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET, YELLOW];
         for (name, vision) in VISIONS {
             for (i, &a) in presets.iter().enumerate() {
                 for &b in &presets[i + 1..] {
@@ -334,7 +342,7 @@ mod tests {
     #[test]
     fn the_three_levels_look_different() {
         let normal = VISIONS[0].1;
-        let colors = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET];
+        let colors = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET, YELLOW];
         for (i, &a) in colors.iter().enumerate() {
             for &b in &colors[i + 1..] {
                 let delta = delta_e(seen_with(hue(a), normal), seen_with(hue(b), normal));

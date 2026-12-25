@@ -400,6 +400,24 @@ impl Arena {
         (out..out + OUT_OF_IT).map(place).find(|&at| self.has_room_for(at, radius))
     }
 
+    /// The same, clear of the box around that body too: what is between its parts is not outside.
+    pub(super) fn way_out_of_its_box(
+        &self,
+        body: usize,
+        (x, y): (f32, f32),
+        angle: f32,
+        radius: f32,
+    ) -> Option<(f32, f32)> {
+        let (x0, y0, x1, y1) = self.box_or_all(body);
+        let place = |far: u32| (x + far as f32 * angle.cos(), y + far as f32 * angle.sin());
+        let outside = |(px, py): (f32, f32)| {
+            let beyond = |v: f32, low: usize, high: usize| v < low as f32 - radius || v > high as f32 + radius;
+            beyond(px, x0, x1) || beyond(py, y0, y1)
+        };
+        let out = (0..BOSS_REACHES).find(|&far| outside(place(far)))?;
+        (out..out + OUT_OF_IT).map(place).find(|&at| self.has_room_for(at, radius))
+    }
+
     /// Its bodies are where they were at first, as they were drawn: at once, the player
     /// is not there to see it.
     pub(super) fn put_home(&mut self) {

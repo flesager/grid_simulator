@@ -3,6 +3,7 @@
 //! mirrors, the doors, the dust that waves stir. Only drawn: walls stand where they are.
 //! After the sheets of `art/decor`.
 
+mod bosses;
 mod buffer;
 mod creatures;
 mod devices;
@@ -12,11 +13,13 @@ mod hazards;
 mod machines;
 mod rock;
 mod set_off;
+mod shore;
 mod things;
 mod works;
 
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;
+pub use bosses::with_the_boss;
 pub use ground::{charge, ground};
 pub use rock::Rock;
 pub use set_off::set_off;

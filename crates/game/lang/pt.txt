@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = o gigante surdo que cresce
 boss.20.tale = Um canto hitita fala de um gigante de pedra, cego e surdo, que cresce até o céu. Uma deusa canta para ele: ele não ouve nada. Foi precisa a lâmina que um dia separou o céu da terra.
 boss.20.fight = Pedra branca não sente nada. Pedra nova arde, por um instante. Não deixe que ele cresça.
+boss.21.name = A GAIOLA
+boss.21.epithet = um pássaro entediado, atrás das grades
+boss.21.tale = Uma gaiola prende o pássaro e deixa passar o canto. Ela prende mais do que parece: uma onda só passa entre duas grades se for mais curta que a distância entre elas. O pássaro teve anos para perceber.
+boss.21.fight = Quanto mais juntas as grades, mais curta a onda que passa. A gaiola gira: gire também. Não ponha as cabeças lá dentro.

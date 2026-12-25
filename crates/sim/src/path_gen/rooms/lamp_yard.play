@@ -1,0 +1,14 @@
+fly 8 24
+hold r at 8 35 for 3
+on 2
+fly 11 24
+hold b at 11 6 for 4
+on 1
+fly 14 18
+fly 40 18
+fly 44 24
+hold r at 44 35 for 3
+on 7
+fly 41 24
+hold b at 41 6 for 4
+on 9

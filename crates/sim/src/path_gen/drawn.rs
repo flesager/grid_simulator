@@ -201,4 +201,6 @@ fn cells((x0, y0, x1, y1): Box) -> Rect {
 }
 
 #[cfg(test)]
+mod plays;
+#[cfg(test)]
 mod tests;

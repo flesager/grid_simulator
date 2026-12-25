@@ -16,6 +16,8 @@
 //!   that changes colors, `x` a pad that waits for the stone of a crane, `H` the head of a
 //!   hammer, `S` a stone that burns and hardens, `E` a listening post, `F` what a flock
 //!   turns round;
+//! - `v` water that runs;
+//! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
 //!
@@ -42,18 +44,22 @@
 //! - `stone COL ROW LOCK`: those of a room do not burn together;
 //! - `ear COL ROW LOCK`: a listening post, deaf once that lock is on;
 //! - `flock COL ROW COLOR LOCK`: eight sparrows;
+//! - `lantern COL ROW COLOR LOCK`: lit once that lock is on, or always with lock 8;
+//! - `current COL ROW WAY`;
+//! - `conch COL ROW WAY`: the way it throws;
 //! - `hammer COL ROW COL ROW COLORS LOCK`: two heads, the first one down first, a color each;
 //! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
-//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last:
-//!   the tests try it, and it is where the glimmer shows who is stuck to fire; `v` is let go after
-//!   it was taken from the well; `fire spill` for one that only what a vat spills reaches.
+//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes
+//!   last: the tests try it, and it is where the glimmer shows who is stuck to fire; `v` is let
+//!   go after it was taken from the well; `fire spill` for one that only what a vat spills
+//!   reaches, `fire throw` for what a conch throws.
 
-use super::{BLOCK, Box, LOCKS, Point, add};
+use super::{BLOCK, Box, LOCKS, NOTHING, Point, add};
 use crate::arena::{SWEEPS, UNIT_RADIUS};
 use crate::footprint::Side;
 use crate::structure::Columns;
-use crate::tuning::{SHOT_LEVELS, VIOLET};
+use crate::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
 
 /// What a line says after its word and the place of its block, each with a word more, or
 /// two for a place and for marks.
@@ -96,6 +102,10 @@ const LINES: &[(&str, char, &[Field])] = {
         ("stone", 'S', &[Lock]),
         ("ear", 'E', &[Lock]),
         ("flock", 'F', &[Color, Lock]),
+        ("lantern", 'i', &[Color, Lock]),
+        ("current", 'v', &[Way]),
+        // The way it throws.
+        ("conch", 'c', &[Way]),
         ("door", 'd', &[Lock]),
     ]
 };
@@ -190,6 +200,7 @@ impl<'a> Words<'a> {
             'g' => SHOT_LEVELS[1],
             'r' => SHOT_LEVELS[2],
             'v' => VIOLET,
+            'y' => YELLOW,
             _ => panic!("a color in: {}", self.line),
         };
         self.left.next().unwrap_or_default().chars().map(color).collect()
@@ -244,7 +255,7 @@ impl Drawing {
             match word {
                 "den" => d.den = Some(words.lock()),
                 "turn" => d.turns = Some(words.lock()),
-                "fire" if line == "fire spill" => {
+                "fire" if ["fire spill", "fire throw"].contains(&line) => {
                     words.next();
                     d.fires.push(None);
                 }
@@ -311,8 +322,10 @@ impl Drawing {
         let closed = self.things(&["train"]).all(|t| self.rails(t.at, t.way()).is_some());
         assert!(closed, "rails that do not close in:\n{text}");
         // What only watches a lock: nothing holds it, and it would be on from the start.
-        let watched = self.things(&["ear", "jaws"]).map(|t| t.lock).chain(self.things.iter().filter_map(|t| t.legs));
-        let watches = |t: &&Thing| ["ear", "jaws", "door", "furnace", "train", "vat"].contains(&t.word);
+        let lit = self.things(&["lantern"]).map(|l| l.lock).filter(|&l| l != NOTHING);
+        let watched =
+            self.things(&["ear", "jaws"]).map(|t| t.lock).chain(lit).chain(self.things.iter().filter_map(|t| t.legs));
+        let watches = |t: &&Thing| ["ear", "jaws", "door", "furnace", "train", "vat", "lantern"].contains(&t.word);
         let held = |lock: usize| self.den == Some(lock) || self.things.iter().any(|t| t.lock == lock && !watches(&t));
         assert!(watched.into_iter().all(held), "a lock that nothing holds in:\n{text}");
         // A vane sweeps the ground round its mast: one never comes back there.

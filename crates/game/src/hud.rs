@@ -253,6 +253,8 @@ const SPARKS_AWAY: f32 = 22.0;
 pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     // Winds blow in other rooms too, and eyes look.
     let mut signs = wind_lanes(arena);
+    // Asleep too: it belongs to it.
+    signs.extend(crate::decor::with_the_boss(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(arena, s)));
     let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return signs };
     let boxes = boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken()).map(Structure::bounds);

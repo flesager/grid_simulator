@@ -33,6 +33,9 @@ pub const SHOT_LEVELS: [f32; 3] = [15.0, 36.0, 66.0];
 /// fires it nor imitates it. (Blue and red together read as any color in
 /// between: a color there would be no secret.) Only exchangers send it out.
 pub const VIOLET: f32 = 96.0;
+/// A fifth one, yellow, between green and red: only a conch throws it. Both cannons at once
+/// pass by it, and its triggers do not mind them (`YELLOW_IS_PURE`).
+pub const YELLOW: f32 = 51.0;
 
 /// Threads the wave solver uses at most (no more than the machine's
 /// cores), unless the GAME_THREADS environment variable says otherwise.
@@ -269,6 +272,25 @@ pub const HUT_LIMPS: f32 = 0.01;
 pub const POST_ANSWERS: u64 = 153;
 pub const POST_RADIUS: f32 = 22.0;
 pub const POST_AGAIN: u64 = 60;
+/// A conch: what a pearl takes, in damage; how long it chews one, shakes before it throws,
+/// and rests after, in ticks; how strong what it throws is, against a cannon's shot: it carries
+/// some 16 blocks, and does not set off the colors next to its own.
+pub const CONCH_PEARL: f32 = 0.2;
+pub const CONCH_CHEWS: u32 = 144;
+pub const CONCH_SHAKES: u32 = 108;
+pub const CONCH_RESTS: u32 = 180;
+pub const CONCH_GAIN: f32 = 1.3;
+/// How fast a current runs, in cells per tick: faster than one flies (`UNIT_SPEED`).
+pub const CURRENT_RUNS: f32 = 1.1;
+/// A yellow trigger only takes in what is yellow at least so many times over all the rest:
+/// both cannons at once pass by yellow, and would set it off without a thought.
+pub const YELLOW_IS_PURE: f32 = 2.0;
+/// The light of a lantern: how strong it is next to a wave, times the square root of how far
+/// off it is, as of a wave that spreads; how far it reaches, in cells, and over how many of
+/// them it fades out.
+pub const GLOWS: f32 = 3.0;
+pub const GLOW_REACH: f32 = 170.0;
+pub const GLOW_FADES: f32 = 60.0;
 /// Sparrows: how far from their middle they fly, wide then tight, in cells; how long they
 /// take to draw in and spread out again, how fast they turn, in radians per tick; how much
 /// each takes; how long one that fell stays down; from when, and how often, one more does

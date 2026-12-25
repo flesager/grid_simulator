@@ -37,7 +37,9 @@ mod bomb;
 mod bosses;
 mod charge;
 mod chimes;
+mod conches;
 mod cranes;
+mod currents;
 mod dens;
 mod enemies;
 mod eyes;
@@ -47,6 +49,7 @@ mod gauges;
 mod hammers;
 mod jaws;
 mod landing;
+mod lanterns;
 mod medium;
 mod moths;
 mod perches;
@@ -67,12 +70,15 @@ pub(crate) use bosses::kit::LAMPS;
 pub(crate) use bosses::necks::NeckAct;
 pub use charge::Well;
 pub use chimes::{Chime, Chimes};
+pub use conches::{Conch, PEARLS, Shell};
 pub use cranes::{Crane, Load};
+pub use currents::Current;
 pub use dens::{Burrow, Den, Pack};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
 pub use hammers::Hammers;
 pub use jaws::{Bite, Jaws};
+pub use lanterns::Lantern;
 pub use moths::{Flight, Moth};
 pub use posts::{Hearing, Post};
 pub use projectiles::Projectile;
@@ -143,6 +149,9 @@ pub struct Events {
     pub spat: bool,
     /// Vats that spilled this tick, by index of their body.
     pub spilled: Vec<usize>,
+    /// The color of each pearl a conch swallowed this tick, and of each wave one threw.
+    pub swallowed: Vec<f32>,
+    pub thrown: Vec<f32>,
     /// Stones of cranes and hammers that landed this tick, by index too.
     pub landed: Vec<usize>,
     /// Furnaces that choked this tick, by index of their body.
@@ -355,6 +364,9 @@ pub struct Arena {
     stones: Vec<stones::Cooling>,
     posts: Vec<posts::Listening>,
     flocks: Vec<sparrows::Flying>,
+    lanterns: Vec<lanterns::Shining>,
+    conches: Vec<conches::Swallowing>,
+    currents: Vec<Current>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -424,6 +436,9 @@ impl Arena {
             flocks: map.flocks.iter().map(|&f| sparrows::Flying::new(f)).collect(),
             stones: map.stones.iter().map(|&s| stones::Cooling::new(s)).collect(),
             hammers: map.hammers.iter().map(|&h| hammers::Beating::new(h)).collect(),
+            lanterns: Vec::new(),
+            currents: map.currents.clone(),
+            conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
@@ -437,6 +452,7 @@ impl Arena {
             arena.add_structure(structure.clone());
         }
         arena.add_moths(&map.moths);
+        arena.add_lanterns(&map.lanterns);
         Ok(arena)
     }
 
@@ -709,6 +725,7 @@ impl Arena {
                 self.run_stones(&mut events);
                 self.run_posts(tick, &events);
                 self.run_flocks(tick, &mut events);
+                self.run_lanterns();
             }
         }
         self.run_charge(tick, &events);
@@ -726,6 +743,7 @@ impl Arena {
                 total.energy += step.energy;
                 total.sideways += step.sideways;
                 total.red += step.red;
+                total.others += step.others;
             }
             self.medium.step();
         }
@@ -769,6 +787,7 @@ impl Arena {
         }
         self.feed_the_furnaces(&mut events);
         self.run_vats(tick, &mut events);
+        self.run_conches(tick, &mut events);
         self.run_gauges(tick, &mut events);
         events
     }
@@ -941,22 +960,26 @@ impl Arena {
         for (x, y) in std::mem::take(&mut self.skin_cells) {
             self.medium.set_damping(x, y, 0.0);
         }
-        // Each skin cell, its damping, which structure sets it and the wavelength there.
-        let mut cells: Vec<((usize, usize), f32, usize, f32)> = Vec::new();
+        // Each skin cell, its damping, which structure sets it, the wavelength there and the
+        // one it is taken for.
+        let mut cells: Vec<((usize, usize), f32, usize, (f32, f32))> = Vec::new();
         // Only where waves are computed: elsewhere there is nothing to absorb.
-        let area = self.medium.live();
+        let (area, is_lit) = (self.medium.live(), self.medium.is_lit());
         for (i, s) in self.structures.iter().enumerate() {
             // What waves cannot hurt for now reflects them.
             if !s.absorbs() || (s.is_of_a_boss() && self.is_sheltered(i)) {
                 continue;
             }
             for (x, y, share) in s.skin(area) {
-                let Some(wavelength) = self.medium.wavelength(x, y) else { continue };
+                let Some(own) = self.medium.own_wavelength(x, y) else { continue };
+                // The light of a lantern adds to what a wave can do, and takes nothing from it.
+                let lit = self.medium.wavelength(x, y).filter(|_| is_lit && !s.wants_yellow()).unwrap_or(own);
+                let wavelength = if s.absorption(lit) > s.absorption(own) { lit } else { own };
                 let damping = s.absorption(wavelength) * share;
                 if damping <= 0.0 || self.is_wall(x, y) {
                     continue;
                 }
-                cells.push(((x, y), damping, i, wavelength));
+                cells.push(((x, y), damping, i, (own, wavelength)));
             }
         }
         // In the same order every run (determinism), and of those that share a cell the one
@@ -964,14 +987,15 @@ impl Arena {
         cells.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
         cells.dedup_by_key(|c| c.0);
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
-        for ((x, y), damping, i, wavelength) in cells {
+        for ((x, y), damping, i, (own, wavelength)) in cells {
             let velocity = self.medium.velocity(x, y);
-            let taken = self.structures[i].split(structure::absorbed(velocity, wavelength, damping), wavelength);
+            let taken = self.structures[i].split((velocity, own, damping), wavelength);
             absorbed[i].energy += taken.energy;
             absorbed[i].red += taken.red;
+            absorbed[i].others += taken.others;
             if let Some(e) = self.structures[i].exchange() {
                 let slope = self.medium.slope(x, y, e.along());
-                absorbed[i].sideways += structure::sideways(velocity, slope, wavelength, damping);
+                absorbed[i].sideways += structure::sideways(velocity, slope, own, damping);
             }
             self.medium.set_damping(x, y, damping);
             self.skin_cells.push((x, y));

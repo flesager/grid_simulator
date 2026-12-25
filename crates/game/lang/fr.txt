@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = le géant sourd qui grandit
 boss.20.tale = Un chant hittite raconte un géant de pierre, aveugle et sourd, qui grandit jusqu'au ciel. Une déesse chante pour lui : il n'entend rien. Il fallut la lame qui avait jadis séparé le ciel de la terre.
 boss.20.fight = La pierre blanche ne sent rien. La pierre neuve brûle, un instant. Ne le laissez pas grandir.
+boss.21.name = LA CAGE À OISEAUX
+boss.21.epithet = un oiseau blasé, derrière ses barreaux
+boss.21.tale = Une cage arrête l'oiseau et laisse passer son chant. Elle arrête plus de choses qu'on ne croit : une onde ne passe entre deux barreaux que si elle est plus courte que l'écart. L'oiseau a eu des années pour le remarquer.
+boss.21.fight = Plus les barreaux sont serrés, plus l'onde qui passe est courte. La cage tourne : vous aussi. N'y mettez pas les têtes.

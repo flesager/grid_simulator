@@ -69,7 +69,7 @@ fn two_positions(room: usize) -> Vec<(Point, bool)> {
 
 /// A room alone, in one of its eight positions, the start before it and the buffer room
 /// after: its number is 1.
-fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
+pub(super) fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
     let drawings = [Drawing::read(drawn("start")), Drawing::read(text), Drawing::read(drawn("buffer"))];
     let mut rooms: Vec<Pose> = Vec::new();
     let mut passages = Vec::new();
@@ -89,7 +89,7 @@ fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
     Layout { rooms, passages, lair }.dig(&drawings, &[&[], packs, &[]], 1.0)
 }
 
-fn positions() -> impl Iterator<Item = (Point, bool)> {
+pub(super) fn positions() -> impl Iterator<Item = (Point, bool)> {
     super::super::DIRECTIONS.into_iter().flat_map(|h| [(h, false), (h, true)])
 }
 
@@ -179,7 +179,7 @@ fn with_open_doors(map: &Map) -> Map {
 }
 
 /// Where the room that is alone was put.
-fn pose_of(path: &PathMap, text: &str, heading: Point, flipped: bool) -> Pose {
+pub(super) fn pose_of(path: &PathMap, text: &str, heading: Point, flipped: bool) -> Pose {
     let size = Drawing::read(text).size();
     let mut pose = Pose::new(size, heading, flipped);
     let b = BLOCK as i64;

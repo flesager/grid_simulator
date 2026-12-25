@@ -153,7 +153,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                         source = after(game.as_ref(), source);
                         // A new one saves over the last once past its first level.
                         let resumes = choice == MenuChoice::Resume;
-                        let level = if resumes { settings.reached_level } else { 1 };
+                        let level = if resumes { settings.resumes_at() } else { 1 };
                         let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
                         if resumes {
                             g.set_bombs(settings.adventure_bombs);

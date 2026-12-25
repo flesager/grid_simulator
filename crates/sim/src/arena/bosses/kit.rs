@@ -112,6 +112,15 @@ impl Arena {
                     self.turn_by(play.body, 1, 0, 0.0, true, events);
                 }
             }
+            Move::Spin { every, steps } => {
+                // One more each time one is due, at its pace.
+                let done = |ticks: f32| (ticks.max(0.0) as u64 / every).min(steps);
+                let pace = recipe.stages[play.stage].pace;
+                if done((tick - play.from) as f32 * pace) > done((tick - play.from) as f32 * pace - pace) {
+                    let next = (self.boss.as_ref().expect("a boss").bodies[play.body].pose + 1) % POSES;
+                    self.turn_round(play.body, self.points(play.body).0, next, |_| true, None, events);
+                }
+            }
             Move::Turn { every, ahead, beside } => {
                 if (tick - play.from).is_multiple_of(every) {
                     self.turn_by(play.body, 1, ahead, beside, false, events);
@@ -145,7 +154,9 @@ impl Arena {
             };
             Play { stage, step, from: tick, until, way, swings, ..play }
         };
-        if stage != play.stage && !aloft {
+        // Nor halfway through a turn.
+        let turns = recipe.step(play).is_some_and(|step| matches!(step.moves, Move::Spin { .. })) && tick < play.until;
+        if stage != play.stage && !aloft && !turns {
             begins(0)
         } else if tick < play.until {
             play
@@ -201,6 +212,18 @@ impl Arena {
                 (0..count)
                     .for_each(|k| self.throw_shot(play.body, (cx, cy), toward + k as f32 * TAU / count as f32, shot));
             }
+            Do::Fan { count, spread, shot, ahead } => {
+                let ((x, y), from) = (self.player_in(ahead), self.points(play.body).0);
+                let toward = (y - from.1).atan2(x - from.0);
+                let aside = |k: usize| (k as f32 - (count as f32 - 1.0) / 2.0) * spread;
+                // Out of all of it: a gap between two parts leads to another body.
+                (0..count).for_each(|k| {
+                    let angle = toward + aside(k);
+                    if let Some(at) = self.way_out_of_its_box(play.body, from, angle, shot.radius) {
+                        self.throw_from(at, angle, shot, 13.0);
+                    }
+                });
+            }
             Do::Shoot { from, shot, ahead } => {
                 let (px, py) = self.player_in(ahead);
                 let parts = &self.boss.as_ref().expect("a boss").parts;
@@ -239,6 +262,45 @@ impl Arena {
         }
     }
 
+    /// A body follows another one, the points they turn round at the same place.
+    pub(crate) fn bring_along(&mut self, body: usize, other: usize) {
+        let whole = |b: usize| self.body_box(b).is_some();
+        if whole(body) && whole(other) && self.points(body).0 != self.points(other).0 {
+            let at = self.points(other).0;
+            let pose = self.boss.as_ref().expect("a boss").bodies[body].pose;
+            // Whoever leans on it is taken along, or let through aside.
+            let (from, (px, py)) = (self.points(body).0, (self.player.x - at.0, self.player.y - at.1));
+            let (along, away) = ((at.0 - from.0, at.1 - from.1), px.hypot(py).max(1.0));
+            let out = |by: f32| (by * px / away, by * py / away);
+            let pushes = [(0.0, 0.0), along, out(2.0), out(4.0), out(7.0), (-out(4.0).1, out(4.0).0)];
+            self.place_bodies(&[(body, at, pose)], pushes);
+        }
+    }
+
+    /// Where a body of the boss is, the point it turns round, and how far it has turned from how
+    /// it is drawn, in radians: for what is only drawn of it.
+    pub fn boss_body(&self, body: usize) -> Option<((f32, f32), f32)> {
+        let turned = self.boss.as_ref()?.bodies.get(body)?.pose as f32 * TAU / POSES as f32;
+        Some((self.points(body).0, turned))
+    }
+
+    /// Whether a part of the boss of this name still stands.
+    pub fn boss_has(&self, name: &str) -> bool {
+        let named = |p: &&Part| p.name == name && !self.structures[p.number].is_broken();
+        self.boss.as_ref().is_some_and(|b| b.parts.iter().any(|p| named(&p)))
+    }
+
+    /// Whether the player is that near to the point a body turns round.
+    pub(crate) fn is_near_a_body(&self, body: usize, far: f32) -> bool {
+        let (x, y) = self.points(body).0;
+        (self.player.x - x).hypot(self.player.y - y) < far
+    }
+
+    /// Strikes all round that point, in so many ticks.
+    pub(crate) fn strike_round_a_body(&mut self, body: usize, radius: f32, after: u64) {
+        self.call_strike(Zone::Disc { at: self.points(body).0, radius }, after);
+    }
+
     /// Where the player is, or will be in so many ticks.
     fn player_in(&self, ahead: u64) -> (f32, f32) {
         if ahead == 0 {
@@ -250,11 +312,15 @@ impl Arena {
 
     /// Throws one that way from a point of one of its bodies, once clear of it.
     pub(super) fn throw_shot(&mut self, body: usize, from: (f32, f32), angle: f32, shot: Shot) {
+        if let Some(at) = self.way_out_of(body, from, angle, shot.radius) {
+            self.throw_from(at, angle, shot, 24.0);
+        }
+    }
+
+    /// Throws one from there, but if that is nearer than so many cells to the player.
+    fn throw_from(&mut self, at: (f32, f32), angle: f32, shot: Shot, spares: f32) {
         let Shot { color, speed, radius, waits, bounces } = shot;
-        // Never right against the player.
-        const SPARES: f32 = 24.0;
-        let clear = |at: &(f32, f32)| (at.0 - self.player.x).hypot(at.1 - self.player.y) > SPARES;
-        if let Some(at) = self.way_out_of(body, from, angle, radius).filter(clear) {
+        if (at.0 - self.player.x).hypot(at.1 - self.player.y) > spares {
             let thrown = Projectile::new(at, (speed * angle.cos(), speed * angle.sin()), SHOT_LEVELS[color]);
             self.projectiles.push(thrown.of_radius(radius).bouncing(bounces).waiting(waits));
         }

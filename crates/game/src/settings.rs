@@ -79,7 +79,7 @@ impl Settings {
     /// what is missing keeps its default.
     pub fn from_text(text: &str) -> Self {
         let mut s = Self::default();
-        let mut has_action_key = false;
+        let (mut has_action_key, mut knows_the_end) = (false, false);
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             match (key.trim(), value.trim()) {
@@ -102,12 +102,19 @@ impl Settings {
                 ("bosses_met", v) => {
                     v.split(' ').filter_map(|l| l.parse().ok()).for_each(|level| s.meet(level));
                 }
-                ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
+                // Past the last one: it was finished, and the next one there is comes after it.
+                ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS + 1),
+                ("levels", _) => knows_the_end = true,
                 (key, value) => {
                     has_action_key |= key == "key.action";
                     s.keys.read_line(key, value);
                 }
             }
+        }
+        // Until there were 21 levels, whoever had finished the last one was still said to be
+        // there: they have met its boss, at least.
+        if !knows_the_end && s.reached_level == 20 && s.has_met(20) {
+            s.reached_level = 21;
         }
         if !has_action_key {
             s.keys.add_the_action_key();
@@ -115,6 +122,11 @@ impl Settings {
         // Saved before the bestiary: they were met on the way.
         (1..s.reached_level).for_each(|level| s.meet(level));
         s
+    }
+
+    /// The level the adventure goes on from.
+    pub fn resumes_at(&self) -> u32 {
+        self.reached_level.min(LEVELS)
     }
 
     /// Notes that the boss of this level was met.
@@ -138,7 +150,7 @@ impl Settings {
         };
         format!(
             "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
-             reached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}",
+             levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
@@ -274,5 +286,20 @@ mod tests {
         s.resolution = s.previous_resolution();
         assert_eq!(s.resolution, RESOLUTIONS[RESOLUTIONS.len() - 1]);
         assert_eq!(Settings::from_text("resolution = 99999x800").resolution, RESOLUTIONS[0], "too large");
+    }
+
+    #[test]
+    fn who_finished_the_last_level_goes_on_when_there_are_more() {
+        // As written by this version: past the last level.
+        let done = Settings { reached_level: LEVELS + 1, ..Settings::default() };
+        let read = Settings::from_text(&done.to_text());
+        assert_eq!((read.reached_level, read.resumes_at()), (LEVELS + 1, LEVELS));
+        // Saved when 20 was the last one: having met its boss, or not yet.
+        let at_20 = |met: &str| Settings::from_text(&format!("reached_level = 20\nbosses_met = {met}\n")).resumes_at();
+        assert_eq!((at_20("19 20"), at_20("19")), (21, 20));
+        // Since then, still at 20 is still at 20.
+        let mut there = Settings { reached_level: 20, ..Settings::default() };
+        there.meet(20);
+        assert_eq!(Settings::from_text(&there.to_text()).resumes_at(), 20);
     }
 }

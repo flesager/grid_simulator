@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Post, Stone, Train, UNIT_RADIUS, Vane, Vat, Vine,
-    Well,
+    Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Stone, Train,
+    UNIT_RADIUS, Vane, Vat, Vine, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -87,6 +87,11 @@ pub struct Map {
     /// Its listening posts and its flocks, that are among its structures too.
     pub posts: Vec<Post>,
     pub flocks: Vec<Flock>,
+    /// Its lanterns, and its conches, that are among its structures.
+    pub lanterns: Vec<Lantern>,
+    pub conches: Vec<Conch>,
+    /// Its currents.
+    pub currents: Vec<Current>,
 }
 
 /// What keeps a door shut: a trigger, by the number of its structure, or something else, by

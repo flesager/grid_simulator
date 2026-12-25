@@ -6,7 +6,7 @@ In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
 Sampo, the Great Ear, Bakunawa, Humbaba and Ullikummi, cut from their `shape.txt`
 when the game is built (`crates/sim/src/boss.rs`): a retouch of these files changes the
 fights. Of the eleven new ones, below, the Cracked Bell, the Weathercock,
-the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration and the Hydra are too.
+the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra and the Birdcage are too.
 
 ![All the monsters](sheet.png)
 
@@ -30,7 +30,7 @@ Two for each pair of levels, for variety.
 ### New ones
 
 For the plan of a hundred levels (docs/HUNDRED_LEVELS.md), one level each. The
-Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration and the Hydra are in the game. Those that move in pieces have a `shape-<part>.txt` beside
+Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra and the Birdcage are in the game. Those that move in pieces have a `shape-<part>.txt` beside
 their `shape.txt`; their cards say where the joints are.
 
 | Monster | Origin | Level | Colors, in order | Shoots | In a line |
@@ -45,6 +45,7 @@ their `shape.txt`; their cards say where the joints are.
 | [Talos](boss-talos/monster.md) | Greece | 15 | blue, red | hot bronze on the ground | Two feet of bronze: hit the one that bears his weight |
 | [The Murmuration](boss-murmuration/monster.md) | An animal | 17 | all three | no | Sixteen birds in one shape, which tells the attack |
 | [The Hut on Hen's Legs](boss-hut-on-hens-legs/monster.md) | Slavic tales | 19 | blue, red | red embers | It turns its back: break a leg, then outrun its turn |
+| [The Birdcage](boss-birdcage/monster.md) | An object | 21 | green, or blue first | blue seeds by threes and fives | The finer the bars, the shorter the wave that passes |
 | [The Ankou](boss-ankou/monster.md) | Brittany | 30 | blue and red, green, blue | blue and red sparks | His cart is heard before it is seen; who dies here drives with him next |
 
 ### Shots: a common rule

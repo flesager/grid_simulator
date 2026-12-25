@@ -168,3 +168,7 @@ boss.20.name = ULLIKUMMI
 boss.20.epithet = the deaf giant that grows
 boss.20.tale = A Hittite song tells of a giant of stone, blind and deaf, who grows until he touches the sky. A goddess sings for him: he hears nothing. Only the blade that had once parted heaven and earth could cut him down.
 boss.20.fight = White stone feels nothing. New stone burns, for a moment. Do not let him grow.
+boss.21.name = THE BIRDCAGE
+boss.21.epithet = a bored bird, behind bars
+boss.21.tale = A cage stops a bird and lets its song through. It stops more than one thinks: a wave only passes between bars when it is shorter than they are far apart. The bird has had years to notice.
+boss.21.fight = The finer the bars, the shorter the wave that passes. The cage turns: so do you. Do not put your heads inside.

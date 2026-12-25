@@ -134,7 +134,7 @@ impl Soundtrack {
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
-            (!events.spilled.is_empty() || !events.choked.is_empty(), Accent::Trigger),
+            (!events.spilled.is_empty() || !events.choked.is_empty() || !events.thrown.is_empty(), Accent::Trigger),
             (!events.landed.is_empty() || !events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
