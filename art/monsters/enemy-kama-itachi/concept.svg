@@ -29,8 +29,8 @@
     <circle class="ring" cx="270" cy="300" r="262" stroke="#cfe0ff" stroke-opacity="0.05" stroke-width="3"/>
     <circle class="ring" cx="270" cy="300" r="300" stroke="#cfe0ff" stroke-opacity="0.04" stroke-width="5"/>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(655 455) rotate(-90) scale(30)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(606 458) rotate(180) scale(30)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
   <!-- one unit is one cell of the game -->
   <g id="monster" transform="translate(270 300) scale(30)">
     <g id="wind">

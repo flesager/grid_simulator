@@ -37,7 +37,7 @@ Well-known modern versions: he is in comics, a few games, and as a joke in some 
   1. The two companions, one for each cannon. Each hides the wheel of his side.
   2. The wheels, bare. One broken, the cart leans and goes round in a curve; both broken, it stops, and the horses are gone.
   3. He steps down. He walks slowly, and his head turns without his body: he cannot be surprised. After each throw his coat stays open for 1.2 s: that is when to come near and fire at the light.
-- **The next Ankou**: if the player dies in this fight, the one who drives when they come back is the same, but their own ship is fixed to the front of his cart, and at stage 3 it fires as they did: their most used color, at the rhythm of their last shots, in place of the sparks. No harder than the sparks: other, and known. It stays until the fight is won, or until another game. When it is won, the ship leaves the cart and flies away.
+- **The next Ankou**: if the player dies in this fight, the one who drives when they come back is the same, but their own Echo is fixed to the front of his cart, and at stage 3 it fires as they did: their most used color, at the rhythm of their last shots, in place of the sparks. No harder than the sparks: other, and known. It stays until the fight is won, or until another game. When it is won, that Echo leaves the cart and flies away.
 - **At the end** he does not break. He takes off his hat, gets back on foot on his road, and the creaking goes away: one does not kill the Ankou, one is let go for this year.
 - **What the player must understand**: listen first; near him is safer than far.
 
@@ -80,7 +80,7 @@ Rectangles are (left, top, right, bottom) in cells, right and bottom exclusive, 
 - **Wheels**, green: (0, 48, 18, 105) and (64, 48, 82, 105), 18 by 57 each. Open from their outer side and from the front all along, once the companions are gone. While they are there, they hide only part of them: shelter the wheels by rule, not by cells.
 - **The companions** are drawn over the wheels: they hide 10 columns of the left one and 9 of the right one, below row 65. They are open from everywhere but the cart's side.
 - **The axle**: one line, row 76. The wheels turn around (9, 76) and (73, 76) if they are to be animated.
-- **The ship of the last dead**: a dark plate on the front of the cart, on the right of the horses, free cells (53, 57, 62, 70), 9 by 13. Draw the ship there nose up, around (57.5, 63.5). It is all `o`: drawn only.
+- **The Echo of the last dead**: a dark plate on the front of the cart, on the right of the horses, free cells (53, 57, 62, 70), 9 by 13. Draw it there heads up, around (57.5, 63.5). It is all `o`: drawn only.
 - **The light does not show on the cart**: his ribs are white on dark there, so that no blue is seen that cannot be broken. It is lit when he is on foot.
 - **On foot**: the light, blue, is (18, 31, 40, 84), 16 cells wide at the ribs and 22 at the hem. Nothing white below it: open from the front, closed from behind and from the sides. His boots stand on each side of it.
 - **The scythe** turns around his chest: its joint goes on (41, 40) of the cart, or on (29, 40) of the man on foot; the handle passes through that point. Drawn over everything, his hands included. Round its joint the blade reaches 62 cells at its farthest.

@@ -510,7 +510,7 @@
         <path fill="#ffd9b8" d="M-30.5,-4 L-29.7,-4 Q-28.7,-4 -28.7,-3 L-28.7,3 Q-28.7,4 -29.7,4 L-30.5,4 Q-31.5,4 -31.5,3 L-31.5,-3 Q-31.5,-4 -30.5,-4 Z"/>
       </g>
     </g>
-    <g id="smoke">
+    <g id="smoke-of-the-engine">
       <circle cx="-65.5" cy="78.1" r="7" fill="url(#smoke)" opacity="1.00"/>
       <circle cx="-56.5" cy="69.1" r="10" fill="url(#smoke)" opacity="0.87"/>
       <circle cx="-44.5" cy="59.1" r="13" fill="url(#smoke)" opacity="0.74"/>
@@ -519,6 +519,6 @@
       <circle cx="9.5" cy="44.1" r="17" fill="url(#smoke)" opacity="0.35"/>
     </g>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(292 262) rotate(-40) scale(2.95)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(292 262) rotate(-40) scale(2.95)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
 </svg>

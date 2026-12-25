@@ -78,7 +78,7 @@ their `shape.txt`; their cards say where the joints are.
 
 ## In each folder
 
-- `concept.svg` and `concept.png`: the drawing, with the player's ship at the
+- `concept.svg` and `concept.png`: the drawing, with the player, Echo, at the
   same scale;
 - `shape.txt` and `shape.png`: the shape in the game's cells;
 - `shape-<part>.txt` and `.png`, for some: a part that moves on its own, or

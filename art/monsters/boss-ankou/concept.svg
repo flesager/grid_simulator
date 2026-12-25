@@ -390,12 +390,9 @@
       <path class="dark" stroke-width="0.8" d="M-23.8,10 L23.8,10"/>
       <path class="dark" stroke-width="0.7" d="M-9,3 L-8.7,17"/>
       <path class="dark" stroke-width="0.7" d="M9,3 L8.7,17"/>
-      <g id="the-ship-of-the-last-dead" transform="translate(16 10) rotate(-90)">
+      <g id="the-echo-of-the-last-dead" transform="translate(16 10) rotate(-90)">
         <path fill="#191a24" fill-opacity="0.9" d="M-5.2,-6.4 L5.2,-6.4 Q6.6,-6.4 6.6,-5 L6.6,5 Q6.6,6.4 5.2,6.4 L-5.2,6.4 Q-6.6,6.4 -6.6,5 L-6.6,-5 Q-6.6,-6.4 -5.2,-6.4 Z"/>
-        <path fill="#f4f4fa" d="M-5,-4.4 L-3.6,-4.4 L5,0 L-3.6,4.4 L-5,4.4 L-3.6,0 Z"/>
-        <path fill="#286eff" d="M-3.8,-5 h5 v1.4 h-5 z"/>
-        <path fill="#eb3228" d="M-3.8,3.6 h5 v1.4 h-5 z"/>
-        <path class="dark" stroke-width="0.6" d="M-3,-1.4 L-0.6,-0.2 L-1.6,0.9 L0.8,1.8"/>
+        <g transform="translate(-.6 0) rotate(90) scale(.85)"><g class="echo"/></g>
       </g>
     </g>
     <g id="horses">
@@ -575,6 +572,6 @@
       <path class="dark" stroke-width="1.1" d="M33.5,13.3 C34.5,13.5 37.2,14.6 39,14.6 C40.8,14.6 43.5,13.5 44.5,13.3"/>
     </g>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(80 520) rotate(-62) scale(4.75)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(80 520) rotate(-62) scale(4.75)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
 </svg>

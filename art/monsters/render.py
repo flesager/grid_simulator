@@ -8,8 +8,11 @@
 For each folder NAME with a concept.svg and a shape.txt, writes concept.png
 (through Chromium) and shape.png (the cells in the game's colors, 6 pixels a
 cell). Then draws sheet.png in each of the two folders, all side by side.
+`<g class="echo"/>` in a concept.svg is where Echo goes, whom the player steers:
+drawn from art/player/echo/small.svg, facing up, five units for four cells.
 Needs Pillow.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -77,6 +80,15 @@ def draw_shape(rows):
     return image
 
 
+def with_echo(svg):
+    """The text of a drawing, with Echo wherever it asks for it."""
+    small = (PLAYER / "echo" / "small.svg").read_text()
+    echo = re.search(r'<g id="echo">(.*)</g>\n</svg>', small, re.DOTALL).group(1)
+    first, *others = svg.read_text().split('<g class="echo"/>')
+    # Each with ids of its own.
+    return first + "".join(re.sub(r"\becho-(left|right)\b", rf"echo-{k}-\1", echo) + t for k, t in enumerate(others))
+
+
 def draw_concept(svg, png, size=(800, 600)):
     browser = shutil.which("chromium") or shutil.which("google-chrome")
     if not browser:
@@ -84,7 +96,7 @@ def draw_concept(svg, png, size=(800, 600)):
     # The snap's Chromium only reads and writes in its own folder.
     snap = Path.home() / "snap/chromium/common"
     with tempfile.TemporaryDirectory(dir=snap if snap.is_dir() else None) as tmp:
-        shutil.copy(svg, f"{tmp}/a.svg")
+        Path(f"{tmp}/a.svg").write_text(with_echo(svg))
         command = [browser, "--headless", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp}/profile"]
         command += [f"--window-size={size[0]},{size[1]}", f"--screenshot={tmp}/a.png", f"file://{tmp}/a.svg"]
         subprocess.run(command, cwd=tmp, capture_output=True, timeout=90)

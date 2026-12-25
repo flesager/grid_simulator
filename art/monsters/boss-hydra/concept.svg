@@ -115,7 +115,7 @@
         <path fill="none" stroke="#4c6b62" stroke-width="1.2" stroke-opacity="0.9" stroke-linecap="round" stroke-linejoin="round" d="M0,0 C0.7,-1.1 2.8,-5 4,-6.8 C5.1,-8.5 6.5,-9.9 7,-10.5"/>
       </g>
     </g>
-    <g id="lane">
+    <g id="lane-of-the-bite">
       <rect x="-29" y="24" width="24" height="56" fill="url(#lane)"/>
       <path fill="none" stroke="#96d7eb" stroke-width="0.6" stroke-opacity="0.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" d="M-29,26 L-29,73"/>
       <path fill="none" stroke="#96d7eb" stroke-width="0.6" stroke-opacity="0.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" d="M-5,26 L-5,73"/>
@@ -489,6 +489,6 @@
       </g>
     </g>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(468 566) rotate(-90) scale(4.15)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(468 565) rotate(-90) scale(4.15)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
 </svg>

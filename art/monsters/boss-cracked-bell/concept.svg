@@ -222,6 +222,6 @@
       <path class="dark" stroke-width="0.7" d="M4.4,-7 L9.4,-6.4 L12,-9.4"/>
     </g>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(655 556) rotate(-108) scale(4.4)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(655 556) rotate(-108) scale(4.4)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
 </svg>

@@ -34,5 +34,7 @@ Cicada; then the same at 80%.
 - `shape.txt` and `shape.png`: a reduction in 13 by 13 cells, to compare;
 - `player.md`: the card.
 
+`echo/small.svg` is Echo as put into the other drawings, by `render.py`.
+
 `python3 art/monsters/render.py` draws the pictures again, but for
 `in-game.png`.

@@ -766,7 +766,7 @@
       <path fill="#96d7eb" fill-opacity="0.55" d="M-68.7,33 A1.2,1.2 0 1 1 -66.2,33 A1.2,1.2 0 1 1 -68.7,33 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M-64.4,34.1 A1.2,1.2 0 1 1 -61.9,34.1 A1.2,1.2 0 1 1 -64.4,34.1 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M-60.9,36.8 A1.2,1.2 0 1 1 -58.4,36.8 A1.2,1.2 0 1 1 -60.9,36.8 Z"/>
-      <path fill="#f4f4fa" fill-opacity="0.7" d="M-68,41.6 L-66.2,46 L-68,45 L-69.8,46 Z"/>
+      <g transform="translate(-68 43.6) scale(.5)"><g class="echo"/></g>
       <path fill="#96d7eb" fill-opacity="0.55" d="M52.8,41.3 A1.2,1.2 0 1 1 55.2,41.3 A1.2,1.2 0 1 1 52.8,41.3 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M56.1,39.4 A1.2,1.2 0 1 1 58.6,39.4 A1.2,1.2 0 1 1 56.1,39.4 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M59.5,38.8 A1.2,1.2 0 1 1 62,38.8 A1.2,1.2 0 1 1 59.5,38.8 Z"/>
@@ -781,9 +781,9 @@
       <path fill="#96d7eb" fill-opacity="0.55" d="M73.2,43.7 A1.2,1.2 0 1 1 75.7,43.7 A1.2,1.2 0 1 1 73.2,43.7 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M76.5,45.7 A1.2,1.2 0 1 1 79,45.7 A1.2,1.2 0 1 1 76.5,45.7 Z"/>
       <path fill="#96d7eb" fill-opacity="0.55" d="M80,44.7 A1.2,1.2 0 1 1 82.5,44.7 A1.2,1.2 0 1 1 80,44.7 Z"/>
-      <path fill="#f4f4fa" fill-opacity="0.7" d="M66.4,49.6 L68.2,54 L66.4,53 L64.6,54 Z"/>
+      <g transform="translate(66.4 51.6) scale(.5)"><g class="echo"/></g>
     </g>
   </g>
-  <!-- the player's ship, 8 cells long, for the scale -->
-  <g id="ship" transform="translate(520 556) rotate(-112) scale(4.6)"><path fill="#f4f4fa" d="M-4,-3 L-3,-3 L4,0 L-3,3 L-4,3 L-3,0 Z"/><path fill="#286eff" d="M-3,-3.4 h4 v1 h-4 z"/><path fill="#eb3228" d="M-3,2.4 h4 v1 h-4 z"/></g>
+  <!-- the player, Echo, as large as in the game, for the scale -->
+  <g id="player" transform="translate(520 556) rotate(-112) scale(4.6)"><g transform="rotate(90) scale(.8)"><g class="echo"/></g></g>
 </svg>
