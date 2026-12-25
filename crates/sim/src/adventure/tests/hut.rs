@@ -27,7 +27,7 @@ fn one_can_go_round_the_hut_wherever_it_sits() {
         // It turns as they go round it, and shuts them in nowhere.
         let (mut turned, mut before) = (0.0f32, None);
         for _ in 0..180 * 14 {
-            let ((cx, cy), p) = (middle_of(boss_box(&a)), *a.arena.player());
+            let ((cx, cy), p) = (middle(boss_box(&a)), *a.arena.player());
             let (dx, dy) = (p.x - cx, p.y - cy);
             let far = dx.hypot(dy).max(1.0);
             let back = (76.0 - far) * 0.05;
@@ -55,7 +55,7 @@ fn the_hut_keeps_its_door_away_from_who_goes_round_it_and_shut_while_it_has_a_le
         if t == 180 * 24 {
             break_named(&mut a, &["left leg", "right leg"]);
         }
-        let ((cx, cy), p) = (middle_of(boss_box(&a)), *a.arena.player());
+        let ((cx, cy), p) = (middle(boss_box(&a)), *a.arena.player());
         let (dx, dy) = (p.x - cx, p.y - cy);
         let far = dx.hypot(dy).max(1.0);
         // Round it while it stands; then they stop, and it has the time to turn.
@@ -88,7 +88,7 @@ fn nobody_waits_against_the_hut_once_it_sits() {
     break_named(&mut a, &["left leg", "right leg"]);
     let mut hits = 0;
     for _ in 0..180 * 20 {
-        let ((x, y), p) = (middle_of(boss_box(&a)), *a.arena.player());
+        let ((x, y), p) = (middle(boss_box(&a)), *a.arena.player());
         hits += a.step(Input { move_dir: (x - p.x, y - p.y), ..Input::default() }).0.hit as u32;
         a.arena.add_hull(1);
     }

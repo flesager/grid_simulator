@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::arena::{Den, Eye, Furnace, Jaws, Moth, Train, UNIT_RADIUS, Vane, Vat, Vine, Well};
+use crate::arena::{Chimes, Crane, Den, Eye, Furnace, Jaws, Moth, Train, UNIT_RADIUS, Vane, Vat, Vine, Well};
 use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
@@ -73,6 +73,10 @@ pub struct Map {
     /// Its vines and its jaws, whose parts are among its structures.
     pub vines: Vec<Vine>,
     pub jaws: Vec<Jaws>,
+    /// Its cranes, whose stones are among its structures.
+    pub cranes: Vec<Crane>,
+    /// Its triggers that light up in turn, by room.
+    pub chimes: Vec<Chimes>,
 }
 
 /// What keeps a door shut: a trigger, by the number of its structure, or something else, by
@@ -84,6 +88,8 @@ pub(crate) enum Keeper {
     Eye(usize),
     Furnace(usize),
     Vat(usize),
+    /// A pad, by its place among those of its crane.
+    Pad(usize, usize),
 }
 
 /// What can be wrong with a map.
@@ -161,7 +167,9 @@ impl Map {
         // One without marks only spills.
         let vats = self.vats.iter().enumerate().filter(|(_, v)| v.marks.is_some());
         let vats = vats.map(|(k, v)| (v.lock, Keeper::Vat(k)));
-        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).collect()
+        let cranes = self.cranes.iter().enumerate();
+        let pads = cranes.flat_map(|(k, c)| c.pads.iter().enumerate().map(move |(p, pad)| (pad.1, Keeper::Pad(k, p))));
+        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).chain(pads).collect()
     }
 
     /// Checks that the map can be played: see `MapError`.

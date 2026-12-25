@@ -8,7 +8,7 @@ use super::things::DARK;
 use crate::hud::PLAYER;
 use crate::shapes::{Part, Point, Shape, View, along, arc, is_near, stroke};
 use sim::adventure::{self, Adventure};
-use sim::structure::Rect;
+use sim::structure::middle;
 
 /// The largest of the rings of the floor, in cells.
 const FLOOR: f32 = 46.0;
@@ -110,8 +110,4 @@ pub(super) fn medal(a: &Adventure, theme: Theme, view: View, parts: &mut Vec<Par
         let shape = Shape::Fan(vec![(left, top), (right, top), (right, bottom), (left, bottom)]);
         parts.push(Part { shape, color: if weak { LIGHT } else { DULL } });
     }
-}
-
-fn middle((x0, y0, x1, y1): Rect) -> Point {
-    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Small moths: one sits in a doorway, and nothing hurts it. It flies to the last wave it
 //! felt, wherever a shot landed, and to a lamp above all; then it comes back. Whoever is
-//! in the doorway by then has seen the last of it.
+//! in the doorway by then has seen the last of it. One that sleeps only wakes for a lamp.
 
 use super::Arena;
 use crate::structure::{Rect, rects_overlap};
@@ -24,6 +24,8 @@ pub struct Moth {
     pub body: usize,
     /// The lamps of its room, triggers that open nothing.
     pub lamps: Vec<usize>,
+    /// Whether it sleeps there: no wave draws it, only a lamp wakes it.
+    pub sleeps: bool,
 }
 
 /// What it does.
@@ -48,9 +50,9 @@ pub(super) struct Flying {
 }
 
 impl Arena {
-    /// Where the moths are, and what each does.
-    pub fn moths(&self) -> impl Iterator<Item = ((f32, f32), Flight, Rect)> + '_ {
-        self.moths.iter().map(|m| (m.at, m.does, self.structures[m.moth.body].bounds()))
+    /// The moths, where each is, and what it does.
+    pub fn moths(&self) -> impl Iterator<Item = (&Moth, (f32, f32), Flight)> + '_ {
+        self.moths.iter().map(|m| (&m.moth, m.at, m.does))
     }
 
     /// The lamps of the moths' rooms that are lit, by number.
@@ -68,7 +70,7 @@ impl Arena {
     /// They all act for one tick.
     pub(super) fn run_moths(&mut self, tick: u64) {
         for k in 0..self.moths.len() {
-            let Flying { moth: Moth { room, body, lamps }, at, does } = self.moths[k].clone();
+            let Flying { moth: Moth { room, body, lamps, sleeps }, at, does } = self.moths[k].clone();
             let home = self.structures[body].center();
             let away = !matches!(does, Flight::Sits | Flight::Gone);
             if away && rects_overlap(self.structures[body].bounds(), self.player_cells()) {
@@ -81,7 +83,7 @@ impl Arena {
             // What draws it now.
             let drawn = match lamp {
                 Some(l) => Some(self.structures[l].center()),
-                None if tick.is_multiple_of(LISTENS_EVERY) && self.is_in(room) => {
+                None if !sleeps && tick.is_multiple_of(LISTENS_EVERY) && self.is_in(room) => {
                     self.strongest_wave_in(room, FROM_THE_SHIP, MOTH_FEELS).filter(|&p| far(home, p) > WORTH_IT)
                 }
                 None => None,
@@ -183,12 +185,12 @@ mod tests {
         all.push(Structure::moth((224, 86, 236, 110)));
         all.push(Structure::trigger((30, 30, 48, 48), SHOT_LEVELS[2], 0));
         let mut map = Map::one_screen((150.0, 98.0), all);
-        map.moths = vec![Moth { room: ROOM, body: 5, lamps: vec![6] }];
+        map.moths = vec![Moth { room: ROOM, body: 5, lamps: vec![6], sleeps: false }];
         Arena::from_map(&map)
     }
 
     fn does(a: &Arena) -> Flight {
-        a.moths().next().unwrap().1
+        a.moths().next().unwrap().2
     }
 
     #[test]
@@ -197,9 +199,9 @@ mod tests {
         assert!(a.is_wall(230, 98), "it is in the way");
         let left = Input { fire: [true, false], aim: (-1.0, 0.0), ..Input::default() };
         (0..180).for_each(|_| drop(a.step(left)));
-        assert!(!a.is_wall(230, 98) && a.moths().next().unwrap().0.0 < 200.0, "{:?}", does(&a));
+        assert!(!a.is_wall(230, 98) && a.moths().next().unwrap().1.0 < 200.0, "{:?}", does(&a));
         (0..360).for_each(|_| drop(a.step(left)));
-        assert!(a.moths().next().unwrap().0.0 < 110.0, "by the shots: {:?}", a.moths().next());
+        assert!(a.moths().next().unwrap().1.0 < 110.0, "by the shots: {:?}", a.moths().next());
         let back = (0..1200).find(|_| {
             a.step(Input::default());
             does(&a) == Flight::Sits

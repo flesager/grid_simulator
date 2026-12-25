@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn the_bell_goes_from_one_end_of_its_room_to_the_other_and_tolls_there() {
     let (mut a, _) = facing_boss(3, 1);
-    let at = |a: &Adventure| middle_of(a.arena.structures()[named(a, "body")[0]].bounds());
+    let at = |a: &Adventure| middle(a.arena.structures()[named(a, "body")[0]].bounds());
     let start = (a.arena.player().x, a.arena.player().y);
     let (mut tolls, mut places) = (0, Vec::new());
     for _ in 0..180 * 22 {

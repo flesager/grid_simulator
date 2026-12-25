@@ -23,7 +23,7 @@ fn a_millstone_is_only_hurt_while_it_grinds() {
         // Beside each in turn, whichever grinds, with the color that breaks it.
         let aimed = (t / 200) % 3;
         let (x, y) = a.arena.structures()[stones[aimed]].center();
-        let far = middle_of(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
+        let far = middle(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
         let (dx, dy) = (x - far.0, y - far.1);
         let at = (x + dx * 0.9, y + dy * 0.9);
         if a.arena.fits(at.0, at.1) {
@@ -51,7 +51,7 @@ fn what_the_mill_throws_gets_clear_of_it() {
     for last in 0..3 {
         let (mut a, _) = facing_boss(1, 12);
         a.step(Input::default());
-        let end = middle_of(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
+        let end = middle(a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds);
         for k in (0..3).filter(|&k| k != last) {
             let stone = named(&a, sampo::STONES[k])[0];
             a.arena.break_part(stone);

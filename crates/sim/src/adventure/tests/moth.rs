@@ -11,7 +11,7 @@ fn a_lit_lamp_draws_the_moth_that_settles_by_it_and_can_be_hurt_then_only() {
     let (lamp, body) = (a.arena.lamps()[0], named(&a, "body")[0]);
     let (x, y) = a.arena.structures()[lamp].center();
     let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
-    let (cx, cy) = middle_of(end);
+    let (cx, cy) = middle(end);
     let far = (cx - x).hypot(cy - y);
     let at = (x + 70.0 * (cx - x) / far, y + 70.0 * (cy - y) / far);
     let (mut lit, mut settled) = (false, 0);

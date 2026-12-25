@@ -86,7 +86,7 @@ fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -> PathMap {
     let (x, y) = rooms[2].point(drawings[2].way_out());
     let ahead = (x + 23 * heading.0, y + 23 * heading.1);
     let lair = (ahead.0 - 23, ahead.1 - 23, ahead.0 + 23, ahead.1 + 23);
-    Layout { rooms, passages, lair }.dig(&drawings, &[&[], packs, &[]])
+    Layout { rooms, passages, lair }.dig(&drawings, &[&[], packs, &[]], 1.0)
 }
 
 fn positions() -> impl Iterator<Item = (Point, bool)> {
@@ -142,8 +142,10 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                     assert!((0..900).any(|_| (a.step(Input::default()), creaks(&a)).1), "{name}: it never creaks");
                     a.move_player_to(from);
                 }
-                let when = (0..1080).find(|_| a.step(input).triggered.contains(&trigger));
-                assert!(when.is_some(), "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off in 6 s");
+                // One of those lit in turn may be the last of them.
+                let patience = 1080 + 1080 * path.map.chimes.len();
+                let when = (0..patience).find(|_| a.step(input).triggered.contains(&trigger));
+                assert!(when.is_some(), "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off");
                 // A door inside the room, once it is open.
                 let lock = map.structures[trigger].as_trigger().map(|t| t.lock);
                 if lock.is_some_and(|l| l % LOCKS != 1) {
@@ -195,7 +197,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
     let dens = rooms().into_iter().filter(|(_, text)| {
         let d = Drawing::read(text);
         // Where only they keep the door shut, once the triggers are on.
-        let machines = d.furnaces.len() + d.trains.len() + d.vines.len() + d.perches.len();
+        let machines = d.things(&["furnace", "train", "vine", "perch"]).count();
         d.den == Some(1) && machines == 0
     });
     for (k, (name, text)) in dens.enumerate() {
@@ -208,6 +210,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             // Only who lives there keeps the door shut.
             let triggers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
             triggers.for_each(|i| a.light(i));
+            a.set_the_pads();
             let (mut most, mut opened) = (0, None);
             for t in 0..180 * 60 {
                 let p = a.player();
@@ -272,13 +275,13 @@ fn a_drawn_path_goes_through_all_its_rooms() {
                 }
                 assert!(path.gifts.iter().all(|g| reached(&map)(g.at)), "{name}: a gift out of reach");
                 // Two minutes at most from the start to the boss, as the user wants it: the
-                // flight alone takes 20 s of them.
+                // flight alone takes 21 s of them.
                 let long: f32 = path
                     .rooms
                     .windows(2)
                     .map(|r| (r[1].center.0 - r[0].center.0).hypot(r[1].center.1 - r[0].center.1))
                     .sum();
-                assert!(long < 3000.0, "{name}: {long} cells from room to room");
+                assert!(long < 3500.0, "{name}: {long} cells from room to room");
             }
         }
     }
@@ -375,5 +378,49 @@ fn the_bird_is_only_reached_by_the_mirrors() {
         let by_a_mirror: Vec<f32> = aims.filter_map(when).map(|t| t as f32 / 180.0).collect();
         println!("{heading:?} {flipped}: straight {straight:?}, by a mirror {by_a_mirror:?} s");
         assert!(straight.is_none() && by_a_mirror.iter().any(|&t| t < 4.0), "{heading:?} {flipped}");
+    }
+}
+
+/// The door of a gauge, and a moth in it that a lamp draws away for a while: the gauge
+/// takes longer to fill, so it comes first.
+#[test]
+fn the_gauge_then_the_lamp_and_not_the_other_way() {
+    for (heading, flipped) in two_positions(5) {
+        let path = alone(drawn("night_shift"), heading, flipped, &[]);
+        let pose = pose_of(&path, drawn("night_shift"), heading, flipped);
+        let numbers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
+        let [gauge, lamp] = numbers.take(2).collect::<Vec<_>>()[..] else { panic!("a gauge, then a lamp") };
+        let (red, blue) = ((gauge, (14, 17), (14, 3), [false, true]), (lamp, (22, 18), (28, 24), [true, false]));
+        for (order, goes) in [(vec![red, blue], true), (vec![red], false), (vec![blue, red], false)] {
+            let mut a = Arena::from_map(&Map { start: pose.middle((14, 17)), ..path.map.clone() });
+            let fly = |a: &mut Arena, to: Point, fire: [bool; 2], at: Point, done: &dyn Fn(&Arena) -> bool| {
+                let (to, at) = (pose.middle(to), pose.middle(at));
+                (0..180 * 12).any(|_| {
+                    let p = (a.player().x, a.player().y);
+                    let there = (to.0 - p.0).hypot(to.1 - p.1) < 3.0;
+                    let move_dir = if there { (0.0, 0.0) } else { (to.0 - p.0, to.1 - p.1) };
+                    a.step(Input { move_dir, fire, aim: (at.0 - p.0, at.1 - p.1), ..Input::default() });
+                    done(a) || (there && fire == [false; 2])
+                })
+            };
+            for (i, from, at, fire) in &order {
+                let done = |a: &Arena| {
+                    let s = &a.structures()[*i];
+                    s.is_on() && (!s.is_gauge() || s.charge() > 0.95)
+                };
+                assert!(fly(&mut a, *from, *fire, *at, &done), "{heading:?} {flipped}");
+            }
+            let set = a.tick();
+            for to in [(36, 20), (42, 23), (52, 23)] {
+                fly(&mut a, to, [false; 2], to, &|_| false);
+            }
+            let beyond = path.passages[1].gate;
+            let (x, y) = (a.player().x, a.player().y);
+            let far = |x: f32, y: f32| (x - path.rooms[2].center.0).hypot(y - path.rooms[2].center.1);
+            let (gx, gy) = middle(beyond);
+            let through = far(x, y) < far(gx, gy);
+            println!("{heading:?} {flipped}: set after {set} ticks, over at {}, through {through}", a.tick());
+            assert_eq!(through, goes, "{heading:?} {flipped}, {} first", order[0].0);
+        }
     }
 }

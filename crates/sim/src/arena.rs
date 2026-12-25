@@ -36,6 +36,8 @@ use crate::waves::Waves;
 mod bomb;
 mod bosses;
 mod charge;
+mod chimes;
+mod cranes;
 mod dens;
 mod enemies;
 mod eyes;
@@ -58,6 +60,8 @@ pub(crate) use bosses::flock::Shape;
 pub(crate) use bosses::kit::LAMPS;
 pub(crate) use bosses::necks::NeckAct;
 pub use charge::Well;
+pub use chimes::{Chime, Chimes};
+pub use cranes::{Crane, Load};
 pub use dens::{Burrow, Den, Pack};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
@@ -129,6 +133,8 @@ pub struct Events {
     pub spat: bool,
     /// Vats that spilled this tick, by index of their body.
     pub spilled: Vec<usize>,
+    /// Stones of cranes that landed this tick, by index too.
+    pub landed: Vec<usize>,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
@@ -333,6 +339,8 @@ pub struct Arena {
     vats: Vec<Vat>,
     vines: Vec<vines::Growing>,
     jaws: Vec<(Jaws, Bite)>,
+    cranes: Vec<cranes::Lifting>,
+    chimes: Vec<chimes::Ringing>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -393,6 +401,8 @@ impl Arena {
             vats: map.vats.clone(),
             vines: map.vines.iter().map(|&v| vines::Growing::new(v)).collect(),
             jaws: map.jaws.iter().map(|&j| (j, Bite::Waits)).collect(),
+            cranes: map.cranes.iter().cloned().map(cranes::Lifting::new).collect(),
+            chimes: map.chimes.iter().cloned().map(chimes::Ringing::new).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
@@ -558,6 +568,8 @@ impl Arena {
         self.call_the_moths_back();
         self.calm_the_furnaces();
         self.open_the_jaws();
+        self.still_the_cranes();
+        self.hush_the_chimes();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -659,6 +671,8 @@ impl Arena {
                 self.run_trains(tick, &mut events);
                 self.run_vines(tick);
                 self.run_jaws(tick, &mut events);
+                self.run_cranes(tick, &mut events);
+                self.run_chimes(tick);
             }
         }
         self.run_charge(tick, &events);
@@ -726,22 +740,24 @@ impl Arena {
         ages.filter(move |&(_, age)| age < ticks)
     }
 
-    /// What a lock waits for, by number: the color and state of each of its triggers,
-    /// then of each pack of enemies that keeps it shut.
-    pub fn lock(&self, lock: usize) -> impl Iterator<Item = (f32, bool)> + '_ {
-        self.keepers.iter().filter(move |(l, _)| *l == lock).flat_map(|&(_, keeper)| match keeper {
+    /// What a lock waits for, by number: the color and state of each of its triggers, then
+    /// of all else that keeps it shut. A pad has no color.
+    pub fn lock(&self, lock: usize) -> impl Iterator<Item = (Option<f32>, bool)> + '_ {
+        let keepers = self.keepers.iter().filter(move |(l, _)| *l == lock);
+        keepers.flat_map(|&(_, keeper)| match keeper {
             Keeper::Trigger(i) => {
                 let s = &self.structures[i];
-                vec![(s.as_trigger().expect("a trigger").color, s.is_on())]
+                vec![(s.as_trigger().map(|t| t.color), s.is_on())]
             }
-            Keeper::Den(k) => self.packs_of(&self.dens[k]).collect(),
-            Keeper::Eye(k) => vec![(SHOT_LEVELS[2], self.structures[self.eyes[k].0.iris].is_broken())],
+            Keeper::Den(k) => self.packs_of(&self.dens[k]).map(|(color, dead)| (Some(color), dead)).collect(),
+            Keeper::Eye(k) => vec![(Some(SHOT_LEVELS[2]), self.structures[self.eyes[k].0.iris].is_broken())],
             Keeper::Furnace(k) => {
                 let f = &self.furnaces[k];
-                vec![(*f.furnace.colors.last().expect("a color"), f.is_choked())]
+                vec![(f.furnace.colors.last().copied(), f.is_choked())]
             }
             // Blue and red, each as its column is right: what to pour.
-            Keeper::Vat(k) => self.right_columns(k).into(),
+            Keeper::Vat(k) => self.right_columns(k).map(|(color, right)| (Some(color), right)).into(),
+            Keeper::Pad(k, pad) => vec![(None, self.cranes[k].set[pad])],
         })
     }
 
@@ -2392,7 +2408,7 @@ mod tests {
         };
         assert_eq!(fire(&mut a, [true, false], (102.0, -98.0)), (vec![3], vec![]));
         assert!(a.is_wall(305, 150) && !a.structures()[2].is_broken(), "it waits for the other one");
-        assert_eq!(a.lock(4).collect::<Vec<_>>(), [(SHOT_LEVELS[0], true), (SHOT_LEVELS[2], false)]);
+        assert_eq!(a.lock(4).collect::<Vec<_>>(), [(Some(SHOT_LEVELS[0]), true), (Some(SHOT_LEVELS[2]), false)]);
         assert_eq!(fire(&mut a, [false, true], (102.0, 98.0)), (vec![4], vec![2]));
         assert!(!a.is_wall(305, 150) && a.structures()[2].is_broken());
         // The ship flies through.

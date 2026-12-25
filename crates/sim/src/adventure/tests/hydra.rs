@@ -68,7 +68,7 @@ fn five_necks_leave_a_way_along_the_walls() {
         let facing = a.arena.boss().unwrap().facing();
         // Beside her trunk, on one side then on the other.
         for side in [-1.0, 1.0] {
-            let (x, y) = middle_of(trunk);
+            let (x, y) = middle(trunk);
             let at = if matches!(facing, Side::Top | Side::Bottom) {
                 (x + side * ((trunk.2 - trunk.0) as f32 / 2.0 + 16.0), y)
             } else {
@@ -149,7 +149,7 @@ fn the_hydra_never_has_more_than_five_necks_and_shuts_nobody_in() {
                 }
             }
             // Among the necks.
-            let ((x, y), p) = (middle_of(boss_box(&a)), *a.arena.player());
+            let ((x, y), p) = (middle(boss_box(&a)), *a.arena.player());
             let k = (t / 240) as f32;
             let goal = (x + 60.0 * (k * 2.4).cos(), y + 60.0 * (k * 2.4).sin());
             a.step(Input { move_dir: (goal.0 - p.x, goal.1 - p.y), ..Input::default() });

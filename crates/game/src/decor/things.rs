@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, hazards, machines, set_off};
+use super::{Theme, buffer, creatures, devices, hazards, machines, set_off, works};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -78,8 +78,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             mirror(arena, s, &mut parts);
         } else if let Some(lock) = s.door_lock() {
             // A string holds until the wave of its trigger is there.
-            let coming = |color| set_off::on_its_way(arena).any(|t| t.lock == lock && t.color == color);
-            let strings: Vec<(f32, bool)> = arena.lock(lock).map(|(color, on)| (color, on && !coming(color))).collect();
+            let coming = |color| set_off::on_its_way(arena).any(|t| t.lock == lock && Some(t.color) == color);
+            let strings: Vec<(Option<f32>, bool)> =
+                arena.lock(lock).map(|(color, on)| (color, on && !coming(color))).collect();
             door(s, theme, &strings, arena.tick(), &mut parts);
             if let Some(left) = arena.held_open(i) {
                 devices::about_to_shut(s, theme, left, &mut parts);
@@ -119,6 +120,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
         }
     }
+    works::chimes(arena, view, &mut parts);
     machines::machines(arena, view, &mut parts);
     hazards::hazards(arena, theme, view, &mut parts);
     creatures::creatures(arena, view, &mut parts);
@@ -130,6 +132,8 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         }
     }
     creatures::moths(arena, view, &mut parts);
+    // Aloft.
+    works::cranes(arena, view, &mut parts);
     parts
 }
 
@@ -295,7 +299,7 @@ fn ends(s: &Structure) -> Option<(Point, Point)> {
 
 /// A dark slab in the doorway, and across it a string for each trigger, that sings the
 /// wave it waits for; set, it has snapped. Open, only what held them is left.
-fn door(s: &Structure, theme: Theme, strings: &[(f32, bool)], tick: u64, parts: &mut Vec<Part>) {
+fn door(s: &Structure, theme: Theme, strings: &[(Option<f32>, bool)], tick: u64, parts: &mut Vec<Part>) {
     let (x0, y0, x1, y1) = s.bounds();
     let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let (thick, long) = (w.min(h), w.max(h));
@@ -325,12 +329,13 @@ fn door(s: &Structure, theme: Theme, strings: &[(f32, bool)], tick: u64, parts: 
                 }
                 continue;
             }
-            let hue = shot_color(color);
+            // What waits for no wave hangs still.
+            let hue = color.map_or(BRONZE, shot_color);
             let faint = [hue[0], hue[1], hue[2], 90];
             let (from, to) = (at(a, 1.0), at(a, long - 1.0));
-            let waves = waves_of(color) * 1.6 * long / 24.0;
+            let waves = color.map_or(1.0, waves_of) * 1.6 * long / 24.0;
             let sings = tick as f32 * 0.09;
-            let high = swing * (0.8 + 0.2 * (tick as f32 * 0.05 + k as f32).sin());
+            let high = if color.is_none() { 0.0 } else { swing } * (0.8 + 0.2 * (tick as f32 * 0.05 + k as f32).sin());
             wave(from, to, waves, high, 1.1, faint, sings, parts);
             wave(from, to, waves, high, STRING, hue, sings, parts);
             for end in [from, to] {

@@ -298,7 +298,7 @@ fn no_place_in_front_of_a_boss_is_safe_for_ever() {
                 (cx + out.0 * far, along(top, bottom))
             };
             // Off the rock.
-            let room = middle_of((left, top, right, bottom));
+            let room = middle((left, top, right, bottom));
             while !a.arena.fits(at.0, at.1) {
                 at = (at.0 + (room.0 - at.0) * 0.03, at.1 + (room.1 - at.1) * 0.03);
             }

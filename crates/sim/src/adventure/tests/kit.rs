@@ -8,11 +8,11 @@ fn no_wall_is_left_where_nothing_stands() {
     for (level, _) in crate::boss::kit::KIT {
         let (mut a, _) = facing_boss(4, level);
         let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
-        let at = middle_of(end);
+        let at = middle(end);
         for t in 0..180 * 24u64 {
             // Colors in turn, at whatever is there, from here and there.
             let fire = [[true, false], [true, true], [false, true]][(t / 200 % 3) as usize];
-            let ((x, y), p) = (middle_of(boss_box(&a)), *a.arena.player());
+            let ((x, y), p) = (middle(boss_box(&a)), *a.arena.player());
             a.step(Input { fire, aim: (x - p.x, y - p.y), move_dir: (at.0 - p.x, at.1 - p.y), ..Input::default() });
             a.arena.add_hull(1);
             if a.arena.boss().unwrap().is_beaten() {
@@ -58,7 +58,7 @@ fn nothing_called_before_the_room_was_left_strikes_who_comes_back() {
     for level in [11, 13, 15, 19] {
         let (mut a, _) = facing_boss(3, level);
         let inside = (a.arena.player().x, a.arena.player().y);
-        let away = middle_of(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
+        let away = middle(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
         while a.arena.strikes().is_empty() {
             a.step(Input::default());
             assert!(a.arena.tick() < 180 * 30, "level {level}: it never strikes the ground");
@@ -85,7 +85,7 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             parts.filter(|s| !s.is_broken()).map(|s| (s.bounds(), s.is_aloft())).collect::<Vec<_>>()
         };
         let inside = (a.arena.player().x, a.arena.player().y);
-        let away = middle_of(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
+        let away = middle(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
         wait(&mut a, 400);
         // A limb gone, and the time for what may grow in its place.
         let limb = a.arena.boss().unwrap().parts(Role::Limb).next();

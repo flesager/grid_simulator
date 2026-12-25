@@ -12,7 +12,7 @@ fn the_birds_wound_only_once_their_shape_was_shown() {
         let (mut a, _) = facing_boss(seed, 17);
         for _ in 0..180 * 30 {
             // Among them, all the time.
-            let ((x, y), p) = (middle_of(boss_box(&a)), *a.arena.player());
+            let ((x, y), p) = (middle(boss_box(&a)), *a.arena.player());
             let hit = a.step(Input { move_dir: (x - p.x, y - p.y), ..Input::default() }).0.hit;
             a.arena.add_hull(1);
             if let Mood::Fighting(Act::Kit(play)) = a.arena.boss().unwrap().mood {
@@ -77,11 +77,11 @@ fn the_birds_never_shut_anyone_in() {
         let (mut a, _) = facing_boss(seed, 17);
         a.step(Input::default());
         let room = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
-        a.arena.move_player_to((middle_of(room).0, middle_of(room).1 + 60.0));
+        a.arena.move_player_to((middle(room).0, middle(room).1 + 60.0));
         let mut shut_in = 0;
         for t in 0..180 * 40 {
             // In the middle, where the flock comes back to.
-            let ((x, y), p) = (middle_of(room), *a.arena.player());
+            let ((x, y), p) = (middle(room), *a.arena.player());
             let way = if (x - p.x).hypot(y - p.y) < 3.0 { (0.0, 0.0) } else { (x - p.x, y - p.y) };
             a.step(Input { move_dir: way, ..Input::default() });
             a.arena.add_hull(1);

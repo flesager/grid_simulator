@@ -8,7 +8,7 @@ use super::{Arena, Events, UNIT_RADIUS, Zone};
 use crate::boss::ullikummi::{COLUMN, Column};
 use crate::boss::{Act, Body, Boss, BossKind, Cut, Memory, Mood, Part, Role};
 use crate::footprint::Side;
-use crate::structure::{Absorbed, Rect, Structure, outward, rects_overlap};
+use crate::structure::{Absorbed, Rect, Structure, middle, outward, rects_overlap};
 use crate::tuning::{
     BLENDED, BLENDS_FOR, BOMBS_PER_BOSS, BOSS_HOME_SPEED, BOSS_HURRY, BOSS_MENDING, BOSS_SHOVES, BOSS_SPEED,
     BOSS_TURNS_AFTER, BOSS_TURNS_EVERY, BOSS_TURNS_FROM, BOSS_WAKES, FALLS_AFTER, FLEES_AT, FLEES_FOR, HOLLOWS_EVERY,
@@ -178,12 +178,14 @@ impl Arena {
     }
 
     /// Whether this move, in cells, would throw the player out of the room of a
-    /// boss they fight, not going there by themselves (`dir`): a blow does not
-    /// end the fight.
+    /// boss they fight, or of enemies that live there, not going there by themselves
+    /// (`dir`): a blow does not end the fight.
     pub(super) fn is_thrown_out(&self, (dx, dy): (f32, f32), dir: (f32, f32)) -> bool {
         let thrown = dx * dir.0 + dy * dir.1 <= 0.0;
         let fights = self.boss.as_ref().is_some_and(|b| b.is_awake());
-        thrown && fights && self.in_the_lair() && !self.is_in_the_lair(self.player.x + dx, self.player.y + dy)
+        let (x, y) = (self.player.x + dx, self.player.y + dy);
+        let leaves_the_boss = fights && self.in_the_lair() && !self.is_in_the_lair(x, y);
+        thrown && (leaves_the_boss || self.leaves_a_den((x, y)))
     }
 
     /// Puts the boss back as it was before the fight, unless it is beaten.
@@ -810,11 +812,6 @@ fn with_room_behind(exchanger: &Structure, cells: usize) -> Rect {
 /// The box around two.
 fn around_both(a: Rect, b: Rect) -> Rect {
     (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
-}
-
-/// The middle of a rectangle.
-fn middle((x0, y0, x1, y1): Rect) -> (f32, f32) {
-    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
 }
 
 /// What came of a move of the boss.

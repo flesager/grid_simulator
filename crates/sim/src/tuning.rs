@@ -236,6 +236,22 @@ pub const JAWS_WAIT: u64 = 180;
 pub const JAWS_BLINK: u64 = 144;
 pub const JAWS_SHUT: u64 = 540;
 pub const JAWS_SPIT: f32 = 2.4;
+/// A crane: how wide its stone is, how fast its shadow follows, in cells per tick (the
+/// player flies at 0.9); how long it follows before it stops over the ship, and wherever
+/// it is; how long the stone then takes to fall (1 s), and stands (3 s), in ticks; how hard
+/// it shoves.
+pub const CRANE_STONE: usize = 14;
+pub const CRANE_SPEED: f32 = 0.7;
+pub const CRANE_FOLLOWS: u64 = 180;
+pub const CRANE_TIRES: u64 = 720;
+pub const CRANE_FALLS: u64 = 180;
+pub const CRANE_STANDS: u64 = 540;
+pub const CRANE_SHOVE: f32 = 2.4;
+/// Chimes: how long one is lit, and how long it is dark before the next, in ticks.
+pub const CHIME_LIT: u64 = 360;
+pub const CHIME_DARK: u64 = 90;
+/// From the second chapter on, weasels are that much faster.
+pub const WEASELS_HURRY: f32 = 1.1;
 /// How near one takes what waits on the way, in cells.
 pub const GIFT_RADIUS: f32 = 14.0;
 /// Ticks between two hull points given back in the room before a boss.

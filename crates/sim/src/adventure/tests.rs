@@ -2,6 +2,7 @@
 //! Tests of the adventure: its levels here, then each boss in a file of its own.
 
 use super::*;
+use crate::structure::middle;
 use crate::tuning::PLAYER_HULL;
 
 mod ammout;
@@ -73,10 +74,6 @@ fn facing_boss(seed: u64, level: u32) -> (Adventure, (f32, f32)) {
     (a, out)
 }
 
-fn middle_of((x0, y0, x1, y1): Rect) -> (f32, f32) {
-    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
-}
-
 /// A tick with the player held there, alive, whatever hits them.
 fn stay(a: &mut Adventure, at: (f32, f32)) {
     a.step(Input::default());
@@ -111,7 +108,7 @@ fn break_named(a: &mut Adventure, names: &[&'static str]) {
 fn places_from_the_door(a: &Adventure) -> Vec<(f32, f32)> {
     let (number, end) = a.path.rooms.iter().enumerate().find(|(_, r)| r.kind == RoomKind::End).unwrap();
     let (gate, end) = (a.path.passages.iter().find(|p| p.to == number).unwrap().gate, end.bounds);
-    let at = middle_of(gate);
+    let at = middle(gate);
     assert!(a.arena.fits(at.0, at.1), "seed {}: the door is shut", a.seed);
     // In the room, or on the way from its door.
     let within = |v: f32, low: usize, high: usize| v > low as f32 - 40.0 && v < high as f32 + 40.0;

@@ -6,7 +6,7 @@ use super::*;
 /// How far Nian's back is turned to the player: 1, all of it shows; -1, none.
 fn shows_its_back(a: &Adventure) -> f32 {
     let center = |name| a.arena.structures()[named(a, name)[0]].center();
-    let ((bx, by), (hx, hy), p) = (center("back"), middle_of(boss_box(a)), a.arena.player());
+    let ((bx, by), (hx, hy), p) = (center("back"), middle(boss_box(a)), a.arena.player());
     let ((ux, uy), (vx, vy)) = ((bx - hx, by - hy), (p.x - hx, p.y - hy));
     (ux * vx + uy * vy) / (ux.hypot(uy) * vx.hypot(vy)).max(0.01)
 }
@@ -17,7 +17,7 @@ fn nian_faces_the_player_until_red_frightens_it() {
         let (mut a, _) = facing_boss(2, 13);
         let mut back = 0;
         for _ in 0..180 * 24 {
-            let (x, y) = middle_of(boss_box(&a));
+            let (x, y) = middle(boss_box(&a));
             let p = *a.arena.player();
             a.step(Input { fire, aim: (x - p.x, y - p.y), ..Input::default() });
             a.arena.add_hull(1);
@@ -92,7 +92,7 @@ fn nothing_keeps_nian_in_the_air() {
             break_named(&mut a, &["tail"]);
         }
         for t in 0..180 * 30 {
-            let (x, y) = middle_of(boss_box(&a));
+            let (x, y) = middle(boss_box(&a));
             let p = *a.arena.player();
             a.step(Input { fire: [false, true], aim: (x - p.x, y - p.y), ..Input::default() });
             a.arena.add_hull(1);

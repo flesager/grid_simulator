@@ -41,7 +41,7 @@ fn the_feet_of_talos_go_home_once_and_stay_there() {
     });
     assert_ne!(places(&a), home, "he walked");
     let away = a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds;
-    a.arena.move_player_to(middle_of(away));
+    a.arena.move_player_to(middle(away));
     for t in 0..360 {
         a.step(Input::default());
         let aloft = feet.iter().any(|&foot| a.arena.structures()[foot].is_aloft());

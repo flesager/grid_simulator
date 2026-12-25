@@ -206,7 +206,7 @@ const SHADOW: [u8; 4] = [62, 58, 88, 255];
 
 /// A part of a boss about to strike: it blinks in this color, every that
 /// many ticks, and shakes by that many cells.
-const WARNING: [u8; 4] = [255, 245, 170, 255];
+pub(crate) const WARNING: [u8; 4] = [255, 245, 170, 255];
 const WARNING_BLINK: u64 = 14;
 const WARNING_SHAKE: f32 = 1.5;
 

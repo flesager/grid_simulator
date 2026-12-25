@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use super::{BLOCK, Passage, Point, Rock, Room, RoomKind, add};
 use crate::footprint::Side;
 use crate::rng::Rng;
-use crate::structure::{Rect, Structure, outward, rects_overlap};
+use crate::structure::{Rect, Structure, middle, outward, rects_overlap};
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// Side of a trigger, in blocks.
@@ -298,11 +298,6 @@ fn by_exchanger(rng: &mut Rng, rock: &Rock, placed: &Locks, rooms: &[Room], numb
 /// The block a point is in.
 fn block((x, y): (f32, f32)) -> Point {
     ((x / BLOCK as f32).floor() as i64, (y / BLOCK as f32).floor() as i64)
-}
-
-/// The middle of a rectangle of cells.
-fn middle((x0, y0, x1, y1): Rect) -> (f32, f32) {
-    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
 }
 
 /// Whether a block is open ground, with nothing on it.

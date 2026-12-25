@@ -4,7 +4,7 @@
 
 use super::Point;
 use crate::arena::Pack;
-use crate::tuning::SHOT_LEVELS;
+use crate::tuning::{SHOT_LEVELS, WEASELS_HURRY};
 
 /// A room of a level: its drawing (and the name of it, for the tests), and the packs that
 /// live there.
@@ -150,12 +150,37 @@ const EAGLE: &[Stop] = &[
     room!("buffer"),
 ];
 
-/// A level: its rooms up to its boss's, and how large that one is, across the map and
-/// down, in blocks.
+/// Level 11, the Claw Machine: watch the shadow, and make it fall where one wants.
+const CLAW_MACHINE: &[Stop] = &[
+    room!("start_hall"),
+    room!("crane"),
+    room!("catwalks", RED, BLUE, RED),
+    room!("night_shift"),
+    room!("two_caves", TRIO, BLUE),
+    room!("spill"),
+    room!("crane_den", BLUE, RED),
+    room!("buffer_nave"),
+];
+
+/// Level 12, the Sampo: only while it is lit.
+const SAMPO: &[Stop] = &[
+    room!("start_round"),
+    room!("chimes"),
+    room!("wind_tunnel", BLUE, RED, BLUE),
+    room!("aviary"),
+    room!("slope", TRIO, RED),
+    room!("ferry"),
+    room!("mill", RED, BLUE),
+    room!("buffer_round"),
+];
+
+/// A level: its rooms up to its boss's; how large that one is, across the map and down, in
+/// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
 pub(super) struct Level {
     pub(super) stops: &'static [Stop],
     pub(super) lair: Point,
+    pub(super) pace: f32,
 }
 
 const LAIR: Point = (46, 36);
@@ -175,7 +200,9 @@ pub(super) fn plan(level: u32) -> Option<Level> {
         8 => (GHOST_NET, LAIR),
         9 => (HYDRA, LAIR),
         10 => (EAGLE, LAIR),
+        11 => (CLAW_MACHINE, LAIR),
+        12 => (SAMPO, LAIR),
         _ => return None,
     };
-    Some(Level { stops, lair })
+    Some(Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } })
 }

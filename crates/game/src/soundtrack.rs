@@ -135,7 +135,7 @@ impl Soundtrack {
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
             (!events.spilled.is_empty() || !events.choked.is_empty(), Accent::Trigger),
-            (!events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
+            (!events.landed.is_empty() || !events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),

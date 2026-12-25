@@ -12,6 +12,7 @@ mod machines;
 mod rock;
 mod set_off;
 mod things;
+mod works;
 
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;

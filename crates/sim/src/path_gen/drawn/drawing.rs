@@ -9,9 +9,10 @@
 //!   that every second pack comes out of;
 //! - `w` a well of violet; `t` a trigger, `a` a gauge, `V` the mast of a small vane, `d` a
 //!   door, `G` a door that any wave opens, `P` where the player starts or comes back, `h` a
-//!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `r` the iris
+//!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `z` one that sleeps there, `r` the iris
 //!   of an eye, `f` a furnace, `+` the rails of a small train, a closed loop, `y` a vat,
-//!   `j` the leaves of jaws, `l` a vine and `o` its root, `Q` a bird on its perch;
+//!   `j` the leaves of jaws, `l` a vine and `o` its root, `Q` a bird on its perch,
+//!   `x` a pad that waits for the stone of a crane;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
 //!
@@ -31,6 +32,8 @@
 //! - `jaws COL ROW COL ROW LOCK`: their two leaves, and the lock that holds them open;
 //! - `vine COL ROW COL ROW COLOR LOCK`: what grows, then its root, and what burns it;
 //! - `perch COL ROW WAY COLOR LOCK`: as a vane;
+//! - `pad COL ROW LOCK`: a crane follows whoever is in a room that has some;
+//! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
 //! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last,
 //!   for the tests to try; `v` is let go after it was taken from the well; `fire spill` for
@@ -43,8 +46,72 @@ use crate::footprint::Side;
 use crate::structure::Columns;
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
-/// All that a block can be: see above.
-const LETTERS: &str = "%.#m~nuwtaVdGPhbsrf+yjloQNM";
+/// What a line says after its word and the place of its block, each with a word more, or
+/// two for a place and for marks.
+#[derive(Clone, Copy)]
+enum Field {
+    /// The place of a second block, of that letter.
+    To(char),
+    Way,
+    Color,
+    /// Several, in one word.
+    Colors,
+    /// In tenths.
+    Marks,
+    Lock,
+}
+
+/// The lines about a block: their word, its letter, what they say.
+const LINES: &[(&str, char, &[Field])] = {
+    use Field::{Color, Colors, Lock, Marks, To, Way};
+    &[
+        ("trigger", 't', &[Color, Lock]),
+        ("gauge", 'a', &[Color, Lock]),
+        ("vane", 'V', &[Way, Color, Lock]),
+        ("perch", 'Q', &[Way, Color, Lock]),
+        ("eye", 'r', &[Way, Lock]),
+        ("furnace", 'f', &[Way, Colors, Lock]),
+        // Their rails are drawn, not where they are.
+        ("train", '+', &[Way, Colors, Lock]),
+        ("vat", 'y', &[Marks, Lock]),
+        ("jaws", 'j', &[To('j'), Lock]),
+        ("vine", 'l', &[To('o'), Color, Lock]),
+        ("pad", 'x', &[Lock]),
+        ("door", 'd', &[Lock]),
+    ]
+};
+
+/// The letters that no line tells more about.
+const PLAIN: &str = "%.#m~nuwGPhbszNM";
+
+/// What a line tells of a block: what it does not say is left empty.
+#[derive(Clone, Debug)]
+pub(super) struct Thing {
+    pub(super) word: &'static str,
+    pub(super) at: Point,
+    /// The lock it is for, or that shuts it.
+    pub(super) lock: usize,
+    pub(super) colors: Vec<f32>,
+    pub(super) marks: Columns,
+    to: Option<Point>,
+    way: Option<Side>,
+}
+
+impl Thing {
+    /// Its second block.
+    pub(super) fn to(&self) -> Point {
+        self.to.expect("a line with a second place")
+    }
+
+    /// The way it points, spits, looks or goes, as drawn.
+    pub(super) fn way(&self) -> Side {
+        self.way.expect("a line with a way")
+    }
+
+    pub(super) fn color(&self) -> f32 {
+        self.colors[0]
+    }
+}
 
 /// How to set a trigger off: from where, toward where (blocks), with which color.
 #[derive(Clone, Copy, Debug)]
@@ -54,30 +121,91 @@ pub(super) struct Fire {
     pub(super) color: f32,
 }
 
+/// The letters a line is about, and whether each is that of its second block.
+fn letters_of(&(_, letter, fields): &(&str, char, &[Field])) -> impl Iterator<Item = (char, bool)> {
+    let second = fields.iter().filter_map(|f| if let Field::To(c) = f { Some((*c, true)) } else { None });
+    std::iter::once((letter, false)).chain(second)
+}
+
 /// A room, as its text says.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Drawing {
     pub(super) grid: Vec<Vec<char>>,
-    /// Where, their color, their lock, and whether they leak.
-    pub(super) triggers: Vec<(Point, f32, usize, bool)>,
-    /// Where, the way they point, their color, their lock.
-    pub(super) vanes: Vec<(Point, Side, f32, usize)>,
-    pub(super) doors: Vec<(Point, usize)>,
+    things: Vec<Thing>,
     pub(super) den: Option<usize>,
-    /// Where the irises are, the side they look to, their lock.
-    pub(super) eyes: Vec<(Point, Side, usize)>,
-    /// Where, the way it spits or goes, its colors, its lock.
-    pub(super) furnaces: Vec<(Point, Side, Vec<f32>, usize)>,
-    pub(super) trains: Vec<(Point, Side, Vec<f32>, usize)>,
-    /// Where, its marks if it has some, its lock.
-    pub(super) vats: Vec<(Point, Option<Columns>, usize)>,
-    /// The two leaves, the lock.
-    pub(super) jaws: Vec<(Point, Point, usize)>,
-    /// The vine, its root, the color of the root, its lock.
-    pub(super) vines: Vec<(Point, Point, f32, usize)>,
-    pub(super) perches: Vec<(Point, Side, f32, usize)>,
-    /// How to set off each trigger: none if a hand cannot.
+    /// The lock whose triggers are lit in turn.
+    pub(super) turns: Option<usize>,
+    /// How to set off each trigger, vanes last: none if a hand cannot.
     pub(super) fires: Vec<Option<Fire>>,
+}
+
+/// The words of a line, read one after the other.
+struct Words<'a> {
+    line: &'a str,
+    left: std::str::SplitWhitespace<'a>,
+}
+
+impl<'a> Words<'a> {
+    fn next(&mut self) -> &'a str {
+        self.left.next().unwrap_or_else(|| panic!("a word more in: {}", self.line))
+    }
+
+    fn number(&mut self) -> i64 {
+        self.next().parse().unwrap_or_else(|_| panic!("a number in: {}", self.line))
+    }
+
+    fn place(&mut self) -> Point {
+        (self.number(), self.number())
+    }
+
+    fn lock(&mut self) -> usize {
+        let lock = self.number() as usize;
+        assert!((1..LOCKS).contains(&lock), "locks from 1 to 9 in: {}", self.line);
+        lock
+    }
+
+    fn colors(&mut self) -> Vec<f32> {
+        let color = |letter| match letter {
+            'b' => SHOT_LEVELS[0],
+            'g' => SHOT_LEVELS[1],
+            'r' => SHOT_LEVELS[2],
+            'v' => VIOLET,
+            _ => panic!("a color in: {}", self.line),
+        };
+        self.left.next().unwrap_or_default().chars().map(color).collect()
+    }
+
+    fn color(&mut self) -> f32 {
+        let colors = self.colors();
+        assert_eq!(colors.len(), 1, "one color in: {}", self.line);
+        colors[0]
+    }
+
+    fn way(&mut self) -> Side {
+        match self.next() {
+            "left" => Side::Left,
+            "right" => Side::Right,
+            "up" => Side::Top,
+            "down" => Side::Bottom,
+            _ => panic!("a side in: {}", self.line),
+        }
+    }
+
+    fn thing(&mut self, word: &'static str, fields: &[Field]) -> Thing {
+        let at = self.place();
+        let mut thing = Thing { word, at, lock: 0, colors: Vec::new(), marks: [0.0; 2], to: None, way: None };
+        for field in fields {
+            match field {
+                Field::To(_) => thing.to = Some(self.place()),
+                Field::Way => thing.way = Some(self.way()),
+                Field::Color => thing.colors.push(self.color()),
+                Field::Colors => thing.colors = self.colors(),
+                Field::Marks => thing.marks = [self.number(), self.number()].map(|tenths| tenths as f32 / 10.0),
+                Field::Lock => thing.lock = self.lock(),
+            }
+        }
+        thing
+    }
 }
 
 impl Drawing {
@@ -85,82 +213,57 @@ impl Drawing {
     pub(super) fn read(text: &str) -> Self {
         let mut d = Self::default();
         for line in text.lines().filter(|l| !l.starts_with(';') && !l.is_empty()) {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            let number = |k: usize| words[k].parse::<i64>().unwrap_or_else(|_| panic!("a number in: {line}"));
-            let color_of = |letter: char| match letter {
-                'b' => SHOT_LEVELS[0],
-                'g' => SHOT_LEVELS[1],
-                'r' => SHOT_LEVELS[2],
-                'v' => VIOLET,
-                _ => panic!("a color in: {line}"),
-            };
-            let color = |k: usize| color_of(words[k].chars().next().expect("a word"));
-            let colors = |k: usize| words[k].chars().map(color_of).collect();
-            let side = |k: usize| match words[k] {
-                "left" => Side::Left,
-                "right" => Side::Right,
-                "up" => Side::Top,
-                "down" => Side::Bottom,
-                _ => panic!("a side in: {line}"),
-            };
-            match words[0] {
-                kind @ ("trigger" | "gauge") => {
-                    d.triggers.push(((number(1), number(2)), color(3), number(4) as usize, kind == "gauge"))
+            let mut words = Words { line, left: line.split_whitespace() };
+            let word = words.next();
+            if let Some(&(word, _, fields)) = LINES.iter().find(|l| l.0 == word) {
+                d.things.push(words.thing(word, fields));
+                continue;
+            }
+            match word {
+                "den" => d.den = Some(words.lock()),
+                "turn" => d.turns = Some(words.lock()),
+                "fire" if line == "fire spill" => {
+                    words.next();
+                    d.fires.push(None);
                 }
-                "vane" => {
-                    d.vanes.push(((number(1), number(2)), side(3), color(4), number(5) as usize));
-                }
-                "eye" => d.eyes.push(((number(1), number(2)), side(3), number(4) as usize)),
-                "furnace" => d.furnaces.push(((number(1), number(2)), side(3), colors(4), number(5) as usize)),
-                "train" => d.trains.push(((number(1), number(2)), side(3), colors(4), number(5) as usize)),
-                "vat" => {
-                    let marks = [number(3) as f32 / 10.0, number(4) as f32 / 10.0];
-                    let marks = Some(marks).filter(|m| *m != [0.0; 2]);
-                    d.vats.push(((number(1), number(2)), marks, number(5) as usize));
-                }
-                "jaws" => {
-                    d.jaws.push(((number(1), number(2)), (number(3), number(4)), number(5) as usize));
-                }
-                "vine" => {
-                    d.vines.push(((number(1), number(2)), (number(3), number(4)), color(5), number(6) as usize));
-                }
-                "perch" => d.perches.push(((number(1), number(2)), side(3), color(4), number(5) as usize)),
-                "door" => d.doors.push(((number(1), number(2)), number(3) as usize)),
-                "den" => d.den = Some(number(1) as usize),
-                "fire" if words[1] == "spill" => d.fires.push(None),
                 "fire" => {
-                    let (from, at) = ((number(1), number(2)), (number(4), number(5)));
-                    d.fires.push(Some(Fire { from, at, color: color(6) }));
+                    let from = words.place();
+                    assert_eq!(words.next(), "at", "in: {line}");
+                    d.fires.push(Some(Fire { from, at: words.place(), color: words.color() }));
                 }
-                _ => {
-                    assert!(line.chars().all(|c| LETTERS.contains(c)), "a letter unknown in: {line}");
-                    d.grid.push(line.chars().collect());
+                blocks => {
+                    let known = |c| PLAIN.contains(c) || LINES.iter().any(|l| letters_of(l).any(|(k, _)| k == c));
+                    assert!(blocks.chars().all(known), "a letter unknown in: {line}");
+                    d.grid.push(blocks.chars().collect());
                 }
             }
+            assert!(words.left.next().is_none(), "a word too many in: {line}");
         }
         assert!(d.grid.iter().all(|row| row.len() == d.grid[0].len()), "uneven rows: {}", d.grid[0].len());
         d.check(text);
         d
     }
 
+    /// The things that lines with one of these words tell about, in the order of the text.
+    pub(super) fn things<'a>(&'a self, words: &'a [&str]) -> impl Iterator<Item = &'a Thing> {
+        self.things.iter().filter(|t| words.contains(&t.word))
+    }
+
     /// What a slip in a drawing would leave unseen: a line about nothing, a door that
     /// fills half of the way out...
     fn check(&self, text: &str) {
-        let places = |letter| match letter {
-            't' | 'a' => self.triggers.iter().filter(|t| t.3 == (letter == 'a')).map(|t| t.0).collect(),
-            'r' => self.eyes.iter().map(|t| t.0).collect(),
-            'f' => self.furnaces.iter().map(|t| t.0).collect(),
-            'y' => self.vats.iter().map(|t| t.0).collect(),
-            'j' => self.jaws.iter().flat_map(|j| [j.0, j.1]).collect(),
-            'l' => self.vines.iter().map(|v| v.0).collect(),
-            'o' => self.vines.iter().map(|v| v.1).collect(),
-            'Q' => self.perches.iter().map(|v| v.0).collect(),
-            'V' => self.vanes.iter().map(|t| t.0).collect(),
-            'd' => self.doors.iter().map(|t| t.0).collect(),
-            _ => self.find('G').into_iter().collect::<Vec<_>>(),
-        };
-        for letter in ['t', 'a', 'V', 'r', 'f', 'y', 'j', 'l', 'o', 'Q', 'd', 'G'] {
-            let (groups, places) = (self.groups(letter), places(letter));
+        let mut places: Vec<(char, Vec<Point>)> = vec![('G', self.find('G').into_iter().collect())];
+        for line in LINES.iter().filter(|l| l.0 != "train") {
+            for (letter, second) in letters_of(line) {
+                let of = self.things(&[line.0]).map(|t| if second { t.to() } else { t.at }).collect::<Vec<_>>();
+                match places.iter_mut().find(|p| p.0 == letter) {
+                    Some(all) => all.1.extend(of),
+                    None => places.push((letter, of)),
+                }
+            }
+        }
+        for (letter, places) in places {
+            let groups = self.groups(letter);
             assert_eq!(groups.len(), places.len(), "a line for each `{letter}` in:\n{text}");
             for at in places {
                 assert_eq!(self.at(at), letter, "no `{letter}` at {at:?} in:\n{text}");
@@ -177,20 +280,18 @@ impl Drawing {
         let (x, _) = self.size();
         let (top, _) = self.way(x - 1).expect("a way out");
         let shut = self.at((x - 1, top)) == 'd';
-        assert!(!shut || self.doors.contains(&((x - 1, top), 1)), "the way out has lock 1 in:\n{text}");
-        assert_eq!(self.fires.len(), self.triggers.len() + self.vanes.len(), "a shot for each trigger in:\n{text}");
-        assert!(self.trains.iter().all(|t| self.rails(t.0, t.1).is_some()), "rails that do not close in:\n{text}");
-        let triggers = self.triggers.iter().map(|t| t.2);
-        let turning = self.vanes.iter().chain(&self.perches).map(|v| v.3);
-        let machines = self.furnaces.iter().chain(&self.trains).map(|f| f.3).chain(self.vats.iter().map(|v| v.2));
-        let hazards = self.jaws.iter().map(|j| j.2).chain(self.vines.iter().map(|v| v.3));
-        let doors = self.doors.iter().map(|d| d.1).chain(self.den).chain(self.eyes.iter().map(|e| e.2));
-        let mut locks = triggers.chain(turning).chain(machines).chain(hazards).chain(doors);
-        assert!(locks.all(|l| (1..LOCKS).contains(&l)), "locks from 1 to 9 in:\n{text}");
+        let opened = self.things(&["door"]).any(|d| d.at == (x - 1, top) && d.lock == 1);
+        assert!(!shut || opened, "the way out has lock 1 in:\n{text}");
+        let shot = self.things(&["trigger", "gauge", "vane"]).count();
+        assert_eq!(self.fires.len(), shot, "a shot for each trigger in:\n{text}");
+        let in_turn = |lock| self.things(&["trigger"]).filter(|t| t.lock == lock).count();
+        assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");
+        let closed = self.things(&["train"]).all(|t| self.rails(t.at, t.way()).is_some());
+        assert!(closed, "rails that do not close in:\n{text}");
         // A vane sweeps the ground round its mast: one never comes back there.
         let (x, y) = self.stand();
         let far = |p: Point| (((p.0 - x) * BLOCK as i64) as f32).hypot(((p.1 - y) * BLOCK as i64) as f32);
-        let mut masts = self.vanes.iter().chain(&self.perches).map(|v| v.0);
+        let mut masts = self.things(&["vane", "perch"]).map(|v| v.at);
         assert!(masts.all(|m| far(m) > SWEEPS + 2.0 * UNIT_RADIUS), "one comes back under a vane in:\n{text}");
     }
 

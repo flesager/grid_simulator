@@ -12,6 +12,8 @@ use sim::tuning::SHOT_LEVELS;
 
 /// A moth: no color, nothing hurts it. Its wings, their edge, and what is drawn on them.
 const WING: [u8; 4] = [150, 154, 172, 255];
+/// The wings of one that sleeps, folded.
+const ASLEEP: [u8; 4] = [96, 99, 114, 255];
 const EDGE: [u8; 4] = [211, 214, 224, 255];
 const SPOT: [u8; 4] = [70, 70, 84, 255];
 /// How far its wings reach, from its middle, in cells.
@@ -39,16 +41,27 @@ pub(super) fn creatures(arena: &Arena, view: View, parts: &mut Vec<Part>) {
 
 /// Those that fly go over all the rest.
 pub(super) fn moths(arena: &Arena, view: View, parts: &mut Vec<Part>) {
-    for (k, (at, does, home)) in arena.moths().enumerate().filter(|(_, m)| is_near(view, m.0)) {
-        moth(at, does, home, arena.tick() + 31 * k as u64, parts);
+    for (k, (m, at, does)) in arena.moths().enumerate().filter(|(_, m)| is_near(view, m.1)) {
+        let (home, sleeps) = (arena.structures()[m.body].bounds(), m.sleeps && does == Flight::Sits);
+        let tick = arena.tick() + 31 * k as u64;
+        moth(at, does, home, sleeps, tick, parts);
+        if sleeps {
+            breath_of_a_sleeper(at, tick, parts);
+        }
     }
 }
 
-fn moth((x, y): Point, does: Flight, home: Rect, tick: u64, parts: &mut Vec<Part>) {
+fn moth((x, y): Point, does: Flight, home: Rect, sleeps: bool, tick: u64, parts: &mut Vec<Part>) {
     let t = tick as f32;
     // Settled, its wings are flat and shut the way; in flight, they beat.
     let flat = matches!(does, Flight::Sits | Flight::Stays(_));
-    let spread = if flat { 1.0 - 0.06 * (0.5 + 0.5 * (t * 0.03).sin()) } else { 0.35 + 0.65 * (t * 0.22).sin().abs() };
+    let spread = if sleeps {
+        0.82 + 0.02 * (t * 0.02).sin()
+    } else if flat {
+        1.0 - 0.06 * (0.5 + 0.5 * (t * 0.03).sin())
+    } else {
+        0.35 + 0.65 * (t * 0.22).sin().abs()
+    };
     let bob = if flat { 0.0 } else { 1.2 * (t * 0.11).sin() };
     // Across the way it shuts, and always the right side up.
     let upright = home.2 - home.0 < home.3 - home.1;
@@ -62,7 +75,7 @@ fn moth((x, y): Point, does: Flight, home: Rect, tick: u64, parts: &mut Vec<Part
         let front = [(1.0, -1.5), (7.0, -6.4), (12.6, -5.6), (13.0, -1.6), (8.0, 1.4), (1.0, 1.0)];
         let back = [(1.0, 0.6), (8.0, 0.8), (10.4, 3.6), (7.6, 6.4), (3.4, 5.4), (1.0, 2.6)];
         for corners in [&back, &front] {
-            parts.push(Part { shape: wing(corners), color: WING });
+            parts.push(Part { shape: wing(corners), color: if sleeps { ASLEEP } else { WING } });
             for k in 1..corners.len() - 1 {
                 let on = |(a, l): Point| place((side * a * spread, l));
                 parts.push(stroke(on(corners[k]), on(corners[k + 1]), 0.45, EDGE));
@@ -74,6 +87,17 @@ fn moth((x, y): Point, does: Flight, home: Rect, tick: u64, parts: &mut Vec<Part
     }
     parts.push(stroke(place((0.0, -4.2)), place((0.0, 5.0)), 2.0, DARK));
     parts.push(stroke(place((0.0, -3.6)), place((0.0, 4.4)), 1.3, EDGE));
+}
+
+/// Two letters that rise from one that sleeps, and fade.
+fn breath_of_a_sleeper((x, y): Point, tick: u64, parts: &mut Vec<Part>) {
+    for k in 0..2 {
+        let rises = ((tick as f32 * 0.004) + 0.5 * k as f32).fract();
+        let (x, y, half) = (x + 7.0 + 5.0 * rises, y - 8.0 - 11.0 * rises, 1.2 + 1.2 * rises);
+        let color = [EDGE[0], EDGE[1], EDGE[2], (230.0 * (1.0 - rises)) as u8];
+        let points = [(x - half, y - half), (x + half, y - half), (x - half, y + half), (x + half, y + half)];
+        parts.extend(points.windows(2).map(|p| stroke(p[0], p[1], 0.4, color)));
+    }
 }
 
 /// The iris is a block of its color; over it, two lids of stone, or its pupil.

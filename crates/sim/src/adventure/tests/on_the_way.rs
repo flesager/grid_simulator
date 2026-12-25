@@ -2,7 +2,7 @@
 //! The levels whose rooms are drawn by hand, played from the start to the boss's door.
 
 use super::*;
-use crate::arena::Gusts;
+use crate::arena::{Gusts, Load};
 use crate::path_gen::GiftKind;
 
 /// Fires at what is there from here, with the cannon of this color, until `done`.
@@ -13,20 +13,25 @@ fn fire_at(a: &mut Adventure, at: (f32, f32), color: f32, mut done: impl FnMut(&
         aim: (at.0 - p.x, at.1 - p.y),
         ..Input::default()
     };
-    (0..1500).any(|_| {
+    (0..2400).any(|_| {
         let events = a.step(input).0;
         done(a, &events)
     })
 }
 
-/// Fights those who live here, where it stands, until they are all dead.
+/// Fights those who live here until they are all dead, from where it stands: back there if
+/// it was blown away, they wait for whoever is out of the room.
 fn fight(a: &mut Adventure, door: usize) {
+    let from = (a.arena.player().x, a.arena.player().y);
     for _ in 0..180 * 60 {
         let p = a.arena.player();
         let near = |s: &&Structure| (s.center().0 - p.x).hypot(s.center().1 - p.y);
         let alive = a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
         let nearest = alive.min_by(|s, o| near(s).total_cmp(&near(o))).map(|s| (s.center(), s.color().unwrap()));
-        let input = nearest.map_or(Input::default(), |((x, y), color)| Input {
+        let away = (from.0 - p.x, from.1 - p.y);
+        let move_dir = if away.0.hypot(away.1) > 12.0 { away } else { (0.0, 0.0) };
+        let input = nearest.map_or(Input { move_dir, ..Input::default() }, |((x, y), color)| Input {
+            move_dir,
             fire: [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]],
             aim: (x - p.x, y - p.y),
             ..Input::default()
@@ -92,6 +97,24 @@ fn work_the_machines(a: &mut Adventure, room: usize) {
             a.step(Input { fire: fires(color), aim: toward(a, (x, y)), ..Input::default() });
         }
         assert!(!a.arena.trains().nth(k).unwrap().runs, "seed {}, level {}: a train never stops", a.seed, a.level);
+    }
+    for k in (0..a.path.map.cranes.len()).filter(|&k| a.path.map.cranes[k].room == bounds).collect::<Vec<_>>() {
+        let pads = a.path.map.cranes[k].pads.clone();
+        for (p, (pad, _)) in pads.into_iter().enumerate() {
+            let at = middle(pad);
+            let mut left = 180 * 60;
+            while !a.arena.cranes().nth(k).unwrap().2[p] {
+                // On the pad until the shadow stops, then a little away.
+                let leaves = matches!(a.arena.cranes().nth(k).unwrap().1, Load::Falls { .. } | Load::Stands { .. });
+                let aside = [(40.0, 0.0), (-40.0, 0.0), (0.0, 40.0), (0.0, -40.0)].map(|d| (at.0 + d.0, at.1 + d.1));
+                let aside = aside.into_iter().find(|p| a.arena.fits(p.0, p.1));
+                a.arena.move_player_to(aside.filter(|_| leaves).unwrap_or(at));
+                a.step(Input::default());
+                left -= 1;
+                assert!(left > 0, "seed {}, level {}: no stone on pad {p}", a.seed, a.level);
+            }
+        }
+        println!("level {}: the pads, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);
     }
     for vat in a.path.map.vats.clone() {
         let at = a.arena.structures()[vat.body].center();

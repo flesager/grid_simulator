@@ -9,7 +9,9 @@
 use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, outward};
-use crate::tuning::{DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, SHOT_LEVELS};
+use crate::tuning::{
+    DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, ENEMY_SPEED, SHOT_LEVELS,
+};
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
 
@@ -57,6 +59,8 @@ pub struct Den {
     pub packs: Vec<Pack>,
     /// The lock they keep shut.
     pub lock: usize,
+    /// How fast they are, against those of the first levels.
+    pub pace: f32,
 }
 
 /// One that came out: its number in the arena, its pack and its place there, whether it
@@ -134,6 +138,13 @@ impl Arena {
         (room.0 as f32..room.2 as f32).contains(&x) && (room.1 as f32..room.3 as f32).contains(&y)
     }
 
+    /// Whether the player, going there, would leave a room where some are still alive.
+    pub(super) fn leaves_a_den(&self, (x, y): (f32, f32)) -> bool {
+        let is_out = |r: Rect| x < r.0 as f32 || y < r.1 as f32 || x >= r.2 as f32 || y >= r.3 as f32;
+        let mut left = self.dens.iter().filter(|d| self.is_in(d.den.room) && is_out(d.den.room));
+        left.any(|d| self.packs_of(d).any(|(_, dead)| !dead))
+    }
+
     /// Whether structure `i` lives in a room where the player is not: it waits there.
     pub(super) fn waits_for_the_player(&self, i: usize) -> bool {
         self.dens.iter().any(|d| d.out.iter().any(|o| o.i == i) && !self.is_in(d.den.room))
@@ -179,7 +190,8 @@ impl Arena {
             let at = (corner(x, dx, w).max(0.0) as usize, corner(y, dy, h).max(0.0) as usize);
             let Some(&member) = self.dens[k].inside[pack].first() else { return };
             let color = self.dens[k].den.packs[pack].color_of(member);
-            let weasel = waves::enemy(EnemyKind::Weasel, at, color, 1, 0);
+            let weasel =
+                waves::enemy(EnemyKind::Weasel, at, color, 1, 0).with_speed(ENEMY_SPEED * self.dens[k].den.pace);
             if self.has_room(&weasel) {
                 self.add_structure(weasel);
                 let i = self.structures.len() - 1;
@@ -296,7 +308,8 @@ mod tests {
     fn arena() -> Arena {
         let mut map = Map::one_screen((60.0, 150.0), Vec::new());
         let burrow = Burrow { at: (300.0, 150.0), out: Side::Left, behind: false };
-        map.dens = vec![Den { room: (10, 10, 320, 290), burrows: vec![burrow], packs: vec![Pack::Trio], lock: 0 }];
+        map.dens =
+            vec![Den { room: (10, 10, 320, 290), burrows: vec![burrow], packs: vec![Pack::Trio], lock: 0, pace: 1.0 }];
         Arena::from_map(&map)
     }
 
@@ -348,6 +361,23 @@ mod tests {
         let hurt = a.structures()[red].damage();
         (0..180).for_each(|_| drop(a.step(Input::default())));
         assert!(a.structures()[red].damage() >= hurt && a.mended().next().is_none());
+    }
+
+    #[test]
+    fn no_blow_ends_the_fight() {
+        let mut a = arena();
+        for alive in [true, false] {
+            a.move_player_to((60.0, 40.0));
+            a.throw_player((0.0, -3.0));
+            (0..60).for_each(|_| drop(a.step(Input::default())));
+            assert_eq!(a.player().y >= 10.0, alive, "thrown to {}", a.player().y);
+            // Flying out is one's own choice.
+            a.move_player_to((60.0, 30.0));
+            (0..60).for_each(|_| drop(a.step(Input { move_dir: (0.0, -1.0), ..Input::default() })));
+            assert!(a.player().y < 10.0);
+            a.dens.iter_mut().for_each(|d| d.inside.iter_mut().for_each(Vec::clear));
+            (0..a.structures().len()).for_each(|i| a.structures[i].fall());
+        }
     }
 
     #[test]

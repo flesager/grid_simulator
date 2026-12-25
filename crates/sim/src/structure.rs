@@ -1006,6 +1006,11 @@ fn skin_depth(kind: Kind) -> usize {
     ((color * SKIN_DEPTH_PER_WAVELENGTH).round() as usize).max(1)
 }
 
+/// The middle of a rectangle of cells.
+pub fn middle((x0, y0, x1, y1): Rect) -> (f32, f32) {
+    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
+}
+
 /// Whether two rectangles share a cell.
 pub(crate) fn rects_overlap((x0, y0, x1, y1): Rect, (a0, b0, a1, b1): Rect) -> bool {
     x0 < a1 && a0 < x1 && y0 < b1 && b0 < y1

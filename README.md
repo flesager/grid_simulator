@@ -92,7 +92,7 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-The first ten levels are made of rooms drawn by hand, each in one of eight positions,
+The first twelve levels are made of rooms drawn by hand, each in one of eight positions,
 joined at random; the others will follow. A small puzzle, then a fight, in turn. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
 
@@ -108,7 +108,7 @@ lit, and a wave runs from it to the door it opens:
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
 - a small **moth** sits in the way out, and nothing hurts it: it flies to wherever a shot
-  lands, and stays longer by a lamp that is lit;
+  lands, and stays longer by a lamp that is lit; one that sleeps only wakes for a lamp;
 - an **eye** in a wall opens, and strikes what it looks at a moment later, but behind a low
   wall. Its red iris can only be hurt while it is open;
 - a **furnace** spits balls down its lane, of the colors its mouth shows: break them all in
@@ -121,6 +121,10 @@ lit, and a wave runs from it to the door it opens:
 - a **vine** is cut by blue; its red root is bare for six seconds then: burn it, or it grows
   back stronger;
 - a **bird** on its perch always faces you. Only mirrors see its back;
+- a **crane** follows you, a shadow on the ground; it stops, and a stone falls there. It
+  shoves you, crushes weasels, stands three seconds, then crumbles. A **pad** waits for one:
+  stand on it, and leave in time;
+- **chimes** are lit in turn, two seconds each, and only hear their color then;
 - weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
   back and mends the other two;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;

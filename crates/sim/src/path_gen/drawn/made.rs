@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the rooms hold, on the map.
 
-use super::drawing::{Drawing, Fire};
+use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
-use super::{Box, Buffer, Gift, GiftKind, HALF_WAY, cells, middle};
-use crate::arena::{Burrow, Den, Eye, Furnace, Jaws, Moth, Pack, Train, Vane, Vat, Vine, Wagon, Well, smooth};
+use super::{Box, Buffer, Gift, GiftKind, HALF_WAY, cells};
+use crate::arena::{
+    Burrow, Chimes, Crane, Den, Eye, Furnace, Jaws, Moth, Pack, Train, Vane, Vat, Vine, Wagon, Well, smooth,
+};
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
 use crate::path_gen::{BLOCK, Lock, Passage, Point, Room, RoomKind, TriggerPlace, add};
-use crate::structure::{Rect, Structure, outward};
+use crate::structure::{Rect, Structure, middle, outward};
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// What is in the rooms, as they are dug one after the other.
@@ -56,8 +58,8 @@ impl Here<'_> {
 }
 
 impl Made {
-    /// Puts all that a room holds, and its way out.
-    pub(super) fn furnish(&mut self, k: usize, drawing: &Drawing, pose: &Pose, packs: &[Pack]) {
+    /// Puts all that a room holds, and its way out; its packs come with how fast they are.
+    pub(super) fn furnish(&mut self, k: usize, drawing: &Drawing, pose: &Pose, (packs, pace): (&[Pack], f32)) {
         let (w, h) = drawing.size();
         let here = Here { k, drawing, pose, inside: cells(pose.rect((1, 1, w - 1, h - 1))) };
         self.put_walls(&here);
@@ -69,8 +71,10 @@ impl Made {
         self.put_jaws(&here);
         self.put_vines(&here);
         self.put_moths(&here, &set_by);
+        self.put_a_crane(&here);
+        self.put_chimes(&here, &set_by);
         self.put_doors(&here, &set_by);
-        self.put_dens(&here, packs);
+        self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
         for (letter, kind) in [('h', GiftKind::Hull), ('b', GiftKind::Bomb)] {
             self.gifts.extend(drawing.find(letter).map(|at| Gift { at: middle_of(at), kind }));
@@ -105,79 +109,81 @@ impl Made {
     /// for, as drawn, and its number.
     fn put_triggers(&mut self, here: &Here) -> Vec<(usize, usize)> {
         let mut set_by = Vec::new();
-        for &(at, color, lock, leaks) in &here.drawing.triggers {
-            let make = if leaks { Structure::gauge } else { Structure::trigger };
-            set_by.push((lock, self.map.structures.len()));
-            self.map.structures.push(make(here.box_from(at), color, here.lock(lock)));
+        for t in here.drawing.things(&["trigger", "gauge"]) {
+            let make = if t.word == "gauge" { Structure::gauge } else { Structure::trigger };
+            set_by.push((t.lock, self.map.structures.len()));
+            self.map.structures.push(make(here.box_from(t.at), t.color(), here.lock(t.lock)));
         }
-        for &(at, side, color, lock) in &here.drawing.vanes {
-            set_by.push((lock, self.put_a_vane(here, at, side, color, lock)));
+        for v in here.drawing.things(&["vane"]) {
+            set_by.push((v.lock, self.put_a_vane(here, v)));
         }
-        for &(at, side, color, lock) in &here.drawing.perches {
-            self.put_a_vane(here, at, side, color, lock);
+        for v in here.drawing.things(&["perch"]) {
+            self.put_a_vane(here, v);
             self.map.vanes.last_mut().expect("just put").is_a_bird = true;
         }
         set_by
     }
 
     /// Puts a vane, or a bird: the number of its tail.
-    fn put_a_vane(&mut self, here: &Here, at: Point, side: Side, color: f32, lock: usize) -> usize {
-        let (at, (dx, dy)) = (here.pose.middle(at), outward(here.pose.side(side)));
+    fn put_a_vane(&mut self, here: &Here, v: &Thing) -> usize {
+        let (at, (dx, dy)) = (here.pose.middle(v.at), outward(here.pose.side(v.way())));
         let angle = dy.atan2(dx);
         let fin = self.map.structures.len();
-        self.map.structures.extend(Vane::parts(at, angle, color, here.lock(lock)));
+        self.map.structures.extend(Vane::parts(at, angle, v.color(), here.lock(v.lock)));
         self.map.vanes.push(Vane { at, angle, room: here.inside, fin, tail: fin + 1, is_a_bird: false });
         fin + 1
     }
 
     fn put_eyes(&mut self, here: &Here) {
-        for &(at, side, lock) in &here.drawing.eyes {
-            let (iris, looks) = (self.map.structures.len(), here.pose.side(side));
-            self.map.eyes.push(Eye { room: here.inside, iris, looks, lock: here.lock(lock) });
-            self.map.structures.push(Eye::iris(here.box_from(at)));
+        for e in here.drawing.things(&["eye"]) {
+            let (iris, looks) = (self.map.structures.len(), here.pose.side(e.way()));
+            self.map.eyes.push(Eye { room: here.inside, iris, looks, lock: here.lock(e.lock) });
+            self.map.structures.push(Eye::iris(here.box_from(e.at)));
         }
     }
 
     fn put_furnaces(&mut self, here: &Here) {
-        for (at, side, colors, lock) in &here.drawing.furnaces {
+        for f in here.drawing.things(&["furnace"]) {
             self.map.furnaces.push(Furnace {
                 room: here.inside,
                 body: self.map.structures.len(),
-                spits: here.pose.side(*side),
-                colors: colors.clone(),
-                lock: here.lock(*lock),
+                spits: here.pose.side(f.way()),
+                colors: f.colors.clone(),
+                lock: here.lock(f.lock),
             });
-            self.map.structures.push(Structure::scenery(here.box_from(*at)));
+            self.map.structures.push(Structure::scenery(here.box_from(f.at)));
         }
     }
 
     fn put_trains(&mut self, here: &Here) {
-        for (at, side, colors, lock) in &here.drawing.trains {
-            let turns = here.drawing.rails(*at, *side).expect("checked");
+        for t in here.drawing.things(&["train"]) {
+            let turns = here.drawing.rails(t.at, t.way()).expect("checked");
             let corners: Vec<(f32, f32)> = turns.into_iter().map(|p| here.pose.middle(p)).collect();
             let mut rails = smooth(&corners);
             // From where the engine starts.
-            let (x, y) = here.pose.middle(*at);
+            let (x, y) = here.pose.middle(t.at);
             let far = |p: &(f32, f32)| (p.0 - x).hypot(p.1 - y);
             let first = (0..rails.len()).min_by(|&a, &b| far(&rails[a]).total_cmp(&far(&rails[b]))).unwrap_or(0);
             rails.rotate_left(first);
             let engine = self.map.structures.len();
-            self.map.structures.extend(Train::parts(&rails, colors, here.lock(*lock)));
-            let wagons = (0..colors.len()).map(|k| Wagon { hull: engine + 1 + 2 * k, trigger: engine + 2 + 2 * k });
+            self.map.structures.extend(Train::parts(&rails, &t.colors, here.lock(t.lock)));
+            let wagons = (0..t.colors.len()).map(|k| Wagon { hull: engine + 1 + 2 * k, trigger: engine + 2 + 2 * k });
             self.map.trains.push(Train { room: here.inside, rails, engine, wagons: wagons.collect() });
         }
     }
 
     fn put_vats(&mut self, here: &Here) {
-        for &(at, marks, lock) in &here.drawing.vats {
-            self.map.vats.push(Vat { body: self.map.structures.len(), marks, lock: here.lock(lock) });
-            self.map.structures.push(Structure::vat(here.box_from(at)));
+        for v in here.drawing.things(&["vat"]) {
+            // One without marks only spills.
+            let marks = Some(v.marks).filter(|m| *m != [0.0; 2]);
+            self.map.vats.push(Vat { body: self.map.structures.len(), marks, lock: here.lock(v.lock) });
+            self.map.structures.push(Structure::vat(here.box_from(v.at)));
         }
     }
 
     fn put_jaws(&mut self, here: &Here) {
-        for &(one, other, lock) in &here.drawing.jaws {
-            let (a, b) = (here.drawing.box_from(one), here.drawing.box_from(other));
+        for j in here.drawing.things(&["jaws"]) {
+            let (a, b) = (here.drawing.box_from(j.at), here.drawing.box_from(j.to()));
             // Between the two, then all that shuts the way.
             let slit = (a.2.min(b.2), a.1.max(b.1), a.0.max(b.0), a.3.min(b.3));
             let wall = (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3));
@@ -208,16 +214,16 @@ impl Made {
                 tongue: first + 2,
                 out: to,
                 way: ((to.0 - from.0) / far, (to.1 - from.1) / far),
-                lock: here.lock(lock),
+                lock: here.lock(j.lock),
             });
         }
     }
 
     fn put_vines(&mut self, here: &Here) {
-        for &(vine, root, color, lock) in &here.drawing.vines {
+        for v in here.drawing.things(&["vine"]) {
             let body = self.map.structures.len();
-            self.map.structures.push(Structure::breakable(here.box_from(vine), SHOT_LEVELS[0]));
-            let mut trigger = Structure::trigger(here.box_from(root), color, here.lock(lock));
+            self.map.structures.push(Structure::breakable(here.box_from(v.at), SHOT_LEVELS[0]));
+            let mut trigger = Structure::trigger(here.box_from(v.to()), v.color(), here.lock(v.lock));
             trigger.listens(false);
             self.map.structures.push(trigger);
             self.map.vines.push(Vine { room: here.inside, body, root: body + 1 });
@@ -225,11 +231,26 @@ impl Made {
     }
 
     fn put_moths(&mut self, here: &Here, set_by: &[(usize, usize)]) {
-        for sits in here.boxes_of('s') {
+        let all = ['s', 'z'].into_iter().flat_map(|c| here.boxes_of(c).map(move |sits| (sits, c == 'z')));
+        for (sits, sleeps) in all {
             let lamps = set_by.iter().filter(|s| s.0 == NOTHING).map(|s| s.1).collect();
-            self.map.moths.push(Moth { room: here.inside, body: self.map.structures.len(), lamps });
+            self.map.moths.push(Moth { room: here.inside, body: self.map.structures.len(), lamps, sleeps });
             self.map.structures.push(Structure::moth(sits));
         }
+    }
+
+    fn put_a_crane(&mut self, here: &Here) {
+        let pads = here.drawing.things(&["pad"]).map(|p| (here.box_from(p.at), here.lock(p.lock)));
+        let pads: Vec<_> = pads.collect();
+        let Some(&(first, _)) = pads.first() else { return };
+        self.map.cranes.push(Crane { room: here.inside, stone: self.map.structures.len(), pads });
+        self.map.structures.push(Crane::stone(middle(first)));
+    }
+
+    fn put_chimes(&mut self, here: &Here, set_by: &[(usize, usize)]) {
+        let Some(lock) = here.drawing.turns else { return };
+        let triggers = set_by.iter().filter(|s| s.0 == lock).map(|s| s.1).collect();
+        self.map.chimes.push(Chimes { room: here.inside, triggers });
     }
 
     /// Its doors, and its way out, as thick as two walls: the door fills it.
@@ -245,10 +266,10 @@ impl Made {
         let (top, bottom) = drawing.way(w - 1).expect("a room has a way out");
         let gong = drawing.find('G').map(|at| here.box_from(at));
         let gate = gong.unwrap_or_else(|| cells(pose.rect((w - 1, top, w + 1, bottom))));
-        for &(at, lock) in &drawing.doors {
-            let is_out = at == (w - 1, top);
-            let rect = if is_out { gate } else { here.box_from(at) };
-            self.map.structures.push(Structure::door(rect, here.lock(lock)));
+        for door in drawing.things(&["door"]) {
+            let is_out = door.at == (w - 1, top);
+            let rect = if is_out { gate } else { here.box_from(door.at) };
+            self.map.structures.push(Structure::door(rect, here.lock(door.lock)));
             if is_out {
                 // Those that uncover the others first.
                 let mut asked: Vec<_> = places.iter().filter(|p| p.0 < NOTHING).collect();
@@ -269,13 +290,13 @@ impl Made {
         });
     }
 
-    fn put_dens(&mut self, here: &Here, packs: &[Pack]) {
+    fn put_dens(&mut self, here: &Here, packs: &[Pack], pace: f32) {
         let Some(lock) = here.drawing.den else { return };
         let mouths = |letter| {
             here.drawing.groups(letter).into_iter().map(move |g| mouth(&g, letter == 'u', here.drawing, here.pose))
         };
         let burrows = mouths('n').chain(mouths('u')).collect();
-        self.map.dens.push(Den { room: here.inside, burrows, packs: packs.to_vec(), lock: here.lock(lock) });
+        self.map.dens.push(Den { room: here.inside, burrows, packs: packs.to_vec(), lock: here.lock(lock), pace });
     }
 }
 

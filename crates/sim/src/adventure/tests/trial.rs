@@ -66,7 +66,7 @@ fn boss_at(a: &Adventure) -> (f32, f32) {
     let boxes = standing.filter(|s| !s.is_broken()).map(Structure::bounds);
     // Nothing left, if both died at once.
     let all = boxes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
-    middle_of(all.unwrap_or(room_of(a)))
+    middle(all.unwrap_or(room_of(a)))
 }
 
 fn room_of(a: &Adventure) -> Rect {
@@ -173,7 +173,7 @@ impl Fighter {
             let ((x, y), color) = (st[lamp].center(), st[lamp].as_trigger().expect("a lamp").color);
             let fire = [[true, false], [true, true], [false, true]]
                 [SHOT_LEVELS.iter().position(|&l| l == color).expect("a color of the cannons")];
-            let (cx, cy) = middle_of(room_of(a));
+            let (cx, cy) = middle(room_of(a));
             let far = (cx - x).hypot(cy - y).max(1.0);
             return ((x, y), fire, (x + 60.0 * (cx - x) / far, y + 60.0 * (cy - y) / far));
         }
@@ -367,7 +367,7 @@ fn trace() {
             input.bomb = t == 180 * 20;
             // Out of the room for a while, too: it goes home.
             if t == 180 * 28 {
-                a.arena.move_player_to(middle_of(
+                a.arena.move_player_to(middle(
                     a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds,
                 ));
             }

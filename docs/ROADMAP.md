@@ -649,8 +649,12 @@ The steps:
      found that some rooms came back too often (one of them in six levels, all of one size):
      thirteen more rooms of other sizes and shapes, and a tested rule: a room is in two levels at
      most, never in two that follow each other. The first room and the one before the boss
-     have three shapes each, and change from a level to the next. Next: levels 11 to 20. An idea
-     of the user's for later: walls that absorb waves, as a part of the game (the rock does).
+     have three shapes each, and change from a level to the next.
+   - **Levels 11 to 20: under way.** The user chose from the designer's plan: every new
+     element of it, the listening post and the flock last; Koschei's egg as an enemy from
+     level 16; weasels a tenth faster from level 11 (`WEASELS_HURRY`). Done: 11, with a crane
+     (`arena/cranes.rs`), and 12, with triggers lit in turn (`arena/chimes.rs`). To come: moss,
+     the walls that absorb waves that the user asked for, at level 16.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on the first ten levels, as trios
      too from the seventh. They wake as one comes in, never leave their

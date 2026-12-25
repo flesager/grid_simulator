@@ -13,7 +13,7 @@ use super::{BLOCK, BORDER, PathMap, Point, Rock, Room, RoomKind, add};
 use crate::arena::Pack;
 use crate::map::Map;
 use crate::rng::Rng;
-use crate::structure::Rect;
+use crate::structure::{Rect, middle};
 use drawing::Drawing;
 use levels::{Level, plan};
 use made::Made;
@@ -53,12 +53,12 @@ pub struct Gift {
 /// The path of a level drawn by hand, from a seed: none if it is not one. Its last room
 /// is `large` if the boss wants it.
 pub fn generate_drawn(seed: u64, level: u32, large: bool) -> Option<PathMap> {
-    let Level { stops, lair } = plan(level)?;
+    let Level { stops, lair, pace } = plan(level)?;
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
     let mut rng = Rng::new(seed);
     let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
     let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
-    layout.map(|l| l.dig(&drawings, &packs))
+    layout.map(|l| l.dig(&drawings, &packs, pace))
 }
 
 /// A box of blocks: left, top, right, bottom, exclusive.
@@ -138,8 +138,8 @@ impl Layout {
         free.then_some(Self { rooms, passages, lair })
     }
 
-    /// Digs it all, with the enemies of each room, by packs.
-    fn dig(mut self, drawings: &[Drawing], packs: &[&[Pack]]) -> PathMap {
+    /// Digs it all, with the enemies of each room, by packs, and how fast they are.
+    fn dig(mut self, drawings: &[Drawing], packs: &[&[Pack]], pace: f32) -> PathMap {
         // Moved to start at the border.
         let boxes = || self.rooms.iter().map(Pose::all).chain(self.passages.iter().copied()).chain([self.lair]);
         let low = (boxes().map(|b| b.0).min().unwrap_or(0), boxes().map(|b| b.1).min().unwrap_or(0));
@@ -170,7 +170,7 @@ impl Layout {
         let mut made = Made::default();
         made.map.structures = rock.structures();
         for (k, (drawing, pose)) in drawings.iter().zip(&self.rooms).enumerate() {
-            made.furnish(k, drawing, pose, packs[k]);
+            made.furnish(k, drawing, pose, (packs[k], pace));
         }
         made.rooms.push(Room { kind: RoomKind::End, center: middle(cells(lair)), bounds: cells(lair) });
 
@@ -197,10 +197,6 @@ fn way(from: Point, to: Point) -> Box {
 fn cells((x0, y0, x1, y1): Box) -> Rect {
     let c = |v: i64| v as usize * BLOCK;
     (c(x0), c(y0), c(x1), c(y1))
-}
-
-fn middle((x0, y0, x1, y1): Rect) -> (f32, f32) {
-    ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
 }
 
 #[cfg(test)]
