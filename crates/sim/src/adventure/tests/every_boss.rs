@@ -377,7 +377,9 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         a.step(Input::default());
         // Beside it, where its electricity goes all round.
         let at = before_the_core(&a, 75.0, 0.0);
-        if a.arena.fits(at.0, at.1) {
+        let room = a.path.rooms.last().unwrap().bounds;
+        let is_inside = (room.0..room.2).contains(&(at.0 as usize)) && (room.1..room.3).contains(&(at.1 as usize));
+        if is_inside && a.arena.fits(at.0, at.1) {
             a.arena.move_player_to(at);
         }
         let before = a.arena.bombs();

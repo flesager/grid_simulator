@@ -5,6 +5,9 @@
 use super::{Arena, Events, UNIT_RADIUS};
 use crate::tuning::STRIKE_LINGERS;
 
+/// How hard a strike that does not wound shoves, in cells per tick.
+const SHOVES: f32 = 2.4;
+
 /// The ground a strike takes, in map cells.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Zone {
@@ -87,6 +90,8 @@ pub struct Strike {
     lands: u64,
     /// Whether walls stop it: the look of an eye.
     is_a_look: bool,
+    /// Whether it only shoves.
+    is_a_shove: bool,
 }
 
 impl Strike {
@@ -121,7 +126,15 @@ impl Arena {
     /// Calls a strike on this zone, in so many ticks.
     pub(super) fn call_strike(&mut self, zone: Zone, after: u64) {
         let called = self.tick;
-        self.strikes.push(Strike { zone, called, lands: called + after, is_a_look: false });
+        self.strikes.push(Strike { zone, called, lands: called + after, is_a_look: false, is_a_shove: false });
+    }
+
+    /// The same, that throws whoever is there out of it and does not wound.
+    pub(super) fn call_a_shove(&mut self, zone: Zone, after: u64) {
+        self.call_strike(zone, after);
+        if let Some(shove) = self.strikes.last_mut() {
+            shove.is_a_shove = true;
+        }
     }
 
     /// The same, for the look of an eye: a wall shelters from it.
@@ -135,11 +148,16 @@ impl Arena {
     pub(super) fn run_strikes(&mut self, events: &mut Events) {
         let tick = self.tick;
         for k in 0..self.strikes.len() {
-            let Strike { zone, lands, is_a_look, .. } = self.strikes[k];
+            let Strike { zone, lands, is_a_look, is_a_shove, .. } = self.strikes[k];
             let at = (self.player.x, self.player.y);
             let struck = tick == lands && zone.depth(at) > -UNIT_RADIUS;
             if struck && !(is_a_look && self.is_out_of_sight(zone, at)) {
-                self.hit_player(zone.way_out(at), events);
+                let (ux, uy) = zone.way_out(at);
+                if is_a_shove {
+                    self.player.velocity = (SHOVES * ux, SHOVES * uy);
+                } else {
+                    self.hit_player((ux, uy), events);
+                }
             }
         }
         self.strikes.retain(|s| tick < s.lands + STRIKE_LINGERS);

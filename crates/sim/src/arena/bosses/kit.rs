@@ -340,6 +340,10 @@ impl Arena {
     pub(crate) fn light(&mut self, lamp: usize) {
         self.structures[lamp].shock(1.0);
         self.structures[lamp].switch_on(self.tick);
+        if self.structures[lamp].is_broken() {
+            // The head of a hammer that is up takes no wave.
+            self.structures[lamp].seal(self.tick);
+        }
     }
 
     pub(crate) fn put_out(&mut self, lamp: usize) {
@@ -386,10 +390,18 @@ impl Arena {
     /// How much of the ground round it a wave of this color stirs: out of a few
     /// dozen places.
     pub(crate) fn feels(&self, wavelength: std::ops::RangeInclusive<f32>) -> usize {
-        const STRONG: f32 = 0.1;
         let (x0, y0, x1, y1) = self.boss_box();
-        let (xs, ys) =
-            (x0.saturating_sub(8)..(x1 + 8).min(self.width), y0.saturating_sub(8)..(y1 + 8).min(self.height));
+        self.stirred_in((x0.saturating_sub(8), y0.saturating_sub(8), x1 + 8, y1 + 8), wavelength)
+    }
+
+    /// In how many places of a box, 12 cells apart, waves of these colors are high.
+    pub(in crate::arena) fn stirred_in(
+        &self,
+        (x0, y0, x1, y1): Rect,
+        wavelength: std::ops::RangeInclusive<f32>,
+    ) -> usize {
+        const STRONG: f32 = 0.1;
+        let (xs, ys) = (x0..x1.min(self.width), y0..y1.min(self.height));
         let cells = ys.step_by(12).flat_map(|y| xs.clone().step_by(12).map(move |x| (x, y)));
         let stirred = |&(x, y): &(usize, usize)| {
             self.value(x, y).abs() > STRONG && self.local_wavelength(x, y).is_some_and(|w| wavelength.contains(&w))

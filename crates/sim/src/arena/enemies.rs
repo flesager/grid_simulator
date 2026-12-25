@@ -6,7 +6,7 @@
 
 use super::{Arena, Events};
 use crate::Burst;
-use crate::structure::Structure;
+use crate::structure::{Structure, rects_overlap};
 use crate::tuning::{
     BOMB_EVERY_WAVES, DEATH_BURST_AMPLITUDE, DEATH_BURST_CYCLES, FLOCK_BURST_AMPLITUDES, SHIELD_MOVING, SHIELD_RESTING,
     SHOT_LEVELS,
@@ -33,6 +33,12 @@ enum SeekStep {
 }
 
 impl Arena {
+    /// No wave moves on any more: for tests of what goes about, several times faster.
+    #[cfg(test)]
+    pub(crate) fn still_the_waves(&mut self) {
+        self.no_waves = true;
+    }
+
     /// Structure `i` just broke: its cells free up and, if it was an
     /// enemy, it sends out a wave all around, of its own color (weaker for
     /// long waves, like the cannons' shots).
@@ -41,7 +47,7 @@ impl Arena {
         events.broken.push(i);
         let s = &self.structures[i];
         let bursts = s.is_of_a_boss() && self.boss.as_ref().is_some_and(|b| b.bursts());
-        if let (true, Some(color)) = (s.is_enemy() || bursts, s.color()) {
+        if let (true, Some(color)) = (s.is_enemy() || s.is_sparrow() || bursts, s.color()) {
             let (cx, cy) = s.center();
             let (x, y) = ((cx as usize).min(self.width - 1), (cy as usize).min(self.height - 1));
             let burst = Burst::point(x, y, color);
@@ -178,7 +184,13 @@ impl Arena {
             o => o,
         });
         let back = (-slide.0, -slide.1);
-        for (step, detour) in [(main, None), (slide, Some(slide)), (back, Some(back))] {
+        // Two that head for the same place from both ends of it: on to the next one.
+        let beyond = self.structures[i].marks().and_then(|_| self.flow.next_toward((tx, ty))).map(|(bx, by)| {
+            let (dx, dy) = (bx - cx, by - cy);
+            if dx.abs() >= dy.abs() { (dx.signum() as i64, 0) } else { (0, dy.signum() as i64) }
+        });
+        let beyond = beyond.filter(|&b| b != main).unwrap_or((0, 0));
+        for (step, detour) in [(main, None), (beyond, None), (slide, Some(slide)), (back, Some(back))] {
             if step == (0, 0) {
                 continue;
             }
@@ -208,7 +220,14 @@ impl Arena {
             return SeekStep::Blocked;
         }
         let at = (nx as usize, ny as usize);
-        if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && s.overlaps_at(at, o)) {
+        // Those of a room keep their boxes apart: their shapes would hook on each other.
+        let boxed = |at: (usize, usize)| (at.0, at.1, at.0 + (x1 - x), at.1 + (y1 - y));
+        let hooks = |o: &Structure| {
+            let both = o.is_enemy() && o.marks().is_some() && s.marks().is_some();
+            both && rects_overlap(boxed(at), o.bounds()) && !rects_overlap(boxed((x, y)), o.bounds())
+        };
+        let blocks = |o: &Structure| s.overlaps_at(at, o) || hooks(o);
+        if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && blocks(o)) {
             return SeekStep::Blocked;
         }
         if s.covers_any_at(at, self.player_cells()) {

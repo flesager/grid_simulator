@@ -120,12 +120,12 @@ impl Structure {
         }
     }
 
-    /// For a trigger: whether it takes waves in, for now.
+    /// For a trigger, a stone or a sparrow: whether it takes waves in, for now.
     pub(crate) fn listens(&mut self, listens: bool) {
         self.deaf = !listens;
     }
 
-    /// Whether it is a trigger that takes nothing in for now.
+    /// Whether it is a trigger, a stone or a sparrow that takes nothing in for now.
     pub fn is_deaf(&self) -> bool {
         self.deaf
     }

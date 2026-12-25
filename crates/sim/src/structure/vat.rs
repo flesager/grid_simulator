@@ -30,8 +30,12 @@ impl Structure {
         (self.kind == Kind::Vat).then_some(self.columns)
     }
 
-    /// Splits what its skin absorbed at a wavelength between its columns.
+    /// What of its skin's absorption at a wavelength counts, and for a vat, in which column.
     pub(crate) fn split(&self, energy: f32, wavelength: f32) -> Absorbed {
+        if self.is_moss() {
+            // It swallows all of it, and only what is red burns it.
+            return Absorbed { energy: energy * sensitivity(SHOT_LEVELS[2], wavelength), ..Absorbed::default() };
+        }
         if self.kind != Kind::Vat {
             return Absorbed { energy, ..Absorbed::default() };
         }

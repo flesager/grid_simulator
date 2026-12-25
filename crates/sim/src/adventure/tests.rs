@@ -15,6 +15,7 @@ mod eagle;
 mod every_boss;
 mod ghost_net;
 mod great_ear;
+mod hands;
 mod humbaba;
 mod hut;
 mod hydra;

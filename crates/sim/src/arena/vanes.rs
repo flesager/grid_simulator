@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Small weathervanes: one turns its arrow to the player, stops, creaks, and a gust goes
 //! where it points. It wounds nobody; the trigger is on its tail, behind its fin: one
-//! has to go round it while it is still. A bird on its perch is one that never rests: it
-//! faces the player whatever they do, and only mirrors see its back.
+//! has to go round it while it is still. Those on a perch never rest: see `perches`.
 
+use super::perches::Fright;
 use super::winds::to_the_wall;
 use super::{Arena, Wind, Zone};
 use crate::footprint::Footprint;
 use crate::structure::{Rect, Structure};
-use crate::tuning::PERCH_TURN;
 use crate::tuning::{VANE_BLOWS, VANE_CREAKS, VANE_GUST, VANE_LANE, VANE_STILL, VANE_TURN, VANE_TURNS_FOR, VANE_WAKES};
 use std::f32::consts::{PI, TAU};
 
@@ -19,7 +18,7 @@ const TAIL: (f32, f32) = (26.0, 11.0);
 /// How far from its mast its tail reaches, in cells.
 pub(crate) const SWEEPS: f32 = TAIL.0 + TAIL.1;
 /// So many ticks between two of its steps as it turns.
-const EVERY: u64 = 3;
+pub(super) const EVERY: u64 = 3;
 /// How long its arrow is, from its mast.
 pub const ARROW: f32 = 46.0;
 
@@ -35,8 +34,22 @@ pub struct Vane {
     /// Its fin and its tail, a trigger, by number.
     pub fin: usize,
     pub tail: usize,
-    /// Whether it is a bird on its perch.
-    pub is_a_bird: bool,
+    pub kind: Kind,
+}
+
+/// What turns to the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// An arrow that rests, turns, creaks and blows.
+    Arrow,
+    /// On a perch, both, their trigger on their back.
+    Bird,
+    Lion,
+    /// Its door is on its back; it only limps once the triggers of that lock, its legs,
+    /// are on.
+    Hut {
+        legs: usize,
+    },
 }
 
 impl Vane {
@@ -68,7 +81,7 @@ fn shapes((x, y): (f32, f32), angle: f32) -> [(Footprint, (usize, usize)); 2] {
 }
 
 /// How far a vane is from pointing there, in radians.
-fn turn_to(vane: Vane, (x, y): (f32, f32)) -> f32 {
+pub(super) fn turn_to(vane: Vane, (x, y): (f32, f32)) -> f32 {
     let to = (y - vane.at.1).atan2(x - vane.at.0);
     (to - vane.angle + PI).rem_euclid(TAU) - PI
 }
@@ -80,20 +93,24 @@ pub enum Gusts {
     Turns,
     Creaks,
     Blows,
+    /// For a lion: its back to who frightened it, or it fears nothing for a while.
+    Flees,
+    Braves,
 }
 
 /// A vane in the arena.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Turning {
-    vane: Vane,
-    does: Gusts,
+    pub(super) vane: Vane,
+    pub(super) does: Gusts,
     /// None until the player comes in.
-    until: Option<u64>,
+    pub(super) until: Option<u64>,
+    pub(super) fright: Fright,
 }
 
 impl Turning {
     pub(super) fn new(vane: Vane) -> Self {
-        Self { vane, does: Gusts::Still, until: None }
+        Self { vane, does: Gusts::Still, until: None, fright: Fright::default() }
     }
 }
 
@@ -107,7 +124,7 @@ impl Arena {
     pub(super) fn run_vanes(&mut self, tick: u64) {
         self.winds.retain(|w| tick < w.until);
         for k in 0..self.vanes.len() {
-            let Turning { mut vane, mut does, until } = self.vanes[k];
+            let Turning { mut vane, mut does, until, .. } = self.vanes[k];
             if self.structures[vane.tail].is_on() || !self.is_in(vane.room) {
                 // Its gust falls, once: there may be another vane in the room.
                 if does == Gusts::Blows {
@@ -116,15 +133,11 @@ impl Arena {
                 (self.vanes[k].does, self.vanes[k].until) = (Gusts::Still, None);
                 continue;
             }
-            let (px, py) = (self.player.x, self.player.y);
-            if vane.is_a_bird {
-                if tick.is_multiple_of(EVERY) {
-                    let off = turn_to(vane, (px, py));
-                    self.turn_a_vane(&mut vane, off.clamp(-PERCH_TURN * EVERY as f32, PERCH_TURN * EVERY as f32));
-                }
-                self.vanes[k] = Turning { vane, does: Gusts::Turns, until: None };
+            if vane.kind != Kind::Arrow {
+                self.vanes[k] = self.run_a_perch(self.vanes[k], tick);
                 continue;
             }
+            let (px, py) = (self.player.x, self.player.y);
             let mut until = until.unwrap_or(tick + VANE_WAKES);
             if does == Gusts::Turns {
                 let off = turn_to(vane, (px, py));
@@ -141,19 +154,19 @@ impl Arena {
                     Gusts::Still => (Gusts::Turns, VANE_TURNS_FOR),
                     Gusts::Turns => (Gusts::Creaks, VANE_CREAKS),
                     Gusts::Creaks => (Gusts::Blows, VANE_BLOWS),
-                    Gusts::Blows => (Gusts::Still, VANE_STILL),
+                    _ => (Gusts::Still, VANE_STILL),
                 };
                 until = tick + lasts;
                 if does == Gusts::Blows {
                     self.blow_from(vane, until);
                 }
             }
-            self.vanes[k] = Turning { vane, does, until: Some(until) };
+            self.vanes[k] = Turning { vane, does, until: Some(until), ..self.vanes[k] };
         }
     }
 
     /// Turns a vane by so much, unless someone or something is in its way.
-    fn turn_a_vane(&mut self, vane: &mut Vane, by: f32) {
+    pub(super) fn turn_a_vane(&mut self, vane: &mut Vane, by: f32) {
         let angle = vane.angle + by;
         let Some(trigger) = self.structures[vane.tail].as_trigger() else { return };
         let turned = Vane::parts(vane.at, angle, trigger.color, trigger.lock);
@@ -185,7 +198,7 @@ impl Arena {
     /// The player is elsewhere: they start again from where they are.
     pub(super) fn still_the_vanes(&mut self) {
         for t in &mut self.vanes {
-            (t.does, t.until) = (Gusts::Still, None);
+            *t = Turning::new(t.vane);
         }
     }
 }
@@ -207,7 +220,7 @@ mod tests {
         let walls = [(0, 0, 256, 20), (0, 176, 256, 196), (0, 20, 20, 176), (236, 20, 256, 176)].map(rock);
         let parts = Vane::parts(AT, PI, SHOT_LEVELS[1], 0);
         let mut map = Map::one_screen((40.0, 98.0), walls.into_iter().chain(parts).collect());
-        map.vanes = vec![Vane { at: AT, angle: PI, room: ROOM, fin: 4, tail: 5, is_a_bird: false }];
+        map.vanes = vec![Vane { at: AT, angle: PI, room: ROOM, fin: 4, tail: 5, kind: Kind::Arrow }];
         Arena::from_map(&map)
     }
 
@@ -240,7 +253,7 @@ mod tests {
     fn nobody_gets_behind_a_bird_but_by_a_mirror() {
         for mirror in [false, true] {
             let mut a = arena();
-            a.vanes[0].vane.is_a_bird = true;
+            a.vanes[0].vane.kind = Kind::Bird;
             if mirror {
                 a.add_structure(Structure::mirror_shaped((40, 24), Footprint::rect(176, 6)));
             }
@@ -252,7 +265,7 @@ mod tests {
             assert_eq!(on, mirror, "with a mirror: {mirror}");
         }
         let mut a = arena();
-        a.vanes[0].vane.is_a_bird = true;
+        a.vanes[0].vane.kind = Kind::Bird;
         for t in 0..180 * 6 {
             let (dx, dy) = toward(&a, AT);
             let near = (dx.hypot(dy) - 66.0) / 20.0;

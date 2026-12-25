@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The levels whose rooms are drawn by hand, played from the start to the boss's door.
 
+use super::hands::{break_the_stones, work_the_machines};
 use super::*;
-use crate::arena::{Gusts, Load};
+use crate::arena::Gusts;
 use crate::path_gen::GiftKind;
 
 /// Fires at what is there from here, with the cannon of this color, until `done`.
 fn fire_at(a: &mut Adventure, at: (f32, f32), color: f32, mut done: impl FnMut(&Adventure, &Events) -> bool) -> bool {
-    let p = a.arena.player();
-    let input = Input {
-        fire: [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]],
-        aim: (at.0 - p.x, at.1 - p.y),
-        ..Input::default()
-    };
+    let from = (a.arena.player().x, a.arena.player().y);
     (0..2400).any(|_| {
+        let p = a.arena.player();
+        // Back there, if it was shoved.
+        let away = (from.0 - p.x, from.1 - p.y);
+        let input = Input {
+            move_dir: if away.0.hypot(away.1) > 3.0 { away } else { (0.0, 0.0) },
+            fire: [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]],
+            aim: (at.0 - p.x, at.1 - p.y),
+            ..Input::default()
+        };
         let events = a.step(input).0;
         done(a, &events)
     })
@@ -52,140 +57,6 @@ fn fight(a: &mut Adventure, door: usize) {
     );
 }
 
-/// Chokes the furnaces of a room, stops its train, mixes what its vat waits for: as one
-/// who knows how, put at the right place at once.
-fn work_the_machines(a: &mut Adventure, room: usize) {
-    let bounds = a.path.rooms[room].bounds;
-    let here = |b: Rect| b.0 >= bounds.0 && b.0 < bounds.2 && b.1 >= bounds.1 && b.1 < bounds.3;
-    let toward = |a: &Adventure, at: (f32, f32)| (at.0 - a.arena.player().x, at.1 - a.arena.player().y);
-    let fires = |color: Option<f32>| [color == Some(SHOT_LEVELS[0]), color == Some(SHOT_LEVELS[2])];
-    a.add_hull(30);
-    let furnaces: Vec<_> = a.path.map.furnaces.iter().enumerate().filter(|(_, f)| f.room == bounds).collect();
-    for (k, furnace) in furnaces.into_iter().map(|(k, f)| (k, f.clone())).collect::<Vec<_>>() {
-        let (mouth, (ux, uy)) = (a.arena.structures()[furnace.body].center(), outward(furnace.spits));
-        let stand = (mouth.0 + 125.0 * ux, mouth.1 + 125.0 * uy);
-        let mut left = 180 * 60;
-        while a.arena.furnaces().nth(k).unwrap().lit < furnace.colors.len() {
-            a.arena.move_player_to(stand);
-            let ball = a.arena.projectiles().iter().find(|p| p.of_a_furnace() == Some(k)).map(|p| p.color);
-            // Who comes near first: they would be in the way of the waves.
-            let far = |s: &Structure| (s.center().0 - stand.0).hypot(s.center().1 - stand.1);
-            let alive = a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken() && far(s) < 100.0);
-            let near = alive.min_by(|s, o| far(s).total_cmp(&far(o))).map(|s| (s.center(), s.color()));
-            let input = match near {
-                Some((at, color)) if color == Some(SHOT_LEVELS[1]) => {
-                    Input { fire: [true; 2], aim: toward(a, at), ..Input::default() }
-                }
-                Some((at, color)) => Input { fire: fires(color), aim: toward(a, at), ..Input::default() },
-                None => Input { fire: fires(ball), aim: (-ux, -uy), ..Input::default() },
-            };
-            a.step(input);
-            left -= 1;
-            assert!(left > 0, "seed {}, level {}: a furnace never chokes", a.seed, a.level);
-        }
-    }
-    for k in (0..a.path.map.trains.len()).filter(|&k| a.path.map.trains[k].room == bounds).collect::<Vec<_>>() {
-        for _ in 0..180 * 60 {
-            let look = a.arena.trains().nth(k).unwrap();
-            let Some(&((x, y), way)) = look.wagons.first() else { break };
-            let gone = a.path.map.trains[k].wagons.len() - look.wagons.len();
-            let color = a.arena.structures()[a.path.map.trains[k].wagons[gone].trigger].as_trigger().map(|t| t.color);
-            let behind = (x - 46.0 * way.cos(), y - 46.0 * way.sin());
-            if a.arena.fits(behind.0, behind.1) {
-                a.arena.move_player_to(behind);
-            }
-            a.step(Input { fire: fires(color), aim: toward(a, (x, y)), ..Input::default() });
-        }
-        assert!(!a.arena.trains().nth(k).unwrap().runs, "seed {}, level {}: a train never stops", a.seed, a.level);
-    }
-    for k in (0..a.path.map.cranes.len()).filter(|&k| a.path.map.cranes[k].room == bounds).collect::<Vec<_>>() {
-        let pads = a.path.map.cranes[k].pads.clone();
-        for (p, (pad, _)) in pads.into_iter().enumerate() {
-            let at = middle(pad);
-            let mut left = 180 * 60;
-            while !a.arena.cranes().nth(k).unwrap().2[p] {
-                // On the pad until the shadow stops, then a little away.
-                let leaves = matches!(a.arena.cranes().nth(k).unwrap().1, Load::Falls { .. } | Load::Stands { .. });
-                let aside = [(40.0, 0.0), (-40.0, 0.0), (0.0, 40.0), (0.0, -40.0)].map(|d| (at.0 + d.0, at.1 + d.1));
-                let aside = aside.into_iter().find(|p| a.arena.fits(p.0, p.1));
-                a.arena.move_player_to(aside.filter(|_| leaves).unwrap_or(at));
-                a.step(Input::default());
-                left -= 1;
-                assert!(left > 0, "seed {}, level {}: no stone on pad {p}", a.seed, a.level);
-            }
-        }
-        println!("level {}: the pads, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);
-    }
-    for vat in a.path.map.vats.clone() {
-        let at = a.arena.structures()[vat.body].center();
-        if !here(a.arena.structures()[vat.body].bounds()) {
-            continue;
-        }
-        // From where one comes in, by short presses.
-        a.arena.move_player_to(a.path.rooms[room].center);
-        let Some(marks) = vat.marks else {
-            // One that only spills: blue, red, then both, until it does.
-            for fire in [[true, false], [false, true], [true, true]] {
-                let mut left = 180 * 60;
-                while a.step(Input { fire, aim: toward(a, at), ..Input::default() }).0.spilled.is_empty() {
-                    left -= 1;
-                    assert!(left > 0, "seed {}, level {}: it never spills {fire:?}", a.seed, a.level);
-                }
-                (0..500).for_each(|_| drop(a.step(Input::default())));
-            }
-            continue;
-        };
-        let mut presses = 0;
-        while !a.arena.structures()[vat.body].is_on() {
-            let held = a.arena.structures()[vat.body].columns().unwrap();
-            let lacks = [0, 1].map(|k| held[k] < marks[k] - 0.05);
-            let fire = [lacks[0], lacks[1] && !lacks[0]];
-            a.step(Input { fire, aim: toward(a, at), ..Input::default() });
-            (0..300).for_each(|_| drop(a.step(Input::default())));
-            presses += 1;
-            assert!(presses < 30, "seed {}, level {}: a vat never right, {held:?}", a.seed, a.level);
-        }
-        println!("level {}: the vat, in {presses} presses", a.level);
-    }
-    for vine in a.path.map.vines.clone().into_iter().filter(|v| v.room == bounds) {
-        // From before it, or from before its root: whichever sees it.
-        let (body, root) = (a.arena.structures()[vine.body].bounds(), a.arena.structures()[vine.root].center());
-        let middle = ((body.0 + body.2) as f32 / 2.0, (body.1 + body.3) as f32 / 2.0);
-        let far = (root.0 - middle.0).hypot(root.1 - middle.1);
-        let before = |by: f32| (middle.0 - by * (root.0 - middle.0) / far, middle.1 - by * (root.1 - middle.1) / far);
-        a.arena.move_player_to(before(46.0));
-        let mut left = 180 * 60;
-        while !a.arena.structures()[vine.root].is_on() {
-            let cut = a.arena.structures()[vine.body].is_broken();
-            a.step(Input { fire: [!cut, cut], aim: toward(a, root), ..Input::default() });
-            left -= 1;
-            assert!(left > 0, "seed {}, level {}: a vine never burnt", a.seed, a.level);
-        }
-    }
-    for bird in a.path.map.vanes.clone().into_iter().filter(|v| v.is_a_bird && v.room == bounds) {
-        // From a place or another round it, one aim after the other: a mirror sees its back.
-        let aims = (0..32).cycle().take(96).map(|k| (k * 13 % 32) as f32 * std::f32::consts::TAU / 32.0);
-        let round = |k: i32| {
-            let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-            (bird.at.0 + 62.0 * cos, bird.at.1 + 62.0 * sin)
-        };
-        let found = aims.into_iter().enumerate().any(|(n, angle)| {
-            if n % 16 == 0 {
-                let mut places = (n as i32 / 16..).map(round);
-                let there = places.find(|&(x, y)| a.arena.fits(x, y)).expect("a place");
-                a.arena.move_player_to(there);
-            }
-            let input = Input { fire: [true, false], aim: (angle.cos(), angle.sin()), ..Input::default() };
-            (0..270).any(|_| {
-                a.step(input);
-                a.arena.structures()[bird.tail].is_on()
-            })
-        });
-        assert!(found, "seed {}, level {}: no mirror sees the back of the bird", a.seed, a.level);
-        println!("level {}: the bird, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);
-    }
-}
-
 #[test]
 fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
     (1..=LEVELS).step_by(2).for_each(|level| play_to_the_boss(level as u64, level));
@@ -216,6 +87,8 @@ fn play_to_the_boss(seed: u64, level: u32) {
             if a.path.buffer.is_some_and(|b| b.room == here) {
                 break;
             }
+            break_the_stones(&mut a, here);
+            go(&mut a, center);
             for t in &lock.triggers {
                 if t.color == VIOLET {
                     let bounds = a.path.rooms[here].bounds;
@@ -426,7 +299,8 @@ fn the_gauge_is_filled_and_its_door_crossed_among_the_weasels() {
     }
 }
 
-/// Wherever one comes back, there is room, whatever happened there.
+/// Whoever flies anywhere is never in a wall, and wherever one comes back, there is room,
+/// whatever happened there.
 #[test]
 fn nothing_stands_where_one_comes_back() {
     for level in (1..=LEVELS).filter(|&l| path_gen::generate_drawn(1, l, false).is_some()) {
@@ -435,7 +309,11 @@ fn nothing_stands_where_one_comes_back() {
             a.arena.put_player(room);
             a.add_hull(20);
             for t in 0..900 {
-                a.step(Input::default());
+                // Another way every half second.
+                let way = ((t / 90 * 7 + level as usize * 3) % 16) as f32 * std::f32::consts::TAU / 16.0;
+                a.step(Input { move_dir: (way.cos(), way.sin()), ..Input::default() });
+                let p = *a.arena.player();
+                assert!(a.arena.fits(p.x, p.y), "level {level}, {room:?}: in a wall at {:?}", (p.x, p.y));
                 if t % 300 == 299 {
                     a.arena.put_player(room);
                     a.add_hull(20);

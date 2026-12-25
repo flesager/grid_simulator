@@ -44,10 +44,16 @@ mod eyes;
 mod flow;
 mod furnaces;
 mod gauges;
+mod hammers;
 mod jaws;
+mod landing;
 mod medium;
 mod moths;
+mod perches;
+mod posts;
 mod projectiles;
+mod sparrows;
+mod stones;
 mod strikes;
 mod trains;
 mod vanes;
@@ -65,13 +71,17 @@ pub use cranes::{Crane, Load};
 pub use dens::{Burrow, Den, Pack};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
+pub use hammers::Hammers;
 pub use jaws::{Bite, Jaws};
 pub use moths::{Flight, Moth};
+pub use posts::{Hearing, Post};
 pub use projectiles::Projectile;
+pub use sparrows::{Flock, SPARROWS};
+pub use stones::{Heat, Stone};
 pub use strikes::{Strike, Zone};
 pub use trains::{Train, TrainLook, Wagon, smooth};
 pub(crate) use vanes::SWEEPS;
-pub use vanes::{ARROW, Gusts, Vane};
+pub use vanes::{ARROW, Gusts, Kind as VaneKind, Vane};
 pub use vats::{Vat, is_close};
 pub use vines::Vine;
 pub use winds::Wind;
@@ -133,7 +143,7 @@ pub struct Events {
     pub spat: bool,
     /// Vats that spilled this tick, by index of their body.
     pub spilled: Vec<usize>,
-    /// Stones of cranes that landed this tick, by index too.
+    /// Stones of cranes and hammers that landed this tick, by index too.
     pub landed: Vec<usize>,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
@@ -341,6 +351,10 @@ pub struct Arena {
     jaws: Vec<(Jaws, Bite)>,
     cranes: Vec<cranes::Lifting>,
     chimes: Vec<chimes::Ringing>,
+    hammers: Vec<hammers::Beating>,
+    stones: Vec<stones::Cooling>,
+    posts: Vec<posts::Listening>,
+    flocks: Vec<sparrows::Flying>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -349,6 +363,9 @@ pub struct Arena {
     /// how many times obstacles' cells changed (for it to follow).
     flow: FlowField,
     obstacle_changes: u64,
+    /// Whether the waves stand still (tests).
+    #[cfg(test)]
+    no_waves: bool,
 }
 
 impl Arena {
@@ -403,12 +420,18 @@ impl Arena {
             jaws: map.jaws.iter().map(|&j| (j, Bite::Waits)).collect(),
             cranes: map.cranes.iter().cloned().map(cranes::Lifting::new).collect(),
             chimes: map.chimes.iter().cloned().map(chimes::Ringing::new).collect(),
+            posts: map.posts.iter().map(|&p| posts::Listening::new(p)).collect(),
+            flocks: map.flocks.iter().map(|&f| sparrows::Flying::new(f)).collect(),
+            stones: map.stones.iter().map(|&s| stones::Cooling::new(s)).collect(),
+            hammers: map.hammers.iter().map(|&h| hammers::Beating::new(h)).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
             tick: 0,
             flow: FlowField::new((width, height)),
             obstacle_changes: 0,
+            #[cfg(test)]
+            no_waves: false,
         };
         for structure in &map.structures {
             arena.add_structure(structure.clone());
@@ -570,6 +593,10 @@ impl Arena {
         self.open_the_jaws();
         self.still_the_cranes();
         self.hush_the_chimes();
+        self.rest_the_hammers();
+        self.cool_the_stones();
+        self.silence_the_posts();
+        self.call_the_flocks_back();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -673,6 +700,10 @@ impl Arena {
                 self.run_jaws(tick, &mut events);
                 self.run_cranes(tick, &mut events);
                 self.run_chimes(tick);
+                self.run_hammers(tick, &mut events);
+                self.run_stones(&mut events);
+                self.run_posts(tick, &events);
+                self.run_flocks(tick, &mut events);
             }
         }
         self.run_charge(tick, &events);
@@ -681,7 +712,11 @@ impl Arena {
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
         // structure absorbs over them adds up.
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
-        for _ in 0..WAVE_STEPS_PER_TICK {
+        #[cfg(test)]
+        let steps = if self.no_waves { 0 } else { WAVE_STEPS_PER_TICK };
+        #[cfg(not(test))]
+        let steps = WAVE_STEPS_PER_TICK;
+        for _ in 0..steps {
             for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
                 total.energy += step.energy;
                 total.sideways += step.sideways;
@@ -733,6 +768,18 @@ impl Arena {
         events
     }
 
+    /// Whether this is an iris, a vine, a stone or a sparrow of a room where the player is not.
+    pub fn is_of_another_room(&self, s: &Structure) -> bool {
+        let eyes = self.eyes.iter().map(|(e, _)| (e.iris, e.room));
+        let vines = self.vines.iter().map(|g| (g.vine.body, g.vine.room));
+        let all = eyes.chain(vines).chain(self.map_stones().map(|s| (s.body, s.room)));
+        let sparrow = |f: &sparrows::Flying| {
+            (f.flock.first..f.flock.first + SPARROWS).map(|i| (i, f.flock.room)).collect::<Vec<_>>()
+        };
+        let mut all = all.chain(self.flocks.iter().flat_map(sparrow));
+        all.any(|(i, room)| std::ptr::eq(&self.structures[i], s) && !self.is_in(room))
+    }
+
     /// The triggers set off less than so many ticks ago: their number, and since when.
     pub fn set_off_since(&self, ticks: u64) -> impl Iterator<Item = (usize, u64)> + '_ {
         let age = |s: &Structure| s.on_since().map(|at| self.tick.saturating_sub(at));
@@ -757,6 +804,8 @@ impl Arena {
             }
             // Blue and red, each as its column is right: what to pour.
             Keeper::Vat(k) => self.right_columns(k).map(|(color, right)| (Some(color), right)).into(),
+            Keeper::Flock(k) => vec![(self.structures[self.flocks[k].flock.first].color(), self.flocks[k].done)],
+            Keeper::Stone(i) => vec![(Some(SHOT_LEVELS[2]), self.structures[i].is_broken())],
             Keeper::Pad(k, pad) => vec![(None, self.cranes[k].set[pad])],
         })
     }

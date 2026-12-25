@@ -154,7 +154,8 @@ fn going_round_ullikummi_without_a_thought_is_no_shelter() {
             let (c, p) = (before_the_core(&a, 0.0, 0.0), a.arena.player());
             let (dx, dy) = (p.x - c.0, p.y - c.1);
             let far = dx.hypot(dy).max(1.0);
-            let back = (88.0 - far) * 0.05;
+            // In the room: its way in is on this circle's edge.
+            let back = (80.0 - far) * 0.05;
             let move_dir = (-dy / far + dx / far * back, dx / far + dy / far * back);
             hits += a.step(Input { move_dir, ..Input::default() }).0.hit as u32;
             a.arena.add_hull(1);

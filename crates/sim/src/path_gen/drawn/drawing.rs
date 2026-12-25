@@ -5,22 +5,26 @@
 //! block of 6 cells:
 //!
 //! - `%` the rock, `.` open ground, `#` plain wall, `m` a mirror, `~` a ditch (waves go
-//!   over it, ships do not), `n` the mouth of a burrow, in the rock, `u` one
-//!   that every second pack comes out of;
+//!   over it, ships do not), `k` moss, that red burns, `n` the mouth of a burrow, in the
+//!   rock, `u` one that every second pack comes out of;
 //! - `w` a well of violet; `t` a trigger, `a` a gauge, `V` the mast of a small vane, `d` a
 //!   door, `G` a door that any wave opens, `P` where the player starts or comes back, `h` a
-//!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `z` one that sleeps there, `r` the iris
-//!   of an eye, `f` a furnace, `+` the rails of a small train, a closed loop, `y` a vat,
-//!   `j` the leaves of jaws, `l` a vine and `o` its root, `Q` a bird on its perch,
-//!   `x` a pad that waits for the stone of a crane;
+//!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `z` one that
+//!   sleeps there, `r` the iris of an eye, `f` a furnace, `+` the rails of a small train, a
+//!   closed loop, `y` a vat, `j` the leaves of jaws, `l` a vine and `o` its root;
+//! - `Q` a bird on its perch, `L` a shy lion, `T` a hut that turns its back, `e` a plate
+//!   that changes colors, `x` a pad that waits for the stone of a crane, `H` the head of a
+//!   hammer, `S` a stone that burns and hardens, `E` a listening post, `F` what a flock
+//!   turns round;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
 //!
 //! Then a line for what needs one, places being those of top left blocks:
 //!
-//! - `trigger COL ROW COLOR LOCK`, `door COL ROW LOCK`: as in `map_text`. Lock 1 is that
-//!   of the way out, 9 that of a detour, 2 to 7 those of doors that hide a trigger, 8 that of
-//!   what opens nothing (a moth's lamps);
+//! - `trigger COL ROW COLOR LOCK`, `door COL ROW LOCK`: as in `map_text`. A trigger that
+//!   uncovers another one comes before it. Lock 1 is that of the way out, 9 that of a
+//!   detour, 2 to 7 those of doors that hide a trigger, 8 that of what opens nothing (a
+//!   moth's lamps);
 //! - `gauge COL ROW COLOR LOCK`: a trigger that leaks;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
 //!   `up`, `down`), and the trigger on its tail;
@@ -31,8 +35,14 @@
 //! - `vat COL ROW BLUE RED LOCK`: its marks, in tenths; `0 0` if it only spills;
 //! - `jaws COL ROW COL ROW LOCK`: their two leaves, and the lock that holds them open;
 //! - `vine COL ROW COL ROW COLOR LOCK`: what grows, then its root, and what burns it;
-//! - `perch COL ROW WAY COLOR LOCK`: as a vane;
+//! - `perch COL ROW WAY COLOR LOCK`, `shy COL ROW WAY COLOR LOCK`: as a vane;
+//! - `exchanger COL ROW SIDE IN OUT`: a plate, the side it works on, what it takes and sends;
 //! - `pad COL ROW LOCK`: a crane follows whoever is in a room that has some;
+//! - `hut COL ROW WAY COLOR LOCK LEGS`: as a vane; it limps once the triggers of lock LEGS are on;
+//! - `stone COL ROW LOCK`: those of a room do not burn together;
+//! - `ear COL ROW LOCK`: a listening post, deaf once that lock is on;
+//! - `flock COL ROW COLOR LOCK`: eight sparrows;
+//! - `hammer COL ROW COL ROW COLORS LOCK`: two heads, the first one down first, a color each;
 //! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
 //! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last,
@@ -59,16 +69,22 @@ enum Field {
     /// In tenths.
     Marks,
     Lock,
+    /// A second lock, that changes how it is.
+    Legs,
 }
 
 /// The lines about a block: their word, its letter, what they say.
 const LINES: &[(&str, char, &[Field])] = {
-    use Field::{Color, Colors, Lock, Marks, To, Way};
+    use Field::{Color, Colors, Legs, Lock, Marks, To, Way};
     &[
         ("trigger", 't', &[Color, Lock]),
         ("gauge", 'a', &[Color, Lock]),
         ("vane", 'V', &[Way, Color, Lock]),
         ("perch", 'Q', &[Way, Color, Lock]),
+        ("shy", 'L', &[Way, Color, Lock]),
+        ("hut", 'T', &[Way, Color, Lock, Legs]),
+        // The side it works on, what it takes in and sends out.
+        ("exchanger", 'e', &[Way, Color, Color]),
         ("eye", 'r', &[Way, Lock]),
         ("furnace", 'f', &[Way, Colors, Lock]),
         // Their rails are drawn, not where they are.
@@ -77,12 +93,16 @@ const LINES: &[(&str, char, &[Field])] = {
         ("jaws", 'j', &[To('j'), Lock]),
         ("vine", 'l', &[To('o'), Color, Lock]),
         ("pad", 'x', &[Lock]),
+        ("hammer", 'H', &[To('H'), Colors, Lock]),
+        ("stone", 'S', &[Lock]),
+        ("ear", 'E', &[Lock]),
+        ("flock", 'F', &[Color, Lock]),
         ("door", 'd', &[Lock]),
     ]
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~nuwGPhbszNM";
+const PLAIN: &str = "%.#m~knuwGPhbszNM";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -93,6 +113,7 @@ pub(super) struct Thing {
     pub(super) lock: usize,
     pub(super) colors: Vec<f32>,
     pub(super) marks: Columns,
+    pub(super) legs: Option<usize>,
     to: Option<Point>,
     way: Option<Side>,
 }
@@ -193,7 +214,8 @@ impl<'a> Words<'a> {
 
     fn thing(&mut self, word: &'static str, fields: &[Field]) -> Thing {
         let at = self.place();
-        let mut thing = Thing { word, at, lock: 0, colors: Vec::new(), marks: [0.0; 2], to: None, way: None };
+        let mut thing =
+            Thing { word, at, lock: 0, colors: Vec::new(), marks: [0.0; 2], legs: None, to: None, way: None };
         for field in fields {
             match field {
                 Field::To(_) => thing.to = Some(self.place()),
@@ -202,6 +224,7 @@ impl<'a> Words<'a> {
                 Field::Colors => thing.colors = self.colors(),
                 Field::Marks => thing.marks = [self.number(), self.number()].map(|tenths| tenths as f32 / 10.0),
                 Field::Lock => thing.lock = self.lock(),
+                Field::Legs => thing.legs = Some(self.lock()),
             }
         }
         thing
@@ -288,10 +311,15 @@ impl Drawing {
         assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");
         let closed = self.things(&["train"]).all(|t| self.rails(t.at, t.way()).is_some());
         assert!(closed, "rails that do not close in:\n{text}");
+        // What only watches a lock: nothing holds it, and it would be on from the start.
+        let watched = self.things(&["ear", "jaws"]).map(|t| t.lock).chain(self.things.iter().filter_map(|t| t.legs));
+        let watches = |t: &&Thing| ["ear", "jaws", "door", "furnace", "train", "vat"].contains(&t.word);
+        let held = |lock: usize| self.den == Some(lock) || self.things.iter().any(|t| t.lock == lock && !watches(&t));
+        assert!(watched.into_iter().all(held), "a lock that nothing holds in:\n{text}");
         // A vane sweeps the ground round its mast: one never comes back there.
         let (x, y) = self.stand();
         let far = |p: Point| (((p.0 - x) * BLOCK as i64) as f32).hypot(((p.1 - y) * BLOCK as i64) as f32);
-        let mut masts = self.things(&["vane", "perch"]).map(|v| v.at);
+        let mut masts = self.things(&["vane", "perch", "shy", "hut"]).map(|v| v.at);
         assert!(masts.all(|m| far(m) > SWEEPS + 2.0 * UNIT_RADIUS), "one comes back under a vane in:\n{text}");
     }
 

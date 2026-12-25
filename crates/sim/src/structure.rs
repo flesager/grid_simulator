@@ -216,6 +216,10 @@ enum Material {
     Ditch,
     /// A small moth, wings spread in its doorway.
     Moth,
+    /// Swallows waves of any color, and only red burns it.
+    Moss,
+    /// One of a flock: it flies, and enemies do not go round it.
+    Sparrow,
 }
 
 /// A structure on the map.
@@ -267,7 +271,7 @@ pub struct Structure {
     busy: u32,
     /// For a trigger: the tick it was set off at, if it was.
     on: Option<u64>,
-    /// For a trigger: whether it takes nothing in for now.
+    /// For a trigger, a stone or a sparrow: whether it takes nothing in for now.
     deaf: bool,
     /// For a vat: what its columns hold, and the ticks since something was poured.
     columns: Columns,
@@ -542,6 +546,24 @@ impl Structure {
     /// A moth that fills this doorway: it reflects waves, and nothing hurts it.
     pub fn moth(rect: Rect) -> Self {
         Self { material: Material::Moth, ..Self::scenery(rect) }
+    }
+
+    /// Moss: it soaks up every wave, nothing passes, and red burns it off.
+    pub fn moss(rect: Rect) -> Self {
+        Self { material: Material::Moss, ..Self::breakable(rect, SHOT_LEVELS[2]) }
+    }
+
+    /// A sparrow of a flock.
+    pub(crate) fn sparrow(at: (usize, usize), shape: Footprint, color: f32) -> Self {
+        Self { material: Material::Sparrow, ..Self::breakable_shaped(at, shape, color) }
+    }
+
+    pub fn is_sparrow(&self) -> bool {
+        self.material == Material::Sparrow
+    }
+
+    pub fn is_moss(&self) -> bool {
+        self.material == Material::Moss
     }
 
     /// Whether it is a small moth.
@@ -854,7 +876,8 @@ impl Structure {
     /// structures and shielded ones.
     pub(crate) fn absorption(&self, wavelength: f32) -> f32 {
         match self.kind {
-            Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() => {
+            Kind::Breakable { .. } if self.is_moss() && !self.broken => SKIN_ABSORPTION,
+            Kind::Breakable { color, .. } if !self.broken && !self.is_shielded() && !self.deaf => {
                 SKIN_ABSORPTION * sensitivity(color, wavelength)
             }
             Kind::Vat if self.absorbs() => SKIN_ABSORPTION * vat::drinks(wavelength).into_iter().fold(0.0, f32::max),
@@ -931,6 +954,7 @@ impl Structure {
     /// trigger is charged full. True if it breaks now.
     pub(crate) fn shock(&mut self, share: f32) -> bool {
         match self.kind {
+            Kind::Breakable { .. } if self.deaf => false,
             Kind::Breakable { strength, .. } if !self.broken => {
                 self.damage += share * strength;
                 self.recent = strength;

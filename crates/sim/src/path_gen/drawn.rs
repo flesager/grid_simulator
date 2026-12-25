@@ -15,7 +15,7 @@ use crate::map::Map;
 use crate::rng::Rng;
 use crate::structure::{Rect, middle};
 use drawing::Drawing;
-use levels::{Level, plan};
+use levels::{LAIR, Level, plan};
 use made::Made;
 use pose::Pose;
 
@@ -55,6 +55,7 @@ pub struct Gift {
 pub fn generate_drawn(seed: u64, level: u32, large: bool) -> Option<PathMap> {
     let Level { stops, lair, pace } = plan(level)?;
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
+    let large = large && lair == LAIR;
     let mut rng = Rng::new(seed);
     let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
     let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();

@@ -3,10 +3,10 @@
 //! shoves whoever is under it, crushes enemies, stands for a while, a wall for all, then
 //! crumbles. On a pad, it sets the pad for good.
 
-use super::{Arena, Events, UNIT_RADIUS};
+use super::{Arena, Events};
 use crate::footprint::Footprint;
 use crate::structure::{Rect, Structure, middle};
-use crate::tuning::{CRANE_FALLS, CRANE_FOLLOWS, CRANE_SHOVE, CRANE_SPEED, CRANE_STANDS, CRANE_STONE, CRANE_TIRES};
+use crate::tuning::{CRANE_FALLS, CRANE_FOLLOWS, CRANE_SPEED, CRANE_STANDS, CRANE_STONE, CRANE_TIRES};
 
 /// How far from its shadow a stone may land, where there is room for it, in cells.
 const ASIDE: i64 = 18;
@@ -80,8 +80,7 @@ impl Arena {
             self.cranes[k].load = match load {
                 Load::Stands { until } if tick < until => load,
                 Load::Stands { .. } => {
-                    self.clear_cells(stone);
-                    self.structures[stone].fall();
+                    self.goes_up(stone);
                     Load::Away
                 }
                 _ if over => Load::Away,
@@ -106,44 +105,22 @@ impl Arena {
         let mut offsets: Vec<(i64, i64)> = offsets.filter(|(dx, dy)| dx * dx + dy * dy <= ASIDE * ASIDE).collect();
         offsets.sort_by_key(|&(dx, dy)| (dx * dx + dy * dy, dy, dx));
         let places = offsets.into_iter().map(|(dx, dy)| (at.0 + dx as f32, at.1 + dy as f32));
-        places.into_iter().find(|&at| self.stone_fits(k, at))
-    }
-
-    /// Whether the stone of a crane could stand there, enemies and the ship aside.
-    fn stone_fits(&self, k: usize, at: (f32, f32)) -> bool {
         let Crane { room, stone, .. } = self.cranes[k].crane;
-        let Some(corner) = corner(at, room) else { return false };
-        let stands_there = |s: &Structure| !s.is_broken() && !s.is_enemy();
-        let stone = &self.structures[stone];
-        !self.structures.iter().any(|s| stands_there(s) && stone.overlaps_at(corner, s))
+        places.into_iter().find(|&at| corner(at, room).is_some_and(|c| self.could_stand(stone, c)))
     }
 
     /// The stone of a crane lands there.
     fn drop_the_stone(&mut self, k: usize, at: (f32, f32), tick: u64, events: &mut Events) -> Load {
         let Crane { room, stone, .. } = self.cranes[k].crane;
-        // What moved there since (a train, a door): it goes up again.
-        let Some(corner) = corner(at, room).filter(|_| self.stone_fits(k, at)) else { return Load::Away };
+        // Off its middle or, right under it, toward the middle of the room.
         let (dx, dy) = (self.player.x - at.0, self.player.y - at.1);
-        if self.structures[stone].covers_any_at(corner, self.player_cells()) {
-            // Right under it, toward the middle of the room.
-            let inward = (middle(room).0 - at.0, middle(room).1 - at.1);
-            let off = if dx.hypot(dy) > NEAR { (dx, dy) } else { inward };
-            let Some(((x, y), (ux, uy))) = self.out_from_under(at, off) else { return Load::Away };
-            (self.player.x, self.player.y) = (x, y);
-            self.player.velocity = (CRANE_SHOVE * ux, CRANE_SHOVE * uy);
+        let inward = (middle(room).0 - at.0, middle(room).1 - at.1);
+        let way = if dx.hypot(dy) > NEAR { (dx, dy) } else { inward };
+        // Something moved there since (a train, a door): it goes up again.
+        let Some(corner) = corner(at, room) else { return Load::Away };
+        if !self.comes_down(stone, corner, way, events) {
+            return Load::Away;
         }
-        let crushed: Vec<usize> = (0..self.structures.len())
-            .filter(|&i| self.structures[i].is_enemy() && !self.structures[i].is_broken())
-            .filter(|&i| self.structures[stone].overlaps_at(corner, &self.structures[i]))
-            .collect();
-        for i in crushed {
-            self.structures[i].fall();
-            self.break_structure(i, events);
-        }
-        self.structures[stone].move_to(corner);
-        self.structures[stone].shows_up();
-        self.fill_cells(stone);
-        events.landed.push(stone);
         for p in 0..self.cranes[k].set.len() {
             let (pad, lock) = self.cranes[k].crane.pads[p];
             let on = (pad.0 as f32..pad.2 as f32).contains(&at.0) && (pad.1 as f32..pad.3 as f32).contains(&at.1);
@@ -153,23 +130,6 @@ impl Arena {
             }
         }
         Load::Stands { until: tick + CRANE_STANDS }
-    }
-
-    /// Where whoever is under a stone that lands there is put, and the way they are shoved:
-    /// that way if they can, the nearest other one else.
-    fn out_from_under(&self, at: (f32, f32), off: (f32, f32)) -> Option<((f32, f32), (f32, f32))> {
-        let first = off.1.atan2(off.0);
-        // Its box is square: farther out on its corners.
-        let far = CRANE_STONE as f32 / 2.0 + UNIT_RADIUS + 1.0;
-        let turns = (0..16).map(|n| if n % 2 == 0 { -n / 2 } else { (n + 1) / 2 });
-        let ways = turns.map(|n| (first + n as f32 * std::f32::consts::TAU / 16.0).sin_cos());
-        let places = ways.flat_map(|(sin, cos)| {
-            [1.0, 1.4].map(|more| ((at.0 + more * far * cos, at.1 + more * far * sin), (cos, sin)))
-        });
-        places.into_iter().find(|&((x, y), _)| {
-            let clear = (x - at.0).abs().max((y - at.1).abs()) >= far;
-            clear && self.fits(x, y)
-        })
     }
 
     /// Sets all the pads, as stones would.
@@ -182,10 +142,7 @@ impl Arena {
     pub(super) fn still_the_cranes(&mut self) {
         for k in 0..self.cranes.len() {
             let stone = self.cranes[k].crane.stone;
-            if !self.structures[stone].is_broken() {
-                self.clear_cells(stone);
-                self.structures[stone].fall();
-            }
+            self.goes_up(stone);
             self.cranes[k].load = Load::Away;
         }
     }

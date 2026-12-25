@@ -5,7 +5,8 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, Gift, GiftKind, HALF_WAY, cells};
 use crate::arena::{
-    Burrow, Chimes, Crane, Den, Eye, Furnace, Jaws, Moth, Pack, Train, Vane, Vat, Vine, Wagon, Well, smooth,
+    Burrow, Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Pack, Post, Stone, Train, Vane, VaneKind,
+    Vat, Vine, Wagon, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -63,7 +64,9 @@ impl Made {
         let (w, h) = drawing.size();
         let here = Here { k, drawing, pose, inside: cells(pose.rect((1, 1, w - 1, h - 1))) };
         self.put_walls(&here);
+        self.map.structures.extend(here.boxes_of('k').map(Structure::moss));
         let set_by = self.put_triggers(&here);
+        self.put_plates(&here);
         self.put_eyes(&here);
         self.put_furnaces(&here);
         self.put_trains(&here);
@@ -73,6 +76,10 @@ impl Made {
         self.put_moths(&here, &set_by);
         self.put_a_crane(&here);
         self.put_chimes(&here, &set_by);
+        self.put_hammers(&here);
+        self.put_stones(&here);
+        self.put_posts(&here);
+        self.put_flocks(&here);
         self.put_doors(&here, &set_by);
         self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
@@ -117,21 +124,33 @@ impl Made {
         for v in here.drawing.things(&["vane"]) {
             set_by.push((v.lock, self.put_a_vane(here, v)));
         }
-        for v in here.drawing.things(&["perch"]) {
+        for v in here.drawing.things(&["perch", "shy", "hut"]) {
             self.put_a_vane(here, v);
-            self.map.vanes.last_mut().expect("just put").is_a_bird = true;
         }
         set_by
     }
 
-    /// Puts a vane, or a bird: the number of its tail.
+    /// Puts a vane, or who sits on a perch: the number of its tail.
     fn put_a_vane(&mut self, here: &Here, v: &Thing) -> usize {
         let (at, (dx, dy)) = (here.pose.middle(v.at), outward(here.pose.side(v.way())));
         let angle = dy.atan2(dx);
         let fin = self.map.structures.len();
         self.map.structures.extend(Vane::parts(at, angle, v.color(), here.lock(v.lock)));
-        self.map.vanes.push(Vane { at, angle, room: here.inside, fin, tail: fin + 1, is_a_bird: false });
+        let kind = match v.word {
+            "perch" => VaneKind::Bird,
+            "shy" => VaneKind::Lion,
+            "hut" => VaneKind::Hut { legs: here.lock(v.legs.expect("a hut has legs")) },
+            _ => VaneKind::Arrow,
+        };
+        self.map.vanes.push(Vane { at, angle, room: here.inside, fin, tail: fin + 1, kind });
         fin + 1
+    }
+
+    fn put_plates(&mut self, here: &Here) {
+        for p in here.drawing.things(&["exchanger"]) {
+            let (rect, face) = (here.box_from(p.at), here.pose.side(p.way()));
+            self.map.structures.push(Structure::exchanger(rect, p.colors[0], p.colors[1], face));
+        }
     }
 
     fn put_eyes(&mut self, here: &Here) {
@@ -253,6 +272,41 @@ impl Made {
         self.map.chimes.push(Chimes { room: here.inside, triggers });
     }
 
+    fn put_stones(&mut self, here: &Here) {
+        let count = here.drawing.things(&["stone"]).count();
+        for (k, s) in here.drawing.things(&["stone"]).enumerate() {
+            let (body, lock) = (self.map.structures.len(), here.lock(s.lock));
+            self.map.stones.push(Stone { room: here.inside, body, lock, ahead: Stone::ahead(k, count) });
+            self.map.structures.push(Stone::body(here.box_from(s.at)));
+        }
+    }
+
+    fn put_posts(&mut self, here: &Here) {
+        for p in here.drawing.things(&["ear"]) {
+            self.map.posts.push(Post { room: here.inside, body: self.map.structures.len(), lock: here.lock(p.lock) });
+            self.map.structures.push(Structure::scenery(here.box_from(p.at)));
+        }
+    }
+
+    fn put_flocks(&mut self, here: &Here) {
+        for f in here.drawing.things(&["flock"]) {
+            let (at, first) = (here.pose.middle(f.at), self.map.structures.len());
+            self.map.flocks.push(Flock { room: here.inside, at, first, lock: here.lock(f.lock) });
+            self.map.structures.extend(Flock::birds(at, f.color()));
+        }
+    }
+
+    fn put_hammers(&mut self, here: &Here) {
+        for h in here.drawing.things(&["hammer"]) {
+            let first = self.map.structures.len();
+            for (at, &color) in [h.at, h.to()].into_iter().zip(&h.colors) {
+                self.map.structures.push(Structure::trigger(here.box_from(at), color, here.lock(h.lock)));
+            }
+            self.map.structures[first + 1].fall();
+            self.map.hammers.push(Hammers { room: here.inside, heads: [first, first + 1] });
+        }
+    }
+
     /// Its doors, and its way out, as thick as two walls: the door fills it.
     fn put_doors(&mut self, here: &Here, set_by: &[(usize, usize)]) {
         let Here { k, drawing, pose, .. } = *here;
@@ -271,9 +325,9 @@ impl Made {
             let rect = if is_out { gate } else { here.box_from(door.at) };
             self.map.structures.push(Structure::door(rect, here.lock(door.lock)));
             if is_out {
-                // Those that uncover the others first.
+                // As they are drawn, those of the way out last: the others uncover them.
                 let mut asked: Vec<_> = places.iter().filter(|p| p.0 < NOTHING).collect();
-                asked.sort_by_key(|p| std::cmp::Reverse(p.0));
+                asked.sort_by_key(|p| p.0 == 1);
                 let triggers = asked.into_iter().map(|p| p.1).collect();
                 self.locks.push(Lock { passage: k, door: self.map.structures.len() - 1, triggers });
             }

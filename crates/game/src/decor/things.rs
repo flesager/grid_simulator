@@ -8,7 +8,7 @@ use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
 use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
-use sim::arena::{Arena, Unit};
+use sim::arena::{Arena, Unit, VaneKind};
 use sim::footprint::Side;
 use sim::structure::{Structure, outward};
 use sim::tuning::{SHOT_LEVELS, VIOLET};
@@ -92,7 +92,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         } else if let Some(trigger) = s.as_trigger().filter(|_| !s.is_broken()) {
             let (x, y) = s.center();
             let half = 0.21 * (x1 - x0).min(y1 - y0) as f32;
-            if trigger.color == VIOLET && !s.is_on() && arena.wells().next().is_some() {
+            if trigger.color == VIOLET && !s.is_on() && waits_for_a_well(arena, (x, y)) {
                 // What a well holds, waited for: its double ring, that beats with it.
                 let beat = 0.5 + 0.5 * (arena.tick() as f32 * BEAT).sin();
                 let [r, g, b, _] = shot_color(VIOLET);
@@ -121,20 +121,38 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         }
     }
     works::chimes(arena, view, &mut parts);
+    works::hammers(arena, view, &mut parts);
+    works::stones(arena, view, &mut parts);
+    works::posts(arena, view, &mut parts);
+    creatures::sparrows(arena, view, &mut parts);
     machines::machines(arena, view, &mut parts);
     hazards::hazards(arena, theme, view, &mut parts);
     creatures::creatures(arena, view, &mut parts);
     for (v, does) in arena.vanes().filter(|(v, _)| is_near(view, v.at)) {
-        if v.is_a_bird {
-            hazards::bird(v, arena.structures()[v.tail].is_on(), arena.tick(), &mut parts);
-        } else {
-            devices::vane(v, does, theme, arena.tick(), &mut parts);
+        let is_still = arena.structures()[v.tail].is_on();
+        match v.kind {
+            VaneKind::Arrow => devices::vane(v, does, theme, arena.tick(), &mut parts),
+            VaneKind::Bird => hazards::bird(v, is_still, arena.tick(), &mut parts),
+            VaneKind::Lion => hazards::lion(v, does, is_still, arena.tick(), &mut parts),
+            VaneKind::Hut { legs } => {
+                let limps = arena.lock(legs).all(|(_, on)| on);
+                hazards::hut(v, limps, is_still, arena.tick(), &mut parts);
+            }
         }
     }
     creatures::moths(arena, view, &mut parts);
     // Aloft.
     works::cranes(arena, view, &mut parts);
     parts
+}
+
+/// Whether what a violet trigger there waits for is in a well rather than sent by a plate:
+/// whichever is the nearest.
+fn waits_for_a_well(arena: &Arena, (x, y): Point) -> bool {
+    let far = |at: Point| (at.0 - x).hypot(at.1 - y);
+    let nearest = |all: &mut dyn Iterator<Item = Point>| all.map(far).fold(f32::INFINITY, f32::min);
+    let plates = arena.structures().iter().filter(|s| s.exchange().is_some_and(|e| e.output == VIOLET));
+    nearest(&mut arena.wells().map(|(w, _)| w.at)) < nearest(&mut plates.map(|s| s.center()))
 }
 
 /// How many waves fit in the sign of a color: more for a shorter one. It is told by

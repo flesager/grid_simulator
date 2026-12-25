@@ -92,8 +92,8 @@ dying, or R, takes you back to the last one passed, the doors staying open.
 The menu resumes it at the level you got to; a new one starts from the first
 level, and takes its place once past it.
 
-The first twelve levels are made of rooms drawn by hand, each in one of eight positions,
-joined at random; the others will follow. A small puzzle, then a fight, in turn. A trigger that is set stays
+The twenty levels are made of rooms drawn by hand, each in one of eight positions,
+joined at random. A small puzzle, then a fight, in turn. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
 
 - **ditches** (hatched ground): waves go over them, you do not;
@@ -125,6 +125,20 @@ lit, and a wave runs from it to the door it opens:
   shoves you, crushes weasels, stands three seconds, then crumbles. A **pad** waits for one:
   stand on it, and leave in time;
 - **chimes** are lit in turn, two seconds each, and only hear their color then;
+- a **plate** turns red into violet, and sends it back as a mirror would;
+- a shy **lion** always faces you. Red frightens it: it turns its back, and its tail is
+  bare. Three times in a row, and it is used to it;
+- **hammers** beat by two: the one that is down bars the way, and is the one to hit;
+- **moss** soaks up every wave. Red burns it off;
+- a **listening post** strikes the ground a shot was fired from, and shoves whoever is still
+  there: fire, move, fire;
+- a **flock** of sparrows turns round, wide, then tight. A shot startles it while it is wide:
+  wait until it draws in, and bring all of them down at once;
+- a **hut** turns its back on you, and its door is on its back: break its legs, and run
+  round it;
+- **basalt** burns red, then hardens, white, and nothing hurts it until it burns again;
+- **Koschei's egg** comes out of the burrows from level 16 on: a red chest, a green hare in
+  it, a blue egg in the hare, each smaller and faster;
 - weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
   back and mends the other two;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;
@@ -261,8 +275,6 @@ each part you have to break, in its color: edged in white while waves can hurt i
   shelter from his fists, that strike the ground where you are, or
   where you are going. His arms gone, the
   blade of the myth falls in two pieces that turn red into violet: cut his feet.
-
-No other enemies on the way yet.
 
 ### Survival: waves of enemies
 

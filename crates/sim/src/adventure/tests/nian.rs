@@ -61,7 +61,7 @@ fn nian_runs_away_once_beaten() {
         (x - p.x).hypot(y - p.y)
     };
     let from = far(&a);
-    for _ in 0..100 {
+    for _ in 0..80 {
         a.step(Input::default());
     }
     assert!(!a.arena.structures()[body].is_broken() && far(&a) > from + 100.0);

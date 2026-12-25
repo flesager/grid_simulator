@@ -5,7 +5,10 @@
 
 use std::fmt;
 
-use crate::arena::{Chimes, Crane, Den, Eye, Furnace, Jaws, Moth, Train, UNIT_RADIUS, Vane, Vat, Vine, Well};
+use crate::arena::{
+    Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Post, Stone, Train, UNIT_RADIUS, Vane, Vat, Vine,
+    Well,
+};
 use crate::structure::{Motion, Rect, Structure};
 
 /// Width of the view on screen, in cells: maps are measured in screens.
@@ -77,6 +80,13 @@ pub struct Map {
     pub cranes: Vec<Crane>,
     /// Its triggers that light up in turn, by room.
     pub chimes: Vec<Chimes>,
+    /// Its hammers, whose heads are among its structures.
+    pub hammers: Vec<Hammers>,
+    /// Its stones, that are among its structures.
+    pub stones: Vec<Stone>,
+    /// Its listening posts and its flocks, that are among its structures too.
+    pub posts: Vec<Post>,
+    pub flocks: Vec<Flock>,
 }
 
 /// What keeps a door shut: a trigger, by the number of its structure, or something else, by
@@ -88,6 +98,9 @@ pub(crate) enum Keeper {
     Eye(usize),
     Furnace(usize),
     Vat(usize),
+    /// A stone, by the number of its structure.
+    Stone(usize),
+    Flock(usize),
     /// A pad, by its place among those of its crane.
     Pad(usize, usize),
 }
@@ -169,7 +182,9 @@ impl Map {
         let vats = vats.map(|(k, v)| (v.lock, Keeper::Vat(k)));
         let cranes = self.cranes.iter().enumerate();
         let pads = cranes.flat_map(|(k, c)| c.pads.iter().enumerate().map(move |(p, pad)| (pad.1, Keeper::Pad(k, p))));
-        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).chain(pads).collect()
+        let flocks = self.flocks.iter().enumerate().map(|(k, f)| (f.lock, Keeper::Flock(k)));
+        let stones = self.stones.iter().map(|s| (s.lock, Keeper::Stone(s.body)));
+        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).chain(pads).chain(stones).chain(flocks).collect()
     }
 
     /// Checks that the map can be played: see `MapError`.

@@ -106,7 +106,12 @@ mod tests {
     #[test]
     fn all_that_a_level_drawn_by_hand_holds_is_drawn() {
         let count = |level, color: [u8; 4]| {
-            let play = crate::MapSource::Adventure { seed: 1, level }.start();
+            // Level 0: the survival mode, on an open map.
+            let play = match level {
+                0 => crate::MapSource::Random(1),
+                level => crate::MapSource::Adventure { seed: 1, level },
+            }
+            .start();
             let whole = (0.0, 0.0, play.arena().width() as f32, play.arena().height() as f32);
             ground(&play, whole).into_iter().chain(things(&play, whole)).filter(|p| p.color == color).count()
         };
@@ -119,7 +124,7 @@ mod tests {
                 ("nest", buffer::DULL),
             ] {
                 assert!(count(level, color) > 0, "level {level}: no {what}");
-                assert_eq!(count(15, color), 0, "level 15 has no {what}");
+                assert_eq!(count(0, color), 0, "an open map has no {what}");
             }
         }
         assert!(count(2, ground::WELL) > 0 && count(1, ground::WELL) == 0, "the well");

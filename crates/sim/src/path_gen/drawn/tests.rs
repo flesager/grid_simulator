@@ -7,6 +7,7 @@ use super::made::LOCKS;
 use super::*;
 use crate::adventure::LEVELS;
 use crate::arena::{Arena, Gusts, Input};
+use crate::rng::Rng;
 use crate::structure::Structure;
 use crate::tuning::{SHOT_LEVELS, VIOLET};
 
@@ -122,6 +123,8 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 let (from, at) = (pose.middle(fire.from), pose.middle(fire.at));
                 assert!(reached(&map)(from), "{name}, {heading:?}, {flipped}: {fire:?} is out of reach");
                 let mut a = Arena::from_map(&Map { start: from, dens: Vec::new(), ..with_open_doors(&map) });
+                // Stones hide some: broken first, as they have their own test.
+                path.map.stones.iter().for_each(|s| a.break_part(s.body));
                 let buttons = [fire.color != SHOT_LEVELS[2], fire.color != SHOT_LEVELS[0]];
                 let input = Input { fire: buttons, aim: (at.0 - from.0, at.1 - from.1), ..Input::default() };
                 if fire.color == VIOLET {
@@ -143,8 +146,15 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                     a.move_player_to(from);
                 }
                 // One of those lit in turn may be the last of them.
-                let patience = 1080 + 1080 * path.map.chimes.len();
-                let when = (0..patience).find(|_| a.step(input).triggered.contains(&trigger));
+                // What moss hides is only lit once it is burnt.
+                let moss = path.map.structures.iter().filter(|s| s.is_moss()).count();
+                let patience = 1080 + 1080 * (path.map.chimes.len() + moss);
+                let when = (0..patience).find(|_| {
+                    // Back there, if a post shoved them.
+                    let (dx, dy) = (from.0 - a.player().x, from.1 - a.player().y);
+                    let move_dir = if dx.hypot(dy) > 3.0 { (dx, dy) } else { (0.0, 0.0) };
+                    a.step(Input { move_dir, ..input }).triggered.contains(&trigger)
+                });
                 assert!(when.is_some(), "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off");
                 // A door inside the room, once it is open.
                 let lock = map.structures[trigger].as_trigger().map(|t| t.lock);
@@ -211,6 +221,8 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             let triggers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
             triggers.for_each(|i| a.light(i));
             a.set_the_pads();
+            a.scatter_the_flocks();
+            path.map.stones.iter().for_each(|s| a.break_part(s.body));
             let (mut most, mut opened) = (0, None);
             for t in 0..180 * 60 {
                 let p = a.player();
@@ -255,13 +267,20 @@ fn a_drawn_path_goes_through_all_its_rooms() {
                 assert_eq!(path.map.check(), Ok(()), "{name}");
                 assert_eq!(path.rooms.len(), path.passages.len() + 1, "{name}");
                 let mut map = path.map.clone();
-                // The moths fly away, the vines are cut.
+                // The moths fly away, the vines are cut, the stones broken.
                 for v in &path.map.vines {
                     map.structures[v.body] = Structure::scenery((0, 0, 1, 1));
+                }
+                for s in &path.map.stones {
+                    map.structures[s.body] = Structure::scenery((0, 0, 1, 1));
                 }
                 map.structures.iter_mut().filter(|s| s.is_moth()).for_each(|s| *s = Structure::scenery((0, 0, 1, 1)));
                 for (k, passage) in path.passages.iter().enumerate() {
                     let next = path.rooms[k + 1].center;
+                    // The doors inside the room, whose triggers have their own test.
+                    let inner =
+                        |s: &Structure| s.door_lock().is_some_and(|l| l / LOCKS == k && (2..8).contains(&(l % LOCKS)));
+                    map.structures.iter_mut().filter(|s| inner(s)).for_each(|s| *s = Structure::scenery((0, 0, 1, 1)));
                     if let Some(lock) = path.locks.iter().find(|l| l.passage == k) {
                         assert!(!reached(&map)(next), "{name}: a way round the door of room {k}");
                         map.structures[lock.door] = Structure::scenery((0, 0, 1, 1));
@@ -331,20 +350,23 @@ fn the_eye_breaks_to_who_comes_out_in_time() {
     }
 }
 
-/// Too much of both, and what the vat spills lights the nook behind it: its secret.
+/// What a vat spills lights what a hand cannot: too much of both, the secret of the first
+/// one; in the distillery blue the nook, and red, by the plate beside it, the way out.
 #[test]
-fn a_vat_that_spills_green_opens_the_nook() {
-    for (heading, flipped) in two_positions(3) {
-        let path = alone(drawn("vat"), heading, flipped, &[]);
+fn what_a_vat_spills_opens_the_doors_behind_it() {
+    let spills = [("vat", [true; 2], 9), ("distillery", [true, false], 9), ("distillery", [false, true], 1)];
+    for ((name, fire, lock), (heading, flipped)) in
+        spills.into_iter().flat_map(|s| two_positions(3).into_iter().map(move |p| (s, p)))
+    {
+        let path = alone(drawn(name), heading, flipped, &[]);
         let vat = path.map.vats[0];
-        let nook = (0..path.map.structures.len())
-            .find(|&i| path.map.structures[i].as_trigger().is_some())
-            .expect("a green trigger");
+        let is_it = |s: &Structure| s.as_trigger().is_some_and(|t| t.lock % LOCKS == lock);
+        let lit = path.map.structures.iter().position(is_it).expect("a trigger");
         let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
         let at = a.structures()[vat.body].center();
-        // Both buttons held, from where one comes in.
+        // Held, from where one comes in.
         let p = (a.player().x, a.player().y);
-        let input = Input { fire: [true; 2], aim: (at.0 - p.0, at.1 - p.1), ..Input::default() };
+        let input = Input { fire, aim: (at.0 - p.0, at.1 - p.1), ..Input::default() };
         let (mut spilled, mut last) = (false, None);
         let on = (0..180 * 30).find(|_| {
             let events = a.step(if spilled { Input::default() } else { input });
@@ -353,10 +375,10 @@ fn a_vat_that_spills_green_opens_the_nook() {
                 spilled = true;
             }
             last = a.structures()[vat.body].columns();
-            events.triggered.contains(&nook)
+            events.triggered.contains(&lit)
         });
-        println!("{heading:?} {flipped}: the nook opens after {:?} s", on.map(|t| t as f32 / 180.0));
-        assert!(spilled && on.is_some(), "{heading:?} {flipped}: spilled {spilled}");
+        println!("{name} {heading:?} {flipped}: lock {lock} after {:?} s", on.map(|t| t as f32 / 180.0));
+        assert!(spilled && on.is_some(), "{name} {heading:?} {flipped}: spilled {spilled}");
     }
 }
 
@@ -423,4 +445,48 @@ fn the_gauge_then_the_lamp_and_not_the_other_way() {
             assert_eq!(through, goes, "{heading:?} {flipped}, {} first", order[0].0);
         }
     }
+}
+/// Whoever stands anywhere sees them come: they do not jam in the narrow places, nor behind
+/// a vane, but once in a great while. Without waves, that take most of the time.
+#[test]
+fn weasels_do_not_jam() {
+    let (mut jams, mut runs) = (0, 0);
+    for name in ["rings", "shy_den", "vane_den", "wind_tunnel", "pinwheel", "comb", "cedars"] {
+        for (n, (heading, flipped)) in positions().enumerate() {
+            let path = alone(drawn(name), heading, flipped, &[RED, Pack::Trio, BLUE]);
+            let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
+            a.still_the_waves();
+            let (left, top, right, bottom) = path.rooms[1].bounds;
+            let mut rng = Rng::new(n as u64);
+            let can_be_there = reached(&path.map);
+            // Where each was, and since when: it moves on, or it is near the ship.
+            let mut seen = std::collections::HashMap::new();
+            for t in 0..180 * 40u64 {
+                if t % 1200 == 0 {
+                    let places = std::iter::repeat_with(|| {
+                        ((left + rng.below(right - left)) as f32, (top + rng.below(bottom - top)) as f32)
+                    });
+                    let there = places.into_iter().find(|&p| a.fits(p.0, p.1) && can_be_there(p)).expect("a place");
+                    a.move_player_to(there);
+                    seen.clear();
+                }
+                a.add_hull(1);
+                a.step(Input::default());
+                let ship = (a.player().x, a.player().y);
+                let far = |p: (f32, f32), q: (f32, f32)| (p.0 - q.0).hypot(p.1 - q.1);
+                for (i, s) in a.structures().iter().enumerate().filter(|(_, s)| s.is_enemy() && !s.is_broken()) {
+                    let last = seen.entry(i).or_insert((s.center(), t));
+                    if far(last.0, s.center()) > 14.0 || far(ship, s.center()) < 90.0 {
+                        *last = (s.center(), t);
+                    }
+                    if t - last.1 == 720 {
+                        println!("{name}, {heading:?}, {flipped}: one jams at {:?}, the ship at {ship:?}", s.center());
+                        jams += 1;
+                    }
+                }
+            }
+            runs += 1;
+        }
+    }
+    assert!(20 * jams <= runs, "{jams} in {runs} runs of 40 s");
 }

@@ -650,15 +650,20 @@ The steps:
      thirteen more rooms of other sizes and shapes, and a tested rule: a room is in two levels at
      most, never in two that follow each other. The first room and the one before the boss
      have three shapes each, and change from a level to the next.
-   - **Levels 11 to 20: under way.** The user chose from the designer's plan: every new
-     element of it, the listening post and the flock last; Koschei's egg as an enemy from
-     level 16; weasels a tenth faster from level 11 (`WEASELS_HURRY`). Done: 11, with a crane
-     (`arena/cranes.rs`), and 12, with triggers lit in turn (`arena/chimes.rs`). To come: moss,
-     the walls that absorb waves that the user asked for, at level 16.
+   - **Levels 11 to 20: done.** The user chose from the designer's plan: every new element
+     of it, Koschei's egg as an enemy from level 16, weasels a tenth faster from level 11
+     (`WEASELS_HURRY`). A new element for each level, in a file of its own in `arena/`: a
+     crane (11, `cranes.rs`), triggers lit in turn (12, `chimes.rs`), a shy lion (13,
+     `perches.rs`), a listening post (14, `posts.rs`), hammers (15, `hammers.rs`), moss, that
+     absorbs every wave as the user asked (16, `Structure::moss`), a flock (17,
+     `sparrows.rs`), a hut (19, `perches.rs`), stones that harden (20, `stones.rs`). Ten rooms
+     come back, two levels at most for each. Not played by the user yet. Next: the game in
+     six languages, then an encyclopedia of the bosses one has met.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on the first ten levels, as trios
      too from the seventh. They wake as one comes in, never leave their
-     room, and keep its door shut. The eye of Balor followed, from level 7. Two others are drawn.
+     room, and keep its door shut. The eye of Balor followed, from level 7, and Koschei's egg, from level 16. One more is
+     drawn, the ahuizotl, for the drowned shore.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by

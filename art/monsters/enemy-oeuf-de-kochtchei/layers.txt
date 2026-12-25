@@ -1,0 +1,39 @@
+; Koschei's egg as the game has it: an enemy of its own for each layer, that comes out of
+; the one before as it breaks. `#`: what is drawn on it, light.
+; The chest, red: iron corners, a lock, duck's feet.
+.##rrrrrrrrr##.
+##rrrrrrrrrrr##
+#rrrrrrrrrrrrr#
+rrrrrrrrrrrrrrr
+rrrrrr###rrrrrr
+######r#r######
+rrrrrr###rrrrrr
+rrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrr
+#rrrrrrrrrrrrr#
+##rrrrrrrrrrr##
+.##rrrrrrrrr##.
+..###.....###..
+; The hare, green.
+.gg.....gg.
+.gg.....gg.
+.ggg...ggg.
+..ggg.ggg..
+..ggggggg..
+.ggggggggg.
+.gg#ggg#gg.
+ggggggggggg
+gggg###gggg
+ggggggggggg
+.ggggggggg.
+..ggg.ggg..
+; The egg, blue, and the needle in it.
+..bbb..
+.bbbbb.
+.bb#bb.
+bbb#bbb
+bbb#bbb
+bbb#bbb
+bbbbbbb
+.bbbbb.
+..bbb..

@@ -36,6 +36,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
         buffer::floor(a, view, &mut parts);
     }
     works::pads(arena, view, &mut parts);
+    works::roosts(arena, view, &mut parts);
     machines::rails(arena, super::Theme::of(play), view, &mut parts);
     parts.extend(dust(arena, view));
     for (w, full) in arena.wells().filter(|(w, _)| is_near(view, w.at)) {

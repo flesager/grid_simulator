@@ -4,13 +4,15 @@
 //! one. Those that are killed stay dead; the others go back if the player falls.
 //!
 //! In a trio, each has its part: the red one shoves and does not wound, the blue one
-//! wounds, the green one stays back and mends the other two.
+//! wounds, the green one stays back and mends the other two. An egg comes in three layers,
+//! each to its color: as one breaks, the next one comes out of it.
 
 use super::{Arena, Events};
 use crate::footprint::Side;
-use crate::structure::{Rect, outward};
+use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
-    DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, ENEMY_SPEED, SHOT_LEVELS,
+    DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS, EGG_PACK,
+    ENEMY_SPEED, SHOT_LEVELS,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
@@ -32,6 +34,8 @@ pub enum Pack {
     Same(f32),
     /// One of each color, each with its part.
     Trio,
+    /// Koschei's eggs: three layers each, one in the other.
+    Eggs,
 }
 
 impl Pack {
@@ -40,6 +44,20 @@ impl Pack {
         match self {
             Pack::Same(color) => color,
             Pack::Trio => TRIO[member],
+            Pack::Eggs => EGG_COLORS[0],
+        }
+    }
+
+    /// How many they are.
+    fn count(self) -> usize {
+        if self == Pack::Eggs { EGG_PACK } else { DEN_PACK }
+    }
+
+    /// The color of the last of them to go, as a rule: in a trio, the one that mends.
+    fn last_color(self) -> f32 {
+        match self {
+            Pack::Eggs => EGG_COLORS[LAST_LAYER],
+            pack => pack.color_of(MENDS),
         }
     }
 }
@@ -48,6 +66,8 @@ impl Pack {
 const TRIO: [f32; DEN_PACK] = [SHOT_LEVELS[2], SHOT_LEVELS[0], SHOT_LEVELS[1]];
 const SHOVES: usize = 0;
 const MENDS: usize = 2;
+/// The egg itself, in the hare, in the chest.
+const LAST_LAYER: usize = EGG_COLORS.len() - 1;
 
 /// Who lives in a room, and what they keep shut.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,7 +79,7 @@ pub struct Den {
     pub packs: Vec<Pack>,
     /// The lock they keep shut.
     pub lock: usize,
-    /// How fast they are, against those of the first levels.
+    /// How fast weasels are there, against those of the first levels.
     pub pace: f32,
 }
 
@@ -70,6 +90,8 @@ struct Out {
     i: usize,
     pack: usize,
     member: usize,
+    /// Its layer, for an egg.
+    layer: usize,
     rammed: bool,
     rests_until: u64,
 }
@@ -88,7 +110,12 @@ pub(super) struct Lived {
 
 impl Lived {
     pub(super) fn new(den: Den) -> Self {
-        Self { inside: vec![(0..DEN_PACK).collect(); den.packs.len()], den, out: Vec::new(), next_at: None }
+        Self {
+            inside: den.packs.iter().map(|p| (0..p.count()).collect()).collect(),
+            den,
+            out: Vec::new(),
+            next_at: None,
+        }
     }
 
     /// The pack that comes out next, if there is one.
@@ -120,16 +147,41 @@ impl Arena {
         d.den.burrows.iter().filter(of_the_pack).copied().filter(move |b| !some_far || far(b))
     }
 
-    /// The color of each pack of a den (of a trio, the one that mends: the last to go, as
-    /// a rule), and whether all of it is dead.
+    /// The color of each pack of a den, that of the last one to go, and whether all of it
+    /// is dead.
     pub(super) fn packs_of<'a>(&'a self, d: &'a Lived) -> impl Iterator<Item = (f32, bool)> + 'a {
         let dead = |k: usize| d.inside[k].is_empty() && self.out_of(d, k) == 0;
-        d.den.packs.iter().enumerate().map(move |(k, pack)| (pack.color_of(MENDS), dead(k)))
+        d.den.packs.iter().enumerate().map(move |(k, pack)| (pack.last_color(), dead(k)))
     }
 
     /// How many of a pack are out, and alive.
     fn out_of(&self, d: &Lived, pack: usize) -> usize {
-        d.out.iter().filter(|o| o.pack == pack && !self.structures[o.i].is_broken()).count()
+        let lives = |o: &&Out| !self.structures[o.i].is_broken() || self.has_a_layer_left(d, o);
+        d.out.iter().filter(|o| o.pack == pack).filter(lives).count()
+    }
+
+    /// Whether an egg just lost a layer, the next one still to come out.
+    fn has_a_layer_left(&self, d: &Lived, o: &Out) -> bool {
+        let is_open = self.structures[o.i].is_broken() && !o.rammed;
+        is_open && d.den.packs[o.pack] == Pack::Eggs && o.layer < LAST_LAYER
+    }
+
+    /// Out of each layer that broke, the next one, as soon as it has room.
+    fn hatch_the_eggs(&mut self, k: usize) {
+        for n in 0..self.dens[k].out.len() {
+            let (d, o) = (&self.dens[k], self.dens[k].out[n]);
+            if !self.has_a_layer_left(d, &o) {
+                continue;
+            }
+            let (kind, (x, y)) = (EnemyKind::Egg(o.layer + 1), self.structures[o.i].center());
+            let (w, h) = waves::shape(kind).size();
+            let at = ((x - w as f32 / 2.0) as usize, (y - h as f32 / 2.0) as usize);
+            let next = waves::enemy(kind, at, EGG_COLORS[o.layer + 1], 1, 0);
+            if self.has_room(&next) {
+                self.add_structure(next);
+                self.dens[k].out[n] = Out { i: self.structures.len() - 1, layer: o.layer + 1, ..o };
+            }
+        }
     }
 
     /// Whether the player is in this room.
@@ -154,6 +206,7 @@ impl Arena {
     /// dead.
     pub(super) fn run_dens(&mut self, tick: u64, events: &mut Events) {
         for k in 0..self.dens.len() {
+            self.hatch_the_eggs(k);
             let d = &self.dens[k];
             if self.packs_of(d).all(|(_, dead)| dead) {
                 self.open_doors(d.den.lock, events);
@@ -181,7 +234,9 @@ impl Arena {
     /// Sends out as many of a pack as find room before the burrows.
     fn send_out(&mut self, k: usize, pack: usize) {
         let burrows: Vec<Burrow> = self.opens_for(&self.dens[k], pack).collect();
-        let (w, h) = waves::shape(EnemyKind::Weasel).size();
+        let eggs = self.dens[k].den.packs[pack] == Pack::Eggs;
+        let kind = if eggs { EnemyKind::Egg(0) } else { EnemyKind::Weasel };
+        let (w, h) = waves::shape(kind).size();
         for b in 0..burrows.len() * DEN_PACK {
             let ((x, y), (dx, dy)) = (burrows[b % burrows.len()].at, outward(burrows[b % burrows.len()].out));
             // Just out of the mouth; the next ones farther.
@@ -190,12 +245,15 @@ impl Arena {
             let at = (corner(x, dx, w).max(0.0) as usize, corner(y, dy, h).max(0.0) as usize);
             let Some(&member) = self.dens[k].inside[pack].first() else { return };
             let color = self.dens[k].den.packs[pack].color_of(member);
-            let weasel =
-                waves::enemy(EnemyKind::Weasel, at, color, 1, 0).with_speed(ENEMY_SPEED * self.dens[k].den.pace);
-            if self.has_room(&weasel) {
-                self.add_structure(weasel);
+            let mut enemy = waves::enemy(kind, at, color, 1, 0);
+            if kind == EnemyKind::Weasel {
+                enemy = enemy.with_speed(ENEMY_SPEED * self.dens[k].den.pace);
+            }
+            let hooks = |o: &Structure| o.is_enemy() && !o.is_broken() && rects_overlap(o.bounds(), enemy.bounds());
+            if self.has_room(&enemy) && !self.structures.iter().any(hooks) {
+                self.add_structure(enemy);
                 let i = self.structures.len() - 1;
-                self.dens[k].out.push(Out { i, pack, member, rammed: false, rests_until: 0 });
+                self.dens[k].out.push(Out { i, pack, member, layer: 0, rammed: false, rests_until: 0 });
                 self.dens[k].inside[pack].remove(0);
             }
         }
@@ -218,8 +276,22 @@ impl Arena {
     /// there are some.
     pub(super) fn stays_back(&self, i: usize) -> bool {
         let (x, y) = self.structures[i].center();
-        let near = (x - self.player.x).hypot(y - self.player.y) < TRIO_BACK;
-        near && self.part_in_a_trio(i) == Some(MENDS) && self.has_someone_to_mend(i)
+        let far = (x - self.player.x).hypot(y - self.player.y);
+        let mends = far < TRIO_BACK && self.part_in_a_trio(i) == Some(MENDS) && self.has_someone_to_mend(i);
+        // It makes way in a narrow place, but never comes very near.
+        mends && (far < 0.6 * TRIO_BACK || !self.is_in_the_way(i))
+    }
+
+    /// Whether someone right behind structure `i` cannot get past it toward the ship.
+    fn is_in_the_way(&self, i: usize) -> bool {
+        let far = |(x, y): (f32, f32)| (x - self.player.x).hypot(y - self.player.y);
+        let ((x0, y0, x1, y1), at) = (self.structures[i].bounds(), far(self.structures[i].center()));
+        let around = (x0.saturating_sub(2), y0.saturating_sub(2), x1 + 2, y1 + 2);
+        let mut others = self.structures.iter().enumerate().filter(|&(j, o)| j != i && o.is_enemy() && !o.is_broken());
+        others.any(|(j, o)| {
+            let waits = o.detour().is_none() || self.spares_the_ship(j);
+            !waits && rects_overlap(o.bounds(), around) && far(o.center()) > at
+        })
     }
 
     /// Whether another of the pack of structure `i` is alive, or still to come out.
@@ -284,13 +356,14 @@ impl Arena {
             self.dens[k].next_at = None;
             // Once all are dead, the door is open: nobody is left.
             let over = self.packs_of(&self.dens[k]).all(|(_, dead)| dead);
-            for Out { i, pack, member, rammed, .. } in std::mem::take(&mut self.dens[k].out) {
-                let stands = !self.structures[i].is_broken();
+            for one in std::mem::take(&mut self.dens[k].out) {
+                let (Out { i, pack, member, rammed, .. }, stands) = (one, !self.structures[one.i].is_broken());
+                let lives = stands || self.has_a_layer_left(&self.dens[k], &one);
                 if stands {
                     self.clear_cells(i);
                     self.structures[i].fall();
                 }
-                if !over && (stands || rammed) {
+                if !over && (lives || rammed) {
                     self.dens[k].inside[pack].push(member);
                 }
             }
@@ -361,6 +434,40 @@ mod tests {
         let hurt = a.structures()[red].damage();
         (0..180).for_each(|_| drop(a.step(Input::default())));
         assert!(a.structures()[red].damage() >= hurt && a.mended().next().is_none());
+    }
+
+    #[test]
+    fn an_egg_is_a_hare_in_a_chest_and_an_egg_in_the_hare() {
+        let mut a = arena();
+        a.dens = vec![Lived::new(Den { packs: vec![Pack::Eggs], ..a.dens[0].den.clone() })];
+        a.add_hull(20);
+        let alive = |a: &Arena| -> Vec<(usize, f32)> {
+            let all = a.structures().iter().enumerate().filter(|(_, s)| s.is_enemy() && !s.is_broken());
+            all.map(|(i, s)| (i, s.color().unwrap())).collect()
+        };
+        (0..300).for_each(|_| drop(a.step(Input::default())));
+        assert_eq!(alive(&a).len(), EGG_PACK);
+        for color in EGG_COLORS {
+            let now = alive(&a);
+            assert!(now.iter().all(|e| e.1 == color) && now.len() == EGG_PACK, "{now:?}");
+            assert!(a.packs_of(&a.dens[0]).all(|(_, dead)| !dead));
+            for (i, _) in now {
+                a.break_part(i);
+                // Not even for a tick is the pack dead before the last layer.
+                let dead = a.packs_of(&a.dens[0]).all(|(_, dead)| dead);
+                assert_eq!(dead, color == EGG_COLORS[LAST_LAYER] && alive(&a).is_empty());
+            }
+            a.step(Input::default());
+        }
+        assert!(alive(&a).is_empty());
+        // Whoever falls finds what was not killed whole again.
+        a.dens = vec![Lived::new(a.dens[0].den.clone())];
+        (0..300).for_each(|_| drop(a.step(Input::default())));
+        let first = alive(&a)[0].0;
+        a.break_part(first);
+        a.put_player((60.0, 150.0));
+        (0..300).for_each(|_| drop(a.step(Input::default())));
+        assert!(alive(&a).len() == EGG_PACK && alive(&a).iter().all(|e| e.1 == EGG_COLORS[0]));
     }
 
     #[test]

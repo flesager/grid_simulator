@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What is in the way: vines and their roots, jaws, the bird on its perch.
+//! What is in the way: vines and their roots, moss, jaws, and who turns round on a perch: a
+//! bird, a lion, a hut.
 
 use super::Theme;
 use super::devices::WARNS;
 use super::things::DARK;
 use crate::colors::{palette, shot_color};
-use crate::hud::PLAYER;
+use crate::hud::{PLAYER, WARNING};
 use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
-use sim::arena::{Arena, Jaws, Vane};
+use sim::arena::{Arena, Gusts, Jaws, Vane};
 use sim::structure::Structure;
+use sim::tuning::SHOT_LEVELS;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 const STEM: [u8; 4] = [20, 44, 92, 255];
@@ -26,9 +28,41 @@ pub(super) fn hazards(arena: &Arena, theme: Theme, view: View, parts: &mut Vec<P
             bare_root(root, bare, arena.tick(), parts);
         }
     }
+    for s in arena.structures().iter().filter(|s| s.is_moss() && !s.is_broken() && is_near(view, s.center())) {
+        moss(s, arena.tick(), parts);
+    }
     for (j, near) in arena.jaws() {
         let Some((near, blinks)) = near.filter(|_| is_near(view, j.out)) else { continue };
         jaws(arena, &j, near, blinks, theme, parts);
+    }
+}
+
+/// Tufts of moss, embers in them as red eats it; it smokes where it drinks.
+fn moss(s: &Structure, tick: u64, parts: &mut Vec<Part>) {
+    const DEEP: [u8; 4] = [38, 46, 38, 255];
+    const TUFT: [u8; 4] = [70, 84, 66, 255];
+    const TIP: [u8; 4] = [116, 132, 100, 255];
+    let (x0, y0, x1, y1) = s.bounds();
+    let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (x as f32, y as f32));
+    parts.push(Part { shape: Shape::Fan(corners.into()), color: DEEP });
+    let disc = |at: Point, radius: f32, color| Part { shape: Shape::Disc(at, radius), color };
+    for (j, y) in (y0..=y1).step_by(5).enumerate() {
+        for (i, x) in (x0..=x1).step_by(5).enumerate() {
+            let toss = |k: usize| ((i * 73 + j * 179 + k * 283) as f32 * 0.618_034).fract();
+            let at = (x as f32 + 3.0 * toss(1) - 1.5, y as f32 + 3.0 * toss(2) - 1.5);
+            parts.push(disc(at, 2.6 + 1.4 * toss(3), TUFT));
+            // The red one that burns it: here and there at first.
+            let burns = toss(4) < 0.12 + s.damage();
+            let [r, g, b, _] = shot_color(SHOT_LEVELS[2]);
+            let glows = 0.6 + 0.4 * (tick as f32 * 0.07 + 6.0 * toss(5)).sin();
+            let color = if burns { [r, g, b, (255.0 * glows) as u8] } else { TIP };
+            parts.push(disc((at.0 - 0.7, at.1 - 0.8), 1.0 + 0.5 * toss(6), color));
+            let rises = ((tick as f32 * 0.008) + toss(7)).fract();
+            let smoke = 200.0 * s.stress().min(1.0) * (1.0 - rises);
+            if smoke > 8.0 && toss(8) < 0.4 {
+                parts.push(disc((at.0, at.1 - 12.0 * rises), 1.5 + 2.5 * rises, [170, 172, 180, smoke as u8]));
+            }
+        }
     }
 }
 
@@ -168,4 +202,135 @@ pub(super) fn bird(v: Vane, is_still: bool, tick: u64, parts: &mut Vec<Part>) {
         let eye: Point = on(ahead + 1.6, side);
         parts.push(Part { shape: Shape::Disc(eye, 1.1), color: DARK });
     }
+}
+
+/// A small Nian, seen from above: a curled mane round a wide grin, one horn, two clawed
+/// paws. Frightened, it tucks them in and shuts its mouth; used to it, it shakes its mane;
+/// its trigger on, it lies down, eyes shut.
+pub(super) fn lion(v: Vane, does: Gusts, is_still: bool, tick: u64, parts: &mut Vec<Part>) {
+    const CURL: [u8; 4] = [150, 155, 178, 255];
+    const LINE: [u8; 4] = [70, 73, 92, 255];
+    let calm = is_still || does == Gusts::Flees;
+    let shakes = if does == Gusts::Braves { 0.16 * (tick as f32 * 0.35).sin() } else { 0.0 };
+    let (sin, cos) = v.angle.sin_cos();
+    let head = if is_still { 1.0 } else { 6.0 };
+    // `ahead` of the middle of its head.
+    let on = |ahead: f32, aside: f32| {
+        let ahead = ahead + head;
+        (v.at.0 + ahead * cos - aside * sin, v.at.1 + ahead * sin + aside * cos)
+    };
+    let breath = 0.5 * (tick as f32 * 0.05).sin();
+    let disc = |at: Point, radius: f32, color| Part { shape: Shape::Disc(at, radius), color };
+    let fan = |corners: Vec<Point>, color| Part { shape: Shape::Fan(corners), color };
+    // Its back, up to the fin that hides its tail.
+    parts.push(stroke(on(-9.0 - head, 0.0), on(0.0, 0.0), 8.4, DARK));
+    parts.push(stroke(on(-9.0 - head, 0.0), on(0.0, 0.0), 7.4, BONE));
+    for side in [-1.0f32, 1.0] {
+        let (far, wide) = if calm { (-3.0, 11.0) } else { (6.0 + side * breath, 14.0) };
+        parts.push(stroke(on(-6.0, side * 9.0), on(far, side * wide), 4.0, DARK));
+        parts.push(stroke(on(-6.0, side * 9.0), on(far, side * wide), 3.1, BONE));
+        if !calm {
+            for claw in [-2.0, 0.0, 2.0] {
+                let at = side * wide + claw;
+                parts.push(fan(vec![on(far + 2.0, at - 0.9), on(far + 6.2, at), on(far + 2.0, at + 0.9)], PLAYER));
+            }
+        }
+    }
+    let curls = 9;
+    let far = if calm { 8.0 } else { 10.0 + breath };
+    let curl = |k: usize| {
+        // All round but before its mouth.
+        let angle = shakes + 0.75 + (TAU - 1.5) * k as f32 / (curls - 1) as f32;
+        on(far * angle.cos(), far * angle.sin())
+    };
+    parts.extend((0..curls).map(|k| disc(curl(k), 4.9, DARK)));
+    for k in 0..curls {
+        parts.push(disc(curl(k), 4.0, CURL));
+        arc(curl(k), 2.0, (v.angle + k as f32, v.angle + k as f32 + 4.2), 0.45, LINE, parts);
+    }
+    for side in [-1.0f32, 1.0] {
+        let ear = |more: f32| {
+            vec![on(-1.0 - more, side * 5.0), on(-3.0 - more, side * (12.6 + more)), on(3.0 + more, side * 7.6)]
+        };
+        parts.push(fan(ear(0.9), DARK));
+        parts.push(fan(ear(0.0), BONE));
+    }
+    // A face wider than it is long.
+    for (half, color) in [(6.6, DARK), (5.7, BONE)] {
+        parts.push(stroke(on(1.0, -2.8), on(1.0, 2.8), half, color));
+        parts.push(disc(on(1.0, -3.0), half, color));
+        parts.push(disc(on(1.0, 3.0), half, color));
+    }
+    if calm {
+        parts.push(stroke(on(5.0, -4.0), on(5.0, 4.0), 0.5, DARK));
+    } else {
+        parts.push(stroke(on(5.0, -5.4), on(5.0, 5.4), 1.7, DARK));
+        for (aside, long) in [(-4.6, 3.4), (-1.6, 1.6), (1.6, 1.6), (4.6, 3.4)] {
+            parts.push(fan(vec![on(3.6, aside - 1.0), on(3.6 + long, aside), on(3.6, aside + 1.0)], PLAYER));
+        }
+    }
+    for side in [-1.0f32, 1.0] {
+        if calm {
+            parts.push(stroke(on(1.0, side * 2.2), on(1.0, side * 5.0), 0.5, DARK));
+        } else {
+            parts.push(disc(on(1.0, side * 3.7), 1.6, DARK));
+            parts.push(disc(on(1.4, side * 3.4), 0.6, PLAYER));
+            parts.push(stroke(on(0.2, side * 1.6), on(-1.8, side * 6.4), 0.6, DARK));
+        }
+    }
+    let horn = |more: f32| vec![on(-2.0 + more, -1.7 - more), on(-11.0 - 2.0 * more, 0.0), on(-2.0 + more, 1.7 + more)];
+    parts.push(fan(horn(0.8), DARK));
+    parts.push(fan(horn(0.0), if does == Gusts::Braves { WARNS_OPAQUE } else { PLAYER }));
+}
+
+const WARNS_OPAQUE: [u8; 4] = [WARNS[0], WARNS[1], WARNS[2], 255];
+
+/// A small hut on hen's legs, seen from above: its roof, its window lit toward who comes,
+/// its door behind. Its legs broken, it leans; its door open, it sits down.
+pub(super) fn hut(v: Vane, limps: bool, is_still: bool, tick: u64, parts: &mut Vec<Part>) {
+    const ROOF: [u8; 4] = [120, 124, 142, 255];
+    const SHADE: [u8; 4] = [92, 95, 112, 255];
+    const RIDGE: [u8; 4] = [211, 214, 224, 255];
+    let t = tick as f32;
+    let sway = if is_still {
+        0.0
+    } else if limps {
+        0.12 * (t * 0.05).sin()
+    } else {
+        0.03 * (t * 0.16).sin()
+    };
+    let (sin, cos) = (v.angle + sway).sin_cos();
+    let on = |ahead: f32, aside: f32| (v.at.0 + ahead * cos - aside * sin, v.at.1 + ahead * sin + aside * cos);
+    let fan =
+        |corners: &[Point], color| Part { shape: Shape::Fan(corners.iter().map(|&(a, b)| on(a, b)).collect()), color };
+    if !is_still {
+        for side in [-1.0f32, 1.0] {
+            // One foot after the other; dragged once they are broken.
+            let step = if limps { -6.0 } else { 4.0 * (t * 0.16).sin() * side };
+            let (knee, foot) = ((2.0 + step / 2.0, side * 17.0), (4.0 + step, side * 21.0));
+            parts.push(stroke(on(0.0, side * 10.0), on(knee.0, knee.1), 1.3, SHADE));
+            parts.push(stroke(on(knee.0, knee.1), on(foot.0, foot.1), 1.1, SHADE));
+            for toe in [-2.6, 0.0, 2.6] {
+                parts.push(stroke(on(foot.0, foot.1), on(foot.0 + 5.0, foot.1 + toe), 0.7, RIDGE));
+            }
+        }
+    }
+    let half = 12.5;
+    parts.push(fan(&[(-9.0, -half - 1.0), (13.0, -half - 1.0), (13.0, half + 1.0), (-9.0, half + 1.0)], DARK));
+    parts.push(fan(&[(-8.0, -half), (12.0, -half), (12.0, 0.0), (-8.0, 0.0)], ROOF));
+    parts.push(fan(&[(-8.0, 0.0), (12.0, 0.0), (12.0, half), (-8.0, half)], SHADE));
+    // Rows of thatch.
+    for k in 1..4 {
+        let aside = 3.1 * k as f32;
+        for side in [-1.0f32, 1.0] {
+            parts.push(stroke(on(-7.0, side * aside), on(11.0, side * aside), 0.3, DARK));
+        }
+    }
+    parts.push(stroke(on(-9.0, 0.0), on(13.0, 0.0), 1.1, RIDGE));
+    parts.push(fan(&[(-4.0, 4.0), (0.0, 4.0), (0.0, 8.0), (-4.0, 8.0)], DARK));
+    // The window over its front, that looks at one.
+    let light = if is_still { DARK } else { WARNING };
+    parts.push(fan(&[(12.0, -3.6), (15.4, -3.6), (15.4, 3.6), (12.0, 3.6)], DARK));
+    parts.push(fan(&[(12.6, -2.9), (14.8, -2.9), (14.8, -0.4), (12.6, -0.4)], light));
+    parts.push(fan(&[(12.6, 0.4), (14.8, 0.4), (14.8, 2.9), (12.6, 2.9)], light));
 }

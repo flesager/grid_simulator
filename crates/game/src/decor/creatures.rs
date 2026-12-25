@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What lives in the rooms, besides the weasels: small moths, eyes in the walls, and the
-//! thread of the weasel that mends the others.
+//! What lives in the rooms, besides the weasels: small moths, eyes in the walls, sparrows,
+//! and the thread of the weasel that mends the others.
 
 use super::things::DARK;
-use crate::hud::PLAYER;
+use crate::colors::shot_color;
+use crate::hud::{PLAYER, WARNING};
 use crate::shapes::{Part, Point, Shape, View, is_near, stroke};
-use sim::arena::{Arena, Flight};
+use sim::arena::{Arena, Flight, SPARROWS};
 use sim::footprint::Side;
 use sim::structure::{Rect, Structure, outward};
 use sim::tuning::SHOT_LEVELS;
+use std::f32::consts::FRAC_PI_2;
 
 /// A moth: no color, nothing hurts it. Its wings, their edge, and what is drawn on them.
 const WING: [u8; 4] = [150, 154, 172, 255];
@@ -97,6 +99,44 @@ fn breath_of_a_sleeper((x, y): Point, tick: u64, parts: &mut Vec<Part>) {
         let color = [EDGE[0], EDGE[1], EDGE[2], (230.0 * (1.0 - rises)) as u8];
         let points = [(x - half, y - half), (x + half, y - half), (x - half, y + half), (x + half, y + half)];
         parts.extend(points.windows(2).map(|p| stroke(p[0], p[1], 0.4, color)));
+    }
+}
+
+/// The wings of the sparrows, that beat, and their beaks, the way they turn.
+pub(super) fn sparrows(arena: &Arena, view: View, parts: &mut Vec<Part>) {
+    for (flock, _, startled) in arena.flocks().filter(|(f, ..)| is_near(view, f.at)) {
+        let fast = if startled { 0.9 } else { 0.35 };
+        for (k, s) in arena.structures()[flock.first..flock.first + SPARROWS].iter().enumerate() {
+            let Some(color) = s.color().filter(|_| !s.is_broken()) else { continue };
+            let (x, y) = s.center();
+            let way = (y - flock.at.1).atan2(x - flock.at.0) + FRAC_PI_2;
+            let (sin, cos) = way.sin_cos();
+            let on = |ahead: f32, aside: f32| (x + ahead * cos - aside * sin, y + ahead * sin + aside * cos);
+            let [r, g, b, _] = shot_color(color);
+            let beat = 0.55 + 0.45 * (arena.tick() as f32 * fast + 1.7 * k as f32).sin();
+            for side in [-1.0f32, 1.0] {
+                let wing = |more: f32| {
+                    vec![
+                        on(2.2 + more, side * 1.5),
+                        on(-0.5, side * (4.5 + 4.5 * beat + more)),
+                        on(-3.2 - more, side * 2.0),
+                    ]
+                };
+                parts.push(Part { shape: Shape::Fan(wing(0.8)), color: DARK });
+                parts.push(Part { shape: Shape::Fan(wing(0.0)), color: [r, g, b, 255] });
+            }
+            let tail = vec![on(-3.0, 0.0), on(-7.0, -1.8), on(-7.0, 1.8)];
+            parts.push(Part { shape: Shape::Fan(tail), color: [r, g, b, 255] });
+            parts.push(Part { shape: Shape::Disc(on(2.6, 0.0), 2.2), color: PLAYER });
+            if startled {
+                // They cry out.
+                for side in [-0.7f32, 0.7] {
+                    let cry = |far: f32| on(6.0 + far * side.cos(), far * side.sin());
+                    parts.push(stroke(cry(4.0), cry(7.0), 0.5, WARNING));
+                }
+            }
+            parts.push(Part { shape: Shape::Fan(vec![on(4.2, -1.0), on(7.2, 0.0), on(4.2, 1.0)]), color: WARNING });
+        }
     }
 }
 

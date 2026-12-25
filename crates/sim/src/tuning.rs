@@ -217,15 +217,23 @@ pub const TRAIN_SHOVE: f32 = 1.8;
 /// A vat: what its blue and its red column take in before it spills, in damage units (one
 /// short press brings about as much to each); how close
 /// to their marks both have to be, as shares of that, and for how many ticks nothing must
-/// be poured (0.5 s); for how long it does not drink after it spilled, in ticks; how much of the lesser color makes what it spills green, as a share
-/// of the other.
+/// be poured (0.5 s); for how long it does not drink after it spilled, in ticks;
+/// how much of the lesser color makes what it spills green, as a share of the other (what
+/// lingers of the last shots counts for up to 0.4).
 pub const VAT_CHARGE: [f32; 2] = [8.0, 4.0];
 pub const VAT_CLOSE: f32 = 0.1;
 pub const VAT_SETTLES: u32 = 90;
-pub const VAT_SPILLS: u32 = 300;
-pub const VAT_MIXED: f32 = 1.0 / 3.0;
+pub const VAT_SPILLS: u32 = 540;
+pub const VAT_MIXED: f32 = 0.5;
 /// A bird on its perch: how fast it turns, in radians per tick (nobody gets behind it).
 pub const PERCH_TURN: f32 = 0.035;
+/// A shy lion: how fast it turns its back, in radians per tick, and for how long, turning
+/// included (2 s); how many frights it takes, and for how long it fears nothing then, in
+/// ticks: also how long it remembers the first one.
+pub const LION_TURN: f32 = 0.07;
+pub const LION_FLEES: u64 = 360;
+pub const LION_USED_AFTER: u32 = 3;
+pub const LION_FEARS_NOTHING: u64 = 1800;
 /// A vine: how long its root is bare once it is cut (6 s), in ticks, and how much stronger
 /// than at first it grows back at most.
 pub const VINE_BARE: u64 = 1080;
@@ -238,15 +246,47 @@ pub const JAWS_SHUT: u64 = 540;
 pub const JAWS_SPIT: f32 = 2.4;
 /// A crane: how wide its stone is, how fast its shadow follows, in cells per tick (the
 /// player flies at 0.9); how long it follows before it stops over the ship, and wherever
-/// it is; how long the stone then takes to fall (1 s), and stands (3 s), in ticks; how hard
-/// it shoves.
+/// it is; how long the stone then takes to fall (1 s), and stands (3 s), in ticks.
 pub const CRANE_STONE: usize = 14;
 pub const CRANE_SPEED: f32 = 0.7;
 pub const CRANE_FOLLOWS: u64 = 180;
 pub const CRANE_TIRES: u64 = 720;
 pub const CRANE_FALLS: u64 = 180;
 pub const CRANE_STANDS: u64 = 540;
-pub const CRANE_SHOVE: f32 = 2.4;
+/// New basalt: how long it burns, then is hard (5 s and 3 s), in ticks; the share of its
+/// strength that comes back as it hardens; and that strength, whatever its size.
+pub const STONE_BURNS: u64 = 900;
+pub const STONE_HARD: u64 = 540;
+pub const STONE_MENDS: f32 = 0.33;
+pub const STONE_STRENGTH: f32 = 4.0;
+/// A hut: how fast it turns once its legs are broken, in radians per tick: one runs round it
+/// faster.
+pub const HUT_LIMPS: f32 = 0.01;
+/// A listening post: how long after a shot the ground it left from is struck, how far round,
+/// in cells, and how long before it answers another one, in ticks.
+pub const POST_ANSWERS: u64 = 153;
+pub const POST_RADIUS: f32 = 22.0;
+pub const POST_AGAIN: u64 = 60;
+/// Sparrows: how far from their middle they fly, wide then tight, in cells; how long they
+/// take to draw in and spread out again, how fast they turn, in radians per tick; how much
+/// each takes; how long one that fell stays down; from when, and how often, one more does
+/// not come back, in ticks.
+pub const SPARROWS_WIDE: f32 = 32.0;
+pub const SPARROWS_TIGHT: f32 = 12.0;
+pub const SPARROW_ROUND: u64 = 900;
+pub const SPARROW_TURN: f32 = 0.012;
+pub const SPARROW_STRENGTH: [f32; 3] = [0.8, 2.0, 0.28];
+/// What each gets back in a tick while they are wide, as a share of its strength.
+pub const SPARROW_MENDS: f32 = 0.012;
+pub const SPARROW_BACK: u64 = 720;
+/// How near one that falls wears the others, in cells, and by what share of their strength.
+pub const SPARROW_WEARS: (f32, f32) = (14.0, 0.45);
+pub const SPARROW_TIRES: u64 = 180 * 60;
+pub const SPARROW_TIRES_EVERY: u64 = 720;
+/// Hammers: how long one is down before the other one is, and how long the ground shakes
+/// before, in ticks.
+pub const HAMMER_STAYS: u64 = 432;
+pub const HAMMER_SHAKES: u64 = 126;
 /// Chimes: how long one is lit, and how long it is dark before the next, in ticks.
 pub const CHIME_LIT: u64 = 360;
 pub const CHIME_DARK: u64 = 90;
@@ -624,6 +664,13 @@ pub const DEN_APART: f32 = 48.0;
 pub const DEN_SPARES: u64 = 126;
 /// How much stronger a weasel is than a small ship of its area.
 pub const WEASEL_STRENGTH: f32 = 10.0;
+/// Koschei's egg, layer after layer: how much stronger than a small ship of its area, and
+/// how fast, in cells per tick (a weasel: 0.375). The colors of its layers.
+pub const EGG_STRENGTH: [f32; 3] = [4.0, 6.0, 9.0];
+pub const EGG_SPEED: [f32; 3] = [0.32, 0.45, 0.54];
+pub const EGG_COLORS: [f32; 3] = [SHOT_LEVELS[2], SHOT_LEVELS[1], SHOT_LEVELS[0]];
+/// How many of them come out together.
+pub const EGG_PACK: usize = 2;
 /// A trio of weasels: how far from the ship the green one stops, from how far it mends the
 /// others, in cells, and the share of their strength it gives back each tick (a quarter in
 /// a second); how hard the red one shoves, in cells per tick, and the ticks before it

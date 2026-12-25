@@ -77,6 +77,15 @@ impl FlowField {
         self.dist[start] = 0;
         self.reached.push(start);
         let mut queue = VecDeque::from([block]);
+        // In a nook, with nothing open beside it: from the nearest open block.
+        if neighbors(size, block, blocked).next().is_none()
+            && let Some((x, y)) = nearest(size, target, block, |k| !blocked[k])
+        {
+            let k = y * size.0 + x;
+            self.dist[k] = 1;
+            self.reached.push(k);
+            queue.push_back((x, y));
+        }
         while let Some((x, y)) = queue.pop_front() {
             let d = self.dist[y * self.cols + x] + 1;
             if d > REACH {
@@ -95,13 +104,18 @@ impl FlowField {
 
     /// Where to head from `from` (map cells): the middle of the
     /// neighboring block nearest the ship, or `None` if no neighbor leads
-    /// there (the ship is out of reach, or this is its own block).
+    /// there (the ship is out of reach, or this is its own block). From a
+    /// place pressed against a wall, back to the nearest open block first.
     pub(super) fn next_toward(&self, from: (f32, f32)) -> Option<(f32, f32)> {
         let here = self.block_of(from);
         let own = self.dist[here.1 * self.cols + here.0];
-        let best = neighbors((self.cols, self.rows), here, &self.blocked)
+        let beside = neighbors((self.cols, self.rows), here, &self.blocked)
             .filter(|&(x, y)| self.dist[y * self.cols + x] != FAR)
-            .min_by_key(|&(x, y)| self.dist[y * self.cols + x])?;
+            .min_by_key(|&(x, y)| self.dist[y * self.cols + x]);
+        let best = beside.or_else(|| {
+            let reached = |k: usize| self.dist[k] != FAR;
+            nearest((self.cols, self.rows), from, here, reached).filter(|_| own == FAR)
+        })?;
         let next = self.dist[best.1 * self.cols + best.0];
         // Only a step that brings it nearer (or, from a blocked block
         // hugging a wall, back onto the field).
@@ -148,6 +162,22 @@ impl FlowField {
     }
 }
 
+/// The block of those around `here` that is the nearest to a point (map cells) and suits, by
+/// its place in the grid.
+fn nearest(
+    (cols, rows): (usize, usize),
+    from: (f32, f32),
+    here: (usize, usize),
+    suits: impl Fn(usize) -> bool,
+) -> Option<(usize, usize)> {
+    const NEAR: usize = 8;
+    let span = |v: usize, n: usize| v.saturating_sub(NEAR)..(v + NEAR + 1).min(n);
+    let blocks = span(here.1, rows).flat_map(|y| span(here.0, cols).map(move |x| (x, y)));
+    let middle = |v: usize| (v * BLOCK) as f32 + BLOCK as f32 / 2.0;
+    let far = |&(x, y): &(usize, usize)| (middle(x) - from.0).hypot(middle(y) - from.1);
+    blocks.filter(|&(x, y)| suits(y * cols + x)).min_by(|a, b| far(a).total_cmp(&far(b)))
+}
+
 /// The open blocks next to `(x, y)` on a grid of `size` blocks, sides
 /// first, then corners; a corner only if both sides next to it are open (no
 /// cutting through a wall's corner).
@@ -167,9 +197,9 @@ fn neighbors(
 }
 
 /// Whether enemies go round this structure while it stands: if it is not
-/// an enemy heading somewhere (scenery, targets, generators).
+/// an enemy heading somewhere, nor a sparrow (scenery, targets, generators).
 pub(super) fn blocks_enemies(s: &Structure) -> bool {
-    !s.is_enemy() || s.spawner().is_some()
+    (!s.is_enemy() && !s.is_sparrow()) || s.spawner().is_some()
 }
 
 /// Whether enemies go round this structure now.

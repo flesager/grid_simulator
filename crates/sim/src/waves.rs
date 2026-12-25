@@ -13,8 +13,9 @@ use crate::footprint::Footprint;
 use crate::rng::Rng;
 use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
-    ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED,
-    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE, WEASEL_STRENGTH,
+    EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY,
+    GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE,
+    WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -38,6 +39,9 @@ pub enum EnemyKind {
     Generator,
     /// Kama-itachi, that lives in a room: as fast as a small ship, and tougher.
     Weasel,
+    /// Koschei's egg, that lives in a room too, by its layer: as one breaks, the next one
+    /// comes out, smaller and faster (see `Arena::run_dens`).
+    Egg(usize),
 }
 
 impl Waves {
@@ -116,18 +120,29 @@ fn shielded_shape() -> Footprint {
     Footprint::from_cells(cells.map(|(x, y)| (x as usize, y as usize))).expect("a ship has cells").0
 }
 
-/// The sickle weasel, drawn in art/monsters: all of it, and its blade and its eye.
-fn weasel_shape() -> (Footprint, Marks) {
-    const DRAWN: &str = include_str!("../../../art/monsters/enemy-kama-itachi/shape.txt");
-    let rows = || DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty());
+/// An enemy drawn in art/monsters: all of it, and what is drawn on it (`#` and `o`).
+fn drawn<'a>(rows: impl Iterator<Item = &'a str> + Clone) -> (Footprint, Marks) {
     let cells = |of: fn(char) -> bool| {
-        rows()
+        rows.clone()
             .enumerate()
             .flat_map(move |(y, row)| row.chars().enumerate().filter(move |&(_, c)| of(c)).map(move |(x, _)| (x, y)))
     };
-    let (shape, corner) = Footprint::from_cells(cells(|c| c != '.')).expect("a weasel has cells");
-    let (marks, (x, y)) = Footprint::from_cells(cells(|c| matches!(c, '#' | 'o'))).expect("it has a blade");
+    let (shape, corner) = Footprint::from_cells(cells(|c| c != '.')).expect("an enemy has cells");
+    let (marks, (x, y)) = Footprint::from_cells(cells(|c| matches!(c, '#' | 'o'))).expect("it has marks");
     (shape, (marks, (x - corner.0, y - corner.1)))
+}
+
+/// The sickle weasel, its blade and its eye.
+fn weasel_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-kama-itachi/shape.txt");
+    drawn(DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+}
+
+/// The chest, the hare and the egg, one in the other, by the letter of their color.
+fn egg_shape(layer: usize) -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-oeuf-de-kochtchei/layers.txt");
+    let of_the_layer = move |l: &&str| !l.starts_with(';') && l.contains(['r', 'g', 'b'][layer]);
+    drawn(DRAWN.lines().filter(of_the_layer))
 }
 
 /// A generator's shape: a square with notched corners, 24 cells across.
@@ -146,6 +161,7 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Shielded => shielded_shape(),
         EnemyKind::Generator => generator_shape(),
         EnemyKind::Weasel => weasel_shape().0,
+        EnemyKind::Egg(layer) => egg_shape(layer).0,
     }
 }
 
@@ -161,6 +177,10 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
         EnemyKind::Weasel => {
             let (_, blade) = weasel_shape();
             s.with_strength(WEASEL_STRENGTH * strength).seeking(speed).with_marks(blade)
+        }
+        EnemyKind::Egg(layer) => {
+            let (_, marks) = egg_shape(layer);
+            s.with_strength(EGG_STRENGTH[layer] * strength).seeking(EGG_SPEED[layer]).with_marks(marks)
         }
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)

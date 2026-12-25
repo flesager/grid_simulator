@@ -30,6 +30,7 @@ macro_rules! room {
 pub(super) const BLUE: Pack = Pack::Same(SHOT_LEVELS[0]);
 pub(super) const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
 const TRIO: Pack = Pack::Trio;
+const EGGS: Pack = Pack::Eggs;
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] = &[
@@ -174,6 +175,102 @@ const SAMPO: &[Stop] = &[
     room!("buffer_round"),
 ];
 
+/// Level 13, Nian: red drives it off; and the first plate that makes violet.
+const NIAN: &[Stop] = &[
+    room!("start"),
+    room!("shy"),
+    room!("hourglass", RED, TRIO, BLUE),
+    room!("plates"),
+    room!("cage", TRIO, BLUE),
+    room!("far_bank"),
+    room!("shy_den", BLUE, BLUE),
+    room!("buffer"),
+];
+
+/// Level 14, the Great Ear: fire, move, fire.
+const GREAT_EAR: &[Stop] = &[
+    room!("start_hall"),
+    room!("post"),
+    room!("pinwheel", BLUE, TRIO, RED),
+    room!("airlock"),
+    room!("eye"),
+    room!("pipes"),
+    room!("post_den", RED, BLUE),
+    room!("buffer_nave"),
+];
+
+/// Level 15, Talos: the one that is down is the one to hit.
+const TALOS: &[Stop] = &[
+    room!("start_round"),
+    room!("hammers"),
+    room!("roundhouse", TRIO, BLUE, RED),
+    room!("distillery"),
+    room!("pump", BLUE, BLUE, BLUE),
+    room!("shutter"),
+    room!("hammers_den", BLUE, TRIO, RED),
+    room!("buffer_round"),
+];
+
+/// Level 16, Bakunawa: a mirror is used from the side, at the right moment.
+const BAKUNAWA: &[Stop] = &[
+    room!("start"),
+    room!("orrery"),
+    room!("dam", TRIO, BLUE, RED),
+    room!("decant"),
+    room!("catwalks", BLUE, EGGS, BLUE),
+    room!("night_shift"),
+    room!("eclipse", RED, EGGS),
+    room!("buffer"),
+];
+
+/// Level 17, the Murmuration: fire when they draw together.
+const MURMURATION: &[Stop] = &[
+    room!("start_hall"),
+    room!("flock"),
+    room!("comb", BLUE, EGGS, TRIO),
+    room!("windmill"),
+    room!("wind_tunnel", TRIO, EGGS, TRIO),
+    room!("aviary"),
+    room!("flock_den", RED, BLUE),
+    room!("buffer_nave"),
+];
+
+/// Level 18, Humbaba: in order, and what one broke serves.
+const HUMBABA: &[Stop] = &[
+    room!("start_round"),
+    room!("radiances"),
+    room!("rings", TRIO, EGGS, TRIO),
+    room!("overgrown"),
+    room!("hourglass", TRIO, EGGS),
+    room!("plates"),
+    room!("cedars", BLUE, EGGS),
+    room!("buffer_round"),
+];
+
+/// Level 19, the Hut: slow it down, then outrun it.
+const HUT: &[Stop] = &[
+    room!("start"),
+    room!("hut"),
+    room!("ess", TRIO, EGGS, RED),
+    room!("tube"),
+    room!("pinwheel", TRIO, EGGS),
+    room!("airlock"),
+    room!("hut_den", RED, EGGS),
+    room!("buffer"),
+];
+
+/// Level 20, Ullikummi: before it hardens.
+const ULLIKUMMI: &[Stop] = &[
+    room!("start_hall"),
+    room!("basalt"),
+    room!("throne", TRIO, EGGS),
+    room!("vault"),
+    room!("roundhouse", EGGS, TRIO),
+    room!("distillery"),
+    room!("basalt_den", TRIO, EGGS),
+    room!("buffer_nave"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -183,9 +280,13 @@ pub(super) struct Level {
     pub(super) pace: f32,
 }
 
-const LAIR: Point = (46, 36);
+/// The only one that a boss who wants room has made longer.
+pub(super) const LAIR: Point = (46, 36);
 /// In a larger room, the squalls of the Weathercock hit nearly twice as often.
 const NARROWER: Point = (40, 32);
+/// Those that fill their room with what they do: in one a third larger, they last twice as
+/// long and hit twice as often.
+const FULL: Point = (42, 31);
 
 /// What a level is made of: none if it is not drawn by hand yet.
 pub(super) fn plan(level: u32) -> Option<Level> {
@@ -202,6 +303,14 @@ pub(super) fn plan(level: u32) -> Option<Level> {
         10 => (EAGLE, LAIR),
         11 => (CLAW_MACHINE, LAIR),
         12 => (SAMPO, LAIR),
+        13 => (NIAN, LAIR),
+        14 => (GREAT_EAR, LAIR),
+        15 => (TALOS, LAIR),
+        16 => (BAKUNAWA, FULL),
+        17 => (MURMURATION, LAIR),
+        18 => (HUMBABA, FULL),
+        19 => (HUT, FULL),
+        20 => (ULLIKUMMI, FULL),
         _ => return None,
     };
     Some(Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } })

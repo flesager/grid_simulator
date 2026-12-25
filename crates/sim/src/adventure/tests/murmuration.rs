@@ -77,7 +77,7 @@ fn the_birds_never_shut_anyone_in() {
         let (mut a, _) = facing_boss(seed, 17);
         a.step(Input::default());
         let room = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
-        a.arena.move_player_to((middle(room).0, middle(room).1 + 60.0));
+        a.arena.move_player_to((middle(room).0, middle(room).1 + 80.0));
         let mut shut_in = 0;
         for t in 0..180 * 40 {
             // In the middle, where the flock comes back to.

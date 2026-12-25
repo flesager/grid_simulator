@@ -131,7 +131,9 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         None => structure_shake(s, arena.tick()),
     };
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
-    let bar = (s.is_breakable() && !s.is_aloft() && (!s.is_of_a_boss() || s.damage() > SHOWS_HURT)).then(|| {
+    // Of what comes by eight, only those that are hurt.
+    let only_hurt = s.is_of_a_boss() || s.is_sparrow();
+    let bar = (s.is_breakable() && !s.is_aloft() && (!only_hurt || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         // White would be lost on the white of a boss: in the color of its part.
         let color = if s.is_of_a_boss() { crate::colors::structure_color(s) } else { STRENGTH_BAR };
@@ -656,7 +658,7 @@ pub fn is_shown_the_way_to(arena: &Arena, s: &Structure) -> bool {
     let asleep = arena.boss().is_some_and(|b| !b.is_awake());
     // An eye or a vine, only to who is in its room.
     let is_hidden = (asleep && s.is_of_a_boss()) || arena.is_of_another_room(s);
-    s.is_breakable() && !s.is_broken() && !is_hidden
+    s.is_breakable() && !s.is_moss() && !s.is_broken() && !is_hidden
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.
