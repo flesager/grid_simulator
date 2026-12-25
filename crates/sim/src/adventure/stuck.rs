@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Whoever has done nothing new for long in a room that asks for something is shown what to
+//! use next: it glimmers. Not what to do with it.
+
+use super::Adventure;
+use crate::arena::{Flight, Moth};
+use crate::map::Keeper;
+use crate::path_gen::{BLOCK, FOR_A_DETOUR, LOCKS, TriggerPlace, WAY_OUT};
+use crate::tuning::{STUCK_AFTER, VIOLET};
+use std::collections::HashSet;
+
+/// A block of the map.
+type Block = (i32, i32);
+
+/// How long nothing new has been done.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Stuck {
+    /// The last room the player was in: a passage is not one.
+    room: Option<usize>,
+    /// The most that was done there, of all one can do: what falls back is nothing new.
+    done: usize,
+    ticks: u64,
+    /// What is shown, looked for again from time to time.
+    glimmers: Vec<(f32, f32)>,
+}
+
+/// So many ticks between two times it looks for what to show.
+const LOOKS_EVERY: u64 = 30;
+
+impl Adventure {
+    /// What glimmers for who is stuck (map cells): nothing most of the time.
+    pub fn glimmers(&self) -> &[(f32, f32)] {
+        &self.stuck.glimmers
+    }
+
+    /// Counts how long the player has been in a room without anything new.
+    pub(super) fn count_how_long_one_is_stuck(&mut self) {
+        let room = (0..self.path.rooms.len()).find(|&k| self.is_in_room(k)).or(self.stuck.room);
+        let gone = |k: usize| self.moths_of(k).filter(|m| m.1 == Flight::Gone).count();
+        let done = room.map_or(0, |k| self.all_of(k).filter(|(_, done)| *done).count() + gone(k));
+        if room != self.stuck.room || done > self.stuck.done {
+            self.stuck = Stuck { room, done, ..Stuck::default() };
+            return;
+        }
+        self.stuck.ticks += 1;
+        let long = self.stuck.ticks.checked_sub(STUCK_AFTER);
+        if let Some(room) = room.filter(|_| long.is_some_and(|t| t.is_multiple_of(LOOKS_EVERY))) {
+            self.stuck.glimmers = self.next_to_use(room);
+        }
+    }
+
+    /// All that keeps something shut in a room, those who live there with it, and whether each
+    /// is done with.
+    fn all_of(&self, room: usize) -> impl Iterator<Item = (Keeper, bool)> + '_ {
+        (0..LOCKS).flat_map(move |lock| self.arena.keepers_of(LOCKS * room + lock))
+    }
+
+    /// All that keeps the way out of a room shut, and the doors before it, and whether each is
+    /// done with: that of the way out last. Not what a detour asks for.
+    fn asked(&self, room: usize) -> impl Iterator<Item = (Keeper, bool)> + '_ {
+        (2..FOR_A_DETOUR).chain([WAY_OUT]).flat_map(move |lock| self.arena.keepers_of(LOCKS * room + lock))
+    }
+
+    fn moths_of(&self, room: usize) -> impl Iterator<Item = (&Moth, Flight)> + '_ {
+        let bounds = self.path.rooms[room].bounds;
+        self.arena.moths().filter(move |(m, ..)| m.room == bounds).map(|(m, _, does)| (m, does))
+    }
+
+    fn next_to_use(&self, room: usize) -> Vec<(f32, f32)> {
+        // Those who live there come first, and are not hard to find.
+        if self.all_of(room).any(|(keeper, done)| matches!(keeper, Keeper::Den(_)) && !done) {
+            return Vec::new();
+        }
+        let mut shown = self.next_to_open_it(room);
+        // A moth in the way: the lamp that draws it.
+        let is_lit = |l: &usize| self.arena.structures()[*l].is_on();
+        let sits = self.moths_of(room).filter(|(m, does)| *does != Flight::Gone && !m.lamps.iter().any(is_lit));
+        shown.extend(sits.filter_map(|(m, _)| Some(self.arena.structures()[*m.lamps.first()?].center())));
+        shown
+    }
+
+    fn next_to_open_it(&self, room: usize) -> Vec<(f32, f32)> {
+        if self.arena.keepers_of(LOCKS * room + WAY_OUT).all(|(_, done)| done) {
+            return Vec::new();
+        }
+        // First of all what is within reach: not behind a door that shut again, nor a hammer
+        // that is up.
+        let within = self.within_reach(room);
+        let place = |i: usize| self.path.locks.iter().flat_map(|l| &l.triggers).find(|t| t.trigger == i);
+        let can = |keeper: &Keeper| match *keeper {
+            Keeper::Trigger(i) => {
+                !self.arena.structures()[i].is_broken() && place(i).is_none_or(|t| within.contains(&block(t.from)))
+            }
+            _ => true,
+        };
+        let left = || self.asked(room).filter(|(_, done)| !done).map(|(keeper, _)| keeper);
+        let Some(next) = left().find(can).or_else(|| left().next()) else { return Vec::new() };
+        let Keeper::Trigger(i) = next else { return self.arena.place_of(next).into_iter().collect() };
+        if let Some(t) = place(i) {
+            return self.what_sets_off(room, t);
+        }
+        // No hand sets it off: it waits for what a vat spills.
+        let bodies = self.arena.vats().iter().map(|v| self.arena.structures()[v.body].center());
+        let bodies = bodies.filter(|&at| self.is_of(room, at));
+        let at = self.arena.structures()[i].center();
+        vec![nearest(bodies, at).unwrap_or(at)]
+    }
+
+    /// Where to fire; before that, the well its color comes from.
+    fn what_sets_off(&self, room: usize, t: &TriggerPlace) -> Vec<(f32, f32)> {
+        if t.color == VIOLET && self.arena.charge().is_none() {
+            let wells = self.arena.wells().map(|(w, _)| w.at).filter(|&w| self.is_of(room, w));
+            return nearest(wells, t.at).into_iter().collect();
+        }
+        vec![t.at]
+    }
+
+    /// The blocks of a room the player can fly to as its doors are now.
+    fn within_reach(&self, room: usize) -> HashSet<Block> {
+        let (left, top, right, bottom) = self.path.rooms[room].bounds;
+        let (first, last) = (block((left as f32, top as f32)), block((right as f32, bottom as f32)));
+        let start = block((self.arena.player().x, self.arena.player().y));
+        let (mut seen, mut next) = (HashSet::from([start]), vec![start]);
+        while let Some((x, y)) = next.pop() {
+            for (x, y) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                let inside = x >= first.0 && y >= first.1 && x < last.0 && y < last.1;
+                let middle = [x, y].map(|v| (v as f32 + 0.5) * BLOCK as f32);
+                if inside && !seen.contains(&(x, y)) && self.arena.fits(middle[0], middle[1]) {
+                    seen.insert((x, y));
+                    next.push((x, y));
+                }
+            }
+        }
+        seen
+    }
+
+    fn is_of(&self, room: usize, (x, y): (f32, f32)) -> bool {
+        let (left, top, right, bottom) = self.path.rooms[room].bounds;
+        (left as f32..right as f32).contains(&x) && (top as f32..bottom as f32).contains(&y)
+    }
+}
+
+fn block((x, y): (f32, f32)) -> Block {
+    ((x / BLOCK as f32) as i32, (y / BLOCK as f32) as i32)
+}
+
+fn nearest(all: impl Iterator<Item = (f32, f32)>, to: (f32, f32)) -> Option<(f32, f32)> {
+    let far = |p: (f32, f32)| (p.0 - to.0).hypot(p.1 - to.1);
+    all.min_by(|&a, &b| far(a).total_cmp(&far(b)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adventure::LEVELS;
+    use crate::arena::Input;
+
+    fn wait(a: &mut Adventure, ticks: u64) {
+        (0..ticks).for_each(|_| drop(a.step(Input::default())));
+    }
+
+    #[test]
+    fn what_to_use_glimmers_after_a_while_until_something_is_done() {
+        let mut a = Adventure::new(1, 1);
+        a.arena.still_the_waves();
+        a.go_to_room(1);
+        wait(&mut a, STUCK_AFTER - 10);
+        assert!(a.glimmers().is_empty());
+        wait(&mut a, 20);
+        let triggers = a.path.locks.iter().find(|l| a.path.passages[l.passage].from == 1).unwrap().triggers.clone();
+        assert!(triggers.len() > 1);
+        assert_eq!(a.glimmers(), [triggers[0].at]);
+        a.arena.light(triggers[0].trigger);
+        wait(&mut a, 2);
+        assert!(a.glimmers().is_empty(), "something was done");
+        wait(&mut a, STUCK_AFTER);
+        assert_eq!(a.glimmers(), [triggers[1].at]);
+        // Elsewhere, it starts again.
+        a.go_to_room(0);
+        wait(&mut a, 2);
+        assert!(a.glimmers().is_empty());
+    }
+
+    /// What falls back is nothing new, nor is a step out of the room.
+    #[test]
+    fn a_gauge_filled_again_and_again_does_not_hide_the_help() {
+        let level = 6;
+        let mut a = Adventure::new(1, level);
+        a.arena.still_the_waves();
+        let is_gauge = |a: &Adventure, i: usize| a.arena.structures()[i].is_gauge();
+        let two = |l: &&crate::path_gen::Lock| l.triggers.iter().filter(|t| is_gauge(&a, t.trigger)).count() > 1;
+        let lock = a.path.locks.iter().find(two).expect("the scales").clone();
+        a.go_to_room(a.path.passages[lock.passage].from);
+        for _ in 0..4 {
+            a.arena.light(lock.triggers[0].trigger);
+            wait(&mut a, STUCK_AFTER / 2);
+        }
+        assert!(!a.glimmers().is_empty());
+        let home = (a.arena.player().x, a.arena.player().y);
+        let gate = a.path.passages[a.path.passages[lock.passage].from - 1].gate;
+        a.arena.move_player_to((((gate.0 + gate.2) / 2) as f32, ((gate.1 + gate.3) / 2) as f32));
+        wait(&mut a, 2);
+        a.arena.move_player_to(home);
+        wait(&mut a, 2);
+        assert!(!a.glimmers().is_empty(), "the passage is not another room");
+    }
+
+    /// Something to show in every room that asks for something, once nobody lives there; the
+    /// vat, not the triggers, where only what it spills reaches them.
+    #[test]
+    fn every_room_that_asks_for_something_has_something_to_show() {
+        let mut spills = 0;
+        for level in 1..=LEVELS {
+            let mut a = Adventure::new(1, level);
+            for room in 0..a.path.rooms.len() {
+                a.go_to_room(room);
+                let keepers: Vec<Keeper> = a.asked(room).map(|(k, _)| k).collect();
+                let lives = a.path.map.dens.iter().any(|d| d.room == a.path.rooms[room].bounds);
+                let asks = !keepers.is_empty() || a.moths_of(room).next().is_some();
+                let shown = a.next_to_use(room);
+                assert!(lives || asks != shown.is_empty(), "level {level}, room {room}");
+                // Some are set in the walls.
+                let r = a.path.rooms[room].bounds;
+                let near = |&(x, y): &(f32, f32)| {
+                    let deep = |v: f32, low: usize, high: usize| (low as f32 - v).max(v - high as f32);
+                    deep(x, r.0, r.2).max(deep(y, r.1, r.3)) < 12.0
+                };
+                assert!(shown.iter().all(near), "level {level}, room {room}: elsewhere, {shown:?} for {r:?}");
+                // Vats without marks only spill.
+                let spills_there = |v: &&crate::arena::Vat| v.marks.is_none();
+                let mut vats =
+                    a.arena.vats().iter().filter(spills_there).map(|v| a.arena.structures()[v.body].center());
+                if let Some(vat) = vats.find(|&v| a.is_of(room, v)) {
+                    assert!(shown.contains(&vat), "level {level}, room {room}: {shown:?}");
+                    spills += 1;
+                }
+                // Once the way out is open, nothing more: what is left shut leads elsewhere.
+                let triggers = |k: &Keeper| if let Keeper::Trigger(i) = *k { Some(i) } else { None };
+                keepers.iter().filter_map(triggers).for_each(|i| a.arena.light(i));
+                if !lives && a.arena.keepers_of(LOCKS * room + WAY_OUT).all(|(_, done)| done) {
+                    assert!(a.next_to_open_it(room).is_empty(), "level {level}, room {room}: open");
+                }
+            }
+        }
+        assert!(spills >= 4, "{spills}");
+    }
+}

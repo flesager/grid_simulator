@@ -14,6 +14,8 @@ use crate::tuning::{
     CHECKPOINT_EVERY, END_RADIUS, GIFT_RADIUS, MENDS_EVERY, PLAYER_HULL, RESPAWN_PAUSE, SHOT_LEVELS, VIOLET,
 };
 
+mod stuck;
+
 /// Levels of the adventure.
 pub const LEVELS: u32 = 20;
 
@@ -61,6 +63,7 @@ pub struct Adventure {
     extra_hull: u32,
     /// The gifts of the path taken, in the same order.
     taken: Vec<bool>,
+    stuck: stuck::Stuck,
 }
 
 /// What happened in a tick, besides the arena's events.
@@ -102,6 +105,7 @@ impl Adventure {
             died_at: None,
             completed: false,
             extra_hull: 0,
+            stuck: stuck::Stuck::default(),
         }
     }
 
@@ -211,6 +215,7 @@ impl Adventure {
         }
         let (x, y) = (self.arena.player().x, self.arena.player().y);
         self.take_what_is_near(&mut progress, tick);
+        self.count_how_long_one_is_stuck();
         // Any one further on: going back never moves it back.
         let passed = (self.reached + 1..self.checkpoints.len()).rev().find(|&k| self.is_in_room(self.checkpoints[k]));
         if let Some(k) = passed {

@@ -12,9 +12,18 @@ mod drawn;
 pub use drawn::{Buffer, Gift, GiftKind, generate};
 
 /// Cells per block: the path is dug block by block.
-const BLOCK: usize = 6;
+pub(crate) const BLOCK: usize = 6;
 /// Rock around the whole map, in blocks.
 const BORDER: usize = 5;
+
+/// So many locks a room at most: they are numbered in the whole map.
+pub(crate) const LOCKS: usize = 10;
+/// The lock of the way out; that of what only serves a detour: a lamp, a door before it.
+pub(crate) const WAY_OUT: usize = 1;
+pub(crate) const FOR_A_DETOUR: usize = 7;
+/// The lock that shuts nothing: a moth's lamps, enemies one may leave behind. That of a
+/// detour is the next one: one may leave without either.
+pub(crate) const NOTHING: usize = 8;
 
 /// What a room of the path is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

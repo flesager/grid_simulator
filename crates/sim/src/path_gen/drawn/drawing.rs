@@ -23,7 +23,7 @@
 //!
 //! - `trigger COL ROW COLOR LOCK`, `door COL ROW LOCK`: as in `map_text`. A trigger that
 //!   uncovers another one comes before it. Lock 1 is that of the way out, 9 that of a
-//!   detour, 2 to 7 those of doors that hide a trigger, 8 that of what opens nothing (a
+//!   detour, 2 to 6 those of doors that hide a trigger, 7 that of what only serves the detour, 8 that of what opens nothing (a
 //!   moth's lamps);
 //! - `gauge COL ROW COLOR LOCK`: a trigger that leaks;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
@@ -45,12 +45,11 @@
 //! - `hammer COL ROW COL ROW COLORS LOCK`: two heads, the first one down first, a color each;
 //! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
-//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last,
-//!   for the tests to try; `v` is let go after it was taken from the well; `fire spill` for
-//!   one that only what a vat spills reaches.
+//! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes last:
+//!   the tests try it, and it is where the glimmer shows who is stuck to fire; `v` is let go after
+//!   it was taken from the well; `fire spill` for one that only what a vat spills reaches.
 
-use super::made::LOCKS;
-use super::{BLOCK, Box, Point, add};
+use super::{BLOCK, Box, LOCKS, Point, add};
 use crate::arena::{SWEEPS, UNIT_RADIUS};
 use crate::footprint::Side;
 use crate::structure::Columns;

@@ -670,6 +670,9 @@ The steps:
    - **A bestiary: done** (same request): a page for each boss, its picture from
      `art/monsters`, where it comes from, a hint for the fight. The whole page is there as
      soon as one meets the boss (user's decision); before that, a dim outline.
+   - **Help for who is stuck: done** (user's decision): after 80 s in a room without anything
+     new, what to use next glimmers, within reach, never what to do with it; not while
+     enemies are about. In every level.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on the first ten levels, as trios
      too from the seventh. They wake as one comes in, never leave their

@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, hazards, machines, set_off, works};
+use super::{Theme, buffer, creatures, devices, glimmer, hazards, machines, set_off, works};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -33,6 +33,7 @@ pub fn things(play: &Play, view: View) -> Vec<Part> {
     let mut parts = of_the_arena(play.arena(), theme, view);
     if let Some(a) = play.adventure() {
         buffer::medal(a, theme, view, &mut parts);
+        glimmer::glimmers(a, view, &mut parts);
     }
     parts
 }

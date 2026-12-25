@@ -792,11 +792,36 @@ impl Arena {
         ages.filter(move |&(_, age)| age < ticks)
     }
 
+    /// What keeps a lock shut, by number, and whether each is done with.
+    pub(crate) fn keepers_of(&self, lock: usize) -> impl Iterator<Item = (Keeper, bool)> + '_ {
+        let keepers = self.keepers.iter().filter(move |(l, _)| *l == lock);
+        keepers.map(|&(_, keeper)| (keeper, self.states_of(keeper).iter().all(|(_, on)| *on)))
+    }
+
+    /// Where what keeps a door shut is: nowhere for those who live there.
+    pub(crate) fn place_of(&self, keeper: Keeper) -> Option<(f32, f32)> {
+        let body = match keeper {
+            Keeper::Trigger(i) | Keeper::Stone(i) => i,
+            Keeper::Eye(k) => self.eyes[k].0.iris,
+            Keeper::Furnace(k) => self.furnaces[k].furnace.body,
+            Keeper::Vat(k) => self.vats[k].body,
+            Keeper::Flock(k) => return Some(self.flocks[k].flock.at),
+            Keeper::Pad(k, pad) => return Some(structure::middle(self.cranes[k].crane.pads[pad].0)),
+            Keeper::Den(_) => return None,
+        };
+        Some(self.structures[body].center())
+    }
+
     /// What a lock waits for, by number: the color and state of each of its triggers, then
     /// of all else that keeps it shut. A pad has no color.
     pub fn lock(&self, lock: usize) -> impl Iterator<Item = (Option<f32>, bool)> + '_ {
         let keepers = self.keepers.iter().filter(move |(l, _)| *l == lock);
-        keepers.flat_map(|&(_, keeper)| match keeper {
+        keepers.flat_map(|&(_, keeper)| self.states_of(keeper))
+    }
+
+    /// What a keeper shows of itself: a color and whether it is done, once or several times.
+    fn states_of(&self, keeper: Keeper) -> Vec<(Option<f32>, bool)> {
+        match keeper {
             Keeper::Trigger(i) => {
                 let s = &self.structures[i];
                 vec![(s.as_trigger().map(|t| t.color), s.is_on())]
@@ -812,7 +837,7 @@ impl Arena {
             Keeper::Flock(k) => vec![(self.structures[self.flocks[k].flock.first].color(), self.flocks[k].done)],
             Keeper::Stone(i) => vec![(Some(SHOT_LEVELS[2]), self.structures[i].is_broken())],
             Keeper::Pad(k, pad) => vec![(None, self.cranes[k].set[pad])],
-        })
+        }
     }
 
     /// Something a lock waits for just happened: opens its doors if it was the last one

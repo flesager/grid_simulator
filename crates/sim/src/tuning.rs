@@ -150,6 +150,8 @@ pub const PLAYER_HULL: u32 = 5;
 pub const END_RADIUS: f32 = 40.0;
 /// Most rooms of the adventure's way from a checkpoint to the next.
 pub const CHECKPOINT_EVERY: usize = 3;
+/// Ticks in a room without anything new before what to use next glimmers (80 s).
+pub const STUCK_AFTER: u64 = 180 * 80;
 /// Ticks between the player's death and its return at the last checkpoint
 /// (1.5 s).
 pub const RESPAWN_PAUSE: u64 = 270;

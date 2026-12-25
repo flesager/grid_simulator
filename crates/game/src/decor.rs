@@ -6,6 +6,7 @@
 mod buffer;
 mod creatures;
 mod devices;
+mod glimmer;
 mod ground;
 mod hazards;
 mod machines;

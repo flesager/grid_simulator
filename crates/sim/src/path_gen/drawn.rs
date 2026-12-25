@@ -9,7 +9,7 @@ mod levels;
 mod made;
 mod pose;
 
-use super::{BLOCK, BORDER, PathMap, Point, Rock, Room, RoomKind, add};
+use super::{BLOCK, BORDER, FOR_A_DETOUR, LOCKS, NOTHING, PathMap, Point, Rock, Room, RoomKind, WAY_OUT, add};
 use crate::arena::Pack;
 use crate::map::Map;
 use crate::rng::Rng;

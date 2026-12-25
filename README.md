@@ -97,7 +97,8 @@ got to; a new one starts from the first level, and takes its place once past
 it.
 
 The twenty levels are made of rooms drawn by hand, each in one of eight positions,
-joined at random. A small puzzle, then a fight, in turn. A trigger that is set stays
+joined at random. A small puzzle, then a fight, in turn. After 80 s without anything
+new in a room, what to use next glimmers. A trigger that is set stays
 lit, and a wave runs from it to the door it opens:
 
 - **ditches** (hatched ground): waves go over them, you do not;

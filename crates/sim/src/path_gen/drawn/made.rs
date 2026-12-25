@@ -3,7 +3,7 @@
 
 use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
-use super::{Box, Buffer, Gift, GiftKind, cells};
+use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
     Burrow, Chimes, Crane, Den, Eye, Flock, Furnace, Hammers, Jaws, Moth, Pack, Post, Stone, Train, Vane, VaneKind,
     Vat, Vine, Wagon, Well, smooth,
@@ -25,12 +25,6 @@ pub(super) struct Made {
     pub(super) gifts: Vec<Gift>,
     pub(super) buffer: Option<Buffer>,
 }
-
-/// So many locks a room at most: they are numbered in the whole map.
-pub(super) const LOCKS: usize = 10;
-/// The lock that shuts nothing: a moth's lamps, enemies one may leave behind. That of a
-/// detour is the next one: one may leave without either.
-const NOTHING: usize = 8;
 
 /// A room being furnished: its number, its drawing and its position, and its bounds
 /// without the walls.
@@ -326,8 +320,8 @@ impl Made {
             self.map.structures.push(Structure::door(rect, here.lock(door.lock)));
             if is_out {
                 // As they are drawn, those of the way out last: the others uncover them.
-                let mut asked: Vec<_> = places.iter().filter(|p| p.0 < NOTHING).collect();
-                asked.sort_by_key(|p| p.0 == 1);
+                let mut asked: Vec<_> = places.iter().filter(|p| p.0 < FOR_A_DETOUR).collect();
+                asked.sort_by_key(|p| p.0 == WAY_OUT);
                 let triggers = asked.into_iter().map(|p| p.1).collect();
                 self.locks.push(Lock { passage: k, door: self.map.structures.len() - 1, triggers });
             }

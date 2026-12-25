@@ -3,7 +3,6 @@
 use super::super::tests::reached;
 use super::drawing::Drawing;
 use super::levels::{BLUE, RED, Stop};
-use super::made::LOCKS;
 use super::*;
 use crate::adventure::LEVELS;
 use crate::arena::{Arena, Gusts, Input};
