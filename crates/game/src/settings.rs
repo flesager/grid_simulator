@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The player's settings: window size, full screen, colors, music, keys; and how far
-//! in the adventure they went. Kept in a
+//! The player's settings: window size, full screen, language, colors, music, keys; how far
+//! in the adventure they went, and the bosses they met. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
 
@@ -11,6 +11,7 @@ use sim::tuning::{BOMBS_AT_START, BOMBS_MOST};
 
 use crate::colors::Palette;
 use crate::keys::Keys;
+use crate::lang::Language;
 
 /// Window sizes offered, in pixels (width, height).
 pub const RESOLUTIONS: [(u32, u32); 6] =
@@ -27,6 +28,8 @@ pub struct Settings {
     pub resolution: (u32, u32),
     /// Full screen, or a window.
     pub fullscreen: bool,
+    /// None until it was chosen: that of the system then.
+    pub language: Option<Language>,
     /// The colors waves and structures use.
     pub palette: Palette,
     /// The keys of each action.
@@ -38,19 +41,25 @@ pub struct Settings {
     /// bombs the player had as they got there.
     pub reached_level: u32,
     pub adventure_bombs: u32,
+    /// The bosses met so far, by level: a bit each, the first one for level 1.
+    pub bosses_met: u128,
 }
+
+const _: () = assert!(LEVELS <= u128::BITS, "a bit for each boss");
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             resolution: RESOLUTIONS[0],
             fullscreen: false,
+            language: None,
             palette: Palette::Classic,
             keys: Keys::default(),
             music_volume: 70,
             music_muted: false,
             reached_level: 1,
             adventure_bombs: BOMBS_AT_START,
+            bosses_met: 0,
         }
     }
 }
@@ -84,11 +93,15 @@ impl Settings {
                     }
                 }
                 ("fullscreen", v) => s.fullscreen = v == "true",
+                ("language", v) => s.language = Language::from_code(v),
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
                 ("music_muted", v) => s.music_muted = v == "true",
                 ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(BOMBS_MOST),
+                ("bosses_met", v) => {
+                    v.split(' ').filter_map(|l| l.parse().ok()).for_each(|level| s.meet(level));
+                }
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS),
                 (key, value) => {
                     has_action_key |= key == "key.action";
@@ -99,25 +112,42 @@ impl Settings {
         if !has_action_key {
             s.keys.add_the_action_key();
         }
+        // Saved before the bestiary: they were met on the way.
+        (1..s.reached_level).for_each(|level| s.meet(level));
         s
+    }
+
+    /// Notes that the boss of this level was met.
+    pub fn meet(&mut self, level: u32) {
+        if (1..=LEVELS).contains(&level) {
+            self.bosses_met |= 1 << (level - 1);
+        }
+    }
+
+    /// Whether the boss of this level was met.
+    pub fn has_met(&self, level: u32) -> bool {
+        (1..=LEVELS).contains(&level) && self.bosses_met & (1 << (level - 1)) != 0
     }
 
     /// The settings as text, for `from_text`.
     pub fn to_text(&self) -> String {
+        let met: Vec<String> = (1..=LEVELS).filter(|&l| self.has_met(l)).map(|l| l.to_string()).collect();
         let palette = match self.palette {
             Palette::Classic => "classic",
             Palette::ColorBlind => "color-blind",
         };
         format!(
-            "resolution = {}x{}\nfullscreen = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
-             reached_level = {}\nadventure_bombs = {}\n{}",
+            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
+             reached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
+            self.language.map_or("", Language::code),
             self.music_volume,
             self.music_muted,
             self.reached_level,
             self.adventure_bombs,
+            met.join(" "),
             self.keys.to_text()
         )
     }
@@ -131,6 +161,11 @@ impl Settings {
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
         Some(config.join("grid_simulator").join("settings.txt"))
+    }
+
+    /// The language of the game: the one chosen, or that of the system.
+    pub fn speaks(&self) -> Language {
+        self.language.unwrap_or_else(|| Language::of_the_system(|name| std::env::var(name).ok()))
     }
 
     /// The saved settings, or the defaults.
@@ -187,6 +222,7 @@ mod tests {
         let mut s = Settings {
             resolution: (1920, 1080),
             fullscreen: true,
+            language: Some(Language::German),
             palette: Palette::ColorBlind,
             music_volume: 30,
             music_muted: true,
@@ -194,6 +230,7 @@ mod tests {
             adventure_bombs: 5,
             ..Settings::default()
         };
+        [1, 2, 3, 4, 5, 6, 7, 12].into_iter().for_each(|level| s.meet(level));
         s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);
         assert_eq!(Settings::from_text(&s.to_text()), s);
         assert_eq!(Settings::from_text(""), Settings::default());
@@ -208,6 +245,7 @@ mod tests {
         let s = Settings::from_text(old);
         assert_eq!((s.resolution, s.reached_level), ((2560, 1440), 8));
         assert_eq!(s.adventure_bombs, BOMBS_AT_START, "saved before there were bombs");
+        assert!(s.has_met(7) && !s.has_met(8), "and before there was a bestiary");
         assert_eq!((s.music_volume, s.music_muted), (70, false));
         // A key chosen before stays the player's: muting goes without.
         assert_eq!(s.keys.of(crate::keys::Action::Restart), [macroquad::prelude::KeyCode::M]);

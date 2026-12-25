@@ -640,6 +640,11 @@ impl Arena {
         self.structures[i].wound(share);
     }
 
+    /// Whether the player met the boss, awake or not since.
+    pub fn knows_the_boss(&self) -> bool {
+        self.knows_the_boss
+    }
+
     /// Whether the game is over: the ship's hull is gone. Nothing moves or
     /// fires any more; the waves under way still travel, fade, and may
     /// still break what they reach.

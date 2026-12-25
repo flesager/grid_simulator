@@ -657,8 +657,17 @@ The steps:
      `perches.rs`), a listening post (14, `posts.rs`), hammers (15, `hammers.rs`), moss, that
      absorbs every wave as the user asked (16, `Structure::moss`), a flock (17,
      `sparrows.rs`), a hut (19, `perches.rs`), stones that harden (20, `stones.rs`). Ten rooms
-     come back, two levels at most for each. Not played by the user yet. Next: the game in
-     six languages, then an encyclopedia of the bosses one has met.
+     come back, two levels at most for each. Not played by the user yet.
+   - **Six languages: done** (a tester's request; the user chose English, French, Italian,
+     German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
+     file for each language, the only place of the repository where one writes in something
+     else than English. The game starts in the language of the system; it is changed in the
+     settings, or right on the seizure warning, that must be understood. Tested: all
+     languages say all of it, in letters the font has. To do: a native speaker's eye on the
+     Italian, the German, the Spanish and the Portuguese.
+   - **A bestiary: done** (same request): a page for each boss, its picture from
+     `art/monsters`, where it comes from, a hint for the fight. The whole page is there as
+     soon as one meets the boss (user's decision); before that, a dim outline.
    - **Enemies on the way** (user's request): the sickle weasels (Kama-itachi, drawn in
      `art/monsters`) are the first, on the first ten levels, as trios
      too from the seventh. They wake as one comes in, never leave their

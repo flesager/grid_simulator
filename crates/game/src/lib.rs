@@ -9,6 +9,7 @@ pub mod decor;
 pub mod echo;
 pub mod hud;
 pub mod keys;
+pub mod lang;
 pub mod picture;
 pub mod play;
 pub mod settings;

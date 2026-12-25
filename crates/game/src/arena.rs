@@ -9,6 +9,7 @@ use game::decor;
 use game::echo;
 use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::{Action, Keys};
+use game::lang::{self, text, text_with};
 use game::play::Play;
 use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
@@ -22,7 +23,7 @@ use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
 use crate::backdrop::Backdrop;
 use crate::controls::{Aim, Commands, Controls};
-use crate::view::{BACKGROUND, FixedStep, GridImage, Layout};
+use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, fitting};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
@@ -94,6 +95,7 @@ pub struct ArenaView {
     action_pressed: bool,
     /// The key that takes and lets go, as the player reads it.
     action_key: String,
+    restart_key: String,
     /// The bombs the player had as this level started; what they last won, and when.
     bombs_at_first: u32,
     won: Option<(&'static str, u64)>,
@@ -156,6 +158,7 @@ impl ArenaView {
             bomb_pressed: false,
             action_pressed: false,
             action_key: keys.text(Action::Act),
+            restart_key: keys.text(Action::Restart),
             bombs_at_first: BOMBS_AT_START,
             won: None,
             paused: false,
@@ -194,6 +197,7 @@ impl ArenaView {
         self.controls.set_keys(keys.clone());
         self.help = keys.help(self.is_adventure());
         self.action_key = keys.text(Action::Act);
+        self.restart_key = keys.text(Action::Restart);
         self.paused = self.paused_before_menu;
         self.controls.ignore_held_fire();
     }
@@ -283,6 +287,11 @@ impl ArenaView {
     /// Whether it is a game of the adventure.
     pub fn is_adventure(&self) -> bool {
         self.play.adventure().is_some()
+    }
+
+    /// The level of the adventure under way, once its boss was met.
+    pub fn boss_met(&self) -> Option<u32> {
+        self.play.adventure().filter(|a| a.arena().knows_the_boss()).map(|a| a.level())
     }
 
     /// Where the adventure is at, if this is one: its level, and the bombs the
@@ -382,12 +391,12 @@ impl ArenaView {
                 self.hit_at = Some(now);
             }
             if events.bomb_won {
-                self.won = Some(("+1 BOMB", now));
+                self.won = Some((text("game.won_bomb"), now));
             }
             match progress.gift {
-                Some(GiftKind::Bomb) => self.won = Some(("+1 BOMB", now)),
+                Some(GiftKind::Bomb) => self.won = Some((text("game.won_bomb"), now)),
                 Some(GiftKind::Hull) => {
-                    self.won = Some(("+1 HULL", now));
+                    self.won = Some((text("game.won_hull"), now));
                     self.most_hull += 1;
                 }
                 None => {}
@@ -499,6 +508,11 @@ impl ArenaView {
         self.draw_introduction(layout);
     }
 
+    /// The name of the boss of the level, and who it is.
+    fn boss_said(&self) -> (&'static str, &'static str) {
+        lang::boss(self.play.adventure().map_or(0, |a| a.level()))
+    }
+
     /// A boss wakes up: two bars, its name, and who it is.
     fn draw_introduction(&self, layout: &Layout) {
         let Some((_, shown)) = hud::introduction(self.arena()) else { return };
@@ -509,8 +523,8 @@ impl ArenaView {
         draw_rectangle(v.x, v.bottom() - bar, v.w, bar, BLACK);
         // The letters come one after the other.
         let waking = boss.waking(self.arena().tick()).unwrap_or(1.0);
-        let name = boss.kind().name();
-        let letters = ((waking - 0.2) / 0.3 * name.len() as f32).max(0.0) as usize;
+        let (name, epithet) = self.boss_said();
+        let letters = ((waking - 0.2) / 0.3 * name.chars().count() as f32).max(0.0) as usize;
         let name: String = name.chars().take(letters).collect();
         // Always there, even over the ship: a text that moves away is not read.
         let (x, y) = (v.center().x, v.bottom() - 0.2 * v.h);
@@ -518,7 +532,7 @@ impl ArenaView {
             shadowed_centered(&name, x, y, 64.0 * k, WHITE);
         }
         if waking > 0.55 && shown > 0.3 {
-            shadowed_centered(boss.kind().epithet(), x, y + 34.0 * k, 24.0 * k, LIGHTGRAY);
+            shadowed_centered(epithet, x, y + 34.0 * k, 24.0 * k, LIGHTGRAY);
         }
     }
 
@@ -559,22 +573,23 @@ impl ArenaView {
         // and the enemies left.
         let wave = self.arena().waves().map_or(0, |w| w.number());
         if wave > 0 {
-            shadowed_right(&format!("WAVE {wave}"), right, top + 28.0 * k, 36.0 * k, WHITE);
+            shadowed_right(&text_with("game.wave", &[("n", &wave)]), right, top + 28.0 * k, 36.0 * k, WHITE);
         }
         let detail = if let Some(a) = self.play.adventure() {
-            shadowed_right(&format!("LEVEL {}", a.level()), right, top + 28.0 * k, 36.0 * k, WHITE);
+            shadowed_right(&text_with("game.level", &[("n", &a.level())]), right, top + 28.0 * k, 36.0 * k, WHITE);
             let (open, doors) = a.doors();
-            format!("doors {open} / {doors}")
+            text_with("game.doors", &[("open", &open), ("doors", &doors)])
         } else {
-            format!("best {}   enemies {}", self.best_wave, self.arena().enemies_left())
+            text_with("game.best", &[("best", &self.best_wave), ("enemies", &self.arena().enemies_left())])
         };
         shadowed_right(&detail, right, top + 54.0 * k, 20.0 * k, LIGHTGRAY);
         // Paused: below the ship (in the middle of the view), not on it.
         if self.paused && !self.arena().is_over() {
             let (center, y) = (view.center().x, view.y + view.h * 0.66);
-            shadowed_centered("PAUSED", center, y, 48.0 * k, WHITE);
+            shadowed_centered(text("game.paused"), center, y, 48.0 * k, WHITE);
             for (n, line) in self.help.iter().enumerate() {
-                shadowed_centered(line, center, y + (36.0 + 22.0 * n as f32) * k, 18.0 * k, LIGHTGRAY);
+                let size = fitting(line, 18.0 * k, 0.94 * view.w);
+                shadowed_centered(line, center, y + (36.0 + 22.0 * n as f32) * k, size, LIGHTGRAY);
             }
         }
         if self.show_fps {
@@ -593,39 +608,41 @@ impl ArenaView {
             draw_rectangle(view.x, view.y, view.w, view.h, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
         }
         let recent = |at: Option<u64>| at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS);
-        let text = if let Some(a) = self.play.adventure() {
+        let said = if let Some(a) = self.play.adventure() {
             if a.is_completed() && a.level() == LEVELS {
-                "ADVENTURE COMPLETE".to_owned()
+                text("game.complete").to_owned()
             } else if a.is_completed() {
-                format!("LEVEL {} COMPLETE", a.level())
+                text_with("game.level_complete", &[("n", &a.level())])
             } else if recent(self.konami_at) {
-                format!("KONAMI!  +{KONAMI_HULL} hull  +{KONAMI_BOMBS} bombs")
-            } else if let Some(boss) = a.arena().boss().filter(|_| recent(self.boss_at)) {
-                boss.kind().name().to_owned()
+                code_said()
+            } else if recent(self.boss_at) {
+                self.boss_said().0.to_owned()
             } else if recent(self.checkpoint_at) {
-                "CHECKPOINT".to_owned()
+                text("game.checkpoint").to_owned()
             } else if tick < WAVE_BANNER_TICKS {
-                format!("LEVEL {}", a.level())
+                text_with("game.level", &[("n", &a.level())])
             } else {
                 return;
             }
         } else if self.arena().is_over() {
             let wave = self.arena().waves().map_or(0, |w| w.number());
             let seed = self.source.seed();
-            format!("GAME OVER  -  wave {wave}  -  best {}  -  seed {seed}  -  R to play again", self.best_wave)
+            let (best, restart) = (self.best_wave, &self.restart_key);
+            text_with("game.over", &[("wave", &wave), ("best", &best), ("seed", &seed), ("restart", restart)])
         } else if recent(self.konami_at) {
-            format!("KONAMI!  +{KONAMI_HULL} hull  +{KONAMI_BOMBS} bombs")
+            code_said()
         } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
-            format!("WAVE {n}")
+            text_with("game.wave", &[("n", &n)])
         } else if let Some(at) = self.arena().waves().and_then(|w| w.next_at()) {
             let n = self.arena().waves().map_or(1, |w| w.number() + 1);
             let seconds = at.saturating_sub(self.arena().tick()) as f64 / TICKS_PER_SECOND;
-            format!("wave {n} in {:.0}", seconds.ceil())
+            text_with("game.wave_in", &[("n", &n), ("seconds", &seconds.ceil())])
         } else {
             return;
         };
         let view = layout.view_rect();
-        shadowed_centered(&text, view.center().x, view.y + view.h * 0.3, 32.0 * layout.overlay_scale(), WHITE);
+        let size = fitting(&said, 32.0 * layout.overlay_scale(), 0.94 * view.w);
+        shadowed_centered(&said, view.center().x, view.y + view.h * 0.3, size, WHITE);
     }
 
     /// The adventure's checkpoints, as rings on the ground: lit once passed.
@@ -726,11 +743,10 @@ impl ArenaView {
     /// `hud::boss_bar`), under its name.
     fn draw_boss_bar(&self, layout: &Layout) {
         let Some(bars) = hud::boss_bar(self.arena()) else { return };
-        let Some(boss) = self.arena().boss() else { return };
         let (v, k) = (layout.view_rect(), layout.overlay_scale());
         let place = |(x, y, w, h): (f32, f32, f32, f32)| (v.x + x * v.w, v.y + y * v.h, w * v.w, h * v.h);
         let (left, top, w, h) = place(hud::BOSS_BAR);
-        shadowed_centered(boss.kind().name(), v.center().x, top - 8.0 * k, 18.0 * k, LIGHTGRAY);
+        shadowed_centered(self.boss_said().0, v.center().x, top - 8.0 * k, 18.0 * k, LIGHTGRAY);
         let edge = 2.0 * k;
         draw_rectangle(left - edge, top - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 0.85));
         for hud::StrengthBar { at, filled, color, edged } in bars {
@@ -836,6 +852,11 @@ fn draw_parts(layout: &Layout, parts: Vec<Part>) {
 fn shadowed_right(text: &str, right: f32, y: f32, size: f32, color: Color) {
     let width = measure_text(text, None, size as u16, 1.0).width;
     shadowed(text, right - width, y, size, color);
+}
+
+/// What the code gives, once it is typed.
+fn code_said() -> String {
+    text_with("game.code", &[("hull", &KONAMI_HULL), ("bombs", &KONAMI_BOMBS)])
 }
 
 /// `shadowed`, centered on `center`.

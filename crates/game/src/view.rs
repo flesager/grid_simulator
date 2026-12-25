@@ -164,3 +164,8 @@ impl FixedStep {
         steps
     }
 }
+/// That size, or a smaller one for the text to hold in that many pixels: some languages
+/// take more room than others.
+pub fn fitting(text: &str, size: f32, wide: f32) -> f32 {
+    size * (wide / measure_text(text, None, size as u16, 1.0).width).min(1.0)
+}

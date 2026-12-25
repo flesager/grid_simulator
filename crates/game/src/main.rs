@@ -4,6 +4,7 @@
 
 mod arena;
 mod backdrop;
+mod bestiary;
 mod controls;
 mod menu;
 mod view;
@@ -11,10 +12,12 @@ mod view;
 use arena::ArenaView;
 use std::process::ExitCode;
 
+use bestiary::Bestiary;
 use controls::{Controls, MenuCommands};
 use game::MapSource;
 use game::audio::Audio;
 use game::colors;
+use game::lang;
 use game::settings::Settings;
 use macroquad::prelude::*;
 use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
@@ -79,6 +82,7 @@ fn main() -> ExitCode {
     };
     let settings = Settings::load();
     colors::set_palette(settings.palette);
+    lang::speak(settings.speaks());
     macroquad::Window::from_config(window_conf(&settings), play(source, settings, tried));
     ExitCode::SUCCESS
 }
@@ -95,6 +99,7 @@ enum Screen {
     /// About seizures, first of all.
     Warning,
     Menu,
+    Bestiary,
     Settings,
     Keys,
     Game,
@@ -106,6 +111,7 @@ enum Screen {
 async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried>) {
     let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
         (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
+    let mut bestiary = Bestiary::default();
     let mut controls = Controls::default();
     let mut audio = Audio::default();
     let mut screen = Screen::Warning;
@@ -117,7 +123,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
         clear_background(BACKGROUND);
         let (before, mut asked) = (std::mem::discriminant(&screen), None);
         match screen {
-            Screen::Warning => match warning.frame(&controls.read_menu()) {
+            Screen::Warning => match warning.frame(&controls.read_menu(), &mut settings) {
                 Some(WarningChoice::Play) => {
                     controls.open_menu();
                     screen = Screen::Menu;
@@ -166,12 +172,25 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                         }
                         screen = Screen::Game;
                     }
+                    Some(MenuChoice::Bestiary) => {
+                        bestiary.open(|level| settings.has_met(level));
+                        controls.open_menu();
+                        screen = Screen::Bestiary;
+                    }
                     Some(MenuChoice::Settings) => screen = Screen::Settings,
                     Some(MenuChoice::Quit) => {
                         eprintln!("game: left from the menu");
                         break;
                     }
                     None => {}
+                }
+            }
+            Screen::Bestiary => {
+                let input = controls.read_menu();
+                asked = Some(input);
+                if bestiary.frame(&input, |level| settings.has_met(level)) {
+                    controls.open_menu();
+                    screen = Screen::Menu;
                 }
             }
             Screen::Settings => {
@@ -201,6 +220,10 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
             Screen::Game => {
                 let g = game.as_mut().expect("a game under way");
                 let go_on = g.frame();
+                if let Some(level) = g.boss_met().filter(|&level| counts && !settings.has_met(level)) {
+                    settings.meet(level);
+                    menu::save(&settings);
+                }
                 let saved = (settings.reached_level, settings.adventure_bombs);
                 if let Some(at) = g.adventure_at().filter(|&at| counts && at.0 > 1 && at != saved) {
                     (settings.reached_level, settings.adventure_bombs) = at;

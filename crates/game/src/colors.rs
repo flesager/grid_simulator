@@ -13,6 +13,7 @@
 //! for protanopes, deuteranopes and tritanopes alike (checked by the tests
 //! below).
 
+use crate::lang::text;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sim::structure::Structure;
@@ -41,8 +42,8 @@ pub fn palette() -> Palette {
 /// to low frequency.
 pub fn level_names() -> [&'static str; 3] {
     match palette() {
-        Palette::Classic => ["blue", "green", "red"],
-        Palette::ColorBlind => ["blue", "gray", "orange"],
+        Palette::Classic => [text("color.blue"), text("color.green"), text("color.red")],
+        Palette::ColorBlind => [text("color.blue"), text("color.gray"), text("color.orange")],
     }
 }
 
@@ -50,8 +51,8 @@ pub fn level_names() -> [&'static str; 3] {
 pub fn color_name(wavelength: f32) -> Option<&'static str> {
     if wavelength == VIOLET {
         return Some(match palette() {
-            Palette::Classic => "violet",
-            Palette::ColorBlind => "yellow",
+            Palette::Classic => text("color.violet"),
+            Palette::ColorBlind => text("color.yellow"),
         });
     }
     SHOT_LEVELS.iter().position(|&l| l == wavelength).map(|k| level_names()[k])

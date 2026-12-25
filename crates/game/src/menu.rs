@@ -6,6 +6,7 @@
 
 use game::colors::{self, Palette};
 use game::keys::{ALL_KEYS, Action, Keys, key_name};
+use game::lang::{self, Language, text, text_with};
 use game::picture::Picture;
 use game::settings::Settings;
 use macroquad::miniquad;
@@ -13,6 +14,7 @@ use macroquad::prelude::*;
 use sim::tuning::SHOT_LEVELS;
 
 use crate::controls::MenuCommands;
+use crate::view::fitting;
 
 /// What the player chose in the welcome menu.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,6 +27,8 @@ pub enum MenuChoice {
     Adventure,
     /// Start a new game in waves of enemies.
     Survival,
+    /// Open the bestiary.
+    Bestiary,
     /// Open the settings.
     Settings,
     /// Leave.
@@ -58,31 +62,31 @@ impl Menu {
     ) -> Option<MenuChoice> {
         let keys = &settings.keys;
         let mut items = vec![
-            (MenuChoice::Adventure, "New adventure".to_owned()),
-            (MenuChoice::Survival, "New survival game".to_owned()),
+            (MenuChoice::Adventure, text("menu.adventure").to_owned()),
+            (MenuChoice::Survival, text("menu.survival").to_owned()),
         ];
         if can_resume {
-            items.insert(0, (MenuChoice::Resume, format!("Resume adventure: level {}", settings.reached_level)));
+            items.insert(0, (MenuChoice::Resume, text_with("menu.resume", &[("level", &settings.reached_level)])));
         }
         if can_continue {
-            items.insert(0, (MenuChoice::Continue, "Continue".to_owned()));
+            items.insert(0, (MenuChoice::Continue, text("menu.continue").to_owned()));
         }
-        items.push((MenuChoice::Settings, "Settings".to_owned()));
-        items.push((MenuChoice::Quit, "Quit".to_owned()));
-        draw_title("GRID SIMULATOR", "Echo: two heads, two voices, and the waves they sing");
+        items.push((MenuChoice::Bestiary, text("menu.bestiary").to_owned()));
+        items.push((MenuChoice::Settings, text("menu.settings").to_owned()));
+        items.push((MenuChoice::Quit, text("menu.quit").to_owned()));
+        draw_title("GRID SIMULATOR", text("menu.subtitle"));
         let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.clone(), true)).collect();
         let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
-        let best = if best_wave > 0 { format!("best wave: {best_wave}      ") } else { String::new() };
-        let both = match colors::palette() {
-            Palette::Classic => "both: green",
-            Palette::ColorBlind => "both: the middle color",
-        };
-        draw_footer(&format!(
-            "{best}{} move   aim mouse   fire left/right buttons ({both})   {} bomb   {} pause   Esc menu",
-            keys.moves_text(),
-            keys.text(Action::Bomb),
-            keys.text(Action::Pause)
-        ));
+        let best =
+            if best_wave > 0 { text_with("menu.best", &[("wave", &best_wave)]) + "      " } else { String::new() };
+        let [_, both, _] = colors::level_names();
+        let help = [
+            ("moves", &keys.moves_text() as &dyn std::fmt::Display),
+            ("both", &both),
+            ("bomb", &keys.text(Action::Bomb)),
+            ("pause", &keys.text(Action::Pause)),
+        ];
+        draw_footer(&(best + &text_with("menu.footer", &help)));
         if input.back {
             if can_continue {
                 return Some(MenuChoice::Continue);
@@ -95,18 +99,20 @@ impl Menu {
 
 /// What the warning screen says, line by line, and in what size and color.
 const WARNING_LINES: [(&str, f32, Color); 7] = [
-    ("This game is full of fast flashes, flickering waves and bright patterns.", 26.0, WHITE),
-    ("It can trigger VERY VIOLENT SEIZURES, with a HIGH RISK OF DEATH.", 30.0, WARNING_COLOR),
-    ("Do not play if you, or anyone in your family, ever had epilepsy or a seizure.", 26.0, WHITE),
-    ("Anyone can be affected, even without having had one before.", 26.0, WHITE),
-    ("Dizziness, troubled sight, twitches, confusion: stop at once and see a doctor.", 26.0, WHITE),
-    ("Do not let someone at risk watch the screen either.", 26.0, WHITE),
-    ("In doubt, do not play.", 30.0, WARNING_COLOR),
+    ("warning.1", 26.0, WHITE),
+    ("warning.2", 30.0, WARNING_COLOR),
+    ("warning.3", 26.0, WHITE),
+    ("warning.4", 26.0, WHITE),
+    ("warning.5", 26.0, WHITE),
+    ("warning.6", 26.0, WHITE),
+    ("warning.7", 30.0, WARNING_COLOR),
 ];
 const WARNING_COLOR: Color = Color::new(1.0, 0.78, 0.25, 1.0);
 
 /// How long the warning shows before it can be answered, in seconds.
 const READING: f64 = 2.5;
+/// How long the keys that launched the game are left out, in seconds.
+const LAUNCHING: f64 = 0.7;
 
 /// How long each image of its picture shows, in seconds.
 const PICTURE_SECONDS: f64 = 0.45;
@@ -125,6 +131,8 @@ pub enum WarningChoice {
 pub struct WarningScreen {
     selected: usize,
     picture: Vec<Texture2D>,
+    /// When it began to show in this language: each asks for the time to read it.
+    since: f64,
 }
 
 impl Default for WarningScreen {
@@ -135,24 +143,16 @@ impl Default for WarningScreen {
             texture.set_filter(FilterMode::Nearest);
             texture
         };
-        Self { selected: 0, picture: p.frames.iter().map(texture).collect() }
+        Self { selected: 0, picture: p.frames.iter().map(texture).collect(), since: 0.0 }
     }
 }
 
 impl WarningScreen {
     /// Draws the warning and reads `input`: the answer, if any.
-    pub fn frame(&mut self, input: &MenuCommands) -> Option<WarningChoice> {
+    pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> Option<WarningChoice> {
         let (w, h) = (screen_width(), screen_height());
         // All of it in proportion to the window.
         let k = (h / 800.0).min(w / 1280.0);
-        let centered = |text: &str, y: f32, size: f32, color: Color| {
-            let size = size * k;
-            // Smaller in a narrow window: the whole line must be read.
-            let width = measure_text(text, None, size as u16, 1.0).width;
-            let size = size * (0.94 * w / width).min(1.0);
-            let width = measure_text(text, None, size as u16, 1.0).width;
-            draw_text(text, (w - width) / 2.0, y, size, color);
-        };
         // The picture: whole pixels, as large as a third of the screen.
         let image = &self.picture[(get_time() / PICTURE_SECONDS) as usize % self.picture.len()];
         let scale = (0.36 * h / image.height()).min(0.9 * w / image.width()).floor().max(1.0);
@@ -161,17 +161,33 @@ impl WarningScreen {
         let params = DrawTextureParams { dest_size: Some(size), ..Default::default() };
         draw_texture_ex(image, ((w - size.x) / 2.0).round(), top.round(), WHITE, params);
         let title = top + size.y + 50.0 * k;
-        centered("SEIZURE WARNING", title, 54.0, WARNING_COLOR);
-        for (n, &(text, size, color)) in WARNING_LINES.iter().enumerate() {
-            centered(text, title + (40.0 + 33.0 * n as f32) * k, size, color);
+        draw_centered(text("warning.title"), title, 54.0 * k, WARNING_COLOR);
+        for (n, &(line, size, color)) in WARNING_LINES.iter().enumerate() {
+            draw_centered(text(line), title + (40.0 + 33.0 * n as f32) * k, size * k, color);
         }
-        // Not to be passed by the keys that launched the game, nor unread.
-        let read = get_time() > READING;
-        let input = if read { *input } else { MenuCommands::default() };
-        let labels = [("I understand the risk: play".to_owned(), read), ("Quit".to_owned(), read)];
-        let picked = list_at(&mut self.selected, &labels, h - 78.0 * k, &input, ITEM_SIZE * k);
-        match picked {
-            Some(0) => Some(WarningChoice::Play),
+        // Not to be passed by the keys that launched the game, nor unread: until then, only
+        // the language can be changed.
+        let read = get_time() > self.since + READING;
+        let input = if get_time() > LAUNCHING { *input } else { MenuCommands::default() };
+        // All of them, each in itself: who does not read this one finds their own.
+        let spoken = settings.speaks();
+        let name = |l: Language| if l == spoken { format!("[ {} ]", l.name()) } else { l.name().to_owned() };
+        let languages = Language::ALL.map(name);
+        let labels = [
+            (text("warning.accept").to_owned(), read),
+            (languages.join("   "), true),
+            (text("menu.quit").to_owned(), true),
+        ];
+        let picked = list_at(&mut self.selected, &labels, h - 112.0 * k, &input, 28.0 * k);
+        // It must be read: in one's own language, before anything else.
+        let turned = if input.left || input.right { Some(1) } else { picked };
+        match turned {
+            Some(0) => read.then_some(WarningChoice::Play),
+            Some(1) => {
+                speak(settings, !input.left);
+                self.since = get_time();
+                None
+            }
             Some(_) => Some(WarningChoice::Quit),
             None => input.back.then_some(WarningChoice::Quit),
         }
@@ -181,6 +197,7 @@ impl WarningScreen {
 /// The settings, in the order the screen lists them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum SettingItem {
+    Language,
     WindowSize,
     FullScreen,
     Colors,
@@ -189,7 +206,8 @@ enum SettingItem {
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 6] = [
+const SETTING_ITEMS: [SettingItem; 7] = [
+    SettingItem::Language,
     SettingItem::WindowSize,
     SettingItem::FullScreen,
     SettingItem::Colors,
@@ -225,35 +243,39 @@ impl SettingsScreen {
         let labels: Vec<(String, bool)> = SETTING_ITEMS
             .iter()
             .map(|item| match item {
-                SettingItem::WindowSize if settings.fullscreen => {
-                    (format!("Window size: {w} x {h} (in a window)"), false)
+                SettingItem::Language => {
+                    (text_with("settings.language", &[("language", &settings.speaks().name())]), true)
                 }
-                SettingItem::WindowSize => (format!("Window size: {w} x {h}"), true),
+                SettingItem::WindowSize if settings.fullscreen => {
+                    (text_with("settings.windowed", &[("w", &w), ("h", &h)]), false)
+                }
+                SettingItem::WindowSize => (text_with("settings.window", &[("w", &w), ("h", &h)]), true),
                 SettingItem::FullScreen => {
-                    (format!("Full screen: {}", if settings.fullscreen { "on" } else { "off" }), true)
+                    let state = text(if settings.fullscreen { "settings.on" } else { "settings.off" });
+                    (text_with("settings.fullscreen", &[("state", &state)]), true)
                 }
                 SettingItem::Colors => {
                     let colors = match settings.palette {
-                        Palette::Classic => "classic",
-                        Palette::ColorBlind => "color-blind friendly",
+                        Palette::Classic => text("settings.classic"),
+                        Palette::ColorBlind => text("settings.color_blind"),
                     };
-                    (format!("Colors: {colors}"), true)
+                    (text_with("settings.colors", &[("colors", &colors)]), true)
                 }
                 SettingItem::Music => {
                     let volume = match (settings.music_volume, settings.music_muted) {
-                        (0, _) => "off".to_owned(),
+                        (0, _) => text("settings.silent").to_owned(),
                         (v, false) => format!("{v}%"),
-                        (v, true) => format!("{v}% (muted)"),
+                        (v, true) => text_with("settings.muted", &[("volume", &v)]),
                     };
-                    (format!("Music: {volume}"), true)
+                    (text_with("settings.music", &[("volume", &volume)]), true)
                 }
-                SettingItem::Keys => ("Keys...".to_owned(), true),
-                SettingItem::Back => ("Back".to_owned(), true),
+                SettingItem::Keys => (text("settings.keys").to_owned(), true),
+                SettingItem::Back => (text("settings.back").to_owned(), true),
             })
             .collect();
-        draw_title("SETTINGS", "saved for the next time");
+        draw_title(text("settings.title"), text("settings.subtitle"));
         let picked = list(&mut self.selected, &labels, screen_height() * 0.4, input);
-        draw_footer("up/down pick   left/right or Enter change   Esc back");
+        draw_footer(text("settings.footer"));
         // Enter or a click changes forward; left and right either way.
         let side = if input.left {
             Some(false)
@@ -269,6 +291,7 @@ impl SettingsScreen {
         let back = input.back.then_some(SettingsExit::Back);
         let Some((item, forward)) = change else { return back };
         match item {
+            SettingItem::Language => speak(settings, forward),
             SettingItem::WindowSize if !settings.fullscreen => {
                 settings.resolution = if forward { settings.next_resolution() } else { settings.previous_resolution() };
                 apply_window_size(settings);
@@ -308,6 +331,13 @@ impl SettingsScreen {
     }
 }
 
+/// Goes on to the next language, or back to the one before, and saves it.
+fn speak(settings: &mut Settings, forward: bool) {
+    settings.language = Some(settings.speaks().next(forward));
+    lang::speak(settings.speaks());
+    save(settings);
+}
+
 /// Saves the settings, saying so in the terminal if it fails.
 pub fn save(settings: &Settings) {
     if let Err(e) = settings.save() {
@@ -329,10 +359,9 @@ impl KeysScreen {
     /// True when the player goes back.
     pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> bool {
         if let Some(action) = self.waiting {
-            draw_title("KEYS", "");
-            let text = format!("Press a key for: {}   (Esc: cancel)", action.label());
-            let width = measure_text(&text, None, ITEM_SIZE as u16, 1.0).width;
-            draw_text(&text, (screen_width() - width) / 2.0, screen_height() * 0.5, ITEM_SIZE, WHITE);
+            draw_title(text("keys.title"), "");
+            let text = text_with("keys.press", &[("action", &action.label())]);
+            draw_centered(&text, screen_height() * 0.5, ITEM_SIZE, WHITE);
             if input.back {
                 self.waiting = None;
             } else if let Some(key) = input.key.filter(|k| ALL_KEYS.contains(k)) {
@@ -346,23 +375,20 @@ impl KeysScreen {
             .iter()
             .map(|&a| {
                 let keys: Vec<String> = settings.keys.of(a).iter().map(|&k| key_name(k)).collect();
-                let keys = if keys.is_empty() { "(none)".to_owned() } else { keys.join(", ") };
-                let color = match (a, colors::palette()) {
-                    (Action::FireLeft, _) => " (blue)",
-                    (Action::FireBoth, Palette::Classic) => " (green)",
-                    (Action::FireBoth, Palette::ColorBlind) => " (gray)",
-                    (Action::FireRight, Palette::Classic) => " (red)",
-                    (Action::FireRight, Palette::ColorBlind) => " (orange)",
-                    _ => "",
-                };
+                let keys = if keys.is_empty() { text("keys.none").to_owned() } else { keys.join(", ") };
+                let fires = [Action::FireLeft, Action::FireBoth, Action::FireRight].iter().position(|&f| f == a);
+                let color = fires.map_or(String::new(), |k| format!(" ({})", colors::level_names()[k]));
                 (format!("{}{color}: {keys}", a.label()), true)
             })
             .collect();
-        labels.push(("Default keys".to_owned(), true));
-        labels.push(("Back".to_owned(), true));
-        draw_title("KEYS", "Esc stays the menu's, the mouse buttons fire");
-        let picked = list_at(&mut self.selected, &labels, screen_height() * 0.36, input, KEY_ITEM_SIZE);
-        draw_footer("up/down pick   Enter or click: choose its key   Esc back");
+        labels.push((text("keys.default").to_owned(), true));
+        labels.push((text("settings.back").to_owned(), true));
+        draw_title(text("keys.title"), text("keys.subtitle"));
+        // All of them over the footer, however low the window.
+        let (top, count) = (screen_height() * 0.31, labels.len() as f32);
+        let size = KEY_ITEM_SIZE.min((screen_height() - 60.0 - top) / (count * LINE));
+        let picked = list_at(&mut self.selected, &labels, top, input, size);
+        draw_footer(text("keys.footer"));
         match picked {
             Some(k) if k < Action::ALL.len() => self.waiting = Some(Action::ALL[k]),
             Some(k) if k == Action::ALL.len() => {
@@ -387,6 +413,8 @@ fn apply_window_size(settings: &Settings) {
 /// more items).
 const ITEM_SIZE: f32 = 34.0;
 const KEY_ITEM_SIZE: f32 = 24.0;
+/// From a line of a list to the next, for text of size 1.
+const LINE: f32 = 1.53;
 
 /// Draws `labels` as a list (each with whether it can be used; others are
 /// dimmed), the selected one framed, starting at height `top`; reads up
@@ -404,7 +432,7 @@ fn list_at(
     input: &MenuCommands,
     size: f32,
 ) -> Option<usize> {
-    let gap = size * 1.53;
+    let gap = size * LINE;
     *selected = (*selected).min(labels.len() - 1);
     if input.down {
         *selected = (*selected + 1) % labels.len();
@@ -414,6 +442,7 @@ fn list_at(
     }
     let mut clicked = None;
     for (k, (label, usable)) in labels.iter().enumerate() {
+        let size = fitting(label, size, 0.94 * screen_width());
         let width = measure_text(label, None, size as u16, 1.0).width;
         let (x, y) = ((screen_width() - width) / 2.0, top + k as f32 * gap);
         let area = Rect::new(x - 24.0, y - size, width + 48.0, size * 1.4);
@@ -439,12 +468,9 @@ fn list_at(
 
 /// A big title, a line under it, and the three colors of the game.
 fn draw_title(title: &str, subtitle: &str) {
-    let size = 64.0;
-    let width = measure_text(title, None, size as u16, 1.0).width;
     let y = screen_height() * 0.2;
-    draw_text(title, (screen_width() - width) / 2.0, y, size, WHITE);
-    let sub = measure_text(subtitle, None, 22, 1.0).width;
-    draw_text(subtitle, (screen_width() - sub) / 2.0, y + 40.0, 22.0, GRAY);
+    draw_centered(title, y, 64.0, WHITE);
+    draw_centered(subtitle, y + 40.0, 22.0, GRAY);
     // The three levels' colors, as a band under the title.
     let band = 240.0;
     let left = (screen_width() - band) / 2.0;
@@ -456,7 +482,16 @@ fn draw_title(title: &str, subtitle: &str) {
 }
 
 /// A line of help at the bottom of the screen.
-fn draw_footer(text: &str) {
-    let width = measure_text(text, None, 18, 1.0).width;
-    draw_text(text, (screen_width() - width) / 2.0, screen_height() - 24.0, 18.0, GRAY);
+pub fn draw_footer(text: &str) {
+    draw_centered(text, screen_height() - 24.0, 18.0, GRAY);
+}
+
+/// A line in the middle of the screen, smaller if it does not hold in it.
+pub fn draw_centered(text: &str, y: f32, size: f32, color: Color) {
+    if text.is_empty() {
+        return;
+    }
+    let size = fitting(text, size, 0.94 * screen_width());
+    let width = measure_text(text, None, size as u16, 1.0).width;
+    draw_text(text, (screen_width() - width) / 2.0, y, size, color);
 }

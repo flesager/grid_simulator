@@ -2,6 +2,7 @@
 //! The keys of the keyboard the player can choose for each action (see
 //! `Settings::keys`), and their names, to save them as text and show them.
 
+use crate::lang::{text, text_with};
 use macroquad::prelude::KeyCode;
 
 /// What a key can do in a game.
@@ -70,18 +71,18 @@ impl Action {
     /// How the settings screen names it.
     pub fn label(self) -> &'static str {
         match self {
-            Action::MoveUp => "Move up",
-            Action::MoveDown => "Move down",
-            Action::MoveLeft => "Move left",
-            Action::MoveRight => "Move right",
-            Action::FireLeft => "Fire left cannon",
-            Action::FireBoth => "Fire both",
-            Action::FireRight => "Fire right cannon",
-            Action::Bomb => "Drop a bomb",
-            Action::Act => "Take, let go",
-            Action::Pause => "Pause",
-            Action::Restart => "Restart",
-            Action::Mute => "Music on/off",
+            Action::MoveUp => text("action.up"),
+            Action::MoveDown => text("action.down"),
+            Action::MoveLeft => text("action.left"),
+            Action::MoveRight => text("action.right"),
+            Action::FireLeft => text("action.fire_left"),
+            Action::FireBoth => text("action.fire_both"),
+            Action::FireRight => text("action.fire_right"),
+            Action::Bomb => text("action.bomb"),
+            Action::Act => text("action.action"),
+            Action::Pause => text("action.pause"),
+            Action::Restart => text("action.restart"),
+            Action::Mute => text("action.mute"),
         }
     }
 }
@@ -209,7 +210,7 @@ impl Keys {
             .collect();
         sets.dedup();
         if has_arrows {
-            sets.push("arrows".to_owned());
+            sets.push(text("keys.arrows").to_owned());
         }
         if sets.is_empty() { "-".to_owned() } else { sets.join("/") }
     }
@@ -225,26 +226,31 @@ impl Keys {
     /// back to the last checkpoint.
     pub fn help(&self, adventure: bool) -> [String; 2] {
         let [left, both, right] = crate::colors::level_names();
+        let of = |line, action| text_with(line, &[("key", &self.text(action))]);
+        let moves = text_with("help.moves", &[("moves", &self.moves_text()), ("bomb", &self.text(Action::Bomb))]);
+        let mut first = vec![moves];
+        if adventure {
+            first.push(of("help.act", Action::Act));
+        }
+        first.push(of("help.pause", Action::Pause));
+        first.push(of(if adventure { "help.checkpoint" } else { "help.restart" }, Action::Restart));
         // Another action may have had its key already.
-        let mute = if self.of(Action::Mute).is_empty() { "" } else { &format!("   {} music", self.text(Action::Mute)) };
-        let act = if adventure { &format!("   {} take, let go", self.text(Action::Act)) } else { "" };
-        [
-            format!(
-                "{} move   mouse aim   {} bomb{act}   {} pause   {} {}{}   Esc menu",
-                self.moves_text(),
-                self.text(Action::Bomb),
-                self.text(Action::Pause),
-                self.text(Action::Restart),
-                if adventure { "last checkpoint" } else { "restart" },
-                mute
-            ),
-            format!(
-                "hold to fire: left button {left}, both {both}, right {right} (or {}, {}, {})",
-                self.text(Action::FireLeft),
-                self.text(Action::FireBoth),
-                self.text(Action::FireRight)
-            ),
-        ]
+        if !self.of(Action::Mute).is_empty() {
+            first.push(of("help.music", Action::Mute));
+        }
+        first.push(text("help.menu").to_owned());
+        let fire = text_with(
+            "help.fire",
+            &[
+                ("left", &left),
+                ("both", &both),
+                ("right", &right),
+                ("left_key", &self.text(Action::FireLeft)),
+                ("both_key", &self.text(Action::FireBoth)),
+                ("right_key", &self.text(Action::FireRight)),
+            ],
+        );
+        [first.join("   "), fire]
     }
 }
 
@@ -255,7 +261,7 @@ pub fn key_name(key: KeyCode) -> String {
     if let Some(digit) = name.strip_prefix("Key") {
         digit.to_owned()
     } else if let Some(rest) = name.strip_prefix("Kp") {
-        format!("num {rest}")
+        text_with("keys.num", &[("key", &rest)])
     } else {
         name
     }
