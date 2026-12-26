@@ -13,9 +13,9 @@ use crate::footprint::Footprint;
 use crate::rng::Rng;
 use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
-    EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY,
-    GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE,
-    WEASEL_STRENGTH,
+    BEAST_SPEED, BEAST_STRENGTH, EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE,
+    GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE,
+    WAVE_PAUSE, WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -42,6 +42,10 @@ pub enum EnemyKind {
     /// Koschei's egg, that lives in a room too, by its layer: as one breaks, the next one
     /// comes out, smaller and faster (see `Arena::run_dens`).
     Egg(usize),
+    /// An ahuizotl, that lives in a room, and the hand at the end of its tail (see
+    /// `arena::hands`).
+    Beast,
+    Hand,
 }
 
 impl Waves {
@@ -121,7 +125,7 @@ fn shielded_shape() -> Footprint {
 }
 
 /// An enemy drawn in art/monsters: all of it, and what is drawn on it (`#` and `o`).
-fn drawn<'a>(rows: impl Iterator<Item = &'a str> + Clone) -> (Footprint, Marks) {
+pub(crate) fn drawn<'a>(rows: impl Iterator<Item = &'a str> + Clone) -> (Footprint, Marks) {
     let cells = |of: fn(char) -> bool| {
         rows.clone()
             .enumerate()
@@ -145,6 +149,14 @@ fn egg_shape(layer: usize) -> (Footprint, Marks) {
     drawn(DRAWN.lines().filter(of_the_layer))
 }
 
+/// The ahuizotl, its spikes and its eyes; or its hand.
+fn beast_shape(hand: bool) -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-ahuizotl/parts.txt");
+    let mut parts = DRAWN.split("\n\n");
+    let part = if hand { parts.nth(1) } else { parts.next() };
+    drawn(part.expect("a body, then a hand").lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+}
+
 /// A generator's shape: a square with notched corners, 24 cells across.
 fn generator_shape() -> Footprint {
     let cells = (0..24).flat_map(|y| (0..24).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
@@ -162,6 +174,8 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Generator => generator_shape(),
         EnemyKind::Weasel => weasel_shape().0,
         EnemyKind::Egg(layer) => egg_shape(layer).0,
+        EnemyKind::Beast => beast_shape(false).0,
+        EnemyKind::Hand => beast_shape(true).0,
     }
 }
 
@@ -182,6 +196,11 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
             let (_, marks) = egg_shape(layer);
             s.with_strength(EGG_STRENGTH[layer] * strength).seeking(EGG_SPEED[layer]).with_marks(marks)
         }
+        EnemyKind::Beast => {
+            let (_, marks) = beast_shape(false);
+            s.with_strength(BEAST_STRENGTH * strength).seeking(BEAST_SPEED).with_marks(marks)
+        }
+        EnemyKind::Hand => s.with_marks(beast_shape(true).1),
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }

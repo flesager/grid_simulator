@@ -3,7 +3,7 @@
 //! and to a lamp above all. Its lamps light up at a shot of their color; settled
 //! by one, its wings flat, it can be hurt.
 
-use super::{ASIDE, Do, Ground, Move, PLAIN, Play, Recipe, Shot, Stage, Step, Timed};
+use super::{ASIDE, Do, Ground, Move, PLAIN, Play, ROOM, Recipe, RoomOf, Shot, Stage, Step, Timed};
 use crate::arena::{Arena, Events};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
@@ -34,8 +34,8 @@ pub(crate) static MOTH: Recipe = Recipe {
         Stage { standing: 0, pace: 1.25, steps: &[FLIES] },
     ],
     aside: &[COMES_DOWN, SETTLED],
-    lamps: true,
     rule: Some(is_drawn),
+    room: RoomOf { lamps: true, ..ROOM },
     ..PLAIN
 };
 

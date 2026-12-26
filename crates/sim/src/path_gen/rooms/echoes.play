@@ -1,0 +1,10 @@
+fly 11 18
+hold b at 24 18 for 0.3
+wait 1
+hold r at 24 18 for 0.7
+wait 1.2
+hold g at 24 18 for 0.8
+wait 1
+hold b at 24 18 for 0.4
+wait 1
+on 1

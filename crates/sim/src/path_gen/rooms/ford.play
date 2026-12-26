@@ -1,0 +1,6 @@
+fly 10 20
+fly 14 3
+drift 32 17
+fly 36 14
+hold b at 37 26 for 3
+on 1

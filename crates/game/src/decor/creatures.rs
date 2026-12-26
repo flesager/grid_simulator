@@ -6,10 +6,10 @@ use super::things::DARK;
 use crate::colors::shot_color;
 use crate::hud::{PLAYER, WARNING};
 use crate::shapes::{Part, Point, Shape, View, is_near, stroke};
-use sim::arena::{Arena, Flight, SPARROWS};
+use sim::arena::{Arena, Flight, Hand, SPARROWS};
 use sim::footprint::Side;
 use sim::structure::{Rect, Structure, outward};
-use sim::tuning::SHOT_LEVELS;
+use sim::tuning::{HAND_REACH, SHOT_LEVELS};
 use std::f32::consts::FRAC_PI_2;
 
 /// A moth: no color, nothing hurts it. Its wings, their edge, and what is drawn on them.
@@ -38,6 +38,42 @@ pub(super) fn creatures(arena: &Arena, view: View, parts: &mut Vec<Part>) {
     let middle = |i: usize| arena.structures()[i].center();
     for (from, to) in arena.mended().map(|(from, to)| (middle(from), middle(to))) {
         thread(from, to, arena.tick(), parts);
+    }
+    for (beast, hand, does) in arena.tails() {
+        tail(arena.structures()[beast].bounds(), hand, does, arena.tick(), parts);
+    }
+}
+
+/// The tail of an ahuizotl, from its back to the wrist of its hand: it trails in a curve at
+/// rest, goes up as it is about to throw, and is a straight rope once it did. Before that, the
+/// ground shows where the hand will fly.
+fn tail((x0, y0, x1, _): Rect, hand: Point, does: Hand, tick: u64, parts: &mut Vec<Part>) {
+    const FUR: [u8; 4] = [30, 146, 58, 255];
+    const EDGE: [u8; 4] = [12, 40, 22, 255];
+    const LINE: [u8; 4] = [255, 236, 150, 200];
+    let root = ((x0 + x1) as f32 / 2.0, y0 as f32 + 5.0);
+    let (dx, dy) = (hand.0 - root.0, hand.1 - root.1);
+    let far = dx.hypot(dy).max(1.0);
+    let slack = match does {
+        Hand::Flies { .. } => 0.0,
+        Hand::Holds(_) => 2.0 * (tick as f32 * 0.4).sin(),
+        Hand::Warns { .. } => 9.0 + 1.5 * (tick as f32 * 0.5).sin(),
+        _ => 12.0 + 3.0 * (tick as f32 * 0.05).sin(),
+    };
+    let at = |k: usize| {
+        let share = k as f32 / 10.0;
+        let bow = slack * (share * std::f32::consts::PI).sin();
+        (root.0 + dx * share - bow * dy / far, root.1 + dy * share + bow * dx / far)
+    };
+    for (half, color) in [(2.9, EDGE), (2.0, FUR)] {
+        parts.extend((0..9).map(|k| stroke(at(k), at(k + 1), half - 0.08 * k as f32, color)));
+    }
+    if let Hand::Warns { to, .. } = does {
+        let long = (to.0 - hand.0).hypot(to.1 - hand.1).max(1.0);
+        let on = |v: f32| (hand.0 + v * (to.0 - hand.0) / long, hand.1 + v * (to.1 - hand.1) / long);
+        let ran = tick as f32 % 10.0;
+        let marks = (0..(HAND_REACH / 10.0) as usize + 2).map(|k| 10.0 + ran + 10.0 * k as f32);
+        parts.extend(marks.map(|v| stroke(on(v), on(v + 5.0), 0.8, LINE)));
     }
 }
 

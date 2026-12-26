@@ -134,7 +134,7 @@ impl BossKind {
         matches!(
             self,
             BossKind::Sampo | BossKind::GreatEar | BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi
-        ) || matches!(self, BossKind::Kit(recipe) if !recipe.necks)
+        ) || matches!(self, BossKind::Kit(recipe) if !recipe.necks && !recipe.along_a_wall)
     }
 
     /// How far behind the middle of its room one that never leaves it stands, in
@@ -152,7 +152,7 @@ impl BossKind {
     pub(crate) fn wants_room(self) -> bool {
         match self {
             BossKind::Bakunawa | BossKind::Humbaba | BossKind::Ullikummi => true,
-            BossKind::Kit(recipe) => recipe.wants_room,
+            BossKind::Kit(recipe) => recipe.room.larger,
             _ => false,
         }
     }
@@ -164,12 +164,48 @@ impl BossKind {
 
     /// Whether lamps stand in its room.
     pub(crate) fn has_lamps(self) -> bool {
-        matches!(self, BossKind::Kit(recipe) if recipe.lamps)
+        matches!(self, BossKind::Kit(recipe) if recipe.room.lamps)
     }
 
     /// The way it is drawn facing, for one whose room is entered facing that way.
     pub(crate) fn drawn_facing(self, way_in: Side) -> Side {
-        if matches!(self, BossKind::Kit(recipe) if recipe.upright) { Side::Bottom } else { way_in }
+        match self {
+            BossKind::Kit(recipe) if recipe.along_a_wall && way_in == Side::Top => Side::Top,
+            BossKind::Kit(recipe) if recipe.along_a_wall => Side::Bottom,
+            BossKind::Kit(recipe) => recipe.drawn.unwrap_or(way_in),
+            _ => way_in,
+        }
+    }
+
+    /// Whether it flies on a line.
+    pub(crate) fn has_a_line(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.line)
+    }
+
+    /// Whether a net hangs in its room.
+    pub(crate) fn has_a_net(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.room.net)
+    }
+
+    /// Whether a light goes with it.
+    pub(crate) fn has_a_light(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.room.light)
+    }
+
+    /// The same boss as its other drawing shows it, if it has two.
+    pub(crate) fn second(self) -> Option<BossKind> {
+        let BossKind::Kit(recipe) = self else { return None };
+        recipe.second.map(BossKind::Kit)
+    }
+
+    /// Whether masts stand in its room, and mirrors hang there.
+    pub(crate) fn has_masts(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.room.masts)
+    }
+
+    /// Whether it carries people off to the pools of its room.
+    pub(crate) fn has_pools(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.room.pools)
     }
 
     /// Whether it turns to face another way.
@@ -291,6 +327,8 @@ impl Memory {
 
 /// Whether a boss fights, and what it is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
+// There is one in the game: nothing to save by boxing it.
+#[allow(clippy::large_enum_variant)]
 pub enum Mood {
     /// Nobody in its room: it waits.
     Asleep,

@@ -6,7 +6,7 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Stone, Train,
+    Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Rings, Stone, Train,
     UNIT_RADIUS, Vane, Vat, Vine, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
@@ -92,6 +92,8 @@ pub struct Map {
     pub conches: Vec<Conch>,
     /// Its currents.
     pub currents: Vec<Current>,
+    /// Its locks in rings, that are among its structures.
+    pub rings: Vec<Rings>,
 }
 
 /// What keeps a door shut: a trigger, by the number of its structure, or something else, by

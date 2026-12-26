@@ -43,7 +43,7 @@ impl Arena {
     /// enemy, it sends out a wave all around, of its own color (weaker for
     /// long waves, like the cannons' shots).
     pub(super) fn break_structure(&mut self, i: usize, events: &mut Events) {
-        self.clear_cells(i);
+        self.give_cells_back(i);
         events.broken.push(i);
         let s = &self.structures[i];
         let bursts = s.is_of_a_boss() && self.boss.as_ref().is_some_and(|b| b.bursts());
@@ -227,7 +227,8 @@ impl Arena {
             both && rects_overlap(boxed(at), o.bounds()) && !rects_overlap(boxed((x, y)), o.bounds())
         };
         let blocks = |o: &Structure| s.overlaps_at(at, o) || hooks(o);
-        if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && blocks(o)) {
+        if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && blocks(o) && !self.is_a_hand(j))
+        {
             return SeekStep::Blocked;
         }
         if s.covers_any_at(at, self.player_cells()) {

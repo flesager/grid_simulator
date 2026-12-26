@@ -36,7 +36,7 @@ impl Adventure {
     /// Counts how long the player has been in a room without anything new.
     pub(super) fn count_how_long_one_is_stuck(&mut self) {
         let room = (0..self.path.rooms.len()).find(|&k| self.is_in_room(k)).or(self.stuck.room);
-        let gone = |k: usize| self.moths_of(k).filter(|m| m.1 == Flight::Gone).count();
+        let gone = |k: usize| self.moths_of(k).filter(|m| m.1 == Flight::Gone).count() + self.all_rings_gone(k);
         let done = room.map_or(0, |k| self.all_of(k).filter(|(_, done)| *done).count() + gone(k));
         if room != self.stuck.room || done > self.stuck.done {
             self.stuck = Stuck { room, done, ..Stuck::default() };
@@ -66,6 +66,18 @@ impl Adventure {
         self.arena.moths().filter(move |(m, ..)| m.room == bounds).map(|(m, _, does)| (m, does))
     }
 
+    /// How many rings of that lock in rings are gone, by number: none of another trigger.
+    fn rings_gone(&self, i: usize) -> usize {
+        let count = self.path.map.rings.iter().find(|r| r.body == i).map_or(0, |r| r.colors.len());
+        let left = self.arena.rings().find(|r| r.0 == i).map_or(0, |r| r.1.len() + 1);
+        count - left.min(count)
+    }
+
+    fn all_rings_gone(&self, room: usize) -> usize {
+        let here = self.path.map.rings.iter().filter(|r| r.room == self.path.rooms[room].bounds);
+        here.map(|r| self.rings_gone(r.body)).sum()
+    }
+
     fn next_to_use(&self, room: usize) -> Vec<(f32, f32)> {
         // Those who live there come first, and are not hard to find.
         if self.all_of(room).any(|(keeper, done)| matches!(keeper, Keeper::Den(_)) && !done) {
@@ -84,7 +96,9 @@ impl Adventure {
         // First of all what is within reach: not behind a door that shut again, nor a hammer
         // that is up.
         let within = self.within_reach(room);
-        let place = |i: usize| self.path.locks.iter().flat_map(|l| &l.triggers).find(|t| t.trigger == i);
+        // Of a lock in rings, the shot for the one that shows.
+        let shots = |i: usize| self.path.locks.iter().flat_map(|l| &l.triggers).filter(move |t| t.trigger == i);
+        let place = |i: usize| shots(i).nth(self.rings_gone(i));
         let can = |keeper: &Keeper| match *keeper {
             Keeper::Trigger(i) => {
                 !self.arena.structures()[i].is_broken() && place(i).is_none_or(|t| within.contains(&block(t.from)))

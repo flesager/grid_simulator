@@ -6,27 +6,36 @@ use crate::structure::middle;
 use crate::tuning::PLAYER_HULL;
 
 mod ammout;
+mod ankou;
+mod arachne;
 mod bakunawa;
 mod birdcage;
 mod bonnacon;
 mod carcinos;
+mod charybdis;
 mod claw_machine;
 mod cracked_bell;
 mod eagle;
 mod every_boss;
+mod geyser;
 mod ghost_net;
 mod great_ear;
 mod hands;
+mod hidebehind;
 mod humbaba;
 mod hut;
 mod hydra;
+mod kelpie;
 mod kit;
+mod kite;
 mod moth;
 mod murmuration;
 mod nian;
 mod night_train;
 mod on_the_way;
+mod organ;
 mod sampo;
+mod sea_urchin;
 mod talos;
 mod trial;
 mod ullikummi;
@@ -240,8 +249,10 @@ fn coming_back_gives_no_bomb_back_and_stops_the_one_under_way() {
     assert_eq!(a.arena.bombs(), left);
 }
 
-/// The box of what stands of the boss.
+/// The box of what stands of the boss; its room, while it is gone: to aim, not to measure.
 fn boss_box(a: &Adventure) -> Rect {
     let standing = a.arena.boss().unwrap().every_part().map(|i| &a.arena.structures()[i]).filter(|s| !s.is_broken());
-    standing.map(|s| s.bounds()).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))).unwrap()
+    let boxes = standing.map(|s| s.bounds()).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+    let end = || a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+    boxes.unwrap_or_else(end)
 }

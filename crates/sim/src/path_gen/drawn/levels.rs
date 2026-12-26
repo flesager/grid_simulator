@@ -31,6 +31,7 @@ pub(super) const BLUE: Pack = Pack::Same(SHOT_LEVELS[0]);
 pub(super) const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
 const TRIO: Pack = Pack::Trio;
 const EGGS: Pack = Pack::Eggs;
+const HANDS: Pack = Pack::Hands;
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] = &[
@@ -283,6 +284,114 @@ const BIRDCAGE: &[Stop] = &[
     room!("buffer_round"),
 ];
 
+/// Level 22, the Kelpie: let the water take you.
+const KELPIE: &[Stop] = &[
+    room!("start"),
+    room!("ford"),
+    room!("two_streams", TRIO, BLUE),
+    room!("race"),
+    room!("comb", TRIO, BLUE, TRIO),
+    room!("windmill"),
+    room!("pools", TRIO, RED),
+    room!("buffer"),
+];
+
+/// Level 23, the Sea Urchin: a color is made, where a wave crosses a light.
+const SEA_URCHIN: &[Stop] = &[
+    room!("start_hall"),
+    room!("lighthouse"),
+    room!("buoys", TRIO, TRIO, TRIO),
+    room!("lamp_yard"),
+    room!("ess", TRIO, BLUE, TRIO),
+    room!("overgrown"),
+    room!("lamps_den", RED, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 24, the Kite and its Reel: a color is counted out, by the conch.
+const KITE: &[Stop] = &[
+    room!("start_round"),
+    room!("conch"),
+    room!("dam", TRIO, EGGS),
+    room!("string"),
+    room!("post_den", RED, TRIO),
+    room!("vault"),
+    room!("kite_den", TRIO, RED),
+    room!("buffer_round"),
+];
+
+/// Level 25, the Organ: in order, and one breath for several notes.
+const ORGAN: &[Stop] = &[
+    room!("start"),
+    room!("scale"),
+    room!("nave", TRIO, EGGS, TRIO),
+    room!("organ_loft"),
+    room!("throne", EGGS, TRIO, EGGS),
+    room!("chimes"),
+    room!("bellows_den", RED, TRIO),
+    room!("buffer"),
+];
+
+/// Level 26, the Geyser: remember the order, the last one is yours.
+const GEYSER: &[Stop] = &[
+    room!("start_hall"),
+    room!("signal"),
+    room!("board", TRIO, BLUE),
+    room!("two_voices"),
+    room!("rings", EGGS, TRIO, EGGS),
+    room!("echoes"),
+    room!("shy_den", TRIO, EGGS),
+    room!("buffer_nave"),
+];
+
+/// Level 27, Charybdis: go round with the water, never against it.
+const CHARYBDIS: &[Stop] = &[
+    room!("start_round"),
+    room!("whirl"),
+    room!("maelstrom", HANDS, EGGS, HANDS),
+    room!("net_loft"),
+    room!("flock_den", TRIO, EGGS),
+    room!("undertow"),
+    room!("eclipse", HANDS, TRIO),
+    room!("buffer_round"),
+];
+
+/// Level 28, the Hidebehind: it is never where one looks, use the mirrors.
+const HIDEBEHIND: &[Stop] = &[
+    room!("start"),
+    room!("glass_hall"),
+    room!("copse", TRIO, EGGS, TRIO),
+    room!("race"),
+    room!("cedars", EGGS, TRIO, EGGS),
+    room!("tube"),
+    room!("conch_den", TRIO, EGGS),
+    room!("buffer"),
+];
+
+/// Level 29, Arachne: cut the thread under her.
+const ARACHNE: &[Stop] = &[
+    room!("start_hall"),
+    room!("loom"),
+    room!("threads", EGGS, HANDS, EGGS),
+    room!("lamp_yard"),
+    room!("hut_den", TRIO, EGGS),
+    room!("web"),
+    room!("vines_den", EGGS, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 30, the Ankou: you hear the axle before you see the cart.
+const ANKOU: &[Stop] = &[
+    room!("start_round"),
+    room!("wagon_road"),
+    room!("hammers_den", EGGS, TRIO, EGGS),
+    room!("organ_loft"),
+    room!("basalt_den", EGGS, TRIO),
+    room!("last_lamp"),
+    room!("procession", HANDS, EGGS, TRIO),
+    room!("buffer_round"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -324,6 +433,15 @@ pub(super) fn plan(level: u32) -> Level {
         19 => (HUT, FULL),
         20 => (ULLIKUMMI, FULL),
         21 => (BIRDCAGE, LAIR),
+        22 => (KELPIE, LAIR),
+        23 => (SEA_URCHIN, LAIR),
+        24 => (KITE, LAIR),
+        25 => (ORGAN, LAIR),
+        26 => (GEYSER, LAIR),
+        27 => (CHARYBDIS, LAIR),
+        28 => (HIDEBEHIND, LAIR),
+        29 => (ARACHNE, LAIR),
+        30 => (ANKOU, LAIR),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

@@ -21,15 +21,22 @@ mod bakunawa;
 mod bodies;
 mod bonnacon;
 mod carcinos;
+pub(super) mod cart;
 mod eagle;
 pub(super) mod flock;
+mod gallop;
 mod ghost_net;
 mod great_ear;
+pub(super) mod holds;
 mod humbaba;
 pub(super) mod kit;
+pub(super) mod kite;
+mod masts;
 pub(super) mod necks;
+pub(super) mod net;
 pub(super) mod rails;
 mod sampo;
+mod spines;
 mod ullikummi;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
@@ -50,12 +57,18 @@ pub(super) enum Moving {
     Train(rails::Rails),
     Flock(flock::Flock),
     Necks(necks::Necks),
+    /// Ruts, a point every cell, and how far along them it is.
+    Cart(Vec<(f32, f32)>, f32),
 }
 
 /// A boss as it was put on the map, to put it back.
 pub(super) struct Lair {
     boss: Boss,
     structures: Vec<Structure>,
+    /// Its other drawing, at the same place, and the point it turns round there.
+    second: Option<(Vec<Structure>, (f32, f32))>,
+    /// Whether it is drawn as that now: the two are swapped.
+    is_second: bool,
     /// The room it keeps to, and fights in.
     room: Rect,
     /// The boss facing each way, its box starting at (0, 0), and the size of
@@ -146,7 +159,13 @@ impl Arena {
             let parts = kind.parts((0, 0), side).into_iter().map(|p| p.structure).collect();
             (side, kind.size(side), parts)
         });
-        self.lair = Some(Lair { boss: boss.clone(), structures, room, ways: ways.collect() });
+        let second = kind.second().map(|other| {
+            let there = |s: Structure| bodies::moved_with(&s, (0, 0), (at.0 as i64, at.1 as i64));
+            let parts = other.parts((0, 0), facing).into_iter().map(|p| there(p.structure)).collect();
+            (parts, other.pivots(facing)[0])
+        });
+        let ways = ways.collect();
+        self.lair = Some(Lair { boss: boss.clone(), structures, second, is_second: false, room, ways });
         self.boss = Some(boss);
         true
     }
@@ -191,6 +210,8 @@ impl Arena {
     /// Puts the boss back as it was before the fight, unless it is beaten.
     /// The walls are the caller's to put back (see `put_player`).
     pub(super) fn restore_boss(&mut self) {
+        self.take_its_first_shape();
+        self.mend_the_net();
         let Some(lair) = self.lair.as_ref().filter(|_| self.boss.as_ref().is_some_and(|b| !b.is_beaten())) else {
             return;
         };
@@ -242,6 +263,16 @@ impl Arena {
 
     /// The boss acts for one tick.
     pub(super) fn run_boss(&mut self, tick: u64, events: &mut Events) {
+        // It holds them again this tick, or lets them go.
+        self.whirl = None;
+        let was_held = self.held.take().is_some();
+        self.boss_acts(tick, events);
+        if was_held && self.held.is_none() {
+            self.find_room_for_the_player();
+        }
+    }
+
+    fn boss_acts(&mut self, tick: u64, events: &mut Events) {
         let inside = self.in_the_lair();
         if let Some(b) = self.boss.as_mut() {
             let up = match b.mood {
@@ -313,7 +344,7 @@ impl Arena {
     }
 
     fn all_broken(&self, mut parts: impl Iterator<Item = usize>) -> bool {
-        parts.all(|i| self.structures[i].is_broken())
+        parts.all(|i| self.structures[i].is_destroyed())
     }
 
     /// Whether waves do nothing for now to this structure, a part of a boss.
@@ -368,6 +399,11 @@ impl Arena {
     /// keep, and how far it pushes them, in cells per tick.
     pub(super) fn flight(&self) -> (f32, (f32, f32)) {
         let kind = self.boss.as_ref().map(|b| b.kind);
+        // In a room, whoever a hand of those who live there holds.
+        if let Some((kept, (dx, dy))) = self.held_by_a_hand() {
+            let water = self.carried_by_the_water();
+            return (kept, (dx + water.0, dy + water.1));
+        }
         let kept = if kind == Some(BossKind::GhostNet) { self.drag() } else { 1.0 };
         let gust = if kind == Some(BossKind::Eagle) { self.gust() } else { None };
         let (wind, water) = (self.blown(), self.carried_by_the_water());
@@ -400,7 +436,9 @@ impl Arena {
     /// The box around the boss's standing parts.
     fn boss_box(&self) -> Rect {
         let all = self.standing_parts().map(Structure::bounds).reduce(around_both);
-        all.expect("a boss that fights has parts")
+        // Gone for a while: where it was.
+        let every = || self.boss.as_ref().expect("a boss").parts.iter().map(|p| self.structures[p.number].bounds());
+        all.or_else(|| every().reduce(around_both)).expect("a boss that fights has parts")
     }
 
     /// How far the player is beyond each side of the boss's box (below 0:
@@ -737,9 +775,9 @@ impl Arena {
     }
 
     /// Goes back where it was at first, facing the way in. Several bodies would block
-    /// one another: they are there at once.
+    /// one another, as what stands in its room would: they are there at once.
     fn go_home(&mut self, events: &mut Events) {
-        if self.body_count() > 1 {
+        if self.body_count() > 1 || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;
         }

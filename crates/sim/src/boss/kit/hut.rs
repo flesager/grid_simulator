@@ -3,7 +3,7 @@
 //! onto them. Its legs broken, it sits, and turns more slowly than one can run: its
 //! door is on the other side.
 
-use super::{Do, Ground, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Ground, Move, PLAIN, ROOM, Recipe, RoomOf, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
 
@@ -48,7 +48,7 @@ pub(crate) static HUT: Recipe = Recipe {
         // It sits.
         Stage { standing: 0, pace: 1.0, steps: &[SITS, PUFFS] },
     ],
-    wants_room: true,
+    room: RoomOf { larger: true, ..ROOM },
     ..PLAIN
 };
 

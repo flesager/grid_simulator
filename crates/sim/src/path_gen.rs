@@ -9,6 +9,8 @@ use crate::structure::{Rect, Structure};
 
 mod drawn;
 
+#[cfg(test)]
+pub(crate) use drawn::plays;
 pub use drawn::{Buffer, Gift, GiftKind, generate};
 
 /// Cells per block: the path is dug block by block.

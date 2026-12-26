@@ -1,0 +1,21 @@
+; The Hidebehind: a mast of the wreck, from above. There are five or six in the room.
+; #: the wood; o: its rings, two cracks.
+.......##o##.......
+.....####o####.....
+...####o#ooo####...
+..###oo##o###o###..
+..##oo###o###oo##..
+.##oo###ooo###oo##.
+.##o##oo###oo#####.
+##o###o#####o###o##
+##o##########o##o##
+##o##o###o###o##o##
+##o##o#######o##o##
+##o#########o#ooooo
+.#####oo####o##o##.
+.###o###o#o###oo##.
+..##oo#######oo##..
+..###o######oo###..
+...####ooo#o####...
+.....#########.....
+.......#####.......

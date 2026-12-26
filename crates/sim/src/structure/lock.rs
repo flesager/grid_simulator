@@ -6,6 +6,7 @@
 
 use super::{Kind, Rect, Structure, placed};
 use crate::footprint::Footprint;
+use crate::tuning::YELLOW;
 use crate::tuning::{GAUGE_MARK, GAUGE_SHUTS};
 use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 
@@ -18,6 +19,9 @@ pub struct Trigger {
     pub lock: usize,
     /// Whether it empties by itself, and goes off with that: a gauge.
     pub leaks: bool,
+    /// Whether it only minds its color where there is much more of it than of all others: of a
+    /// lock in rings, or yellow.
+    pub pure: bool,
 }
 
 impl Structure {
@@ -31,14 +35,20 @@ impl Structure {
     /// The same, of any shape, its box starting at `at`.
     pub fn trigger_shaped(at: (usize, usize), shape: Footprint, color: f32, lock: usize) -> Self {
         assert!((MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color), "no wave has the color {color}");
-        Self::new(at, shape, Kind::Trigger(Trigger { color, lock, leaks: false }))
+        Self::new(at, shape, Kind::Trigger(Trigger { color, lock, leaks: false, pure: color == YELLOW }))
     }
 
     /// A rectangular trigger that leaks: it is only on while waves fill it faster than it
     /// empties, and a little after.
     pub fn gauge(rect: Rect, color: f32, lock: usize) -> Self {
         let s = Self::trigger(rect, color, lock);
-        Self { kind: Kind::Trigger(Trigger { color, lock, leaks: true }), ..s }
+        Self { kind: Kind::Trigger(Trigger { color, lock, leaks: true, pure: false }), ..s }
+    }
+
+    /// A trigger that only minds pure waves of its color: a ring of a lock in rings.
+    pub fn ring(rect: Rect, color: f32, lock: usize) -> Self {
+        let s = Self::trigger(rect, color, lock);
+        Self { kind: Kind::Trigger(Trigger { color, lock, leaks: false, pure: true }), ..s }
     }
 
     /// A rectangular door, closed until all the triggers of lock number

@@ -5,8 +5,8 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post, Stone,
-    Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post, Rings,
+    Stone, Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -122,6 +122,14 @@ impl Made {
         }
         for v in here.drawing.things(&["vane"]) {
             set_by.push((v.lock, self.put_a_vane(here, v)));
+        }
+        for r in here.drawing.things(&["rings"]) {
+            let body = self.map.structures.len();
+            // One for each ring: a `fire` line tells of each.
+            set_by.extend(r.colors.iter().map(|_| (r.lock, body)));
+            self.map.structures.push(Structure::ring(here.box_from(r.at), r.color(), here.lock(r.lock)));
+            let sings = here.drawing.song == Some(r.lock);
+            self.map.rings.push(Rings { room: here.inside, body, colors: r.colors.clone(), sings });
         }
         for v in here.drawing.things(&["perch", "shy", "hut"]) {
             self.put_a_vane(here, v);

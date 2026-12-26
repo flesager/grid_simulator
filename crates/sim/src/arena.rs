@@ -47,6 +47,7 @@ mod flow;
 mod furnaces;
 mod gauges;
 mod hammers;
+mod hands;
 mod jaws;
 mod landing;
 mod lanterns;
@@ -55,6 +56,7 @@ mod moths;
 mod perches;
 mod posts;
 mod projectiles;
+mod rings;
 mod sparrows;
 mod stones;
 mod strikes;
@@ -65,9 +67,15 @@ mod vines;
 mod winds;
 
 pub use bomb::{Bolt, Bomb};
+pub(crate) use bosses::cart::Way;
 pub(crate) use bosses::flock::Shape;
+pub use bosses::holds::Whirl;
+pub use bosses::kit::InTurn;
 pub(crate) use bosses::kit::LAMPS;
+pub use bosses::kite::KiteAct;
 pub(crate) use bosses::necks::NeckAct;
+pub use bosses::net::Knot;
+pub(crate) use bosses::net::first_mesh;
 pub use charge::Well;
 pub use chimes::{Chime, Chimes};
 pub use conches::{Conch, PEARLS, Shell};
@@ -77,11 +85,13 @@ pub use dens::{Burrow, Den, Pack};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
 pub use hammers::Hammers;
+pub use hands::Hand;
 pub use jaws::{Bite, Jaws};
 pub use lanterns::Lantern;
 pub use moths::{Flight, Moth};
 pub use posts::{Hearing, Post};
 pub use projectiles::Projectile;
+pub use rings::{Rings, Song};
 pub use sparrows::{Flock, SPARROWS};
 pub use stones::{Heat, Stone};
 pub use strikes::{Strike, Zone};
@@ -152,6 +162,8 @@ pub struct Events {
     /// The color of each pearl a conch swallowed this tick, and of each wave one threw.
     pub swallowed: Vec<f32>,
     pub thrown: Vec<f32>,
+    /// The colors locks in rings sang this tick.
+    pub sung: Vec<f32>,
     /// Stones of cranes and hammers that landed this tick, by index too.
     pub landed: Vec<usize>,
     /// Furnaces that choked this tick, by index of their body.
@@ -337,6 +349,20 @@ pub struct Arena {
     /// The tick until which nothing hurts the ship again: neither a boss nor those who
     /// live in a room.
     safe_until: u64,
+    /// Where who holds the player holds them.
+    held: Option<(f32, f32)>,
+    /// The water that turns round a boss, said again every tick too.
+    whirl: Option<Whirl>,
+    /// The masts of a boss's room.
+    masts: Vec<(f32, f32)>,
+    /// The light that goes with a boss; the color most fired by who fell before it last, and how
+    /// many shots of each cannon were fired there since.
+    his_light: Option<medium::Glow>,
+    fell_here: Option<usize>,
+    fired_here: [u32; 2],
+    net: bosses::net::Net,
+    /// The hands of those that live in rooms.
+    tails: Vec<hands::Tail>,
     /// The bombs left, and the one under way.
     bombs: u32,
     bomb: Option<Bomb>,
@@ -367,6 +393,7 @@ pub struct Arena {
     lanterns: Vec<lanterns::Shining>,
     conches: Vec<conches::Swallowing>,
     currents: Vec<Current>,
+    rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
     /// Game ticks so far (the field counts its own steps, more of them).
@@ -417,6 +444,14 @@ impl Arena {
             moving: None,
             knows_the_boss: false,
             safe_until: 0,
+            held: None,
+            whirl: None,
+            masts: Vec::new(),
+            his_light: None,
+            fell_here: None,
+            fired_here: [0; 2],
+            net: Default::default(),
+            tails: Vec::new(),
             bombs: BOMBS_AT_START,
             bomb: None,
             waves: None,
@@ -438,6 +473,7 @@ impl Arena {
             hammers: map.hammers.iter().map(|&h| hammers::Beating::new(h)).collect(),
             lanterns: Vec::new(),
             currents: map.currents.clone(),
+            rings: map.rings.iter().cloned().map(rings::Peeling::new).collect(),
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
@@ -618,6 +654,8 @@ impl Arena {
         self.winds.clear();
         self.bomb = None;
         self.safe_until = 0;
+        self.held = None;
+        self.whirl = None;
         self.medium = Medium::new((self.width, self.height), at);
         self.skin_cells.clear();
         self.restore_walls();
@@ -683,6 +721,7 @@ impl Arena {
             for cannon in 0..self.player.cannons.len() {
                 if input.fire[cannon] && self.player.cannons[cannon].ready(tick) {
                     events.fired.push(self.fire(cannon, tick));
+                    self.fired_here[cannon] += u32::from(self.in_the_lair());
                 }
             }
             if input.bomb {
@@ -712,6 +751,7 @@ impl Arena {
                 self.run_waves(tick, &mut events);
                 self.run_dens(tick, &mut events);
                 self.run_trios();
+                self.run_hands(tick);
                 self.run_vanes(tick);
                 self.run_moths(tick);
                 self.run_eyes(&mut events);
@@ -726,6 +766,7 @@ impl Arena {
                 self.run_posts(tick, &events);
                 self.run_flocks(tick, &mut events);
                 self.run_lanterns();
+                self.run_rings(tick, &mut events);
             }
         }
         self.run_charge(tick, &events);
@@ -771,6 +812,7 @@ impl Arena {
             }
             if self.structures[i].switch_on(tick) {
                 events.triggered.push(i);
+                self.peel(i);
             }
         }
         self.wear_boss(&mut events);
@@ -841,6 +883,7 @@ impl Arena {
     /// What a keeper shows of itself: a color and whether it is done, once or several times.
     fn states_of(&self, keeper: Keeper) -> Vec<(Option<f32>, bool)> {
         match keeper {
+            Keeper::Trigger(i) if self.is_in_rings(i) => self.states_of_rings(i),
             Keeper::Trigger(i) => {
                 let s = &self.structures[i];
                 vec![(s.as_trigger().map(|t| t.color), s.is_on())]
@@ -962,7 +1005,7 @@ impl Arena {
         }
         // Each skin cell, its damping, which structure sets it, the wavelength there and the
         // one it is taken for.
-        let mut cells: Vec<((usize, usize), f32, usize, (f32, f32))> = Vec::new();
+        let mut cells = Vec::new();
         // Only where waves are computed: elsewhere there is nothing to absorb.
         let (area, is_lit) = (self.medium.live(), self.medium.is_lit());
         for (i, s) in self.structures.iter().enumerate() {
@@ -973,7 +1016,7 @@ impl Arena {
             for (x, y, share) in s.skin(area) {
                 let Some(own) = self.medium.own_wavelength(x, y) else { continue };
                 // The light of a lantern adds to what a wave can do, and takes nothing from it.
-                let lit = self.medium.wavelength(x, y).filter(|_| is_lit && !s.wants_yellow()).unwrap_or(own);
+                let lit = self.medium.wavelength(x, y).filter(|_| is_lit && !s.is_pure()).unwrap_or(own);
                 let wavelength = if s.absorption(lit) > s.absorption(own) { lit } else { own };
                 let damping = s.absorption(wavelength) * share;
                 if damping <= 0.0 || self.is_wall(x, y) {
@@ -1008,6 +1051,14 @@ impl Arena {
     /// axis is tried on its own, so pushing diagonally into a wall slides
     /// along it; an axis blocked by a wall loses its speed.
     fn move_player(&mut self, dir: (f32, f32)) {
+        if let Some((x, y)) = self.held {
+            // Drawn there, over whatever is in the way.
+            const DRAWN: f32 = 0.2;
+            self.player.x += DRAWN * (x - self.player.x);
+            self.player.y += DRAWN * (y - self.player.y);
+            self.player.velocity = (0.0, 0.0);
+            return;
+        }
         let (kept, (wx, wy)) = self.flight();
         let speed = UNIT_SPEED * kept;
         let (tx, ty) = unit(dir).map_or((0.0, 0.0), |(x, y)| (x * speed, y * speed));
@@ -1092,9 +1143,33 @@ impl Arena {
         }
     }
 
-    /// Frees structure `i`'s cells, where it is now.
+    /// Frees structure `i`'s cells, where it is now: none of them in the air, those under it are
+    /// others'.
     fn clear_cells(&mut self, i: usize) {
-        self.set_walls(i, false);
+        if !self.structures[i].is_aloft() {
+            self.set_walls(i, false);
+        }
+    }
+
+    /// The same for one that is gone from there, alone: what it was over has its cells back.
+    fn give_cells_back(&mut self, i: usize) {
+        self.clear_cells(i);
+        let was = self.structures[i].bounds();
+        self.fill_those_under(i, was);
+    }
+
+    /// All that stands there, but for structure `i`, has its cells.
+    fn fill_those_under(&mut self, i: usize, was: Rect) {
+        let under = |s: &Structure| !s.is_broken() && crate::structure::rects_overlap(s.bounds(), was);
+        let under: Vec<usize> = (0..self.structures.len()).filter(|&j| j != i && under(&self.structures[j])).collect();
+        for j in under {
+            if self.structures[j].surface().is_empty() {
+                self.fill_cells(j);
+            } else {
+                // The rock absorbs: its surface is there already.
+                self.medium.mark_walls(&self.structures[j]);
+            }
+        }
     }
 
     fn set_walls(&mut self, i: usize, wall: bool) {

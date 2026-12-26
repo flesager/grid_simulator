@@ -6,6 +6,7 @@ use super::Arena;
 use super::medium::Glow;
 use crate::path_gen::BLOCK;
 use crate::structure::{Rect, Structure};
+use std::collections::VecDeque;
 
 /// A lantern of the map.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,11 +37,15 @@ impl Arena {
     /// How strong the light of the lanterns that shine now is at a map cell, for each: its color,
     /// and as the height of a wave.
     pub fn light_at(&self, x: usize, y: usize) -> impl Iterator<Item = (f32, f32)> + '_ {
-        self.shining().map(move |l| (l.glow.color, l.glow.at_cell(x, y)))
+        self.glows().map(move |glow| (glow.color, glow.at_cell(x, y)))
     }
 
     fn burns(&self, lantern: &Lantern) -> bool {
         lantern.lock.is_none_or(|lock| self.lock(lock).all(|(_, on)| on))
+    }
+
+    fn glows(&self) -> impl Iterator<Item = &Glow> + '_ {
+        self.shining().map(|l| &l.glow).chain(&self.his_light)
     }
 
     fn shining(&self) -> impl Iterator<Item = &Shining> + '_ {
@@ -52,7 +57,7 @@ impl Arena {
         self.lanterns = lanterns.iter().map(shine).collect();
     }
 
-    /// Its light goes round corners and between bars, as waves do, and stops at the rock.
+    /// Its light goes round corners and between bars, as waves do, the fainter the longer its way.
     fn glow_of(&self, lantern: &Lantern) -> Glow {
         let (left, top, right, bottom) = lantern.room;
         let (across, down) = ((right - left).div_ceil(BLOCK), (bottom - top).div_ceil(BLOCK));
@@ -64,21 +69,41 @@ impl Arena {
                 dark[row * across + column] |= wall.covers_any((x, y, x + 1, y + 1));
             }
         }
-        let mut lit = vec![false; across * down];
         let block = |v: f32, from: usize| (v as usize).saturating_sub(from) / BLOCK;
-        let mut next = vec![(block(lantern.at.0, left), block(lantern.at.1, top))];
-        while let Some((column, row)) = next.pop() {
-            if column < across && row < down && !dark[row * across + column] && !lit[row * across + column] {
-                lit[row * across + column] = true;
-                let before = [(column.wrapping_sub(1), row), (column, row.wrapping_sub(1))];
-                next.extend(before.into_iter().chain([(column + 1, row), (column, row + 1)]));
+        let start = (block(lantern.at.0, left), block(lantern.at.1, top));
+        // The shortest way to each block, from one to its eight neighbours, but past no corner.
+        let mut ways = vec![f32::INFINITY; across * down];
+        let is_free = |c: usize, r: usize| c < across && r < down && !dark[r * across + c];
+        let mut next = VecDeque::from([start]);
+        if start.0 < across && start.1 < down {
+            ways[start.1 * across + start.0] = 0.0;
+        }
+        while let Some((column, row)) = next.pop_front() {
+            let here = ways[row * across + column];
+            for (dx, dy) in (-1..=1isize).flat_map(|dy| (-1..=1isize).map(move |dx| (dx, dy))) {
+                let (c, r) = (column.wrapping_add_signed(dx), row.wrapping_add_signed(dy));
+                if !is_free(c, r) || !is_free(c, row) || !is_free(column, r) {
+                    continue;
+                }
+                let way = here + (dx as f32).hypot(dy as f32) * BLOCK as f32;
+                if way < ways[r * across + c] - 0.01 {
+                    ways[r * across + c] = way;
+                    next.push_back((c, r));
+                }
             }
         }
-        Glow { at: lantern.at, color: lantern.color, from: (left, top), across, lit: lit.into() }
+        // Block by block a way is up to a twelfth longer than it is: no detour until then.
+        let detour = |(k, &way): (usize, &f32)| {
+            let (dx, dy) = ((k % across).abs_diff(start.0) as f32, (k / across).abs_diff(start.1) as f32);
+            (way - 1.09 * dx.hypot(dy) * BLOCK as f32).max(0.0)
+        };
+        let detours = ways.iter().enumerate().map(detour).collect();
+        Glow { at: lantern.at, color: lantern.color, from: (left, top), across, detours }
     }
 
     pub(super) fn run_lanterns(&mut self) {
-        let glows = self.shining().map(|l| l.glow.clone()).collect();
+        self.carry_the_light();
+        let glows = self.glows().cloned().collect();
         self.medium.shine(glows);
     }
 }

@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The levels whose rooms are drawn by hand, played from the start to the boss's door.
 
-use super::hands::{break_the_stones, work_the_machines};
+use super::hands::{break_the_stones, empty_the_conches, work_the_machines};
 use super::*;
 use crate::arena::Gusts;
 use crate::path_gen::GiftKind;
+use crate::path_gen::plays::{Played, scripts};
+
+impl Played for Adventure {
+    fn arena(&self) -> &Arena {
+        &self.arena
+    }
+
+    fn step(&mut self, input: Input) {
+        self.step(input);
+    }
+}
 
 /// Fires at what is there from here, with the cannon of this color, until `done`.
 fn fire_at(a: &mut Adventure, at: (f32, f32), color: f32, mut done: impl FnMut(&Adventure, &Events) -> bool) -> bool {
@@ -24,9 +35,9 @@ fn fire_at(a: &mut Adventure, at: (f32, f32), color: f32, mut done: impl FnMut(&
     })
 }
 
-/// Fights those who live here until they are all dead, from where it stands: back there if
-/// it was blown away, they wait for whoever is out of the room.
-fn fight(a: &mut Adventure, door: usize) {
+/// Fights those who live here until it is `done`, from where it stands: back there if it was
+/// blown away, they wait for whoever is out of the room.
+fn fight(a: &mut Adventure, door: usize, done: impl Fn(&Adventure, &Events) -> bool) {
     let from = (a.arena.player().x, a.arena.player().y);
     for _ in 0..180 * 60 {
         let p = a.arena.player();
@@ -41,7 +52,8 @@ fn fight(a: &mut Adventure, door: usize) {
             aim: (x - p.x, y - p.y),
             ..Input::default()
         });
-        if a.step(input).0.opened.contains(&door) {
+        let events = a.step(input).0;
+        if done(a, &events) {
             return;
         }
     }
@@ -50,7 +62,7 @@ fn fight(a: &mut Adventure, door: usize) {
     let p = a.arena.player();
     let lock = a.arena.structures()[door].door_lock().map(|l| a.arena.lock(l).collect::<Vec<_>>());
     panic!(
-        "seed {}, level {}: door {door} never opened: {lock:?}, player {:?}, alive {alive:?}",
+        "seed {}, level {}: the fight before door {door} never ends: {lock:?}, player {:?}, alive {alive:?}",
         a.seed,
         a.level,
         (p.x, p.y)
@@ -79,12 +91,29 @@ fn play_to_the_boss(seed: u64, level: u32) {
     let mut a = Adventure::new(seed, level);
     a.set_bombs(3);
     let locks = a.path.locks.clone();
+    let scripts = scripts(&a.path, seed, level, boss_of(level).is_some_and(BossKind::wants_room));
     for lock in &locks {
         let here = a.path.passages[lock.passage].from;
         let center = a.path.rooms[here].center;
         go(&mut a, center);
         if a.path.buffer.is_some_and(|b| b.room == here) {
             break;
+        }
+        if let Some(script) = &scripts[here] {
+            // A puzzle of several steps: as it is written, once nobody is in the way.
+            a.add_hull(30);
+            let bounds = a.path.rooms[here].bounds;
+            if a.arena.has_company(bounds) {
+                fight(&mut a, lock.door, |a, _| !a.arena.has_company(bounds));
+                go(&mut a, center);
+                empty_the_conches(&mut a, here);
+            }
+            let path = a.path.clone();
+            let took = script.run(&path, &mut a);
+            assert!(took.is_ok(), "seed {seed}, level {level}, room {here}: {took:?}");
+            let opens = (0..360).any(|_| (a.step(Input::default()), a.arena.structures()[lock.door].is_broken()).1);
+            assert!(opens, "seed {seed}, level {level}, room {here}: solved, its door stays shut");
+            continue;
         }
         break_the_stones(&mut a, here);
         go(&mut a, center);
@@ -124,7 +153,7 @@ fn play_to_the_boss(seed: u64, level: u32) {
         }
         work_the_machines(&mut a, here);
         if !a.arena.structures()[lock.door].is_broken() {
-            fight(&mut a, lock.door);
+            fight(&mut a, lock.door, |_, e| e.opened.contains(&lock.door));
         }
     }
     // The room before the boss: whole again, one bomb, once.

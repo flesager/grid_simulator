@@ -240,6 +240,8 @@ pub struct Structure {
     motion: Motion,
     damage: f32,
     broken: bool,
+    /// Not there, but not for good: `broken` too.
+    away: bool,
     /// Recent absorption, fading: how hard it is being hit right now.
     recent: f32,
     /// Patrol progress, in cells along the way, and direction (+1 or -1).
@@ -349,6 +351,7 @@ impl Structure {
             motion,
             damage,
             broken: false,
+            away: false,
             recent,
             travel,
             heading,
@@ -472,12 +475,12 @@ impl Structure {
     /// Grows back, with this share of its strength gone, after it broke.
     pub(crate) fn grow_back(&mut self, damage: f32) {
         self.damage = damage * self.strength().unwrap_or(0.0);
-        self.broken = false;
+        (self.broken, self.away) = (false, false);
     }
 
     /// Is there, whole, after it was not yet.
     pub(crate) fn shows_up(&mut self) {
-        self.broken = false;
+        (self.broken, self.away) = (false, false);
     }
 
     /// Grows back whole after it broke, that much stronger than before.
@@ -490,7 +493,22 @@ impl Structure {
 
     /// Falls with the boss it is a part of, armor or not.
     pub(crate) fn fall(&mut self) {
-        self.broken = true;
+        (self.broken, self.away) = (true, false);
+    }
+
+    /// Is not there for a while, nor broken by anyone: as if it were, but it `shows_up` again.
+    pub(crate) fn goes_away(&mut self) {
+        (self.broken, self.away) = (true, true);
+    }
+
+    /// Whether it is not there, but not broken.
+    pub fn is_away(&self) -> bool {
+        self.away
+    }
+
+    /// Whether it is broken for good: `is_broken` is also true of what is only away.
+    pub fn is_destroyed(&self) -> bool {
+        self.broken && !self.away
     }
 
     /// The same breakable structure, heading for the player's ship at
@@ -576,6 +594,11 @@ impl Structure {
     /// Whether it is a wall and nothing more: not a mirror, nor the rock, nor a boss's.
     pub fn is_plain_wall(&self) -> bool {
         self.kind == Kind::Scenery && self.material == Material::Plain && !self.of_a_boss
+    }
+
+    /// Whether it is where the other one is, of the same shape.
+    pub(crate) fn is_placed_as(&self, other: &Structure) -> bool {
+        self.at == other.at && self.shape == other.shape
     }
 
     /// Whether it is a wall to the waves, while it stands.
@@ -928,7 +951,12 @@ impl Structure {
                 return false;
             }
             _ => {
-                let absorbed = if absorbed.others > 0.0 { Absorbed::default() } else { absorbed };
+                let mixed = absorbed.others > 0.0;
+                let absorbed = if mixed { Absorbed::default() } else { absorbed };
+                if mixed && !self.wants_yellow() {
+                    // A ring starts again: what came first alone does not count.
+                    self.charge = Charge::default();
+                }
                 if let Some(receiver) = self.receives() {
                     if self.is_gauge() {
                         self.charge.pour_in(absorbed, receiver.full);

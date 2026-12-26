@@ -3,7 +3,7 @@
 //! all one sees of him is two feet. One is in the air, a shadow, and comes down on the
 //! player; the other bears his weight, its heel within reach.
 
-use super::{ASIDE, Do, Ground, Move, PLAIN, Play, Recipe, Shot, Stage, Step, Timed};
+use super::{ASIDE, Do, Ground, Move, PLAIN, Play, ROOM, Recipe, RoomOf, Shot, Stage, Step, Timed};
 use crate::arena::{Arena, Events};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, rows as rows_of};
@@ -40,8 +40,8 @@ pub(crate) static TALOS: Recipe = Recipe {
         Stage { standing: 0, pace: 1.1, steps: &[HOPS, steps(HERE), HOPS, steps(AHEAD)] },
     ],
     aside: &[BEARS],
-    wants_room: true,
     rule: Some(changes_foot),
+    room: RoomOf { larger: true, ..ROOM },
     ..PLAIN
 };
 

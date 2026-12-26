@@ -10,7 +10,7 @@ from PIL import Image
 BOSSES = [
     "cracked-bell", "carcinos", "weathercock", "bonnacon", "night-train", "ammout", "moth", "filet-fantome", "hydra",
     "aigle-du-ciel", "claw-machine", "sampo", "nian", "grande-oreille", "talos", "bakunawa", "murmuration", "houmbaba",
-    "hut-on-hens-legs", "ullikummi", "birdcage",
+    "hut-on-hens-legs", "ullikummi", "birdcage", "kelpie", "sea-urchin", "kite-and-reel", "organ", "geyser", "charybdis", "hidebehind", "arachne", "ankou",
 ]
 # Those of the game, always kept: blue, green, red, violet, and Echo's white.
 PURE = bytes.fromhex("286eff 28c846 eb3228 cd50e1 f4f4fa")

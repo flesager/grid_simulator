@@ -1,0 +1,6 @@
+fly 5 28
+fly 6 15
+hold b at 6 7 for 3
+on 2
+ride g at 32 4 for 4 by 24 14
+on 1

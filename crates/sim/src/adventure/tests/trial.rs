@@ -62,6 +62,10 @@ impl Outcome {
 /// The middle of what stands of the boss.
 fn boss_at(a: &Adventure) -> (f32, f32) {
     let boss = a.arena.boss().unwrap();
+    if boss.kind().name() == "THE KITE AND ITS REEL" {
+        // What one goes round is what does not fly.
+        return a.arena.reel().unwrap_or(middle(room_of(a)));
+    }
     let standing = boss.parts.iter().filter(|p| !p.beside).map(|p| &a.arena.structures()[p.number]);
     let boxes = standing.filter(|s| !s.is_broken()).map(Structure::bounds);
     // Nothing left, if both died at once.
@@ -177,6 +181,16 @@ impl Fighter {
             let far = (cx - x).hypot(cy - y).max(1.0);
             return ((x, y), fire, (x + 60.0 * (cx - x) / far, y + 60.0 * (cy - y) / far));
         }
+        // What she stands on, while she does.
+        if arena.is_sheltered(target) && !arena.net().0.is_empty() {
+            let at = arena.boss_body(0).map_or(c, |b| b.0);
+            let left = arena.knots_round(at).filter(|k| k.broke_at.is_none());
+            let first = left.min_by(|a, b| away(a.at).total_cmp(&away(b.at)));
+            if let Some(k) = first {
+                let out = ((k.at.0 - at.0).signum() * 0.8, (k.at.1 - at.1).signum() * 0.6);
+                return (k.at, [true, false], (k.at.0 + 40.0 * out.0, k.at.1 + 40.0 * out.1));
+            }
+        }
         let (color, q) = (st[target].color(), st[target].center());
         if color == Some(VIOLET) {
             // By the exchanger nearest to it: a mirror, from here to there.
@@ -197,8 +211,27 @@ impl Fighter {
         let (dx, dy) = (q.0 - c.0, q.1 - c.1);
         let far = dx.hypot(dy);
         let (ux, uy) = if far > 4.0 { (dx / far, dy / far) } else { ((p.x - c.0) / away(c), (p.y - c.1) / away(c)) };
-        // Not in the cage with the bird.
-        let from = if boss.kind().name() == "THE BIRDCAGE" && color == Some(SHOT_LEVELS[1]) { 80.0 } else { 50.0 };
+        let core = color == Some(SHOT_LEVELS[1]);
+        let (from, (ux, uy)) = match boss.kind().name() {
+            // Not in the cage with the bird.
+            "THE BIRDCAGE" if core => (80.0, (ux, uy)),
+            // Its back is only bare from above.
+            "THE KELPIE" if core => (70.0, (0.0, -1.0)),
+            // Its reel is only bare before and behind.
+            "THE KITE AND ITS REEL" if core => (64.0, (0.0, if p.y > q.1 { 1.0 } else { -1.0 })),
+            // Straight before the mouth of the pipe.
+            "THE ORGAN" => (44.0, outward(boss.facing())),
+            // Behind it, whichever way it holds its mast.
+            "THE HIDEBEHIND" if core => {
+                let angle = arena.boss_body(0).map_or(0.0, |b| b.1);
+                (52.0, (angle.sin(), -angle.cos()))
+            }
+            // Before him, once his coat is open.
+            "THE ANKOU" if arena.boss_has("man") => (50.0, (0.0, 1.0)),
+            // Not on its spines.
+            "THE SEA URCHIN" => (92.0, (ux, uy)),
+            _ => (50.0, (ux, uy)),
+        };
         (q, fire, (q.0 + from * ux, q.1 + from * uy))
     }
 
@@ -216,6 +249,21 @@ impl Fighter {
         if let Some(way) = arena.way_out_of_the_flock(self.reacts) {
             return Some(way);
         }
+        // Off the ruts of the cart, before it comes along them.
+        if let Some((ruts, at)) = arena.ruts() {
+            let ahead = ruts.iter().enumerate().skip((at as usize).saturating_sub(50));
+            let near = ahead.map(|(k, r)| (k, (p.x - r.0).hypot(p.y - r.1))).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((k, far)) = near.filter(|n| n.1 < 66.0) {
+                let (r, next) = (ruts[k], ruts[(k + 1).min(ruts.len() - 1)]);
+                let room = room_of(a);
+                let away =
+                    if far > 2.0 { ((p.x - r.0) / far, (p.y - r.1) / far) } else { (next.1 - r.1, r.0 - next.0) };
+                let to = (r.0 + 72.0 * away.0, r.1 + 72.0 * away.1);
+                let holds = |v: f32, low: usize, high: usize| v > low as f32 + 5.0 && v < high as f32 - 5.0;
+                let holds = holds(to.0, room.0, room.2) && holds(to.1, room.1, room.3);
+                return Some(if holds { away } else { (-away.0, -away.1) });
+            }
+        }
         // Off the rails, on the side they are already on: the train comes, half as wide.
         const SOON: usize = 90;
         let rails = arena.rails_ahead();
@@ -225,6 +273,29 @@ impl Fighter {
             // On the very middle of them: to the left.
             let aside = if far > 1.0 { ((p.x - r.0) / far, (p.y - r.1) / far) } else { (next.1 - r.1, r.0 - next.0) };
             return Some(aside);
+        }
+        // Out of the way of what runs through the room, on the side where there is more of it.
+        if let Some((from, to, half)) = arena.runs() {
+            let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+            let long = dx.hypot(dy).max(1.0);
+            let (ux, uy) = (dx / long, dy / long);
+            let aside = (p.x - from.0) * -uy + (p.y - from.1) * ux;
+            let ahead = (p.x - from.0) * ux + (p.y - from.1) * uy;
+            if ahead > -20.0 && aside.abs() < half + 12.0 {
+                // Across its line, where there is more room.
+                let room = room_of(a);
+                let left = |s: f32| {
+                    let along = |v: f32, d: f32, low: usize, high: usize| match d {
+                        d if d > 0.05 => (high as f32 - v) / d,
+                        d if d < -0.05 => (low as f32 - v) / d,
+                        _ => f32::MAX,
+                    };
+                    along(p.x, -uy * s, room.0, room.2).min(along(p.y, ux * s, room.1, room.3))
+                };
+                let side = if aside.abs() < 0.5 * half { left(1.0) > left(-1.0) } else { aside > 0.0 };
+                let s = if side { 1.0 } else { -1.0 };
+                return Some((-uy * s, ux * s));
+            }
         }
         let threat = arena.projectiles().iter().filter(|q| q.seen_for() as u64 >= self.reacts).filter_map(|q| {
             let (dx, dy) = (p.x - q.at.0, p.y - q.at.1);
@@ -312,6 +383,29 @@ pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Ou
         let (events, progress) = a.step(input);
         took.push(start.elapsed().as_secs_f64() * 1e3);
         outcome.hits += events.hit as u32;
+        if std::env::var("WATCH").is_ok() && (events.hit || t % 180 == 0) {
+            let (b, p) = (boss_at(&a), a.arena.player());
+            let harm: Vec<String> = a
+                .arena
+                .boss()
+                .unwrap()
+                .to_break()
+                .map(|i| format!("{:.2}", a.arena.structures()[i].damage()))
+                .collect();
+            println!(
+                "{:.1} s {} {} at {:?} from it, {:?}, {harm:?} fires {:?} toward {:?}",
+                t as f32 / 180.0,
+                if events.hit { "HIT" } else { "" },
+                if a.arena.is_held() { "held" } else { "" },
+                ((p.x - b.0) as i32, (p.y - b.1) as i32),
+                a.arena.boss().map(|b| match b.mood {
+                    crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) => play.step as i32,
+                    _ => -1,
+                }),
+                input.fire,
+                ((input.aim.0 * 100.0) as i32, (input.aim.1 * 100.0) as i32)
+            );
+        }
         if progress.came_back {
             outcome.deaths += 1;
             a.go_to_boss();
@@ -416,4 +510,13 @@ fn trace() {
         });
         println!("TRACE {}", lines.join("\nTRACE "));
     }
+}
+
+/// `WATCH=1 BOSS_LEVEL=22 cargo test --release one_fight -- --ignored --nocapture`: one fight,
+/// told second by second.
+#[test]
+#[ignore = "a tool: one fight, told"]
+fn one_fight() {
+    let level = std::env::var("BOSS_LEVEL").ok().and_then(|l| l.parse().ok()).expect("BOSS_LEVEL=n");
+    println!("{:?}", fight(1, level, 90));
 }

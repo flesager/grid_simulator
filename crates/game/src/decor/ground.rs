@@ -4,7 +4,7 @@
 //! for a wall.
 
 use super::things::DARK;
-use super::{buffer, machines, shore, works};
+use super::{bosses, buffer, machines, shore, works};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -35,6 +35,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
     if let Some(a) = play.adventure() {
         buffer::floor(a, view, &mut parts);
     }
+    parts.extend(bosses::under_the_boss(arena));
     shore::light(arena, view, &mut parts);
     shore::currents(arena, view, &mut parts);
     works::pads(arena, view, &mut parts);

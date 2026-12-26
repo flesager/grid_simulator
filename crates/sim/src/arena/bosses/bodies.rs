@@ -9,6 +9,7 @@ use crate::boss::Part;
 use crate::boss::drawing::{POSES, turned_by};
 use crate::structure::{Rect, Structure, rects_overlap};
 use crate::tuning::{BOSS_SNAP, HOLLOWS_KEEP, SHOTS_MAKE, TURNING_BITES};
+use std::f32::consts::FRAC_PI_2;
 
 impl Arena {
     /// How many bodies it has, broken ones included.
@@ -17,7 +18,7 @@ impl Arena {
     }
 
     /// The parts of one of its bodies that stand, by number.
-    fn numbers_of(&self, body: usize) -> Vec<usize> {
+    pub(super) fn numbers_of(&self, body: usize) -> Vec<usize> {
         let parts = self.boss.as_ref().expect("a boss").parts.iter().filter(|p| p.body == body);
         parts.map(|p| p.number).filter(|&i| !self.structures[i].is_broken()).collect()
     }
@@ -72,6 +73,19 @@ impl Arena {
         let pivot = (home.corner.0 as f32 + now.pivot.0, home.corner.1 as f32 + now.pivot.1);
         let turned = turned_by(&drawn, pivot, pose).into_iter().map(|s| moved_with(&s, home.corner, corner));
         (numbers.into_iter().zip(turned).collect(), corner)
+    }
+
+    /// All the parts of a body, broken ones too, as they are drawn, the point it turns round
+    /// there, at this step of its turn.
+    pub(super) fn drawn_parts_at(&self, body: usize, (x, y): (f32, f32), pose: u32) -> Vec<(usize, Structure)> {
+        let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
+        let home = &lair.boss.bodies[body];
+        let drawn = boss.parts.iter().zip(&lair.structures).filter(|(p, _)| p.body == body);
+        let (numbers, drawn): (Vec<usize>, Vec<Structure>) = drawn.map(|(p, s)| (p.number, s.clone())).unzip();
+        let pivot = (home.corner.0 as f32 + home.pivot.0, home.corner.1 as f32 + home.pivot.1);
+        let to = ((x - home.pivot.0).round() as i64, (y - home.pivot.1).round() as i64);
+        let turned = turned_by(&drawn, pivot, pose).into_iter().map(|s| moved_with(&s, home.corner, to));
+        numbers.into_iter().zip(turned).collect()
     }
 
     /// Whether these parts, as they would be, are in the room of the boss and off all that
@@ -251,7 +265,7 @@ impl Arena {
     pub(super) fn leave_the_ground(&mut self, body: usize) {
         for i in self.numbers_of(body) {
             if !self.structures[i].is_aloft() {
-                self.clear_cells(i);
+                self.give_cells_back(i);
                 self.structures[i].lift(true);
             }
         }
@@ -272,6 +286,30 @@ impl Arena {
         let all: Vec<usize> = parts.map(|p| p.number).collect();
         all.into_iter().for_each(|i| self.structures[i].lift(false));
         self.numbers_of(body).into_iter().for_each(|i| self.fill_cells(i));
+        self.find_room_for_the_player();
+    }
+
+    /// Puts a body that is aloft there, over everything, turned so.
+    pub(super) fn fly_there(&mut self, body: usize, at: (f32, f32), pose: u32) {
+        let (parts, corner) = self.body_at(body, at, pose);
+        for (i, part) in parts {
+            self.structures[i].turn_into(part);
+        }
+        let body = &mut self.boss.as_mut().expect("a boss").bodies[body];
+        (body.corner, body.pose) = (corner, pose);
+    }
+
+    /// It comes down right there, as `land`, but not beside: that place was made for it.
+    pub(super) fn come_down_there(&mut self, body: usize) {
+        let parts = self.boss.as_ref().expect("a boss").parts.iter().filter(|p| p.body == body);
+        let all: Vec<usize> = parts.map(|p| p.number).collect();
+        all.into_iter().for_each(|i| self.structures[i].lift(false));
+        self.numbers_of(body).into_iter().for_each(|i| self.fill_cells(i));
+        self.find_room_for_the_player();
+    }
+
+    /// Moves the player to the nearest free place, if something is where they are.
+    pub(super) fn find_room_for_the_player(&mut self) {
         let (x, y) = (self.player.x, self.player.y);
         // Nobody under it, or not in its room any more.
         if self.fits(x, y) {
@@ -301,11 +339,16 @@ impl Arena {
     /// False, and nothing done, if something is in the way, or the player and
     /// they cannot be pushed.
     pub(super) fn place_parts(&mut self, parts: Vec<(usize, Structure)>, push: Option<(f32, f32)>) -> bool {
+        // What flies where it was is left alone, in the way of nothing: a kite over the rock, as its
+        // knots move. Its cells are those of the rock.
+        let stays = |i: usize, s: &Structure| s.is_aloft() && s.is_placed_as(&self.structures[i]);
+        let parts: Vec<_> = parts.into_iter().filter(|(i, s)| !stays(*i, s)).collect();
         if !self.is_clear(&parts) {
             return false;
         }
         // Aloft, it goes over them.
-        let touches = |player: Rect| parts.iter().any(|(_, s)| !s.is_aloft() && s.covers_any(player));
+        let is_held = self.held.is_some();
+        let touches = |player: Rect| !is_held && parts.iter().any(|(_, s)| !s.is_aloft() && s.covers_any(player));
         if touches(self.player_cells()) {
             let Some((dx, dy)) = push else { return false };
             let was = (self.player.x, self.player.y);
@@ -342,7 +385,7 @@ impl Arena {
     }
 
     /// Those of one of its bodies: the room lies between two of them.
-    fn calm_hollows_of(&mut self, body: usize) {
+    pub(super) fn calm_hollows_of(&mut self, body: usize) {
         let Some((x0, y0, x1, y1)) = self.body_box(body) else { return };
         // From the first to the last cell of it in each row, and in each column.
         let (mut rows, mut columns) = (vec![(usize::MAX, 0); y1 - y0], vec![(usize::MAX, 0); x1 - x0]);
@@ -418,10 +461,55 @@ impl Arena {
         (out..out + OUT_OF_IT).map(place).find(|&at| self.has_room_for(at, radius))
     }
 
+    /// Its first body changes into its other drawing, or back, where it is and as it is turned:
+    /// what its parts lost is lost. Whoever is in the way is moved aside.
+    pub(crate) fn change_shape(&mut self) {
+        let pose = self.boss.as_ref().expect("a boss").bodies[0].pose;
+        self.change_shape_turned(pose);
+    }
+
+    /// The same, its back to the player, by quarters: what is bare there is within their reach.
+    pub(crate) fn change_shape_back_to_the_player(&mut self) {
+        let (x, y) = self.points(0).0;
+        let toward = (self.player.y - y).atan2(self.player.x - x);
+        // Its back is up on the drawing.
+        let quarters = ((toward + FRAC_PI_2) / FRAC_PI_2).round().rem_euclid(4.0) as u32 % 4;
+        self.change_shape_turned(quarters * POSES / 4);
+    }
+
+    pub(super) fn change_shape_turned(&mut self, pose: u32) {
+        let at = self.points(0).0;
+        let lair = self.lair.as_mut().expect("a boss has a lair");
+        let Some((parts, pivot)) = lair.second.as_mut() else { return };
+        std::mem::swap(&mut lair.structures, parts);
+        std::mem::swap(&mut lair.boss.bodies[0].pivot, pivot);
+        lair.is_second = !lair.is_second;
+        let now = lair.boss.bodies[0].pivot;
+        let parts = self.drawn_parts_at(0, at, pose);
+        // Off the ground first, one part after the other: none is left where another was.
+        self.leave_the_ground(0);
+        for (i, s) in parts {
+            self.structures[i].turn_into(s);
+        }
+        let body = &mut self.boss.as_mut().expect("a boss").bodies[0];
+        (body.pivot, body.corner) = (now, ((at.0 - now.0).round() as i64, (at.1 - now.1).round() as i64));
+        body.pose = pose;
+        self.come_down_there(0);
+    }
+
+    /// The drawing it had at first, if it has the other one.
+    pub(super) fn take_its_first_shape(&mut self) {
+        if self.lair.as_ref().is_some_and(|lair| lair.is_second) {
+            self.change_shape();
+        }
+    }
+
     /// Its bodies are where they were at first, as they were drawn: at once, the player
     /// is not there to see it.
     pub(super) fn put_home(&mut self) {
         self.moving = None;
+        self.take_its_first_shape();
+        self.mend_the_net();
         let lair = self.lair.as_ref().expect("a boss has a lair");
         let boss = self.boss.as_ref().expect("a boss");
         let is_away = |b: usize| {
@@ -436,11 +524,14 @@ impl Arena {
         }
         // Their old cells first: one may have been where another goes. What only came
         // later is gone again.
+        let was: Vec<(usize, Rect)> = moved.iter().map(|(i, _)| (*i, self.structures[*i].bounds())).collect();
         for (i, first) in &moved {
             if !self.structures[*i].is_broken() {
                 self.clear_cells(*i);
             }
-            if first.is_broken() {
+            if first.is_away() {
+                self.structures[*i].goes_away();
+            } else if first.is_broken() {
                 self.structures[*i].fall();
             }
         }
@@ -450,6 +541,8 @@ impl Arena {
                 self.fill_cells(i);
             }
         }
+        // What they were over has its cells back.
+        was.into_iter().for_each(|(i, was)| self.fill_those_under(i, was));
         self.boss.as_mut().expect("a boss").bodies = homes;
     }
 
@@ -514,7 +607,7 @@ impl Arena {
 }
 
 /// A part of a boss as it is drawn, its box starting there instead.
-fn moved_with(part: &Structure, from: (i64, i64), to: (i64, i64)) -> Structure {
+pub(super) fn moved_with(part: &Structure, from: (i64, i64), to: (i64, i64)) -> Structure {
     let mut part = part.clone();
     let (x, y) = part.position();
     part.move_to((on_map(x as i64 + to.0 - from.0), on_map(y as i64 + to.1 - from.1)));

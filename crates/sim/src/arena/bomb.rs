@@ -52,6 +52,8 @@ pub struct Bomb {
     far: Vec<f32>,
     /// Whether a boss felt it yet.
     felt: bool,
+    /// Whether its boss was gone in the mist while it struck.
+    missed: bool,
 }
 
 impl Bomb {
@@ -210,7 +212,7 @@ impl Arena {
             Bolt { from, to: middle(k), far: far[k], color: color[k], weight: weight[k] }
         };
         let arcs = reached.iter().copied().filter(|&k| weight[k] > 0).map(piece).collect();
-        Bomb { at, dropped: tick, arcs, corner, across, far, felt: false }
+        Bomb { at, dropped: tick, arcs, corner, across, far, felt: false, missed: false }
     }
 
     /// The bomb under way goes on by a tick.
@@ -242,6 +244,7 @@ impl Arena {
             }
         }
         let gone = discharge * BOMB_BURNS as f32 / SWEEP;
+        bomb.missed |= gone >= 1.0 && self.is_the_boss_away();
         for i in 0..self.structures.len() {
             let s = &self.structures[i];
             if s.is_broken() || !can_strike(s) || !bomb.touches(s, gone.min(1.0)) {
@@ -275,7 +278,20 @@ impl Arena {
         }
         if discharge < 1.0 {
             self.bomb = Some(bomb);
+        } else if bomb.missed && !bomb.felt {
+            // Lost on nobody: it is given back.
+            self.win_bombs(1, events);
         }
+    }
+
+    /// Whether the player is in the room of a boss that fights, and nothing of it is there for
+    /// now.
+    fn is_the_boss_away(&self) -> bool {
+        self.boss.as_ref().is_some_and(|b| {
+            let gone = |i: usize| self.structures[i].is_broken();
+            let away = |i: usize| self.structures[i].is_away();
+            b.is_awake() && self.in_the_lair() && b.every_part().all(gone) && b.every_part().any(away)
+        })
     }
 
     /// Whether this is the core of a boss, its plate still up.

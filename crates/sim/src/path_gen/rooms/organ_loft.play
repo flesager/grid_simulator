@@ -1,0 +1,29 @@
+fly 9 17
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+tap b at 20 8
+wait 1.2
+wait 1.5
+tap r at 20 8
+wait 1.2
+tap b at 20 8
+wait 1.2
+tap b at 20 8
+wait 1.2
+wait 1.5
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+wait 1.5
+on 1
+fly 8 26
+hold r at 7 36 for 2
+on 7
+fly 43 23
+hold b at 50 7 for 3
+on 9

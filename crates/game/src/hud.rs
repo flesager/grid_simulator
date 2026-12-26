@@ -3,6 +3,7 @@
 //! to targets) and the HUD's wording, shared by the game window and the
 //! `snapshot` tool.
 
+use crate::colors::SCENERY;
 use crate::shapes::{Part, Shape, along};
 use sim::arena::{Arena, Cannon, Projectile, Strike, UNIT_RADIUS, Zone};
 use sim::boss::{Boss, Role, Warning};
@@ -255,6 +256,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     let mut signs = wind_lanes(arena);
     // Asleep too: it belongs to it.
     signs.extend(crate::decor::with_the_boss(arena));
+    signs.extend(spines(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(arena, s)));
     let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return signs };
     let boxes = boss.every_part().map(|i| &arena.structures()[i]).filter(|s| !s.is_broken()).map(Structure::bounds);
@@ -442,7 +444,7 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
         from += share * width;
         let color = crate::colors::structure_color(s);
         let open = !is_shut_in(arena, s) && !s.is_aloft() && !s.is_broken();
-        let filled = if s.is_broken() { 0.0 } else { 1.0 - s.damage() };
+        let filled = if s.is_destroyed() { 0.0 } else { 1.0 - s.damage() };
         StrengthBar { at, filled, color: if open { color } else { dull(color) }, edged: open }
     };
     Some(shares.map(bar).collect())
@@ -540,9 +542,29 @@ fn band(at: (f32, f32), inner: f32, outer: f32, color: [u8; 4]) -> impl Iterator
     })
 }
 
+/// The white spines in flight: long, their point ahead.
+fn spines(arena: &Arena) -> Vec<Part> {
+    let flying = arena.projectiles().iter().filter(|p| p.is_bone());
+    let spine = |p: &Projectile| {
+        let (vx, vy) = p.velocity;
+        let fast = vx.hypot(vy).max(1e-3);
+        let (ux, uy) = (vx / fast, vy / fast);
+        let on = |ahead: f32, aside: f32| (p.at.0 + ahead * ux - aside * uy, p.at.1 + ahead * uy + aside * ux);
+        let long =
+            |more: f32| vec![on(9.0 + 2.0 * more, 0.0), on(-9.0 - more, -3.0 - more), on(-9.0 - more, 3.0 + more)];
+        let color = if p.is_waiting() { WARNING } else { SCENERY };
+        [Part { shape: Shape::Fan(long(1.0)), color: OUTLINE }, Part { shape: Shape::Fan(long(0.0)), color }]
+    };
+    flying.flat_map(spine).collect()
+}
+
 /// How a projectile looks: discs, first one first (radius in cells, color).
 pub fn projectile_look(p: &Projectile, tick: u64) -> [(f32, [u8; 4]); 3] {
     let (r, color) = (p.radius(), crate::colors::shot_color(p.color));
+    if p.is_bone() {
+        // Its point is drawn over it (see `spines`).
+        return [(r + 0.8, OUTLINE), (r - 0.4, SCENERY), (0.0, SCENERY)];
+    }
     if p.is_waiting() {
         // A ring, hollow: no harm yet.
         return [(r + 1.2, OUTLINE), (r, color), (0.6 * r, OUTLINE)];
@@ -659,8 +681,17 @@ fn warning_shake(tick: u64) -> (f32, f32) {
 pub fn is_shown_the_way_to(arena: &Arena, s: &Structure) -> bool {
     let asleep = arena.boss().is_some_and(|b| !b.is_awake());
     // An eye or a vine, only to who is in its room.
-    let is_hidden = (asleep && s.is_of_a_boss()) || arena.is_of_another_room(s);
+    let is_hidden = (asleep && s.is_of_a_boss())
+        || arena.is_of_another_room(s)
+        || waits_its_turn(arena, s)
+        || arena.is_a_knot_to_spare(s);
     s.is_breakable() && !s.is_moss() && !s.is_broken() && !is_hidden
+}
+
+/// Whether it is a part of a boss that is shut while another one is bare: the arrows lead there.
+fn waits_its_turn(arena: &Arena, s: &Structure) -> bool {
+    let all = arena.in_turn();
+    all.iter().any(|p| p.bare) && all.iter().any(|p| !p.bare && std::ptr::eq(&arena.structures()[p.body], s))
 }
 
 /// How far a structure under fire shakes, in cells, at full stress.

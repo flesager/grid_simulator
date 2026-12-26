@@ -3,7 +3,7 @@
 //! leaps on them. Red does not hurt it, it frightens it: it turns its back and
 //! runs, its tail and its back within reach.
 
-use super::{ASIDE, Do, Ground, Move, PLAIN, Play, Recipe, Stage, Step, Timed};
+use super::{ASIDE, Do, Ground, Move, PLAIN, Play, ROOM, Recipe, RoomOf, Stage, Step, Timed};
 use crate::arena::{Arena, Events};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
@@ -35,8 +35,8 @@ pub(crate) static NIAN: Recipe = Recipe {
     ],
     aside: &[BOLTS],
     flees: true,
-    wants_room: true,
     rule: Some(fears_red),
+    room: RoomOf { larger: true, ..ROOM },
     ..PLAIN
 };
 

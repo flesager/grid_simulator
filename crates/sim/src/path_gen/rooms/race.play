@@ -1,0 +1,9 @@
+fly 3 13
+ride r at 20 5 for 2 by 16 13
+on 1
+fly 50 14
+fly 47 26
+fly 4 26
+fly 3 13
+ride g at 38 4 for 2 by 36 13
+on 9

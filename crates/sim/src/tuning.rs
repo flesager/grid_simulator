@@ -275,15 +275,20 @@ pub const POST_AGAIN: u64 = 60;
 /// A conch: what a pearl takes, in damage; how long it chews one, shakes before it throws,
 /// and rests after, in ticks; how strong what it throws is, against a cannon's shot: it carries
 /// some 16 blocks, and does not set off the colors next to its own.
-pub const CONCH_PEARL: f32 = 0.2;
+pub const CONCH_PEARL: f32 = 0.13;
 pub const CONCH_CHEWS: u32 = 144;
 pub const CONCH_SHAKES: u32 = 108;
 pub const CONCH_RESTS: u32 = 180;
 pub const CONCH_GAIN: f32 = 1.3;
+/// A lock in rings that sings: how long each note lasts (0.6 s), and how long after the last
+/// one, or the last shot, it sings again, in ticks (5 s).
+pub const SONG_NOTE: u64 = 108;
+pub const SONG_AGAIN: u64 = 900;
 /// How fast a current runs, in cells per tick: faster than one flies (`UNIT_SPEED`).
 pub const CURRENT_RUNS: f32 = 1.1;
-/// A yellow trigger only takes in what is yellow at least so many times over all the rest:
-/// both cannons at once pass by yellow, and would set it off without a thought.
+/// A yellow trigger, or a ring of a lock in rings, only takes in what is of its color at
+/// least so many times over all the rest: both cannons at once pass by yellow, and would set
+/// it off without a thought.
 pub const YELLOW_IS_PURE: f32 = 2.0;
 /// The light of a lantern: how strong it is next to a wave, times the square root of how far
 /// off it is, as of a wave that spreads; how far it reaches, in cells, and over how many of
@@ -291,6 +296,8 @@ pub const YELLOW_IS_PURE: f32 = 2.0;
 pub const GLOWS: f32 = 3.0;
 pub const GLOW_REACH: f32 = 170.0;
 pub const GLOW_FADES: f32 = 60.0;
+/// Up to this it counts for nothing, and for all of it from twice as much on.
+pub const GLOW_SEEN: f32 = 0.1;
 /// Sparrows: how far from their middle they fly, wide then tight, in cells; how long they
 /// take to draw in and spread out again, how fast they turn, in radians per tick; how much
 /// each takes; how long one that fell stays down; from when, and how often, one more does
@@ -695,6 +702,29 @@ pub const EGG_SPEED: [f32; 3] = [0.32, 0.45, 0.54];
 pub const EGG_COLORS: [f32; 3] = [SHOT_LEVELS[2], SHOT_LEVELS[1], SHOT_LEVELS[0]];
 /// How many of them come out together.
 pub const EGG_PACK: usize = 2;
+/// Ahuizotls, two in a pack: how much stronger than a small ship, how fast they come, and run
+/// once they have no hand left (a weasel: 0.375), in cells per tick; how far from the ship they
+/// stand, in cells.
+pub const BEAST_PACK: usize = 2;
+pub const BEAST_STRENGTH: f32 = 15.0;
+pub const BEAST_SPEED: f32 = 0.4;
+pub const BEAST_RUNS: f32 = 0.6;
+pub const BEAST_STANDS: f32 = 70.0;
+/// Their hands: how long the tail is up before one flies, how fast it goes and comes back, how
+/// far, how near it catches the ship, how long it holds it at most, and rests after.
+pub const HAND_WARNS: u64 = 126;
+pub const HAND_FLIES: f32 = 3.0;
+pub const HAND_BACK: f32 = 1.5;
+pub const HAND_REACH: f32 = 84.0;
+pub const HAND_CATCHES: f32 = 19.0;
+pub const HAND_HOLDS: u64 = 720;
+pub const HAND_RESTS: u64 = 540;
+/// The share of its speed the ship keeps in one, and how fast it is drawn, in cells per tick:
+/// slower than it still flies, straight away from the beast.
+pub const HAND_SLOWS: f32 = 0.5;
+pub const HAND_PULLS: f32 = 0.35;
+/// What one takes: about 0.6 s of blue.
+pub const HAND_STRENGTH: f32 = 1.2;
 /// A trio of weasels: how far from the ship the green one stops, from how far it mends the
 /// others, in cells, and the share of their strength it gives back each tick (a quarter in
 /// a second); how hard the red one shoves, in cells per tick, and the ticks before it

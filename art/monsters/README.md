@@ -6,7 +6,7 @@ In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
 Sampo, the Great Ear, Bakunawa, Humbaba and Ullikummi, cut from their `shape.txt`
 when the game is built (`crates/sim/src/boss.rs`): a retouch of these files changes the
 fights. Of the eleven new ones, below, the Cracked Bell, the Weathercock,
-the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra and the Birdcage are too.
+the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne and the Ankou are too.
 
 ![All the monsters](sheet.png)
 
@@ -30,7 +30,7 @@ Two for each pair of levels, for variety.
 ### New ones
 
 For the plan of a hundred levels (docs/HUNDRED_LEVELS.md), one level each. The
-Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra and the Birdcage are in the game. Those that move in pieces have a `shape-<part>.txt` beside
+Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne and the Ankou are in the game. Those that move in pieces have a `shape-<part>.txt` beside
 their `shape.txt`; their cards say where the joints are.
 
 | Monster | Origin | Level | Colors, in order | Shoots | In a line |
@@ -46,6 +46,14 @@ their `shape.txt`; their cards say where the joints are.
 | [The Murmuration](boss-murmuration/monster.md) | An animal | 17 | all three | no | Sixteen birds in one shape, which tells the attack |
 | [The Hut on Hen's Legs](boss-hut-on-hens-legs/monster.md) | Slavic tales | 19 | blue, red | red embers | It turns its back: break a leg, then outrun its turn |
 | [The Birdcage](boss-birdcage/monster.md) | An object | 21 | green, or blue first | blue seeds by threes and fives | The finer the bars, the shorter the wave that passes |
+| [The Kelpie](boss-kelpie/monster.md) | Scotland | 22 | blue, green | blue drops | Who touches it is carried off to its pool, and to its bridle |
+| [The Sea Urchin](boss-sea-urchin/monster.md) | An animal | 23 | green, blue | white spines, blue bubbles | After the spines comes your turn |
+| [The Kite and its Reel](boss-kite-and-reel/monster.md) | An object | 24 | blue, green | no | What flies cannot be hurt; what holds it can, knot after knot |
+| [The Organ](boss-organ/monster.md) | An instrument | 25 | blue, green and red, in any order | notes in the colors of its pipes | The width of a mouth says its color |
+| [The Geyser](boss-geyser/monster.md) | Nature | 26 | blue, green and red, in any order | drops in the colors of its vents | It plays the same tune, one note longer: the last vent is yours |
+| [Charybdis](boss-charybdis/monster.md) | Greece | 27 | green, red | wrecks that curve, green and red | Go round with the water, never against it |
+| [The Hidebehind](boss-hidebehind/monster.md) | Lumberjacks' tales | 28 | blue, green | red splinters | It keeps its mast between you: use the mirrors |
+| [Arachne](boss-arachne/monster.md) | Greece | 29 | blue, red | blue tangles | Cut the net under her |
 | [The Ankou](boss-ankou/monster.md) | Brittany | 30 | blue and red, green, blue | blue and red sparks | His cart is heard before it is seen; who dies here drives with him next |
 
 ### Shots: a common rule

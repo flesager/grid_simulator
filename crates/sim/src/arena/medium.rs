@@ -16,7 +16,7 @@ use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::path_gen::BLOCK;
 use crate::spectrum::Spectrum;
 use crate::structure::{Rect, Structure};
-use crate::tuning::{GLOW_FADES, GLOW_REACH, GLOWS, WAVE_REACH, WAVE_REACH_DAMPING};
+use crate::tuning::{GLOW_FADES, GLOW_REACH, GLOW_SEEN, GLOWS, WAVE_REACH, WAVE_REACH_DAMPING};
 use crate::wave::{SurfaceCell, Window};
 use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{Burst, WaveField};
@@ -68,10 +68,11 @@ pub(super) struct Glow {
     pub(super) at: (f32, f32),
     pub(super) color: f32,
     /// The ground it shines on, block by block: where that starts, in map cells, how many
-    /// blocks across, and whether each is lit.
+    /// blocks across, and how much farther it goes to each than straight there, in cells, round
+    /// what stands between: without end where it never gets.
     pub(super) from: (usize, usize),
     pub(super) across: usize,
-    pub(super) lit: Arc<[bool]>,
+    pub(super) detours: Arc<[f32]>,
 }
 
 impl Glow {
@@ -79,11 +80,14 @@ impl Glow {
     pub(super) fn at_cell(&self, x: usize, y: usize) -> f32 {
         let (Some(column), Some(row)) = (x.checked_sub(self.from.0), y.checked_sub(self.from.1)) else { return 0.0 };
         let (column, row) = (column / BLOCK, row / BLOCK);
-        if column >= self.across || !self.lit.get(row * self.across + column).is_some_and(|&lit| lit) {
+        if column >= self.across {
             return 0.0;
         }
-        let far = (x as f32 + 0.5 - self.at.0).hypot(y as f32 + 0.5 - self.at.1);
-        GLOWS / far.max(8.0).sqrt() * ((GLOW_REACH - far) / GLOW_FADES).clamp(0.0, 1.0)
+        let Some(detour) = self.detours.get(row * self.across + column) else { return 0.0 };
+        let far = (x as f32 + 0.5 - self.at.0).hypot(y as f32 + 0.5 - self.at.1) + detour;
+        let strength = GLOWS / far.max(8.0).sqrt() * ((GLOW_REACH - far) / GLOW_FADES).clamp(0.0, 1.0);
+        // Too faint to be seen, it turns nothing: a wave too would be faint there.
+        strength * (strength / GLOW_SEEN - 1.0).clamp(0.0, 1.0)
     }
 }
 
@@ -177,7 +181,10 @@ impl Medium {
         if light == 0.0 {
             return Some(wavelength);
         }
-        Some(wavelength + (sum / light - wavelength) * (light / (light + height)).min(0.5))
+        let color = sum / light;
+        // Violet draws a little further: blue in it is red, not something short of it.
+        let most = if color > MAX_SHOT_WAVELENGTH { 0.6 } else { 0.5 };
+        Some(wavelength + (color - wavelength) * (light / (light + height)).min(most))
     }
 
     /// The same in the dark.
@@ -207,6 +214,14 @@ impl Medium {
             self.spectrum.set_wall_row(y, xs, wall);
         }
         self.add_surface(structure);
+    }
+
+    /// The cells of a wall that was there are walls again, as they were: its surface never left.
+    pub(super) fn mark_walls(&mut self, structure: &Structure) {
+        for (y, xs) in self.kept_rows(structure) {
+            self.field.mark_wall_row(y, xs, true);
+            self.spectrum.mark_wall_row(y, xs, true);
+        }
     }
 
     /// Whether the last shot left a while ago.

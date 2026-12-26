@@ -1,0 +1,7 @@
+fly 11 17
+hold b at 24 17 for 2
+wait 1
+hold g at 24 17 for 1
+wait 1.5
+hold r at 24 17 for 3
+on 1

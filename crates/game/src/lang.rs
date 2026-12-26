@@ -230,6 +230,7 @@ mod tests {
     fn every_page_of_the_bestiary_holds_beside_its_picture() {
         // A letter of the game's font is that wide for its height.
         const LETTER: f32 = 0.4375;
+        let mut over = Vec::new();
         for language in Language::ALL {
             for level in 1..=LEVELS {
                 let find = |what: &str| language.find(&format!("boss.{level}.{what}")).expect("a page");
@@ -241,9 +242,12 @@ mod tests {
                 let all: f32 = said.map(|(text, size)| high(text, size)).iter().sum();
                 // The level, the title of the fight and the gaps.
                 let all = all + high("x", 20.0) + high("x", 25.0) + 2.0 * high("", 10.0) + 26.0 - 20.0;
-                assert!(all < 500.0, "{language:?}, level {level}: {all} high");
+                if all >= 500.0 {
+                    over.push(format!("{language:?}, level {level}: {all} high"));
+                }
             }
         }
+        assert!(over.is_empty(), "{over:#?}");
     }
 
     #[test]

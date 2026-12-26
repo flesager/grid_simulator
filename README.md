@@ -85,11 +85,12 @@ then all it reached discharges at once. It strikes on every frequency: whatever
 their color, enemies and blocks break, triggers go on, and what bosses fired
 burns. A boss loses a good part of its strength, even where waves do nothing to
 it for now, but gets used to them: half as much to the second, little to the
-next; only a core behind its plate is safe. It does not hurt you.
+next; only a core behind its plate is safe. One that goes off while its boss is gone in
+the mist is given back. It does not hurt you.
 
 ### Adventure
 
-Twenty-one levels, each a path of seven or eight rooms through solid rock: open its
+Thirty levels, each a path of seven or eight rooms through solid rock: open its
 doors by setting off their triggers (see "Structures"), and reach the last
 room. Rings on the ground are checkpoints: dying, or R, takes you back to the
 last one passed, the doors staying open. The menu resumes it at the level you
@@ -148,6 +149,17 @@ lit, and a wave runs from it to the door it opens:
   back and mends the other two;
 - **bars** sort the waves: only blue goes through the fine ones, green too where they stand
   farther apart, red wants the widest side;
+- **currents** run faster than you fly: cross them, go with them, never up them. Shots do not
+  feel them;
+- a **lantern** lights the ground around it: a wave in its light is halfway between its own
+  color and the lantern's. Blue in a red light is green. What worked in the dark still does;
+- a **conch** takes three shots, one pearl each, then throws back one wave: three blue make
+  blue, one red among them green, two red **yellow**, that nothing else makes, three red red.
+  A yellow trigger only minds yellow;
+- a lock **in rings**: a trigger in a trigger, the outer one first. Some are gray, and sing
+  their colors when you come in, and again after five seconds without a shot;
+- the **ahuizotl** stays back and throws the hand at the end of its tail along a line you
+  see. It holds you and draws you in: blue at the hand frees you sooner than flight;
 - a **detour**, in one of the rooms: behind a door, a hull point more for the level;
 - the **room before the boss**: your hull comes back, a bomb waits there, once a level, and
   a medal shows who is behind the door. That one is a gong: fire at it, with anything.
@@ -286,6 +298,31 @@ each part you have to break, in its color: edged in white while waves can hurt i
   is green, and green only gets to it by the wide sides; blue goes through the fine ones, and
   breaks the four hinges: each takes the bars of its corner with it. Fly in, and you are
   pecked.
+
+- **The Kelpie** (level 22), a water horse, gallops through you: its hoofprints say where.
+  Touch it, and you are stuck on its back, carried off to one of its pools: the blue knot of
+  its bridle is right under you, break it before the water. Without a bridle it holds nobody,
+  and tramples; its green back is bare from above.
+
+- **The Sea Urchin** (level 23) rolls where you are going, then shoots the spines of the side
+  you are on: white, no wave breaks them, they bounce once. That side is bare until they grow
+  again: its shell is green. Then its blue mouth, that still bites.
+- **The Kite and its Reel** (level 24): what flies cannot be hurt, but its line can: three blue
+  knots that hang from it, then the green reel, held by nobody. It dives along a lane you see.
+- **The Organ** (level 25) fills a whole wall. A pipe glows, its lane is struck, and its reed
+  is bare for a while; the width of the mouth says its color.
+- **The Geyser** (level 26), an old starfish under the hot springs, plays the same tune, a note
+  longer each time. Its eyes give the next arm away; the last vent of the tune stays open.
+- **Charybdis** (level 27) swallows the sea, and you with it, her red throat open; then she
+  gives back the wrecks she took. Go round with the water. A green eddy broken, its crest falls.
+- **The Hidebehind** (level 28) keeps a mast between you and it: its hands show, its green
+  back only in the mirrors of its room, or once it has leapt past you.
+- **Arachne** (level 29) walks on her net, where nothing hurts her. Two of the four knots under
+  her broken, she falls on her back, her red belly bare on your side. She mends what you cut.
+- **The Ankou** (level 30), the workman of death of Brittany: his cart creaks, its ruts show,
+  then it comes. First the two who walk by it, blue and red, then its green wheels, then the man
+  on foot, and the light behind his ribs. In the red light of his lantern, blue is green.
+  Whoever falls here rides with him the next time.
 
 ### Survival: waves of enemies
 

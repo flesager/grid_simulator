@@ -134,7 +134,13 @@ impl Soundtrack {
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
-            (!events.spilled.is_empty() || !events.choked.is_empty() || !events.thrown.is_empty(), Accent::Trigger),
+            (
+                !events.spilled.is_empty()
+                    || !events.choked.is_empty()
+                    || !events.thrown.is_empty()
+                    || !events.sung.is_empty(),
+                Accent::Trigger,
+            ),
             (!events.landed.is_empty() || !events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
@@ -176,7 +182,7 @@ impl Soundtrack {
         let far = boss.parts(Role::Core).map(|i| distance(arena, part(i).center())).fold(f32::INFINITY, f32::min);
         let near = 1.0 - (far - BOSS_NEAR) / (BOSS_FAR - BOSS_NEAR);
         let breakable = || boss.that_count();
-        let worn = |i: usize| if part(i).is_broken() { 1.0 } else { part(i).damage() };
+        let worn = |i: usize| if part(i).is_destroyed() { 1.0 } else { part(i).damage() };
         let wear = breakable().map(worn).sum::<f32>() / breakable().count().max(1) as f32;
         Some(Boss { number, state, near: near.clamp(0.0, 1.0), wear })
     }

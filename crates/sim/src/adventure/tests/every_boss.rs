@@ -111,6 +111,40 @@ fn a_strike_wounds_throws_and_death_heals_the_boss() {
     assert_ne!(before, after, "it went back to its place");
 }
 
+/// What runs through the room gets to the end of the way it showed, wherever the player is but
+/// right in it: no wall stops it.
+#[test]
+fn a_boss_gets_where_it_shows_it_will_run() {
+    for level in levels_with_a_boss() {
+        for (k, seed) in (0..3).map(|k| (k, 5 + k)) {
+            let (mut a, _) = facing_boss(seed, level);
+            a.arena.still_the_waves();
+            let room = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+            let corner = [(room.0 as f32 + 6.0, room.1 as f32 + 6.0), (room.2 as f32 - 6.0, room.1 as f32 + 40.0)];
+            let (mut last, mut ways, mut short) = (None, 0, 0);
+            for t in 0..180 * 40 {
+                // In a corner, along a wall, or here and there.
+                let to = if k < 2 {
+                    corner[k as usize]
+                } else {
+                    (room.0 as f32 + 20.0 + (t / 9 % 200) as f32, room.3 as f32 - 8.0)
+                };
+                let p = a.arena.player();
+                a.step(Input { move_dir: (to.0 - p.x, to.1 - p.y), ..Input::default() });
+                a.arena.add_hull(1);
+                let now = a.arena.runs();
+                if let (Some((at, to, _)), true) = (last, now.is_none()) {
+                    let (at, to): ((f32, f32), (f32, f32)) = (at, to);
+                    ways += 1;
+                    short += usize::from((to.0 - at.0).hypot(to.1 - at.1) > 14.0 && !a.arena.is_held());
+                }
+                last = now;
+            }
+            assert!(short * 5 <= ways, "level {level}, seed {seed}: {short} of {ways} ways not gone to the end");
+        }
+    }
+}
+
 #[test]
 fn nobody_hides_from_a_boss_in_a_niche_of_its_room() {
     // On the sides the way in does not come from, wherever the player can
@@ -314,6 +348,89 @@ fn no_place_in_front_of_a_boss_is_safe_for_ever() {
     }
 }
 
+/// Left alone at any moment of its fight, or once the player fell, it is where it was at first,
+/// turned and drawn as it was: those that would meet what stands in their room.
+#[test]
+fn one_among_masts_or_on_a_net_goes_home_as_it_was() {
+    for level in [28, 29] {
+        for after in [300, 700, 1000, 1400, 2100] {
+            for falls in [false, true] {
+                let (mut a, _) = facing_boss(2, level);
+                a.arena.still_the_waves();
+                let place = |a: &Adventure| {
+                    let all = a.arena.boss().unwrap().every_part().map(|i| a.arena.structures()[i].bounds());
+                    all.collect::<Vec<_>>()
+                };
+                let home = place(&a);
+                for t in 0..after {
+                    a.arena.add_hull(1);
+                    a.step(Input::default());
+                    if t + 200 == after {
+                        let at = a.arena.boss_body(0).unwrap().0;
+                        let under: Vec<usize> = a.arena.knots_round(at).map(|k| k.body).take(2).collect();
+                        under.into_iter().for_each(|i| a.arena.break_part(i));
+                    }
+                }
+                let away = middle(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
+                if falls {
+                    a.arena.put_player(away);
+                } else {
+                    a.arena.move_player_to(away);
+                }
+                (0..400).for_each(|_| drop(a.step(Input::default())));
+                assert_eq!(place(&a), home, "level {level}, after {after} ticks, falls {falls}");
+                assert!(a.arena.net().0.iter().all(|k| !a.arena.structures()[k.body].is_broken()));
+            }
+        }
+    }
+}
+
+/// What stands has all its cells, and no cell is a wall that nothing stands on: nothing that
+/// moved, flew over or broke left a hole or a ghost.
+#[test]
+fn the_walls_are_those_of_what_stands() {
+    for level in levels_with_a_boss() {
+        let (mut a, _) = facing_boss(2, level);
+        a.arena.still_the_waves();
+        let room = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
+        for t in 0..180 * 60u64 {
+            a.arena.add_hull(1);
+            // One part breaks now and then, but for the last ones.
+            if t % 1800 == 1700 {
+                let standing = |a: &Adventure| {
+                    let all = a.arena.boss().unwrap().to_break();
+                    all.filter(|&i| !a.arena.structures()[i].is_broken()).collect::<Vec<_>>()
+                };
+                if let [i, _, ..] = standing(&a)[..] {
+                    a.arena.break_part(i);
+                }
+            }
+            // Or what one walks on.
+            if t % 1800 == 900 {
+                let at = a.arena.boss_body(0).unwrap().0;
+                let under: Vec<usize> = a.arena.knots_round(at).map(|k| k.body).take(2).collect();
+                under.into_iter().for_each(|i| a.arena.break_part(i));
+            }
+            a.step(Input::default());
+            if t % 97 != 0 {
+                continue;
+            }
+            let all = a.arena.structures().iter().filter(|s| !s.is_broken() && s.stops_waves());
+            let mut stands = std::collections::HashSet::new();
+            for s in all.filter(|s| crate::structure::rects_overlap(s.bounds(), room)) {
+                stands.extend(s.cells().filter(|&(x, y)| x >= room.0 && x < room.2 && y >= room.1 && y < room.3));
+            }
+            let mut wrong = (room.0..room.2).flat_map(|x| (room.1..room.3).map(move |y| (x, y)));
+            let wrong = wrong.find(|&(x, y)| a.arena.is_wall(x, y) != stands.contains(&(x, y)));
+            assert!(
+                wrong.is_none(),
+                "level {level}, tick {t}: {wrong:?}, stands {}",
+                wrong.is_some_and(|w| stands.contains(&w))
+            );
+        }
+    }
+}
+
 #[test]
 fn a_boss_does_not_let_the_player_lean_on_it() {
     // Kept against its flank: shoved off within a few seconds.
@@ -334,11 +451,14 @@ fn a_boss_does_not_let_the_player_lean_on_it() {
         let shoved = (0..180 * seconds).any(|_| {
             a.step(Input::default());
             let v = a.arena.player().velocity();
-            // Or it is gone, as the bell goes.
+            // Or it is gone, as the bell goes, or the cart of the Ankou, or carries them off.
+            if a.arena.boss().unwrap().every_part().all(|i| a.arena.structures()[i].is_broken()) {
+                return true;
+            }
             let (b, p) = (boss_box(&a), a.arena.player());
             let aside = (b.0 as f32 - p.x).max(p.x - b.2 as f32);
             let far = aside.max(b.1 as f32 - p.y).max(p.y - b.3 as f32);
-            v.0.hypot(v.1) > 1.5 || far > 25.0 || a.arena.boss().unwrap().facing() != facing
+            v.0.hypot(v.1) > 1.5 || far > 25.0 || a.arena.is_held() || a.arena.boss().unwrap().facing() != facing
         });
         assert!(shoved, "level {level}");
     }
@@ -393,19 +513,27 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let hurt = |i: usize| a.arena.structures()[i].damage();
         let parts: Vec<f32> = boss.to_break().map(hurt).collect();
         let most = parts.iter().copied().fold(0.0, f32::max);
-        assert!((0.25..0.45).contains(&most), "level {level}: {parts:?}");
-        assert_eq!(a.arena.bombs(), before - 1);
+        // On her net nothing hurts Arachne: it is her knots that a bomb wears.
+        let knots = a.arena.net().0.iter().map(|k| hurt(k.body)).fold(0.0, f32::max);
+        // And the Ankou's cart is not there yet.
+        assert!(
+            (0.25..0.45).contains(&most) || knots > 0.25 || level == 30,
+            "level {level}: {parts:?}, its knots {knots}"
+        );
+        // Gone off in the mist, there, it is given back.
+        let left = a.arena.bombs();
+        assert_eq!(left, if level == 30 { before } else { before - 1 }, "level {level}");
         // Beaten: one more, unless the way there held one.
         let cores: Vec<usize> = a.arena.boss().unwrap().parts(Role::Core).collect();
         for i in cores {
-            if !a.arena.structures()[i].is_broken() {
+            if !a.arena.structures()[i].is_broken() || a.arena.structures()[i].is_away() {
                 a.arena.break_part(i);
             }
         }
         a.step(Input::default());
         assert!(a.arena.boss().unwrap().is_beaten());
         let on_the_way = a.gifts().any(|g| g.kind == GiftKind::Bomb);
-        assert_eq!(a.arena.bombs(), before - on_the_way as u32, "level {level}");
+        assert_eq!(a.arena.bombs(), left + 1 - on_the_way as u32, "level {level}");
     }
 }
 
@@ -445,10 +573,20 @@ fn nobody_is_left_in_peace_next_to_a_boss() {
 fn ten_bombs_do_not_beat_a_boss() {
     for level in levels_with_a_boss() {
         let (mut a, _) = facing_boss(1, level);
-        a.arena.set_bombs(99);
         a.step(Input::default());
         let mut taken = 0;
-        while a.arena.bombs() > 0 || a.arena.bomb().is_some() {
+        // Ten that it felt: only one that gallops, crosses its room, has necks in the way or is
+        // gone in the mist is missed by some.
+        let boss = a.arena.boss().unwrap();
+        let most = if boss.bursts() || boss.has_necks() || [22, 30].contains(&level) { 20 } else { 10 };
+        while a.arena.boss().unwrap().bombed < 10 || a.arena.bomb().is_some() {
+            // The last one may still be striking.
+            assert!(
+                taken < most || a.arena.bomb().is_some(),
+                "level {level}: {taken}, felt {}",
+                a.arena.boss().unwrap().bombed
+            );
+            a.arena.set_bombs(10);
             let at = before_the_core(&a, 75.0, 0.0);
             let was = (a.arena.player().x, a.arena.player().y);
             if a.arena.fits(at.0, at.1) {
@@ -461,11 +599,6 @@ fn ten_bombs_do_not_beat_a_boss() {
             taken += a.step(Input { bomb: true, ..Input::default() }).0.bomb_burst as u32;
             a.arena.add_hull(1);
         }
-        // A flock that crosses its room may be out of reach of one of them; a neck may stand
-        // where the player should go, who drops it from the door.
-        let boss = a.arena.boss().unwrap();
-        let least = if boss.bursts() || boss.has_necks() { 8 } else { 10 };
-        assert!(taken == 10 && (least..=10).contains(&boss.bombed), "level {level}: {taken}, felt {}", boss.bombed);
         assert!(!a.arena.boss().unwrap().is_beaten(), "level {level}");
         // Dead, it all starts again.
         a.come_back();

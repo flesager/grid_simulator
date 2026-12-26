@@ -2,7 +2,7 @@
 //! The Hydra of Lerna, level 9: blue cuts a neck, red must close its stump, or two grow
 //! in its place. Cutting them all at once is how one loses.
 
-use super::{Move, PLAIN, Recipe, Stage, Step};
+use super::{Move, PLAIN, ROOM, Recipe, RoomOf, Stage, Step};
 use crate::arena::NeckAct;
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, Spare, rows as rows_of};
@@ -74,7 +74,7 @@ pub(crate) static HYDRA: Recipe = Recipe {
         Stage { standing: 0, pace: 1.2, steps: &[SWAYS, AIMS, STRIKES, AIMS_AGAIN, STRIKES] },
     ],
     necks: true,
-    wants_room: true,
+    room: RoomOf { larger: true, ..ROOM },
     ..PLAIN
 };
 

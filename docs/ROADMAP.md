@@ -661,13 +661,17 @@ The steps:
      `sparrows.rs`), a hut (19, `perches.rs`), stones that harden (20, `stones.rs`). Ten rooms
      come back, two levels at most for each. The testers found them right, and liked what is
      new.
-   - **Levels 21 to 30, the drowned shore: under way** (user's decisions). The third part is
-     about colors that are made, not picked: bars that sort waves (level 21, done with the
-     Birdcage, `boss/kit/birdcage.rs`), then currents (`arena/currents.rs`), lanterns that pull
-     a color toward theirs (`arena/lanterns.rs`), and conches (`arena/conches.rs`), the user's
-     idea of a thing that accumulates and throws back: three shots, one wave, whose color says
-     how many were red. One of its four colors is new, yellow (`tuning::YELLOW`), that nothing
-     else makes. The Geyser replaces the Chess Machine at level 26. The ten drawings are
+   - **Levels 21 to 30, the drowned shore: done** (user's decisions). The third part is
+     about colors that are made, not picked: bars that sort waves (level 21, the
+     Birdcage), currents (22, the Kelpie; `arena/currents.rs`), lanterns whose light draws a
+     color halfway to theirs (23, the Sea Urchin; `arena/lanterns.rs`), conches (24, the Kite;
+     `arena/conches.rs`), the user's idea of a thing that accumulates and throws back: three
+     shots, one wave, whose color says how many were red, and one of its four colors is new,
+     yellow (`tuning::YELLOW`), that nothing else makes; then locks in rings, a trigger in a
+     trigger (25, the Organ; `arena/rings.rs`), some of which sing their colors instead of
+     showing them (26, the Geyser), and the ahuizotl, a beast whose hand holds the ship (27,
+     Charybdis; `arena/hands.rs`); then what one knows, harder, with the Hidebehind (28),
+     Arachne (29) and the Ankou (30), whose cart brings its own light. All done. The Geyser replaces the Chess Machine at level 26. The ten drawings are
      chosen, the Ankou ends the chapter.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
@@ -686,7 +690,7 @@ The steps:
      `art/monsters`) are the first, on the first ten levels, as trios
      too from the seventh. They wake as one comes in, never leave their
      room, and keep its door shut. The eye of Balor followed, from level 7, and Koschei's egg, from level 16. One more is
-     drawn, the ahuizotl, for the drowned shore.
+     drawn, the ahuizotl, came with level 27.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by

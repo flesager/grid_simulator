@@ -3,10 +3,11 @@
 //! through its fine bars, that stop green; the bird is green. Each hinge broken takes the
 //! bars of its corner with it.
 
-use super::{Do, Move, PLAIN, Play, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Move, NO_SHELTER, PLAIN, Play, Recipe, Shot, Stage, Step, Timed};
 use crate::arena::{Arena, Events};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece};
+use crate::footprint::Side;
 use crate::structure::Rect;
 
 const HINGES: [&str; 4] = ["first hinge", "second hinge", "third hinge", "last hinge"];
@@ -45,8 +46,9 @@ pub(crate) static BIRDCAGE: Recipe = Recipe {
         // No cage any more.
         Stage { standing: 0, pace: 1.0, steps: &[Step { lasts: 540, ..SWINGS }, PUFFS, SHRIEKS] },
     ],
-    upright: true,
+    drawn: Some(Side::Bottom),
     rule: Some(stays_in_its_cage),
+    room: NO_SHELTER,
     ..PLAIN
 };
 

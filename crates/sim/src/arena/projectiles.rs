@@ -44,6 +44,8 @@ pub struct Projectile {
     lasts: u32,
     /// The furnace that spat it, by number.
     furnace: Option<usize>,
+    /// Whether it is a white spine, that no wave breaks.
+    bone: bool,
 }
 
 impl Projectile {
@@ -63,6 +65,7 @@ impl Projectile {
             curl: 0.0,
             lasts: u32::MAX,
             furnace: None,
+            bone: false,
         }
     }
 
@@ -99,6 +102,15 @@ impl Projectile {
     /// The same, that much harder to break.
     pub(super) fn tough(self, tough: f32) -> Self {
         Self { tough, ..self }
+    }
+
+    /// The same, a white spine: no wave breaks it.
+    pub(super) fn of_bone(self) -> Self {
+        Self { bone: true, ..self }
+    }
+
+    pub fn is_bone(&self) -> bool {
+        self.bone
     }
 
     /// The same, from this furnace.
@@ -217,7 +229,7 @@ impl Arena {
                     p.taken += exposure(self.medium.velocity(x, y), wavelength, p.color);
                 }
             }
-            if p.taken >= PROJECTILE_STRENGTH * p.tough {
+            if !p.bone && p.taken >= PROJECTILE_STRENGTH * p.tough {
                 events.shot_down.push(p);
                 continue;
             }

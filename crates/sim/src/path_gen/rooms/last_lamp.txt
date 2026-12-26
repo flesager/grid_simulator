@@ -1,0 +1,63 @@
+; The water goes round a rock, and there is no bank. On one side a conch, that keeps what it is given from one turn to the
+; next: two red, one blue. What it throws lights the lantern of the other side.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%....vvvvvvvvvvvvvvvvvvvvvvvvvv....%%%%%%%%%
+%%%%%%%%.....vvvvvvvvvvvvvvvvvvvvvvvvvv.....%%%%%%%%
+%%%%%%%......vvvvvvvvvvvvvvvvvvvvvvvvvv......%%%%%%%
+%%%%%%.......vvvvvvvvvvvvvvvvvvvvvvvvvv.......%%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%vvvvvvvv%%%%%%%%%%%cccc%%%%%%%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%%%%%%%cccc%%%%%%%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%%%%%%%cccc%%%%%%%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%%%%%%%cccc%%%%%%%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~~~~~~~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~~~~~~~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~~~~~~~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~~~~~~~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~ttttt~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~ttttt~~~~~%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%%%%~~~~~~ttttt~~~~~%%%%%vvvvvvvv%%%%%
+.....vvvvvvvv%%%%%~~~~~~ttttt~~~~~%%%%%vvvvvvvv....d
+.....vvvvvvvv%%%%%%%%%%%%%%%%%%%%%%%%%%vvvvvvvv....d
+.....vvvvvvvv%%%%%%%%%%%%%%%%%%%%%%%%%%vvvvvvvv....d
+.....vvvvvvvv%%%%%%%%%%%%%%%%%%%%%%%%%%vvvvvvvv....d
+%%%%%vvvvvvvv%%%%%%%%%%%%%%%%%%%%%%%%%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~ii~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~ii~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~ttttttttt~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~~~~~~~~~~~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~~~~~~~~~~~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%~~~~~~~~~~~~~~~~~~~~~~%%vvvvvvvv%%%%%
+%%%%%vvvvvvvv%%#~#~#~#~#~#~#~#~#~#~#~%%vvvvvvvv%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%........vvvvvvvvvvvvvvvvvvvvvvvvvv........%%%%%
+%%%%%%.......vvvvvvvvvvvvvvvvvvvvvvvvvv.......%%%%%%
+%%%%%%%......vvvvvvvvvvvvvvvvvvvvvvvvvv......%%%%%%%
+%%%%%%%%.....vvvvvvvvvvvvvvvvvvvvvvvvvv.....%%%%%%%%
+%%%%%%%%%....vvvvvvvvvvvvvvvvvvvvvvvvvv....%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 51 23 1
+current 13 4 right
+current 39 12 down
+current 13 38 left
+current 5 12 up
+conch 24 12 down
+trigger 24 20 y 2
+trigger 20 28 g 1
+lantern 33 31 r 2
+fire throw
+fire 31 42 at 25 31 b

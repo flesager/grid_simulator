@@ -1,0 +1,22 @@
+; Arachne: a knot of her net. Several stand in the room, where ropes cross.
+; b: all of it; o: the turns of the rope.
+..bbb..........bbb..
+.bbbbb..bbbb.bbbbbb.
+bbbbbbbbbbbbboobbbbb
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbobbbbbbbbbbb
+.bobbbbboobbbbbbbob.
+.bobbbbbbobbbbbbbob.
+..boobbbbbobbbboob..
+.bbboobbbbobbboobbb.
+.bbbbooobbooooobbbb.
+.bbbbbboooooobbbbbb.
+.bbbbbbbboobbbbbbbb.
+..bbbbbbbbobbbbobb..
+.bobbbbbbobbbbbobob.
+.bobbbbboobbbbobbob.
+bbbbbbbbobbbboobbbbb
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbboobbbbb
+.bbbbb..bbbb.bbbbbb.
+..bbb..........bbb..

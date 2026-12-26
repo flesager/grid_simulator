@@ -1,17 +1,97 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What is only drawn of a boss, that neither the waves nor the player meet: a file for each.
 
+mod ankou;
+mod arachne;
 mod birdcage;
+mod charybdis;
+mod geyser;
+mod hidebehind;
+mod kelpie;
+mod kite;
+mod organ;
 
-use crate::shapes::Part;
+use crate::shapes::{Part, Point, stroke};
 use sim::arena::Arena;
 
-/// What goes with the boss of the map, asleep or not, first part first.
+/// What goes over the boss of the map, asleep or not, first part first.
 pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
     match arena.boss().map(|b| b.kind().name()) {
         Some("THE BIRDCAGE") => birdcage::wires(arena),
+        Some("THE KITE AND ITS REEL") => kite::line(arena),
+        Some("THE HIDEBEHIND") => hidebehind::masts(arena),
+        Some("THE ANKOU") => ankou::scythe_and_lantern(arena),
+        Some("THE GEYSER") => geyser::face_and_jets(arena),
+        Some("THE ORGAN") => organ::fronts(arena),
         _ => Vec::new(),
     }
+}
+
+/// What is on the ground of its room.
+pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
+    match arena.boss().map(|b| b.kind().name()) {
+        Some("THE KELPIE") => {
+            [kelpie::pools(arena), kelpie::prints(arena), edges(arena)].into_iter().flatten().collect()
+        }
+        Some("THE KITE AND ITS REEL") => kite::jetty(arena),
+        Some("THE ANKOU") => ankou::ruts(arena),
+        Some("ARACHNE") => arachne::net(arena),
+        Some("CHARYBDIS") => charybdis::water(arena),
+        Some("THE HIDEBEHIND") => hidebehind::ripples(arena).into_iter().chain(edges(arena)).collect(),
+        _ => edges(arena),
+    }
+}
+
+/// The color of the way of what is about to run.
+const WAY: [u8; 4] = [255, 236, 150, 110];
+
+/// The way of what is about to run through the room, or does: a line, and how far on each side
+/// of it one is hit.
+struct Way {
+    from: Point,
+    to: (f32, f32),
+    long: f32,
+    half: f32,
+    ran: f32,
+}
+
+impl Way {
+    fn of(arena: &Arena) -> Option<Self> {
+        let ((x0, y0), (x1, y1), half) = arena.runs()?;
+        let long = (x1 - x0).hypot(y1 - y0);
+        let to = ((x1 - x0) / long, (y1 - y0) / long);
+        (long > 4.0).then(|| Self { from: (x0, y0), to, long, half, ran: arena.tick() as f32 * 1.5 })
+    }
+
+    /// A point so far along it, so far aside.
+    fn on(&self, along: f32, aside: f32) -> Point {
+        let (ux, uy) = self.to;
+        (self.from.0 + along * ux - aside * uy, self.from.1 + along * uy + aside * ux)
+    }
+
+    /// Marks that far apart along it, that go the way it does.
+    fn marks(&self, apart: f32) -> impl Iterator<Item = f32> + use<> {
+        let (long, ran) = (self.long, self.ran % apart);
+        (0..(long / apart) as usize + 1).map(move |k| k as f32 * apart + ran).filter(move |&at| at < long)
+    }
+}
+
+/// The edges of the way of what is about to run, past its end by as much as it is wide.
+fn edges(arena: &Arena) -> Vec<Part> {
+    let Some(way) = Way::of(arena) else { return Vec::new() };
+    let mut parts = Vec::new();
+    for at in way.marks(20.0) {
+        for side in [-way.half, way.half] {
+            parts.push(stroke(way.on(at, side), way.on(at + 9.0, side), 0.6, WAY));
+        }
+    }
+    // Round its end.
+    let around = |k: usize| {
+        let (sin, cos) = ((k as f32 / 10.0 - 0.5) * std::f32::consts::PI).sin_cos();
+        way.on(way.long + way.half * cos, way.half * sin)
+    };
+    parts.extend((0..10).step_by(2).map(|k| stroke(around(k), around(k + 1), 0.6, WAY)));
+    parts
 }
 
 #[cfg(test)]
@@ -23,6 +103,7 @@ mod tests {
     fn a_cage_has_wires_and_a_bell_none() {
         let drawn = |level| with_the_boss(Adventure::new(1, level).arena()).len();
         assert!(drawn(21) > 40, "the name of a boss changed: {}", drawn(21));
+        assert!(under_the_boss(Adventure::new(1, 22).arena()).len() > 100, "the pools");
         assert_eq!(drawn(1), 0);
     }
 }

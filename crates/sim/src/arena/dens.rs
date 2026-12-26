@@ -11,7 +11,7 @@ use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
-    DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS, EGG_PACK,
+    BEAST_PACK, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS, EGG_PACK,
     ENEMY_SPEED, SHOT_LEVELS,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
@@ -36,6 +36,8 @@ pub enum Pack {
     Trio,
     /// Koschei's eggs: three layers each, one in the other.
     Eggs,
+    /// Ahuizotls, each with its hand (see `hands`).
+    Hands,
 }
 
 impl Pack {
@@ -45,12 +47,17 @@ impl Pack {
             Pack::Same(color) => color,
             Pack::Trio => TRIO[member],
             Pack::Eggs => EGG_COLORS[0],
+            Pack::Hands => SHOT_LEVELS[1],
         }
     }
 
     /// How many they are.
     fn count(self) -> usize {
-        if self == Pack::Eggs { EGG_PACK } else { DEN_PACK }
+        match self {
+            Pack::Eggs => EGG_PACK,
+            Pack::Hands => BEAST_PACK,
+            _ => DEN_PACK,
+        }
     }
 
     /// The color of the last of them to go, as a rule: in a trio, the one that mends.
@@ -190,6 +197,13 @@ impl Arena {
         (room.0 as f32..room.2 as f32).contains(&x) && (room.1 as f32..room.3 as f32).contains(&y)
     }
 
+    /// Whether some of those who live in this room are still alive.
+    #[cfg(test)]
+    pub(crate) fn has_company(&self, room: Rect) -> bool {
+        let mut here = self.dens.iter().filter(|d| d.den.room == room);
+        here.any(|d| self.packs_of(d).any(|(_, dead)| !dead))
+    }
+
     /// Whether the player, going there, would leave a room where some are still alive.
     pub(super) fn leaves_a_den(&self, (x, y): (f32, f32)) -> bool {
         let is_out = |r: Rect| x < r.0 as f32 || y < r.1 as f32 || x >= r.2 as f32 || y >= r.3 as f32;
@@ -234,8 +248,11 @@ impl Arena {
     /// Sends out as many of a pack as find room before the burrows.
     fn send_out(&mut self, k: usize, pack: usize) {
         let burrows: Vec<Burrow> = self.opens_for(&self.dens[k], pack).collect();
-        let eggs = self.dens[k].den.packs[pack] == Pack::Eggs;
-        let kind = if eggs { EnemyKind::Egg(0) } else { EnemyKind::Weasel };
+        let kind = match self.dens[k].den.packs[pack] {
+            Pack::Eggs => EnemyKind::Egg(0),
+            Pack::Hands => EnemyKind::Beast,
+            _ => EnemyKind::Weasel,
+        };
         let (w, h) = waves::shape(kind).size();
         for b in 0..burrows.len() * DEN_PACK {
             let ((x, y), (dx, dy)) = (burrows[b % burrows.len()].at, outward(burrows[b % burrows.len()].out));
@@ -255,6 +272,9 @@ impl Arena {
                 let i = self.structures.len() - 1;
                 self.dens[k].out.push(Out { i, pack, member, layer: 0, rammed: false, rests_until: 0 });
                 self.dens[k].inside[pack].remove(0);
+                if kind == EnemyKind::Beast {
+                    self.grow_a_tail(i);
+                }
             }
         }
     }
@@ -275,6 +295,9 @@ impl Arena {
     /// Whether structure `i` has come near enough: who mends the others stays back, while
     /// there are some.
     pub(super) fn stays_back(&self, i: usize) -> bool {
+        if self.stands_off(i) {
+            return true;
+        }
         let (x, y) = self.structures[i].center();
         let far = (x - self.player.x).hypot(y - self.player.y);
         let mends = far < TRIO_BACK && self.part_in_a_trio(i) == Some(MENDS) && self.has_someone_to_mend(i);
@@ -352,6 +375,7 @@ impl Arena {
 
     /// Those the player did not kill go back in: the player fell, or came back.
     pub(super) fn go_back_to_the_dens(&mut self) {
+        self.draw_the_hands_in();
         for k in 0..self.dens.len() {
             self.dens[k].next_at = None;
             // Once all are dead, the door is open: nobody is left.

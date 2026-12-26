@@ -1,0 +1,8 @@
+drift 9 14 0
+fly 9 9
+ride b at 24 17 for 1.5 by 22 9
+fly 38 9
+ride g at 29 23 for 2.5 by 38 17
+fly 37 37
+ride r at 24 28 for 3 by 30 37
+on 1

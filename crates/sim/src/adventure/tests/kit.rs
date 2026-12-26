@@ -105,8 +105,12 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
                     !s.is_broken() && !s.is_aloft() && !a.arena.is_sheltered(i)
                 });
             }
-            // The Moth, that nothing draws down, stays in the air.
-            assert!(moved && (open || level == 7), "level {level}: moves {moved}, can be hurt {open}");
+            // The Moth, that nothing draws down, stays in the air; the Organ only plays;
+            // and Arachne is safe until one breaks her knots.
+            assert!(
+                (moved || level == 25) && (open || [7, 29].contains(&level)),
+                "level {level}: moves {moved}, can be hurt {open}"
+            );
         }
     }
 }

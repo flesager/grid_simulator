@@ -1,0 +1,17 @@
+fly 14 24
+tap r at 14 12
+wait 1.2
+tap r at 14 12
+wait 1.2
+tap b at 14 12
+wait 1.2
+wait 1
+fly 42 24
+tap r at 42 12
+wait 1.2
+tap b at 42 12
+wait 1.2
+tap b at 42 12
+wait 1.2
+wait 1.5
+on 1

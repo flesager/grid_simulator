@@ -16,7 +16,7 @@
 //!   that changes colors, `x` a pad that waits for the stone of a crane, `H` the head of a
 //!   hammer, `S` a stone that burns and hardens, `E` a listening post, `F` what a flock
 //!   turns round;
-//! - `v` water that runs;
+//! - `v` water that runs, `O` a lock in rings;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -46,8 +46,11 @@
 //! - `flock COL ROW COLOR LOCK`: eight sparrows;
 //! - `lantern COL ROW COLOR LOCK`: lit once that lock is on, or always with lock 8;
 //! - `current COL ROW WAY`;
+//! - `rings COL ROW COLORS LOCK`: a trigger in a trigger, the outer one first, a `fire` line for
+//!   each, after those of the vanes;
 //! - `conch COL ROW WAY`: the way it throws;
 //! - `hammer COL ROW COL ROW COLORS LOCK`: two heads, the first one down first, a color each;
+//! - `song LOCK`: the rings of that lock sing their colors, and do not show them;
 //! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
 //! - `den LOCK`: enemies live there, and keep that lock shut;
 //! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes
@@ -104,6 +107,8 @@ const LINES: &[(&str, char, &[Field])] = {
         ("flock", 'F', &[Color, Lock]),
         ("lantern", 'i', &[Color, Lock]),
         ("current", 'v', &[Way]),
+        // The outer one first.
+        ("rings", 'O', &[Colors, Lock]),
         // The way it throws.
         ("conch", 'c', &[Way]),
         ("door", 'd', &[Lock]),
@@ -165,6 +170,8 @@ pub(super) struct Drawing {
     pub(super) den: Option<usize>,
     /// The lock whose triggers are lit in turn.
     pub(super) turns: Option<usize>,
+    /// The lock in rings that sings its colors instead of showing them.
+    pub(super) song: Option<usize>,
     /// How to set off each trigger, vanes last: none if a hand cannot.
     pub(super) fires: Vec<Option<Fire>>,
 }
@@ -255,6 +262,7 @@ impl Drawing {
             match word {
                 "den" => d.den = Some(words.lock()),
                 "turn" => d.turns = Some(words.lock()),
+                "song" => d.song = Some(words.lock()),
                 "fire" if ["fire spill", "fire throw"].contains(&line) => {
                     words.next();
                     d.fires.push(None);
@@ -315,7 +323,8 @@ impl Drawing {
         let shut = self.at((x - 1, top)) == 'd';
         let opened = self.things(&["door"]).any(|d| d.at == (x - 1, top) && d.lock == 1);
         assert!(!shut || opened, "the way out has lock 1 in:\n{text}");
-        let shot = self.things(&["trigger", "gauge", "vane"]).count();
+        let rings = self.things(&["rings"]).map(|r| r.colors.len()).sum::<usize>();
+        let shot = self.things(&["trigger", "gauge", "vane"]).count() + rings;
         assert_eq!(self.fires.len(), shot, "a shot for each trigger in:\n{text}");
         let in_turn = |lock| self.things(&["trigger"]).filter(|t| t.lock == lock).count();
         assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");

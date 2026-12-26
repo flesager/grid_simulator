@@ -6,35 +6,54 @@
 //! here.
 
 use super::drawing::Blueprint;
-use crate::arena::{Arena, Events, NeckAct, Shape};
+use crate::arena::{Arena, Events, KiteAct, NeckAct, Shape};
+use crate::footprint::Side;
 
+mod ankou;
+mod arachne;
 mod birdcage;
+mod charybdis;
 mod claw_machine;
 mod cracked_bell;
+pub(crate) mod geyser;
+mod hidebehind;
 mod hut;
 pub(crate) mod hydra;
+mod kelpie;
+pub(crate) mod kite;
 mod moth;
 pub(crate) mod murmuration;
 mod nian;
 mod night_train;
+pub(crate) mod organ;
+mod sea_urchin;
 mod talos;
 mod weathercock;
 
+use ankou::ANKOU;
+use arachne::ARACHNE;
 use birdcage::BIRDCAGE;
+use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
 use cracked_bell::CRACKED_BELL;
+use geyser::GEYSER;
+use hidebehind::HIDEBEHIND;
 use hut::HUT;
 use hydra::HYDRA;
+use kelpie::KELPIE;
+use kite::KITE;
 use moth::MOTH;
 use murmuration::MURMURATION;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
+use organ::ORGAN;
+use sea_urchin::SEA_URCHIN;
 use talos::TALOS;
 use weathercock::WEATHERCOCK;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 11] = [
+pub(crate) const KIT: [(u32, &Recipe); 20] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -46,6 +65,15 @@ pub(crate) const KIT: [(u32, &Recipe); 11] = [
     (17, &MURMURATION),
     (19, &HUT),
     (21, &BIRDCAGE),
+    (22, &KELPIE),
+    (23, &SEA_URCHIN),
+    (24, &KITE),
+    (25, &ORGAN),
+    (26, &GEYSER),
+    (27, &CHARYBDIS),
+    (28, &HIDEBEHIND),
+    (29, &ARACHNE),
+    (30, &ANKOU),
 ];
 
 /// A boss of the kit.
@@ -55,6 +83,9 @@ pub struct Recipe {
     /// Who it is, in a few words.
     pub(crate) epithet: &'static str,
     pub(super) blueprint: fn() -> Blueprint,
+    /// Another drawing of the same parts, in the same order, that its rule changes it into:
+    /// only its blueprint and the way it is drawn count.
+    pub(crate) second: Option<&'static Recipe>,
     /// From the first to the last: it is in the first that asks for no more
     /// colored parts than it has left.
     pub(crate) stages: &'static [Stage],
@@ -63,8 +94,6 @@ pub struct Recipe {
     pub(crate) aside: &'static [Step],
     /// Whether it runs away in the end instead of breaking.
     pub(crate) flees: bool,
-    /// Whether three lamps stand in its room, one for each color.
-    pub(crate) lamps: bool,
     /// Whether its bodies follow one another: only the last of them can be hurt.
     pub(crate) chain: bool,
     /// Whether each part that breaks sends out its color, and wears those beside it.
@@ -72,31 +101,76 @@ pub struct Recipe {
     /// Whether it has necks that grow back, its trunk against the wall: the stages only
     /// count what they grow from, shut while one stands there.
     pub(crate) necks: bool,
-    /// Whether its room is larger than the others.
-    pub(crate) wants_room: bool,
-    /// Whether it is drawn as one sees it, wherever one comes in from: it would lie on its
-    /// side.
-    pub(crate) upright: bool,
+    /// The way it faces as it is drawn, wherever one comes in from, for one that would lie on
+    /// its side: else it faces the way in.
+    pub(crate) drawn: Option<Side>,
+    /// Whether it lies along the longer wall of its room, not by the way in.
+    pub(crate) along_a_wall: bool,
+    /// Its parts that show they are about to act, one by one, and are only bare a while after,
+    /// in the order of `Play::acts`.
+    pub(crate) in_turn: &'static [&'static str],
+    /// Whether it flies on a line.
+    pub(crate) line: bool,
+    /// What its room is like.
+    pub(crate) room: RoomOf,
     /// What it does besides, every tick.
     pub(crate) rule: Option<Rule>,
 }
+
+/// What the room of a boss of the kit is like.
+pub(crate) struct RoomOf {
+    /// Larger than the others.
+    pub(crate) larger: bool,
+    /// Whether three lamps stand in it, one for each color.
+    pub(crate) lamps: bool,
+    /// Whether masts stand in it, that it hides behind, and mirrors hang on its long walls.
+    pub(crate) masts: bool,
+    /// Whether a net hangs over it, that it walks on.
+    pub(crate) net: bool,
+    /// Whether a red light goes with the boss in it.
+    pub(crate) light: bool,
+    /// Whether there are pools at both ends, that it carries people off to.
+    pub(crate) pools: bool,
+    /// Whether the way in, once it fights, is no shelter: who stays there is drawn in.
+    pub(crate) clears_the_door: bool,
+}
+
+/// As those of the first bosses were.
+pub(crate) const ROOM: RoomOf = RoomOf {
+    larger: false,
+    lamps: false,
+    masts: false,
+    net: false,
+    light: false,
+    pools: false,
+    clears_the_door: false,
+};
+/// As those of the bosses past level 20 are.
+pub(crate) const NO_SHELTER: RoomOf = RoomOf { clears_the_door: true, ..ROOM };
 
 /// With nothing of its own: what a recipe does not say is as here.
 pub(crate) const PLAIN: Recipe = Recipe {
     name: "",
     epithet: "",
     blueprint: || unreachable!("every boss has a drawing"),
+    second: None,
     stages: &[],
     aside: &[],
     flees: false,
-    lamps: false,
     chain: false,
     bursts: false,
     necks: false,
-    wants_room: false,
-    upright: false,
+    drawn: None,
+    along_a_wall: false,
+    in_turn: &[],
+    line: false,
+    room: ROOM,
     rule: None,
 };
+
+/// How long a part that acts in turn shows it (0.9 s), and is bare after (3 s).
+pub(crate) const GLOWS: u64 = 162;
+pub(crate) const BARE: u64 = 540;
 
 /// The number of the first of the steps aside.
 pub(crate) const ASIDE: usize = 100;
@@ -199,6 +273,55 @@ pub(crate) enum Move {
     Bolt {
         speed: f32,
     },
+    /// Drawn from its side: faces the player, and settles where it will gallop through them.
+    Rear,
+    /// The same: runs there, this fast, in cells per tick, for as long as it takes.
+    Gallop {
+        to: Goal,
+        speed: f32,
+    },
+    /// Stays there, and settles where it will roll to: where the player will be in so many
+    /// ticks. One sees its way.
+    Settle {
+        ahead: u64,
+    },
+    /// Rolls there, this fast, in cells per tick.
+    Roll {
+        speed: f32,
+    },
+    /// Stays there, and settles which mast it will leap to: one sees its way.
+    Crouch,
+    /// Leaps to it, in the time the step lasts.
+    LeapToTheMast,
+    /// The same on a net: settles which mesh it goes to, the ground struck there so wide, so
+    /// many ticks later.
+    AimAtAMesh {
+        radius: f32,
+        after: u64,
+    },
+    /// Goes over to it, in the time the step lasts.
+    HopToTheMesh,
+    /// A cart: along its ruts, this fast, in cells per tick.
+    Drive {
+        speed: f32,
+    },
+    /// On foot, to the player, this fast.
+    Walk {
+        speed: f32,
+    },
+    /// A kite, and all that hangs on its line.
+    Kite(KiteAct),
+    /// An organ: a note every so many ticks, so many pipes at once.
+    Tune {
+        apart: u64,
+        pipes: u64,
+    },
+    /// Leans to the other side of how it is drawn, so many steps of its drawing at most, one
+    /// every so many ticks.
+    Sway {
+        every: u64,
+        most: u32,
+    },
     /// Turns on itself, so many steps of its drawing in all, one every so many ticks.
     Spin {
         every: u64,
@@ -214,6 +337,16 @@ pub(crate) enum Move {
     },
 }
 
+/// Where one that gallops goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Goal {
+    /// To the end of its room, through where the player is.
+    Through,
+    NearEnd,
+    /// The pool of the other end.
+    FarPool,
+}
+
 /// What it does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Do {
@@ -224,12 +357,29 @@ pub(crate) enum Do {
         shot: Shot,
         ahead: u64,
     },
+    /// A ring from another of its bodies.
+    RingOf {
+        body: usize,
+        count: usize,
+        shot: Shot,
+        ahead: u64,
+    },
     /// So many side by side, that far apart, in radians: the middle one as in a ring.
     Fan {
         count: usize,
         spread: f32,
         shot: Shot,
         ahead: u64,
+    },
+    /// Shoots so many of its parts of this name, those toward the player first: white spines, that
+    /// no wave breaks.
+    Shed {
+        name: &'static str,
+        count: usize,
+    },
+    /// Those that are gone are there again.
+    Regrow {
+        name: &'static str,
     },
     /// One from this part, at the player or ahead of them too.
     Shoot {
@@ -313,6 +463,17 @@ pub struct Play {
     pub(crate) body: usize,
     /// What its own rule keeps in mind.
     pub(crate) notes: [i32; 4],
+    /// The tick each of the parts that act in turn acts at (see `Recipe::in_turn`), and the one
+    /// it is bare until from then on: 0 if it is not.
+    pub(crate) acts: [u64; 8],
+    pub(crate) bare: [u64; 8],
+}
+
+impl Play {
+    /// Whether that one of its parts that act in turn does, this very tick.
+    pub(crate) fn acts_now(&self, k: usize, tick: u64) -> bool {
+        self.acts[k] > 0 && self.acts[k] == tick
+    }
 }
 
 impl Recipe {
@@ -330,6 +491,8 @@ impl Recipe {
             prey: (0.0, 0.0),
             body: 0,
             notes: [0; 4],
+            acts: [0; 8],
+            bare: [0; 8],
         }
     }
 
@@ -375,6 +538,15 @@ mod tests {
             // What no piece claims is of the first body.
             let several = parts.iter().any(|p| p.body > 0);
             assert!(!several || parts.iter().all(|p| p.name != "armor"), "{recipe:?}: whose armor?");
+            // Another drawing of the same parts, in the same order.
+            if let Some(second) = recipe.second {
+                let others = BossKind::Kit(second).parts((200, 200), Side::Bottom);
+                let same = |(a, b): (&crate::boss::drawing::Cut, &crate::boss::drawing::Cut)| {
+                    (a.name, a.role, a.body, b.body) == (b.name, b.role, 0, 0)
+                };
+                let same = parts.len() == others.len() && parts.iter().zip(&others).all(same);
+                assert!(same, "{recipe:?}: its two drawings differ");
+            }
             let last = recipe.stages.last().expect("a stage");
             assert_eq!(last.standing, 0, "{recipe:?}: no stage for the end");
             assert!(recipe.stages.windows(2).all(|s| s[0].standing > s[1].standing), "{recipe:?}: stages in order");
@@ -392,6 +564,19 @@ mod tests {
             }
             assert_eq!(crate::adventure::boss_of(*level), Some(BossKind::Kit(recipe)), "{recipe:?}");
             for stage in recipe.stages {
+                // What runs has settled its way just before, and shown it.
+                for (k, step) in stage.steps.iter().enumerate() {
+                    let settled = |moves: Move| {
+                        k > 0 && std::mem::discriminant(&stage.steps[k - 1].moves) == std::mem::discriminant(&moves)
+                    };
+                    let shown = match step.moves {
+                        Move::Roll { .. } => settled(Move::Settle { ahead: 0 }),
+                        Move::Gallop { to: Goal::Through, .. } => settled(Move::Rear),
+                        Move::Kite(KiteAct::Dives) => settled(Move::Kite(KiteAct::Aims)),
+                        _ => true,
+                    };
+                    assert!(shown, "{recipe:?}: step {k} runs without a warning");
+                }
                 // Off the ground, then down with a blow, before anything is open.
                 let mut aloft = false;
                 for step in stage.steps {

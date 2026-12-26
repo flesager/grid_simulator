@@ -1,0 +1,59 @@
+; The water turns round a rock with a window on three sides, and there is no bank: with it, one sees them
+; all; nobody goes against it.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%....vvvvvvvvvvvvvvvvvvvv....%%%%%%%%%%
+%%%%%%%%%.....vvvvvvvvvvvvvvvvvvvv.....%%%%%%%%%
+%%%%%%%%......vvvvvvvvvvvvvvvvvvvv......%%%%%%%%
+%%%%%%%.......vvvvvvvvvvvvvvvvvvvv.......%%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~ttttttt~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%ttttttt%%%~~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%ttttttt%%%~~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%%%%%%%%%%%~~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv%%%%%%
+......vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv.....d
+......vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv.....d
+......vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv.....d
+......vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv.....d
+%%%%%%vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%%%%%%%%%ttt~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%ttttttt%%%~~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%%%%ttttttt%%%~~~~vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~ttttttt~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%vvvvvvvv%%%~~~~~~~~~~~~~~%%%vvvvvvvv%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%........vvvvvvvvvvvvvvvvvvvv........%%%%%%
+%%%%%%%.......vvvvvvvvvvvvvvvvvvvv.......%%%%%%%
+%%%%%%%%......vvvvvvvvvvvvvvvvvvvv......%%%%%%%%
+%%%%%%%%%.....vvvvvvvvvvvvvvvvvvvv.....%%%%%%%%%
+%%%%%%%%%%....vvvvvvvvvvvvvvvvvvvv....%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 47 21 1
+current 14 5 right
+current 34 13 down
+current 14 33 left
+current 6 13 up
+trigger 20 16 b 1
+trigger 28 20 g 1
+trigger 20 27 r 1
+fire 24 9 at 24 17 b
+fire 38 23 at 29 23 g
+fire 24 37 at 24 28 r

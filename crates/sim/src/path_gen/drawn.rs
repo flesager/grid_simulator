@@ -15,7 +15,7 @@ use crate::map::Map;
 use crate::rng::Rng;
 use crate::structure::{Rect, middle};
 use drawing::Drawing;
-use levels::{LAIR, Level, plan};
+use levels::{LAIR, Level, Stop, plan};
 use made::Made;
 use pose::Pose;
 
@@ -53,13 +53,19 @@ pub struct Gift {
 /// The path of a level, from a seed: the same for the same seed. Its last room
 /// is `large` if the boss wants it.
 pub fn generate(seed: u64, level: u32, large: bool) -> PathMap {
-    let Level { stops, lair, pace } = plan(level);
+    let (stops, drawings, layout) = laid(seed, level, large);
+    let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
+    layout.dig(&drawings, &packs, plan(level).pace)
+}
+
+/// The rooms of a level, their drawings, and where they go.
+fn laid(seed: u64, level: u32, large: bool) -> (&'static [Stop], Vec<Drawing>, Layout) {
+    let Level { stops, lair, .. } = plan(level);
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
     let large = large && lair == LAIR;
     let mut rng = Rng::new(seed);
     let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
-    let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
-    layout.expect("it tries until one holds").dig(&drawings, &packs, pace)
+    (stops, drawings, layout.expect("it tries until one holds"))
 }
 
 /// A box of blocks: left, top, right, bottom, exclusive.
@@ -201,6 +207,6 @@ fn cells((x0, y0, x1, y1): Box) -> Rect {
 }
 
 #[cfg(test)]
-mod plays;
+pub(crate) mod plays;
 #[cfg(test)]
 mod tests;

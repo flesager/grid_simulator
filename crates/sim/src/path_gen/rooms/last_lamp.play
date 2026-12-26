@@ -1,0 +1,18 @@
+drift 9 15 0
+fly 9 8
+ride r at 26 14 for 0.2 by 22 8
+fly 43 8
+fly 43 42
+fly 9 42
+fly 9 8
+ride r at 26 14 for 0.2 by 22 8
+fly 43 8
+fly 43 42
+fly 9 42
+fly 9 8
+ride b at 26 14 for 0.2 by 22 8
+fly 43 8
+fly 43 42
+on 2
+ride b at 25 31 for 3 by 30 42
+on 1

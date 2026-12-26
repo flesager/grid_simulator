@@ -7,7 +7,7 @@ use crate::colors::shot_color;
 use crate::hud::PLAYER;
 use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
 use sim::SPEED;
-use sim::arena::{Arena, PEARLS, Shell};
+use sim::arena::{Arena, PEARLS, Shell, Song};
 use sim::structure::outward;
 use sim::tuning::{CURRENT_RUNS, SHOT_LEVELS, WAVE_STEPS_PER_TICK};
 use std::f32::consts::TAU;
@@ -117,6 +117,48 @@ pub(super) fn currents(arena: &Arena, view: View, parts: &mut Vec<Part>) {
             for side in [-5.0, 5.0] {
                 let color = [FOAM[0], FOAM[1], FOAM[2], light];
                 parts.push(stroke(on((at - 4.0).max(0.0), wide / 2.0 + side), on(at, wide / 2.0), 0.7, color));
+            }
+        }
+    }
+}
+
+/// The locks in rings: under the one that is bare, the next ones, one in the other, each with
+/// its sign on its upper band. One that sings is gray, but for the note it sings.
+pub(super) fn rings(arena: &Arena, view: View, parts: &mut Vec<Part>) {
+    const BAND: f32 = 4.6;
+    const GRAY: [u8; 4] = [70, 76, 86, 255];
+    for (i, under, song) in arena.rings() {
+        let s = &arena.structures()[i];
+        let Some(trigger) = s.as_trigger().filter(|_| is_near(view, s.center())) else { continue };
+        let ((x, y), (x0, _, x1, _)) = (s.center(), s.bounds());
+        let half = (x1 - x0) as f32 / 2.0;
+        let all: Vec<f32> = std::iter::once(trigger.color).chain(under.iter().copied()).collect();
+        let square = |half: f32, color| Part {
+            shape: Shape::Fan(vec![
+                (x - half, y - half),
+                (x + half, y - half),
+                (x + half, y + half),
+                (x - half, y + half),
+            ]),
+            color,
+        };
+        for (k, &color) in all.iter().enumerate() {
+            let shown = match song {
+                Song::Written => true,
+                Song::Silent => false,
+                Song::Note(n) => n == k,
+            };
+            let out = half - BAND * k as f32;
+            if out < 1.5 {
+                break;
+            }
+            let hue = if shown { shot_color(color) } else { GRAY };
+            parts.push(square(out, DARK));
+            parts.push(square(out - 0.7, hue));
+            if shown {
+                let up = if k + 1 == all.len() { y } else { y - out + 0.7 + (BAND - 0.7) / 2.0 };
+                let wide = (out - 1.4).min(5.0);
+                wave((x - wide, up), (x + wide, up), waves_of(color), 1.3, 0.5, DARK, 0.0, parts);
             }
         }
     }

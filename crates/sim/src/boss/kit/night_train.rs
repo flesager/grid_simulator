@@ -3,7 +3,7 @@
 //! carriage can be broken: one fights it from the tail to the engine, that ends up
 //! running backward, its firebox first.
 
-use super::{Do, Move, PLAIN, Recipe, Shot, Stage, Step, Timed};
+use super::{Do, Move, PLAIN, ROOM, Recipe, RoomOf, Shot, Stage, Step, Timed};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, rows as rows_of};
 use crate::structure::Rect;
@@ -48,7 +48,7 @@ pub(crate) static NIGHT_TRAIN: Recipe = Recipe {
         Stage { standing: 0, pace: 1.0, steps: &[runs(0.72, true), STOPS] },
     ],
     chain: true,
-    wants_room: true,
+    room: RoomOf { larger: true, ..ROOM },
     ..PLAIN
 };
 

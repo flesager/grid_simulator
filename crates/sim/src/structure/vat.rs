@@ -50,10 +50,11 @@ impl Structure {
     /// vat, in which column.
     pub(crate) fn split(&self, (velocity, own, damping): (f32, f32, f32), wavelength: f32) -> Absorbed {
         let energy = absorbed(velocity, own, damping);
-        if self.wants_yellow() {
+        if let Some(t) = self.as_trigger().filter(|t| t.pure) {
             let [blue, green, red] = SHOT_LEVELS;
-            let rest: f32 = [blue, green, red, VIOLET].map(|c| exposure(velocity, wavelength, c)).iter().sum();
-            let others = YELLOW_IS_PURE * rest - exposure(velocity, wavelength, YELLOW);
+            let rest = [blue, green, red, VIOLET, YELLOW].into_iter().filter(|&c| c != t.color);
+            let rest: f32 = rest.map(|c| exposure(velocity, wavelength, c)).sum();
+            let others = YELLOW_IS_PURE * rest - exposure(velocity, wavelength, t.color);
             return Absorbed { energy, others, ..Absorbed::default() };
         }
         if self.is_moss() {
@@ -66,6 +67,11 @@ impl Structure {
         let [blue, red] = drinks(wavelength);
         let all = (blue + red).max(1e-9);
         Absorbed { energy: energy * blue / all, red: energy * red / all, ..Absorbed::default() }
+    }
+
+    /// Whether it only minds pure waves of its color, as they are out of any light.
+    pub(crate) fn is_pure(&self) -> bool {
+        self.as_trigger().is_some_and(|t| t.pure)
     }
 
     /// Whether it is a trigger that only a conch sets off.

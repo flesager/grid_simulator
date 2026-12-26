@@ -26,7 +26,7 @@ fn rooms() -> Vec<(&'static str, &'static str)> {
 }
 
 /// The drawing of this name.
-fn drawn(name: &str) -> &'static str {
+pub(super) fn drawn(name: &str) -> &'static str {
     let all = levels().into_iter().flatten();
     all.into_iter().find(|s| s.name == name).unwrap_or_else(|| panic!("no level holds {name}")).drawn
 }
@@ -112,11 +112,13 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             let path = alone(text, heading, flipped, &[BLUE]);
             assert_eq!(path.map.check(), Ok(()), "{name}, {heading:?}, {flipped}");
             let pose = pose_of(&path, text, heading, flipped);
-            // Their numbers, in the order of the drawing.
-            let triggers: Vec<usize> =
-                (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some()).collect();
+            // Their numbers, in the order of the drawing, and how many rings are over each.
+            let numbers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
+            let rings = |i: usize| path.map.rings.iter().find(|r| r.body == i).map_or(1, |r| r.colors.len());
+            let triggers: Vec<(usize, usize)> = numbers.flat_map(|i| (0..rings(i)).map(move |n| (i, n))).collect();
+            let lock_of = |i: usize| path.map.structures[i].as_trigger().map(|t| t.lock);
             let mut map = path.map.clone();
-            for (fire, &trigger) in fires.iter().zip(&triggers) {
+            for (k, (fire, &(trigger, over))) in fires.iter().zip(&triggers).enumerate() {
                 // What only a vat spills reaches has its own test.
                 let Some(fire) = fire else { continue };
                 let (from, at) = (pose.middle(fire.from), pose.middle(fire.at));
@@ -124,6 +126,10 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 let mut a = Arena::from_map(&Map { start: from, dens: Vec::new(), ..with_open_doors(&map) });
                 // Stones hide some: broken first, as they have their own test.
                 path.map.stones.iter().for_each(|s| a.break_part(s.body));
+                // So are those set off before, but for what they open: they light lanterns.
+                let before = triggers[..k].iter().filter(|t| lock_of(t.0) != lock_of(trigger));
+                before.for_each(|t| a.light(t.0));
+                (0..over).for_each(|_| a.peel(trigger));
                 let buttons = [fire.color != SHOT_LEVELS[2], fire.color != SHOT_LEVELS[0]];
                 let input = Input { fire: buttons, aim: (at.0 - from.0, at.1 - from.1), ..Input::default() };
                 if fire.color == VIOLET {
@@ -166,7 +172,7 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
 }
 
 /// Doors without triggers, once dens are taken away, would be refused.
-fn with_open_doors(map: &Map) -> Map {
+pub(super) fn with_open_doors(map: &Map) -> Map {
     let kept = |s: &Structure| {
         s.door_lock().is_none_or(|l| !map.dens.iter().any(|d| d.lock == l) && !map.eyes.iter().any(|e| e.lock == l))
     };
@@ -180,12 +186,15 @@ fn with_open_doors(map: &Map) -> Map {
 
 /// Where the room that is alone was put.
 pub(super) fn pose_of(path: &PathMap, text: &str, heading: Point, flipped: bool) -> Pose {
-    let size = Drawing::read(text).size();
-    let mut pose = Pose::new(size, heading, flipped);
+    put_at(path, 1, Pose::new(Drawing::read(text).size(), heading, flipped))
+}
+
+/// This position, moved to where a room of a path is.
+pub(super) fn put_at(path: &PathMap, room: usize, mut pose: Pose) -> Pose {
     let b = BLOCK as i64;
-    let (left, top) = (path.rooms[1].bounds.0 as i64 / b - 1, path.rooms[1].bounds.1 as i64 / b - 1);
+    let (left, top) = (path.rooms[room].bounds.0 as i64 / b - 1, path.rooms[room].bounds.1 as i64 / b - 1);
     let now = pose.all();
-    pose.corner = (left - now.0, top - now.1);
+    pose.corner = (pose.corner.0 + left - now.0, pose.corner.1 + top - now.1);
     pose
 }
 
@@ -210,7 +219,12 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
         d.den == Some(1) && machines == 0
     });
     for (k, (name, text)) in dens.enumerate() {
-        let packs = [BLUE, RED, BLUE];
+        // Those who have hands, where they live.
+        let packs = if ["maelstrom", "eclipse", "threads", "procession"].contains(&name) {
+            [Pack::Hands, RED, Pack::Hands]
+        } else {
+            [BLUE, RED, BLUE]
+        };
         for (heading, flipped) in of_room(k + 1) {
             let path = alone(text, heading, flipped, &packs);
             let door = path.locks[0].door;
@@ -250,7 +264,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 opened.is_some_and(|t| t > 180 * 6),
                 "{name}, {heading:?}, {flipped}: {opened:?}, {left:?} left, room and player {place:?}"
             );
-            assert!((3..=6).contains(&most), "{name}: {most} at once");
+            assert!((3..=7).contains(&most), "{name}: {most} at once");
         }
     }
 }

@@ -127,6 +127,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     works::posts(arena, view, &mut parts);
     shore::lanterns(arena, view, &mut parts);
     shore::conches(arena, view, &mut parts);
+    shore::rings(arena, view, &mut parts);
     creatures::sparrows(arena, view, &mut parts);
     machines::machines(arena, view, &mut parts);
     hazards::hazards(arena, theme, view, &mut parts);

@@ -32,6 +32,12 @@ impl Arena {
     pub(super) fn blown(&self) -> (f32, f32) {
         let (x, y) = (self.player.x, self.player.y);
         let blows = |w: &&Wind| (w.from..w.until).contains(&self.tick) && w.zone.depth((x, y)) > 0.0;
+        if let Some((dx, dy)) = self.drawn_in((x, y)) {
+            return (dx, dy);
+        }
+        if let Some(whirl) = self.whirl {
+            return whirl.push((x, y));
+        }
         let all = self.winds.iter().filter(blows);
         let (px, py) = all.clone().fold((0.0, 0.0), |sum, w| (sum.0 + w.push.0, sum.1 + w.push.1));
         let keeps = |w: &Wind| is_in_or_its_niches(w.room, (x + 10.0 * px, y + 10.0 * py));

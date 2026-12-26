@@ -4,10 +4,10 @@
 //! the player comes back at the last checkpoint passed, the doors it opened
 //! staying open.
 
-use crate::arena::{Arena, Events, Input, LAMPS};
+use crate::arena::{Arena, Events, Input, LAMPS, first_mesh};
 use crate::boss::kit::KIT;
 use crate::boss::{BossKind, Role};
-use crate::footprint::Side;
+use crate::footprint::{Footprint, Side};
 use crate::path_gen::{self, Gift, GiftKind, PathMap, Room, RoomKind};
 use crate::structure::{Rect, Structure, outward};
 use crate::tuning::{
@@ -17,7 +17,7 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 21;
+pub const LEVELS: u32 = 30;
 
 /// The boss at the end of a level, if it has one. (Drawn in art/monsters:
 /// more to come.)
@@ -206,6 +206,9 @@ impl Adventure {
         let mut progress = Progress::default();
         let tick = self.arena.tick();
         if self.arena.is_over() {
+            if self.died_at.is_none() {
+                self.arena.remember_who_fell();
+            }
             let at = *self.died_at.get_or_insert(tick);
             if tick >= at + RESPAWN_PAUSE {
                 self.come_back();
@@ -284,7 +287,10 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
         return false;
     }
     let (out_x, out_y) = outward(facing);
-    let (cx, cy) = room.center;
+    // The middle of the room, or that of a mesh of its net.
+    let (cx, cy) = if kind.has_a_net() { first_mesh(room.bounds) } else { room.center };
+    let (px, py) =
+        kind.pivots(facing).first().copied().filter(|_| kind.has_a_net()).unwrap_or((w as f32 / 2.0, h as f32 / 2.0));
     // Places in the room, the farthest from the way in first, then the
     // nearest to its middle.
     let columns = (left..=right - w).step_by(PLACES);
@@ -292,7 +298,7 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
         columns.flat_map(|x| (top..=bottom - h).step_by(PLACES).map(move |y| (x, y))).collect();
     places.sort_by(|a, b| {
         let key = |&(x, y): &(usize, usize)| {
-            let (x, y) = (x as f32 + w as f32 / 2.0 - cx, y as f32 + h as f32 / 2.0 - cy);
+            let (x, y) = (x as f32 + px - cx, y as f32 + py - cy);
             match kind {
                 // In the middle, room to fly all around it.
                 _ if kind.is_planted() => {
@@ -311,10 +317,53 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     if kind == BossKind::GreatEar {
         furnish(arena, room.bounds, facing);
     }
+    if kind.has_a_net() {
+        arena.lay_a_net(room.bounds);
+    }
+    if kind.has_masts() {
+        plant_the_masts(arena, room.bounds, gate);
+    }
     if kind.has_lamps() {
         put_lamps(arena, room.bounds);
     }
     true
+}
+
+/// Plants a mast where the boss holds one already, and others in the corners, with room to go round
+/// each; and hangs mirrors all along the two long walls, but by the way in.
+fn plant_the_masts(arena: &mut Arena, (left, top, right, bottom): Rect, gate: Rect) {
+    const HALF: usize = 7;
+    const IN: usize = 69;
+    const THICK: usize = 4;
+    const LONG: usize = 24;
+    let (held, _) = arena.boss_body(0).expect("a boss");
+    let corners = [(left + IN, top + IN), (right - IN, top + IN), (right - IN, bottom - IN), (left + IN, bottom - IN)];
+    for (x, y) in std::iter::once((held.0 as usize, held.1 as usize)).chain(corners) {
+        let cells = (0..=2 * HALF).flat_map(|j| (0..=2 * HALF).map(move |i| (i, j)));
+        let round = cells.filter(|&(i, j)| (i.abs_diff(HALF)).pow(2) + (j.abs_diff(HALF)).pow(2) <= HALF * HALF + 3);
+        let shape = Footprint::from_cells(round).expect("a mast has cells").0;
+        if arena.add_furniture(Structure::scenery_shaped((x - HALF, y - HALF), shape)) {
+            arena.plant_a_mast((x as f32 + 0.5, y as f32 + 0.5));
+        }
+    }
+    let across = right - left >= bottom - top;
+    let (from, to) = if across { (left, right) } else { (top, bottom) };
+    for at in (from..=to - LONG).step_by(LONG) {
+        let walls = if across {
+            [(at, top, at + LONG, top + THICK), (at, bottom - THICK, at + LONG, bottom)]
+        } else {
+            [(left, at, left + THICK, at + LONG), (right - THICK, at, right, at + LONG)]
+        };
+        for wall in walls {
+            let apart = |a0: usize, a1: usize, b0: usize, b1: usize| b0.saturating_sub(a1).max(a0.saturating_sub(b1));
+            let off = apart(wall.0, wall.2, gate.0, gate.2).max(apart(wall.1, wall.3, gate.1, gate.3));
+            if off > 30 {
+                let cells = (0..wall.3 - wall.1).flat_map(|y| (0..wall.2 - wall.0).map(move |x| (x, y)));
+                let shape = Footprint::from_cells(cells).expect("a mirror has cells").0;
+                arena.add_furniture(Structure::mirror_shaped((wall.0, wall.1), shape));
+            }
+        }
+    }
 }
 
 /// Puts a lamp of each color of the cannons in three corners of a boss's room, as

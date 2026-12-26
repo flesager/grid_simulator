@@ -3,7 +3,7 @@
 //! the right place at once.
 
 use super::*;
-use crate::arena::{Gusts, Load, VaneKind};
+use crate::arena::{Conch, Gusts, Load, Shell, VaneKind};
 use crate::tuning::SPARROWS_TIGHT;
 
 /// Does all that a room asks for, but for its triggers, its stones and its weasels.
@@ -55,6 +55,30 @@ pub(super) fn break_the_stones(a: &mut Adventure, room: usize) {
         assert!(broken, "seed {}, level {}: a stone never breaks", a.seed, a.level);
         println!("level {}: a stone, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);
     }
+}
+
+/// What a fight left in the conches goes out first: a pearl more, until each has thrown. From
+/// right before it, or the one beside it would hear as well.
+pub(super) fn empty_the_conches(a: &mut Adventure, room: usize) {
+    let bounds = a.path.rooms[room].bounds;
+    let mut left = 180 * 60;
+    loop {
+        let here = |body: usize| is_in(bounds, a.arena.structures()[body].bounds());
+        let waits = |(c, pearls, s): &(Conch, &[f32], Shell)| here(c.body) && !(pearls.is_empty() && *s == Shell::Open);
+        let Some((conch, shell)) = a.arena.conches().find(waits).map(|(c, _, s)| (c, s)) else {
+            break;
+        };
+        let (at, (ox, oy)) = (a.arena.structures()[conch.body].center(), outward(conch.mouth));
+        a.arena.move_player_to((at.0 - 40.0 * ox, at.1 - 40.0 * oy));
+        let fire = [false, shell == Shell::Open];
+        a.step(Input { fire, aim: toward(a, at), ..Input::default() });
+        left -= 1;
+        assert!(left > 0, "seed {}, level {}: a conch never empty", a.seed, a.level);
+    }
+    let center = a.path.rooms[room].center;
+    a.arena.move_player_to(center);
+    // What is still in the air goes nowhere.
+    (0..360).for_each(|_| drop(a.step(Input::default())));
 }
 
 /// Breaks what the furnaces spit, and whoever comes near first.

@@ -31,6 +31,8 @@ pub(super) struct Blueprint {
     /// Parts that only come later in the fight, broken until then: made round
     /// the middle of the part of this name, facing this way.
     pub(super) later: Option<(&'static str, Later)>,
+    /// Those of its parts that are drawn but not there at first, by name.
+    pub(super) away: &'static [&'static str],
     /// Bodies that only come later too, broken until then: as others are drawn.
     pub(super) spares: Vec<Spare>,
     /// The point each body turns round, in the drawing, front downward; the middle of
@@ -48,6 +50,7 @@ impl Blueprint {
             strength,
             reads: as_drawn,
             later: None,
+            away: &[],
             spares: Vec::new(),
             pivots: Vec::new(),
         }
@@ -133,10 +136,17 @@ impl BossKind {
         if matches!(facing, Side::Top | Side::Bottom) { (w, h) } else { (h, w) }
     }
 
-    /// Its shape for a medal, front downward: runs of cells (row, left, right) and
+    /// Its shape for a medal, front downward, or as one sees it: runs of cells (row, left, right) and
     /// whether waves can hurt what is there, once open.
     pub fn silhouette(self) -> Vec<(usize, usize, usize, bool)> {
         let rows: Vec<Vec<char>> = self.rows().iter().map(|r| r.chars().collect()).collect();
+        let (seen, size) = (self.drawn_facing(Side::Bottom), (rows[0].len(), rows.len()));
+        let (w, h) = self.size(seen);
+        let there = |x: usize, y: usize| {
+            let (x, y) = drawn((x, y), size, seen);
+            rows[y][x]
+        };
+        let rows: Vec<Vec<char>> = (0..h).map(|y| (0..w).map(|x| there(x, y)).collect()).collect();
         let is_weak = |c: char| matches!(c, 'b' | 'g' | 'r' | 'v');
         let mut runs: Vec<(usize, usize, usize, bool)> = Vec::new();
         for (y, row) in rows.iter().enumerate() {
@@ -192,6 +202,8 @@ impl BossKind {
     /// broken, and last.
     pub(crate) fn parts(self, at: (usize, usize), facing: Side) -> Vec<Cut> {
         let mut parts = self.drawn_parts(at, facing);
+        let away = self.blueprint().away;
+        parts.iter_mut().filter(|p| away.contains(&p.name)).for_each(|p| p.structure.goes_away());
         if let Some((around, later)) = self.blueprint().later {
             let (x, y) = parts.iter().find(|p| p.name == around).expect("it is drawn").structure.center();
             parts.extend(later((x as usize, y as usize), facing));
@@ -305,6 +317,14 @@ pub(super) fn cut_from_cells(part: &Structure, cells: Vec<(usize, usize)>, dark:
 
 /// How many steps make a whole turn of a body.
 pub(crate) const POSES: u32 = 240;
+/// From this one on, the same steps again, mirrored left and right first.
+pub(crate) const MIRRORED: u32 = POSES;
+
+/// This step of a turn, so many further, clockwise: mirrored still, if it was.
+pub(crate) fn turned_further(pose: u32, by: i64) -> u32 {
+    let mirrored = if pose >= MIRRORED { MIRRORED } else { 0 };
+    (pose as i64 + by).rem_euclid(POSES as i64) as u32 + mirrored
+}
 
 /// These parts of a boss once it has turned by so many steps from how they are, round
 /// this point: in the same order.
@@ -335,7 +355,9 @@ pub(crate) fn turned_by(parts: &[Structure], (cx, cy): (f32, f32), pose: u32) ->
     for y in top..bottom {
         for x in left..right {
             let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            let (sx, sy) = (cx + dx * cos + dy * sin - x0 as f32, cy - dx * sin + dy * cos - y0 as f32);
+            let (back_x, back_y) = (dx * cos + dy * sin, dy * cos - dx * sin);
+            let back_x = if pose >= MIRRORED { -back_x } else { back_x };
+            let (sx, sy) = (cx + back_x - x0 as f32, cy + back_y - y0 as f32);
             if sx < 0.0 || sy < 0.0 || sx as usize >= w || sy as usize >= h {
                 continue;
             }

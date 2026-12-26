@@ -1,0 +1,7 @@
+fly 11 20
+hold r at 25 20 for 3
+wait 1.5
+hold b at 25 20 for 2
+wait 1
+hold g at 25 20 for 2
+on 1
