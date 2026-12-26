@@ -37,6 +37,8 @@ const fn rgba([r, g, b, a]: [u8; 4], alpha: f32) -> Color {
 /// new wave's banner stays, in ticks.
 const HIT_FLASH_TICKS: u64 = 30;
 const WAVE_BANNER_TICKS: u64 = 360;
+/// How long a level says where it is: there is more to read.
+const LEVEL_BANNER_TICKS: u64 = 540;
 /// How long a completed level stays on screen before the next, in ticks.
 const COMPLETED_TICKS: u64 = 540;
 
@@ -48,7 +50,7 @@ const OVERLAY_MARGIN: f32 = 16.0;
 const HULL_ICON: f32 = 20.0;
 /// How far down the overlay's top lines reach, in pixels at scale 1:
 /// target arrows stay below.
-const OVERLAY_TOP: f32 = 80.0;
+const OVERLAY_TOP: f32 = 104.0;
 
 pub struct ArenaView {
     /// Where the map comes from: a restart draws a new random one, or
@@ -574,14 +576,18 @@ impl ArenaView {
         if wave > 0 {
             shadowed_right(&text_with("game.wave", &[("n", &wave)]), right, top + 28.0 * k, 36.0 * k, WHITE);
         }
+        // Under the level, the place it is.
+        let mut below = 54.0;
         let detail = if let Some(a) = self.play.adventure() {
             shadowed_right(&text_with("game.level", &[("n", &a.level())]), right, top + 28.0 * k, 36.0 * k, WHITE);
+            shadowed_right(lang::place(a.level()).1, right, top + 52.0 * k, 20.0 * k, LIGHTGRAY);
             let (open, doors) = a.doors();
+            below += 24.0;
             text_with("game.doors", &[("open", &open), ("doors", &doors)])
         } else {
             text_with("game.best", &[("best", &self.best_wave), ("enemies", &self.arena().enemies_left())])
         };
-        shadowed_right(&detail, right, top + 54.0 * k, 20.0 * k, LIGHTGRAY);
+        shadowed_right(&detail, right, top + below * k, 20.0 * k, LIGHTGRAY);
         // Paused: below the ship (in the middle of the view), not on it.
         if self.paused && !self.arena().is_over() {
             let (center, y) = (view.center().x, view.y + view.h * 0.66);
@@ -607,6 +613,7 @@ impl ArenaView {
             draw_rectangle(view.x, view.y, view.w, view.h, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
         }
         let recent = |at: Option<u64>| at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS);
+        let mut land = None;
         let said = if let Some(a) = self.play.adventure() {
             if a.is_completed() && a.level() == LEVELS {
                 text("game.complete").to_owned()
@@ -618,7 +625,8 @@ impl ArenaView {
                 self.boss_said().0.to_owned()
             } else if recent(self.checkpoint_at) {
                 text("game.checkpoint").to_owned()
-            } else if tick < WAVE_BANNER_TICKS {
+            } else if tick < LEVEL_BANNER_TICKS {
+                land = Some(lang::place(a.level()));
                 text_with("game.level", &[("n", &a.level())])
             } else {
                 return;
@@ -642,6 +650,12 @@ impl ArenaView {
         let view = layout.view_rect();
         let size = fitting(&said, 32.0 * layout.overlay_scale(), 0.94 * view.w);
         shadowed_centered(&said, view.center().x, view.y + view.h * 0.3, size, WHITE);
+        // A level starts: the land it is in, and the place.
+        if let Some((land, place)) = land {
+            let (said, k) = (format!("{land}, {place}"), layout.overlay_scale());
+            let size = fitting(&said, 22.0 * k, 0.94 * view.w);
+            shadowed_centered(&said, view.center().x, view.y + view.h * 0.3 + 30.0 * k, size, LIGHTGRAY);
+        }
     }
 
     /// The adventure's checkpoints, as rings on the ground: lit once passed.

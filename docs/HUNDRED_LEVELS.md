@@ -49,6 +49,25 @@ A chapter's subject shows in about half of its bosses; the others come from
 elsewhere, so that neighbors stay unlike. What a chapter teaches is first met on its paths
 (a grate across a passage in chapter 3, a belt in chapter 6), harmless, then in its bosses.
 
+### Where it goes
+
+Decided on 2026-12-26, after a tester found that the first levels lacked coherence: each chapter is a land, with a
+rule of its own, and each level a place in it (`chapter.N` and `boss.N.place` in `crates/game/lang`). The page of each boss says why it is there.
+One rule all along: red is heat, blue is cold.
+
+| Levels | Land | Its rule |
+|---|---|---|
+| 1-10 | The village without light | red lights a lamp, blue blows it out (rooms to come) |
+| 11-20 | The forge under the mountain | red heats metal, blue quenches it (rooms to come) |
+| 21-30 | The drowned shore | the sea mixes colors: lanterns, conches |
+| 31-40 | The Far North | blue freezes water, red melts ice; ice carries waves |
+| 41-50 | to be found | |
+| 51-60 | The storm | lightning, rods and wires |
+| 61-70 | The fair | an echo does again what one did |
+
+The bosses planned below for 31 to 70 will change with their land: the Storm Cloud goes from 34 to the storm, and the Fox of the Northern Lights
+comes from 85 to 34.
+
 ### How it breathes
 
 Inside each chapter:

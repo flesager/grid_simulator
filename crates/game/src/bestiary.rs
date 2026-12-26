@@ -2,7 +2,7 @@
 //! The bestiary: a page for each boss, its picture, where it comes from and a word on how to
 //! fight it. A page is blank until one has met it.
 
-use game::lang::{boss, boss_page, text, text_with, wrapped};
+use game::lang::{boss, boss_page, place, text, text_with, wrapped};
 use macroquad::prelude::*;
 use sim::adventure::LEVELS;
 
@@ -110,7 +110,7 @@ impl Bestiary {
             }
             y += 0.5 * size;
         };
-        say(&text_with("game.level", &[("n", &level)]), 20.0, GRAY);
+        say(&format!("{} - {}", text_with("game.level", &[("n", &level)]), place(level).1), 20.0, GRAY);
         if is_met {
             let ((name, epithet), (tale, fight)) = (boss(level), boss_page(level));
             say(name, 36.0, WHITE);

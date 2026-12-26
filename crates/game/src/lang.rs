@@ -6,6 +6,9 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// How many levels are in a land.
+const LEVELS_A_CHAPTER: u32 = 10;
+
 /// The languages, in the order the settings offer them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
@@ -112,6 +115,13 @@ pub fn boss(level: u32) -> (&'static str, &'static str) {
     (of_a_boss(level, "name"), of_a_boss(level, "epithet"))
 }
 
+/// Where a level is: the land of its chapter, and the place in it.
+pub fn place(level: u32) -> (&'static str, &'static str) {
+    let key = format!("chapter.{}", (level.max(1) - 1) / LEVELS_A_CHAPTER + 1);
+    let land = in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or("?");
+    (land, of_a_boss(level, "place"))
+}
+
 /// What the bestiary says of the boss of a level: where it comes from, how to fight it. The
 /// third color, in braces, has another name for who does not see red.
 pub fn boss_page(level: u32) -> (&'static str, String) {
@@ -186,7 +196,7 @@ mod tests {
     fn the_texts_are_those_the_code_names() {
         let code = sources(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")));
         let english = || lines(Language::English.file()).map(|l| l.0);
-        for key in english().filter(|k| !k.starts_with("boss.")) {
+        for key in english().filter(|k| !k.starts_with("boss.") && !k.starts_with("chapter.")) {
             assert!(code.contains(&format!("\"{key}\"")), "nothing says {key}");
         }
         // Every string that looks like a key: the family of one, a point, a word.
@@ -209,6 +219,18 @@ mod tests {
             let boss = boss_of(level).expect("a boss each");
             assert_eq!(super::boss(level), (boss.name(), boss.epithet()), "level {level}");
         }
+    }
+
+    #[test]
+    fn every_level_is_somewhere() {
+        assert_eq!(place(1), ("The village without light", "the belfry"));
+        assert_eq!(place(10).0, place(1).0);
+        assert_eq!(place(11), ("The forge under the mountain", "the overhead crane"));
+        // The other languages have the same keys: see above.
+        let lands: std::collections::HashSet<_> = (1..=LEVELS).map(|level| place(level).0).collect();
+        assert!(!lands.contains("?") && (1..=LEVELS).all(|level| place(level).1 != "?"));
+        let written = lines(Language::English.file()).filter(|l| l.0.starts_with("chapter.")).count();
+        assert_eq!(written, lands.len(), "as many lands as chapters");
     }
 
     #[test]
@@ -240,8 +262,10 @@ mod tests {
                 };
                 let said = [(find("name"), 36.0), (find("epithet"), 24.0), (find("tale"), 25.0), (find("fight"), 25.0)];
                 let all: f32 = said.map(|(text, size)| high(text, size)).iter().sum();
-                // The level, the title of the fight and the gaps.
-                let all = all + high("x", 20.0) + high("x", 25.0) + 2.0 * high("", 10.0) + 26.0 - 20.0;
+                // The level and its place, the title of the fight and the gaps.
+                let level_said = language.find("game.level").expect("it").replace("{n}", &level.to_string());
+                let level_said = format!("{level_said} - {}", find("place"));
+                let all = all + high(&level_said, 20.0) + high("x", 25.0) + 2.0 * high("", 10.0) + 26.0 - 20.0;
                 if all >= 500.0 {
                     over.push(format!("{language:?}, level {level}: {all} high"));
                 }
