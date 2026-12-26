@@ -65,6 +65,11 @@ One rule all along: red is heat, blue is cold.
 | 51-60 | The storm | lightning, rods and wires |
 | 61-70 | The fair | an echo does again what one did |
 
+The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
+voices, a small high one from the ice of the North, a big low one from the fire of the forge, each the color of its land. The Silence
+swallows songs, lamps and colors; the two found each other in the dark and became one, and it could not take what answers itself.
+Kept for level 100, the Silence: to be rid of Echo, it only has to part the two.
+
 The bosses planned below for 31 to 70 will change with their land: the Storm Cloud goes from 34 to the storm, and the Fox of the Northern Lights
 comes from 85 to 34.
 

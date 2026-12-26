@@ -2,12 +2,13 @@
 //! The bestiary: a page for each boss, its picture, where it comes from and a word on how to
 //! fight it. A page is blank until one has met it.
 
-use game::lang::{boss, boss_page, place, text, text_with, wrapped};
+use game::lang::{boss, boss_page, place, text, text_with};
 use macroquad::prelude::*;
 use sim::adventure::LEVELS;
 
 use crate::controls::MenuCommands;
-use crate::menu::draw_footer;
+use crate::menu::{draw_centered, draw_footer};
+use crate::page::{self, PICTURE, Picture};
 
 /// The pictures, a level after the other: those of `art/monsters`, lighter (see
 /// `art/bestiary/make.py`).
@@ -52,14 +53,18 @@ const DIM: Color = Color::new(0.09, 0.09, 0.11, 1.0);
 pub struct Bestiary {
     /// The page shown: the level of its boss, less one.
     page: usize,
-    /// The picture in memory, and its page.
-    picture: Option<(usize, Texture2D)>,
+    picture: Picture,
 }
 
 impl Bestiary {
     /// Opens it at the last boss met.
     pub fn open(&mut self, met: impl Fn(u32) -> bool) {
         self.page = (1..=LEVELS).rev().find(|&l| met(l)).unwrap_or(1) as usize - 1;
+    }
+
+    /// The page shown, from 0.
+    pub fn page(&self) -> usize {
+        self.page
     }
 
     /// Draws a page and reads `input`; `met` says which bosses the player knows. True when
@@ -76,35 +81,28 @@ impl Bestiary {
         } else if input.left || input.up || clicked == Some(false) {
             self.page = (self.page + count - 1) % count;
         }
-        if self.picture.as_ref().is_none_or(|(page, _)| *page != self.page) {
-            let texture = Texture2D::from_file_with_format(PICTURES[self.page], Some(ImageFormat::Png));
-            self.picture = Some((self.page, texture));
-        }
         // All of it in proportion to the window.
-        let k = (h / 800.0).min(w / 1280.0);
-        let center = |said: &str, y: f32, size: f32, color: Color| {
-            let width = measure_text(said, None, size as u16, 1.0).width;
-            draw_text(said, (w - width) / 2.0, y, size, color);
-        };
-        center(text("bestiary.title"), 0.1 * h, 48.0 * k, WHITE);
+        let k = page::proportion();
+        draw_centered(text("bestiary.title"), 0.1 * h, 48.0 * k, WHITE);
         let known = (1..=LEVELS).filter(|&l| met(l)).count();
-        center(&text_with("bestiary.met", &[("met", &known), ("all", &count)]), 0.1 * h + 30.0 * k, 20.0 * k, GRAY);
+        draw_centered(
+            &text_with("bestiary.met", &[("met", &known), ("all", &count)]),
+            0.1 * h + 30.0 * k,
+            20.0 * k,
+            GRAY,
+        );
 
         let level = self.page as u32 + 1;
         let is_met = met(level);
         // The picture on the left, what is said of it on the right.
-        let (wide, tall) = (640.0 * k, 480.0 * k);
+        let (wide, tall) = (PICTURE * k).into();
         let (left, top) = (0.5 * w - 610.0 * k, 0.5 * h - 0.5 * tall + 20.0 * k);
-        if let Some((_, texture)) = &self.picture {
-            let params = DrawTextureParams { dest_size: Some(vec2(wide, tall)), ..Default::default() };
-            draw_texture_ex(texture, left, top, if is_met { WHITE } else { DIM }, params);
-        }
-        draw_rectangle_lines(left, top, wide, tall, 2.0, DARKGRAY);
+        self.picture.draw(&PICTURES, self.page, vec2(left, top), if is_met { WHITE } else { DIM });
         let (x, room) = (left + wide + 30.0 * k, 550.0 * k);
         let mut y = top + 26.0 * k;
         let mut say = |said: &str, size: f32, color: Color| {
             let size = size * k;
-            for line in wrapped(said, |line| measure_text(line, None, size as u16, 1.0).width <= room) {
+            for line in page::lines(said, size, room) {
                 draw_text(&line, x, y, size, color);
                 y += 1.18 * size;
             }
@@ -125,14 +123,7 @@ impl Bestiary {
             say(text("bestiary.unknown"), 24.0, GRAY);
         }
         // A mark for each page, lit if its boss is known.
-        for page in 0..count {
-            let at = vec2(0.5 * w + (page as f32 - 0.5 * (count - 1) as f32) * 22.0 * k, top + tall + 34.0 * k);
-            let color = if met(page as u32 + 1) { WHITE } else { DARKGRAY };
-            draw_circle(at.x, at.y, 4.0 * k, color);
-            if page == self.page {
-                draw_circle_lines(at.x, at.y, 8.0 * k, 2.0, WHITE);
-            }
-        }
+        page::draw_marks(count, self.page, top + tall + 34.0 * k, |page| met(page as u32 + 1));
         draw_footer(text("bestiary.footer"));
         input.back || leaves
     }

@@ -6,6 +6,9 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// How wide a letter of the game's font is, for its height: what tests measure texts with.
+pub const LETTER: f32 = 0.4375;
+
 /// How many levels are in a land.
 const LEVELS_A_CHAPTER: u32 = 10;
 
@@ -72,7 +75,8 @@ impl Language {
         TEXTS[self as usize].get_or_init(|| lines(self.file()).collect())
     }
 
-    fn find(self, key: &str) -> Option<&'static str> {
+    /// What a key says in this language, if it says something.
+    pub fn find(self, key: &str) -> Option<&'static str> {
         self.texts().get(key).copied()
     }
 }
@@ -250,8 +254,6 @@ mod tests {
     /// The page of a boss is as high as its picture: what is said of it must hold there.
     #[test]
     fn every_page_of_the_bestiary_holds_beside_its_picture() {
-        // A letter of the game's font is that wide for its height.
-        const LETTER: f32 = 0.4375;
         let mut over = Vec::new();
         for language in Language::ALL {
             for level in 1..=LEVELS {

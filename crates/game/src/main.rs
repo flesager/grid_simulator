@@ -6,7 +6,9 @@ mod arena;
 mod backdrop;
 mod bestiary;
 mod controls;
+mod intro;
 mod menu;
+mod page;
 mod view;
 
 use arena::ArenaView;
@@ -19,6 +21,7 @@ use game::audio::Audio;
 use game::colors;
 use game::lang;
 use game::settings::Settings;
+use intro::{Intro, IntroExit};
 use macroquad::prelude::*;
 use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
 use music::{Accent, Scene};
@@ -99,19 +102,22 @@ enum Screen {
     /// About seizures, first of all.
     Warning,
     Menu,
+    /// Before the first level of a new adventure.
+    Intro,
     Bestiary,
     Settings,
     Keys,
     Game,
 }
 
-/// The warning and the welcome menu first; then games, the settings, back to
-/// the menu with Esc (the game waits, paused), until the player quits. With
-/// `tried`, straight to that level once the warning is read.
+/// The warning and the welcome menu first; then games (a new adventure after its
+/// introduction), the settings, back to the menu with Esc (the game waits, paused),
+/// until the player quits. With `tried`, straight to that level once the warning is
+/// read.
 async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried>) {
     let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
         (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
-    let mut bestiary = Bestiary::default();
+    let (mut intro, mut bestiary) = (Intro::default(), Bestiary::default());
     let mut controls = Controls::default();
     let mut audio = Audio::default();
     let mut screen = Screen::Warning;
@@ -148,16 +154,16 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 let plays_it = counts && can_continue && game.as_ref().is_some_and(|g| g.adventure_at() == Some(saved));
                 let can_resume = settings.reached_level > 1 && !plays_it;
                 match menu.frame(&input, can_continue, can_resume, best_wave, &settings) {
-                    Some(choice @ (MenuChoice::Adventure | MenuChoice::Resume)) => {
+                    Some(MenuChoice::Adventure) => {
+                        intro.open();
+                        screen = Screen::Intro;
+                    }
+                    Some(MenuChoice::Resume) => {
                         counts = true;
                         source = after(game.as_ref(), source);
-                        // A new one saves over the last once past its first level.
-                        let resumes = choice == MenuChoice::Resume;
-                        let level = if resumes { settings.resumes_at() } else { 1 };
+                        let level = settings.resumes_at();
                         let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
-                        if resumes {
-                            g.set_bombs(settings.adventure_bombs);
-                        }
+                        g.set_bombs(settings.adventure_bombs);
                         game = Some(g);
                         screen = Screen::Game;
                     }
@@ -185,10 +191,30 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                     None => {}
                 }
             }
+            Screen::Intro => {
+                let was = intro.page();
+                let exit = intro.frame(&controls.read_menu());
+                asked = Some(turned(was, intro.page()));
+                match exit {
+                    Some(IntroExit::Told) => {
+                        // It saves over the last one once past its first level.
+                        counts = true;
+                        source = after(game.as_ref(), source);
+                        game = Some(ArenaView::new(MapSource::adventure(1), best_wave, &settings.keys));
+                        screen = Screen::Game;
+                    }
+                    Some(IntroExit::Back) => {
+                        controls.open_menu();
+                        screen = Screen::Menu;
+                    }
+                    None => {}
+                }
+            }
             Screen::Bestiary => {
-                let input = controls.read_menu();
-                asked = Some(input);
-                if bestiary.frame(&input, |level| settings.has_met(level)) {
+                let was = bestiary.page();
+                let leaves = bestiary.frame(&controls.read_menu(), |level| settings.has_met(level));
+                asked = Some(turned(was, bestiary.page()));
+                if leaves {
                     controls.open_menu();
                     screen = Screen::Menu;
                 }
@@ -255,6 +281,11 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
         audio.frame(game.as_mut().map(ArenaView::soundtrack), scene, settings.music_level());
         next_frame().await;
     }
+}
+
+/// What turning a page asks for, whatever it was turned with: as an arrow.
+fn turned(was: usize, now: usize) -> MenuCommands {
+    MenuCommands { right: now > was, left: now < was, ..MenuCommands::default() }
 }
 
 /// What the music makes of what was asked in a menu, that led to another screen

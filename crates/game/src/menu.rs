@@ -14,6 +14,7 @@ use macroquad::prelude::*;
 use sim::tuning::SHOT_LEVELS;
 
 use crate::controls::MenuCommands;
+use crate::page::proportion;
 use crate::view::fitting;
 
 /// What the player chose in the welcome menu.
@@ -152,7 +153,7 @@ impl WarningScreen {
     pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> Option<WarningChoice> {
         let (w, h) = (screen_width(), screen_height());
         // All of it in proportion to the window.
-        let k = (h / 800.0).min(w / 1280.0);
+        let k = proportion();
         // The picture: whole pixels, as large as a third of the screen.
         let image = &self.picture[(get_time() / PICTURE_SECONDS) as usize % self.picture.len()];
         let scale = (0.36 * h / image.height()).min(0.9 * w / image.width()).floor().max(1.0);

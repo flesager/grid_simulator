@@ -37,8 +37,8 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 The game opens on the seizure warning, to be accepted each time, then on a
 welcome menu: Resume adventure (at the level it got to, with the bombs you had
-there), New adventure (from the first level), New survival game (see below),
-Bestiary (a page for each boss, filled once you have met it),
+there), New adventure (its introduction, then the first level), New survival
+game (see below), Bestiary (a page for each boss, filled once you have met it),
 Settings (language, window size, full screen, color-blind friendly colors, the music's
 volume, and the keys of each action; saved in
 `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
@@ -521,8 +521,8 @@ whatever the number.
     `sound`, on by default).
   - `lang.rs` and `lang/`: every text a player reads, a file for each language. To add one:
     a file with the same keys, a line in `Language`.
-  - `main.rs`: window and main loop; `arena.rs`: the game view; `menu.rs`, `bestiary.rs`:
-    the other screens;
+  - `main.rs`: window and main loop; `arena.rs`: the game view; `menu.rs`, `intro.rs`,
+    `bestiary.rs`: the other screens, and what the last two share, `page.rs`;
     `backdrop.rs`: the rock, painted square by square on a thread of its own;
     `controls.rs`: mouse and keyboard to commands (gamepads later);
     `view.rs`: layout, grid drawing, fixed timestep.
