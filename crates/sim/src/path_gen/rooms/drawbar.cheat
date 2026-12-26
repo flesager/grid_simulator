@@ -1,0 +1,11 @@
+; red, and run
+fly 9 12
+hold r at 3 3 for 1.8
+fly 9 30
+fly 22 30
+fly 22 5
+fly 34 5
+fly 34 30
+fly 48 30
+fly 48 11
+fly 55 10

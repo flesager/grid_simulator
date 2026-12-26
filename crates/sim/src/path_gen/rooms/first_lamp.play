@@ -1,0 +1,6 @@
+fly 14 14
+hold r at 31 7 for 1.2
+fly 12 18
+hold b at 12 31 for 1.5
+wait 0.5
+on 1

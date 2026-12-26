@@ -3,7 +3,7 @@
 //! use next: it glimmers. Not what to do with it.
 
 use super::Adventure;
-use crate::arena::{Flight, Moth};
+use crate::arena::{EmberHeat, Flight, Moth};
 use crate::map::Keeper;
 use crate::path_gen::{BLOCK, FOR_A_DETOUR, LOCKS, TriggerPlace, WAY_OUT};
 use crate::tuning::{STUCK_AFTER, VIOLET};
@@ -109,7 +109,12 @@ impl Adventure {
         let Some(next) = left().find(can).or_else(|| left().next()) else { return Vec::new() };
         let Keeper::Trigger(i) = next else { return self.arena.place_of(next).into_iter().collect() };
         if let Some(t) = place(i) {
-            return self.what_sets_off(room, t);
+            let mut shown = self.what_sets_off(room, t);
+            // A door that an iron holds down for good may have been of use shut: as a mirror.
+            let quenched = self.arena.embers().filter(|e| matches!(e.heat, EmberHeat::Quenched { .. }));
+            let quenched = quenched.map(|e| self.arena.structures()[e.body].center());
+            shown.extend(quenched.filter(|&at| self.is_of(room, at)));
+            return shown;
         }
         // No hand sets it off: it waits for what a vat spills, or a conch throws.
         let bodies = self.arena.vats().iter().map(|v| v.body).chain(self.arena.conches().map(|c| c.0.body));
@@ -225,7 +230,7 @@ mod tests {
     /// vat, not the triggers, where only what it spills reaches them.
     #[test]
     fn every_room_that_asks_for_something_has_something_to_show() {
-        let mut spills = 0;
+        let (mut spills, mut embers) = (0, 0);
         for level in 1..=LEVELS {
             let mut a = Adventure::new(1, level);
             for room in 0..a.path.rooms.len() {
@@ -242,6 +247,9 @@ mod tests {
                     deep(x, r.0, r.2).max(deep(y, r.1, r.3)) < 12.0
                 };
                 assert!(shown.iter().all(near), "level {level}, room {room}: elsewhere, {shown:?} for {r:?}");
+                let wrong = a.arena.embers().filter(|e| !e.is_right);
+                let mut wrong = wrong.map(|e| a.arena.structures()[e.body].center());
+                embers += wrong.any(|at| shown.contains(&at)) as usize;
                 // Vats without marks only spill.
                 let spills_there = |v: &&crate::arena::Vat| v.marks.is_none();
                 let mut vats =
@@ -252,6 +260,7 @@ mod tests {
                 }
             }
         }
-        assert!(spills >= 4, "{spills}");
+        assert!(spills >= 3, "{spills}");
+        assert_eq!(embers, 6, "a lamp or an iron that is not as it has to be");
     }
 }

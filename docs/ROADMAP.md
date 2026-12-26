@@ -661,6 +661,16 @@ The steps:
      `sparrows.rs`), a hut (19, `perches.rs`), stones that harden (20, `stones.rs`). Ten rooms
      come back, two levels at most for each. The testers found them right, and liked what is
      new.
+   - **The two first lands have a rule of their own** (user's decision, after a tester found
+     that the first levels lacked coherence): in the village red lights a lamp and blue blows
+     it out, in the forge red softens iron and blue quenches it (`arena/embers.rs`, one thing
+     with two tempers; the ice of the North may share the switch of the lamp). Three rooms each, in place of rooms
+     that stay in another level: `first_lamp` (3), `vigil` (6), `gusts` (10), `drawbar` (11),
+     `shutter_glass` (14), `twin_bars` (17). What said otherwise was mended: the lamps of small
+     moths are red, those of the Moth that are not are night flowers, the blue balls of the
+     furnaces and of the Bonnacon are frost. Behind the walls stand
+     the houses of the village, whose windows light up from level 1 to level 10, and the hearths of
+     the forge (`decor/fittings.rs`, pictures from `art/decor`, laid as the rock is painted).
    - **Levels 21 to 30, the drowned shore: done** (user's decisions). The third part is
      about colors that are made, not picked: bars that sort waves (level 21, the
      Birdcage), currents (22, the Kelpie; `arena/currents.rs`), lanterns whose light draws a

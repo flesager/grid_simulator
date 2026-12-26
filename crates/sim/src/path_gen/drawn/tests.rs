@@ -154,13 +154,21 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 // What moss hides is only lit once it is burnt.
                 let moss = path.map.structures.iter().filter(|s| s.is_moss()).count();
                 let patience = 1080 + 1080 * (path.map.chimes.len() + moss);
-                let when = (0..patience).find(|_| {
-                    // Back there, if a post shoved them.
-                    let (dx, dy) = (from.0 - a.player().x, from.1 - a.player().y);
-                    let move_dir = if dx.hypot(dy) > 3.0 { (dx, dy) } else { (0.0, 0.0) };
-                    a.step(Input { move_dir, ..input }).triggered.contains(&trigger)
-                });
-                assert!(when.is_some(), "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off");
+                let goes_on = |a: &mut Arena| {
+                    (0..patience).any(|_| {
+                        // Back there, if a post shoved them.
+                        let (dx, dy) = (from.0 - a.player().x, from.1 - a.player().y);
+                        let move_dir = if dx.hypot(dy) > 3.0 { (dx, dy) } else { (0.0, 0.0) };
+                        a.step(Input { move_dir, ..input }).triggered.contains(&trigger)
+                    })
+                };
+                let mut done = goes_on(&mut a);
+                if !done && !path.map.embers.is_empty() {
+                    // Behind the door of an iron: soft, that one is down.
+                    a.hold_the_embers();
+                    done = goes_on(&mut a);
+                }
+                assert!(done, "{name}, {heading:?}, {flipped}: {fire:?} sets nothing off");
                 // A door inside the room, once it is open.
                 let lock = map.structures[trigger].as_trigger().map(|t| t.lock);
                 if lock.is_some_and(|l| l % LOCKS != 1) {
@@ -425,8 +433,9 @@ fn the_gauge_then_the_lamp_and_not_the_other_way() {
         let pose = pose_of(&path, drawn("night_shift"), heading, flipped);
         let numbers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
         let [gauge, lamp] = numbers.take(2).collect::<Vec<_>>()[..] else { panic!("a gauge, then a lamp") };
-        let (red, blue) = ((gauge, (14, 17), (14, 3), [false, true]), (lamp, (22, 18), (28, 24), [true, false]));
-        for (order, goes) in [(vec![red, blue], true), (vec![red], false), (vec![blue, red], false)] {
+        let red = [false, true];
+        let (gauge, lamp) = ((gauge, (14, 17), (14, 3), red), (lamp, (22, 18), (28, 24), red));
+        for (order, goes) in [(vec![gauge, lamp], true), (vec![gauge], false), (vec![lamp, gauge], false)] {
             let mut a = Arena::from_map(&Map { start: pose.middle((14, 17)), ..path.map.clone() });
             let fly = |a: &mut Arena, to: Point, fire: [bool; 2], at: Point, done: &dyn Fn(&Arena) -> bool| {
                 let (to, at) = (pose.middle(to), pose.middle(at));
@@ -502,4 +511,21 @@ fn weasels_do_not_jam() {
         }
     }
     assert!(20 * jams <= runs, "{jams} in {runs} runs of 40 s");
+}
+
+/// The door of the first lamps shows them as they are in the room, whatever its position: the one
+/// on top of its sign is the one on top, or on the left.
+#[test]
+fn a_door_shows_its_lamps_in_the_order_of_the_room() {
+    for (name, flat) in [("first_lamp", false), ("vigil", true)] {
+        for (heading, flipped) in positions() {
+            let path = alone(drawn(name), heading, flipped, &[]);
+            let at: Vec<(f32, f32)> = path.map.embers.iter().map(|e| path.map.structures[e.body].center()).collect();
+            // The door is across the way.
+            let is_upright = heading.0 != 0;
+            // Those of the vigil are in a row along the way, the first ones are spread along the door.
+            let place = |p: &(f32, f32)| if is_upright != flat { p.1 } else { p.0 };
+            assert!(at.windows(2).all(|two| place(&two[0]) < place(&two[1])), "{name}, {heading:?}, {flipped}: {at:?}");
+        }
+    }
 }

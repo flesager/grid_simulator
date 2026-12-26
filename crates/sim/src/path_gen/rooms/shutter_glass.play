@@ -1,0 +1,7 @@
+fly 14 18
+hold b at 23 10 for 1.5
+fly 6 20
+hold r at 3 12 for 1.8
+fly 18 20
+hold b at 20 4 for 1
+on 1

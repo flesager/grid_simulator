@@ -230,6 +230,15 @@ pub const VAT_CLOSE: f32 = 0.1;
 pub const VAT_SETTLES: u32 = 90;
 pub const VAT_SPILLS: u32 = 540;
 pub const VAT_MIXED: f32 = 0.5;
+/// A lamp: how much red lights it, or blue blows it out, in damage units (one short press from
+/// near).
+pub const LAMP_TURNS: f32 = 0.4;
+/// An iron: how much red softens it, how much softens one that was quenched, how much blue
+/// quenches it, in damage units; how long it is soft after the last red (2.5 s), in ticks.
+pub const IRON_HEAT: f32 = 0.8;
+pub const IRON_REHEAT: f32 = 0.4;
+pub const IRON_QUENCH: f32 = 0.4;
+pub const IRON_SOFT: u32 = 450;
 /// A bird on its perch: how fast it turns, in radians per tick (nobody gets behind it).
 pub const PERCH_TURN: f32 = 0.035;
 /// A shy lion: how fast it turns its back, in radians per tick, and for how long, turning

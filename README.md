@@ -111,6 +111,12 @@ lit, and a wave runs from it to the door it opens:
   to the boss;
 - a **gauge** is a trigger that leaks: fill it past its mark and its door opens, until the
   level falls again. Once you are through, it stays open;
+- a **lamp** is lit by red, and blown out by blue or by a gust; it stays as it is until then.
+  Its door shows each lamp as it has to be, with a flame or without, and ticks those that
+  are. A lamp as it has to be has a white frame;
+- an **iron** holds a door shut. Red softens it, and the door goes down for as long as it is
+  soft, two seconds and a half after the last red. Blue while it glows: it hardens as it is,
+  and the door stays down. Red again undoes it;
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
 - a small **moth** sits in the way out, and nothing hurts it: it flies to wherever a shot
@@ -496,7 +502,8 @@ whatever the number.
     strike; in both, a file for each boss.
   - `path_gen.rs`: the maps of the levels, dug in solid rock; `path_gen/drawn.rs`: how they
     are put together from rooms drawn as text (`path_gen/rooms`), and what each level
-    holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and the charge one carries.
+    holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and
+    the charge one carries; `arena/embers.rs`: what red heats and blue cools.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:
@@ -515,7 +522,8 @@ whatever the number.
   - library (`lib.rs`): what the window and the snapshot tool share:
     `colors.rs`, `hud.rs`, `echo.rs` (what the player steers), `shapes.rs`
     (what they are drawn with), `decor.rs` and
-    `decor/` (the rock in the theme of its chapter, mirrors, doors, dust); and the
+    `decor/` (the rock in the theme of its chapter, what
+    stands in it, mirrors, doors, dust); and the
     music's link to the game: `soundtrack.rs`, what it hears of it,
     `audio.rs`, how it is told, and `audio/card.rs`, the sound card (feature
     `sound`, on by default).

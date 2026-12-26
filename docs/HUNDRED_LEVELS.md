@@ -57,8 +57,8 @@ One rule all along: red is heat, blue is cold.
 
 | Levels | Land | Its rule |
 |---|---|---|
-| 1-10 | The village without light | red lights a lamp, blue blows it out (rooms to come) |
-| 11-20 | The forge under the mountain | red heats metal, blue quenches it (rooms to come) |
+| 1-10 | The village without light | red lights a lamp, blue or a gust blows it out (rooms in 3, 6 and 10) |
+| 11-20 | The forge under the mountain | red softens iron, blue quenches it (rooms in 11, 14 and 17) |
 | 21-30 | The drowned shore | the sea mixes colors: lanterns, conches |
 | 31-40 | The Far North | blue freezes water, red melts ice; ice carries waves |
 | 41-50 | to be found | |

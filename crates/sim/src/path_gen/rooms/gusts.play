@@ -1,0 +1,5 @@
+fly 25 27
+hold r at 3 19 for 1.5
+hold r at 25 3 for 1.5
+wait 4
+on 1

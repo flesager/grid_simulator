@@ -344,8 +344,7 @@ fn render(play: &Play, s: usize, origin: (usize, usize), size: (usize, usize)) -
     }
     let mut bars = Vec::new();
     // The rock, in the theme of the level.
-    let theme = game::decor::Theme::of(play);
-    if let Some(rock) = game::decor::Bedrock::of(arena).map(|rock| rock.paint(theme, colors::palette())) {
+    if let Some(rock) = game::decor::Bedrock::of(play).map(|rock| rock.paint(colors::palette())) {
         for j in 0..h {
             for i in 0..w {
                 let at = |v: usize, from: usize| from as f32 + (v as f32 + 0.5) / s as f32;

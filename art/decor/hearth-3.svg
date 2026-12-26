@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="305" height="425" viewBox="-27 -66 61 85">
+<title>Hearth 3, its fire lit, its bellows</title>
+<defs><radialGradient id="hot"><stop offset="0" stop-color="#efc898" stop-opacity=".5"/><stop offset=".5" stop-color="#cfa078" stop-opacity=".17"/><stop offset="1" stop-color="#cfa078" stop-opacity="0"/></radialGradient><radialGradient id="puff"><stop offset="0" stop-color="#8c90a2" stop-opacity=".3"/><stop offset="1" stop-color="#8c90a2" stop-opacity="0"/></radialGradient></defs>
+<path d="M-8.7,-25 L-6.4,-46 L6.4,-46 L8.7,-25 Z" fill="#0b0c12"/>
+<path d="M-7.8,-25 L-5.5,-46 L5.5,-46 L7.8,-25 Z" fill="#343132"/>
+<path d="M-7.5,-28 L7.5,-28" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-0.4,-28 L-0.4,-25" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M4.6,-28 L4.6,-25" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-7.2,-31 L7.2,-31" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-2.9,-31 L-2.9,-28" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.1,-31 L2.1,-28" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-6.8,-34 L6.8,-34" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-0.3,-34 L-0.3,-31" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M4.2,-34 L4.2,-31" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-6.5,-37 L6.5,-37" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-2.6,-37 L-2.6,-34" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2,-37 L2,-34" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-6.2,-40 L6.2,-40" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-0.3,-40 L-0.3,-37" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M3.8,-40 L3.8,-37" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-5.9,-43 L5.9,-43" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-2.3,-43 L-2.3,-40" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1.8,-43 L1.8,-40" fill="none" stroke="#1c1b22" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="-7.6" y="-48.6" width="15.1" height="3.4" fill="#0b0c12"/>
+<rect x="-6.8" y="-48" width="13.6" height="2.2" fill="#514c46"/>
+<circle cx="1" cy="-50.4" r="3.4" fill="url(#puff)" opacity="0.95"/>
+<circle cx="2.5" cy="-53.6" r="4.3" fill="url(#puff)" opacity="0.75"/>
+<circle cx="4" cy="-56.8" r="5.2" fill="url(#puff)" opacity="0.55"/>
+<circle cx="5.5" cy="-60" r="6.1" fill="url(#puff)" opacity="0.35"/>
+<g transform="translate(18.4 -3) scale(1 1)" >
+<path d="M0,-3.4 L9,-7.4 L15,-7.4 L15,1 L9,1 L0,-1.6 Z" fill="#0b0c12"/>
+<path d="M1,-3 L9,-6.4 L14,-6.4 L14,0 L9,0 L1,-2 Z" fill="#4a4046"/>
+<path d="M9.4,-6 L9.4,-0.4" fill="none" stroke="#2a252c" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M11,-6 L11,-0.4" fill="none" stroke="#2a252c" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.6,-6 L12.6,-0.4" fill="none" stroke="#2a252c" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="-3.4" y="-3.4" width="4.4" height="1.8" fill="#6c655e"/>
+</g>
+<circle cx="0" cy="-7.8" r="27.6" fill="url(#hot)" opacity="1"/>
+<path d="M-15.9,0.8 L-15.9,-16.1 L-7.8,-26.9 L7.8,-26.9 L15.9,-16.1 L15.9,0.8 Z" fill="#0b0c12"/>
+<path d="M-15,0 L-15,-15.6 L-7.2,-26 L7.2,-26 L15,-15.6 L15,0 Z" fill="#4a4540"/>
+<path d="M-15,-15.6 L15,-15.6" fill="none" stroke="#6c655e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-13.2" cy="-13.4" r="0.7" fill="#282623"/>
+<circle cx="-6.6" cy="-13.4" r="0.7" fill="#282623"/>
+<circle cx="0" cy="-13.4" r="0.7" fill="#282623"/>
+<circle cx="6.6" cy="-13.4" r="0.7" fill="#282623"/>
+<circle cx="13.2" cy="-13.4" r="0.7" fill="#282623"/>
+<path d="M-10.7,0 V-6.6 Q-10.7,-14.2 0,-14.2 Q10.7,-14.2 10.7,-6.6 V0 Z" fill="#706962"/>
+<path d="M-9.6,0 V-6.6 Q-9.6,-12.7 0,-12.7 Q9.6,-12.7 9.6,-6.6 V0 Z" fill="#0b0c12"/>
+<path d="M-9,0 V-6.6 Q-9,-12 0,-12 Q9,-12 9,-6.6 V0 Z" fill="#3a302e"/>
+<path d="M-8.7,0 C-8.7,0 -9,-1.9 -8.6,-2.6 C-8.1,-3.2 -6.5,-3.3 -5.9,-4 C-5.2,-4.6 -4.6,-6.4 -4.6,-6.4 C-4.6,-6.4 -3.2,-4.6 -2.6,-3.8 C-2,-3.1 -1.4,-2.6 -1.2,-1.9 C-0.9,-1.3 -1.2,0 -1.2,0 L-8.7,0 Z" fill="#dea46c"/>
+<path d="M-7.1,0 C-7.1,0 -7.2,-1.5 -6.8,-2.2 C-6.3,-2.8 -4.7,-4.1 -4.7,-4.1 C-4.7,-4.1 -3.1,-2.6 -2.8,-1.9 C-2.5,-1.2 -2.8,0 -2.8,0 L-7.1,0 Z" fill="#fff1d6"/>
+<path d="M-3.8,0 C-3.8,0 -4.1,-3.1 -3.6,-4.1 C-3.1,-5.2 -1.6,-5.3 -0.9,-6.4 C-0.2,-7.4 0.4,-10.3 0.4,-10.3 C0.4,-10.3 1.8,-7.4 2.3,-6.2 C2.9,-5 3.5,-4.1 3.8,-3.1 C4,-2.1 3.8,0 3.8,0 L-3.8,0 Z" fill="#dea46c"/>
+<path d="M-2.2,0 C-2.2,0 -2.2,-2.4 -1.8,-3.5 C-1.4,-4.6 0.3,-6.6 0.3,-6.6 C0.3,-6.6 1.8,-4.2 2.2,-3.1 C2.5,-2 2.2,0 2.2,0 L-2.2,0 Z" fill="#fff1d6"/>
+<path d="M0.9,0 C0.9,0 0.6,-2.1 1.1,-2.9 C1.6,-3.6 3.1,-3.7 3.8,-4.5 C4.4,-5.2 5,-7.2 5,-7.2 C5,-7.2 6.5,-5.2 7,-4.3 C7.6,-3.5 8.2,-2.9 8.5,-2.2 C8.7,-1.4 8.5,0 8.5,0 L0.9,0 Z" fill="#dea46c"/>
+<path d="M2.5,0 C2.5,0 2.5,-1.7 2.9,-2.4 C3.3,-3.2 4.9,-4.6 4.9,-4.6 C4.9,-4.6 6.5,-2.9 6.8,-2.2 C7.2,-1.4 6.8,0 6.8,0 L2.5,0 Z" fill="#fff1d6"/>
+<rect x="-6.3" y="-5" width="0.8" height="5" fill="#0b0c12"/>
+<rect x="-3.4" y="-5" width="0.8" height="5" fill="#0b0c12"/>
+<rect x="-0.4" y="-5" width="0.8" height="5" fill="#0b0c12"/>
+<rect x="2.6" y="-5" width="0.8" height="5" fill="#0b0c12"/>
+<rect x="5.5" y="-5" width="0.8" height="5" fill="#0b0c12"/>
+<rect x="-9.6" y="-1.6" width="19.2" height="1.6" fill="#0b0c12"/>
+<rect x="-9" y="-1.2" width="18" height="0.8" fill="#514c46"/>
+</svg>

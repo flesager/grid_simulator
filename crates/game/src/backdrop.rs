@@ -4,7 +4,7 @@
 
 use crate::view::Layout;
 use game::colors::{Palette, palette};
-use game::decor::{Bedrock, Theme};
+use game::decor::Bedrock;
 use game::play::Play;
 use macroquad::prelude::*;
 use std::collections::HashMap;
@@ -106,12 +106,12 @@ fn squares_in(layout: &Layout, more: i64) -> Vec<Square> {
 impl Painted {
     /// Its painter on a thread of its own, that ends with it: none on a map without rock.
     fn start(play: &Play, palette: Palette) -> Option<Self> {
-        let (bedrock, theme) = (Bedrock::of(play.arena())?, Theme::of(play));
+        let bedrock = Bedrock::of(play)?;
         let ((asks, asked), (gives, done)) = (channel::<(Square, usize)>(), channel());
         std::thread::Builder::new()
             .name("decor".to_owned())
             .spawn(move || {
-                let rock = bedrock.paint(theme, palette);
+                let rock = bedrock.paint(palette);
                 for ((i, j), scale) in asked {
                     let image = rock.image((i as usize * SIDE, j as usize * SIDE), SIDE, scale);
                     if gives.send(((i, j), scale, image)).is_err() {

@@ -131,17 +131,26 @@ impl Soundtrack {
     fn hear_events(&mut self, arena: &Arena, events: &Events, progress: &Progress) {
         self.accents.extend(events.broken.iter().filter_map(|&i| breaks(&arena.structures()[i])));
         self.accents.extend(events.shot_down.iter().map(|p| Accent::ShotDown(color_of(p.color))));
+        // As its door wants it now, or not any more.
+        let tempered = |rightly: bool| {
+            let mut now = arena.embers().filter(|e| events.tempered.iter().any(|(body, _)| *body == e.body));
+            now.any(|e| e.is_right == rightly)
+        };
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
             (
                 !events.spilled.is_empty()
+                    || tempered(true)
                     || !events.choked.is_empty()
                     || !events.thrown.is_empty()
                     || !events.sung.is_empty(),
                 Accent::Trigger,
             ),
-            (!events.landed.is_empty() || !events.shut.is_empty() || events.spat, Accent::Moved { up: false }),
+            (
+                !events.landed.is_empty() || !events.shut.is_empty() || events.spat || tempered(false),
+                Accent::Moved { up: false },
+            ),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),

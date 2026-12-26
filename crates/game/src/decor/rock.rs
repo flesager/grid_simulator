@@ -3,6 +3,7 @@
 //! does not depend on the point is worked out once, as a level is loaded.
 
 use super::Theme;
+use super::fittings::{Area, Standing};
 use crate::colors::Palette;
 use sim::rng::Rng;
 
@@ -91,11 +92,11 @@ struct Plate {
 
 /// The rock of a level.
 pub struct Rock {
-    width: usize,
-    height: usize,
+    pub(super) width: usize,
+    pub(super) height: usize,
     /// How deep each cell is, 0 for the ground.
     depth: Vec<u8>,
-    theme: Theme,
+    pub(super) theme: Theme,
     edge: ([f32; 3], f32),
     stones: Vec<Vec<Stone>>,
     plates: Vec<Option<Plate>>,
@@ -103,6 +104,9 @@ pub struct Rock {
     first_plate: (f32, f32),
     plates_across: usize,
     things: Vec<Vec<(Thing, [f32; 3])>>,
+    /// What stands in it, first ones behind, and which of them are in each square.
+    pub(super) standing: Vec<Standing>,
+    pub(super) standing_in: Vec<Vec<usize>>,
 }
 
 /// Side of the smallest plate, in cells: a step of the walls.
@@ -129,6 +133,8 @@ impl Rock {
             first_plate: (0.0, 0.0),
             plates_across: 0,
             things: vec![Vec::new(); squares],
+            standing: Vec::new(),
+            standing_in: vec![Vec::new(); squares],
         };
         let mut rng = Rng::new(0x0dec0);
         match theme {
@@ -164,13 +170,14 @@ impl Rock {
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
-            match (laid, behind) {
+            let rock = match (laid, behind) {
                 // Wheels are far behind the plates, all else is on the rock.
                 (Some(_), Some(behind)) if self.theme == Theme::Works => behind,
                 (Some(&(_, color)), _) => color,
                 (None, Some(behind)) => behind,
                 (None, None) => shade(DEEP, 1.0 + 0.45 * (1.0 - depth / 30.0).max(0.0)),
-            }
+            };
+            self.standing_in[square].iter().fold(rock, |under, &k| self.standing[k].over(under, (x, y)))
         };
         let [r, g, b] = color.map(|c| c.clamp(0.0, 255.0) as u8);
         Some([r, g, b, 255])
@@ -184,7 +191,7 @@ impl Rock {
         pixels.flat_map(|(i, j)| self.color(at(left, i), at(top, j)).unwrap_or([0; 4])).collect()
     }
 
-    fn at(&self, x: f32, y: f32) -> f32 {
+    pub(super) fn at(&self, x: f32, y: f32) -> f32 {
         let cell = |v: f32, end: usize| (v.max(0.0) as usize).min(end - 1);
         self.depth[cell(y, self.height) * self.width + cell(x, self.width)] as f32 / QUARTERS
     }
@@ -219,18 +226,22 @@ impl Rock {
     }
 
     fn lay(&mut self, thing: Thing, color: [f32; 3]) {
-        let (x0, y0, x1, y1) = thing.bounds();
-        let across = self.width.div_ceil(SQUARE);
-        let from = |v: f32| (v.max(0.0) as usize) / SQUARE;
-        for j in from(y0)..=from(y1).min(self.height.div_ceil(SQUARE) - 1) {
-            for i in from(x0)..=from(x1).min(across - 1) {
-                self.things[j * across + i].push((thing, color));
-            }
+        for square in self.squares_of(thing.bounds()) {
+            self.things[square].push((thing, color));
         }
     }
 
+    /// The squares a box touches.
+    pub(super) fn squares_of(&self, (x0, y0, x1, y1): Area) -> impl Iterator<Item = usize> + use<> {
+        let across = self.width.div_ceil(SQUARE);
+        let from = |v: f32| (v.max(0.0) as usize) / SQUARE;
+        let columns = from(x0)..=from(x1).min(across - 1);
+        let rows = from(y0)..=from(y1).min(self.height.div_ceil(SQUARE) - 1);
+        rows.flat_map(move |j| columns.clone().map(move |i| j * across + i))
+    }
+
     /// The cells of the rock no deeper than that, a few apart, in no order.
-    fn places(&self, every: usize, depths: std::ops::Range<f32>, rng: &mut Rng) -> Vec<(f32, f32)> {
+    pub(super) fn places(&self, every: usize, depths: std::ops::Range<f32>, rng: &mut Rng) -> Vec<(f32, f32)> {
         let mut places: Vec<(f32, f32)> = (0..self.height)
             .step_by(every)
             .flat_map(|y| (0..self.width).step_by(every).map(move |x| (x as f32 + 0.5, y as f32 + 0.5)))
@@ -575,11 +586,11 @@ fn depths((width, height): (usize, usize), is_rock: impl Fn(usize, usize) -> boo
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// A room of 60 by 40 in the middle of the rock.
-    fn room(theme: Theme) -> Rock {
+    pub(crate) fn room(theme: Theme) -> Rock {
         Rock::new((160, 120), |x, y| !((50..110).contains(&x) && (40..80).contains(&y)), theme, Palette::Classic)
     }
 

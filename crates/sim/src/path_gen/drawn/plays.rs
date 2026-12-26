@@ -15,6 +15,11 @@ use crate::tuning::SHOT_LEVELS;
 
 /// The rooms that have a play: their name, their drawing, their play.
 fn plays() -> Vec<(String, String, String)> {
+    with_a("play")
+}
+
+/// The rooms that have a file of that kind beside their drawing.
+fn with_a(kind: &str) -> Vec<(String, String, String)> {
     let rooms = concat!(env!("CARGO_MANIFEST_DIR"), "/src/path_gen/rooms");
     let files = std::fs::read_dir(rooms).expect("the rooms").map(|f| f.expect("a room").path());
     let read = |path: std::path::PathBuf| {
@@ -22,7 +27,7 @@ fn plays() -> Vec<(String, String, String)> {
         let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
         (name, text(&path.with_extension("txt")), text(&path))
     };
-    let mut all: Vec<_> = files.filter(|p| p.extension().is_some_and(|e| e == "play")).map(read).collect();
+    let mut all: Vec<_> = files.filter(|p| p.extension().is_some_and(|e| e == kind)).map(read).collect();
     all.sort();
     all
 }
@@ -192,6 +197,22 @@ fn puzzles_are_solved_as_their_play_says() {
 #[ignore = "long: to run after a room or a wave changed"]
 fn puzzles_are_solved_in_every_position() {
     play_them(|_| positions().collect());
+}
+
+/// What a room is there to forbid, in `rooms/*.cheat`: several tries, a blank line between two, and
+/// what each is after `;`. None goes to its end.
+#[test]
+fn what_a_room_forbids_does_not_work() {
+    let all: Vec<_> = positions().collect();
+    for (k, (name, text, tries)) in with_a("cheat").into_iter().enumerate() {
+        for (n, one) in tries.split("\n\n").enumerate() {
+            let (what, orders) = one.split_once('\n').expect("what it is, then its orders");
+            let (heading, flipped) = all[(3 * k + n) % 8];
+            let took = play(&text, orders, heading, flipped);
+            println!("{name}, {what}: {took:?}");
+            assert!(took.is_err(), "{name}, {heading:?}, {flipped}: {what}, in {took:?} s");
+        }
+    }
 }
 
 /// From how many places of a room that see a button the right shot works: three out of four, or

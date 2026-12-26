@@ -12,6 +12,11 @@ doors C and the gong, the dust, the room before a boss; chosen and still to come
 | [4. The room before a boss](4-before-a-boss.png) | [in the works](in-place-buffer.png) |
 | [5. Small things](5-small-things.png) | [marks and dust](in-place-small-things.png) |
 
+**What stands behind the walls**, in the game too: the houses of the village (`house-N`, dark, with a window lit, all lit), its
+street lamps and fences, the hearths and the anvil of the forge. Each `.png` is drawn from its `.svg` by `make.py`, 5 pixels a
+cell, and laid in the rock by `crates/game/src/decor/fittings.rs`. They keep the rules below: nothing is lighter than the edge of
+the rock but windows, lamps and fires, all warm.
+
 All of it is our own; the medals are cut from the bosses' own shapes.
 
 ## Rules kept

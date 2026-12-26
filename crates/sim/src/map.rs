@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Rings, Stone, Train,
-    UNIT_RADIUS, Vane, Vat, Vine, Well,
+    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Rings, Stone,
+    Train, UNIT_RADIUS, Vane, Vat, Vine, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -90,6 +90,8 @@ pub struct Map {
     /// Its lanterns, and its conches, that are among its structures.
     pub lanterns: Vec<Lantern>,
     pub conches: Vec<Conch>,
+    /// Its lamps and its irons, that are among its structures too.
+    pub embers: Vec<Ember>,
     /// Its currents.
     pub currents: Vec<Current>,
     /// Its locks in rings, that are among its structures.
@@ -105,6 +107,7 @@ pub(crate) enum Keeper {
     Eye(usize),
     Furnace(usize),
     Vat(usize),
+    Ember(usize),
     /// A stone, by the number of its structure.
     Stone(usize),
     Flock(usize),
@@ -187,11 +190,21 @@ impl Map {
         // One without marks only spills.
         let vats = self.vats.iter().enumerate().filter(|(_, v)| v.marks.is_some());
         let vats = vats.map(|(k, v)| (v.lock, Keeper::Vat(k)));
+        let embers = self.embers.iter().enumerate().map(|(k, e)| (e.lock, Keeper::Ember(k)));
         let cranes = self.cranes.iter().enumerate();
         let pads = cranes.flat_map(|(k, c)| c.pads.iter().enumerate().map(move |(p, pad)| (pad.1, Keeper::Pad(k, p))));
         let flocks = self.flocks.iter().enumerate().map(|(k, f)| (f.lock, Keeper::Flock(k)));
         let stones = self.stones.iter().map(|s| (s.lock, Keeper::Stone(s.body)));
-        triggers.chain(dens).chain(eyes).chain(furnaces).chain(vats).chain(pads).chain(stones).chain(flocks).collect()
+        triggers
+            .chain(dens)
+            .chain(eyes)
+            .chain(furnaces)
+            .chain(vats)
+            .chain(embers)
+            .chain(pads)
+            .chain(stones)
+            .chain(flocks)
+            .collect()
     }
 
     /// Checks that the map can be played: see `MapError`.

@@ -3,12 +3,12 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, glimmer, hazards, machines, set_off, shore, works};
+use super::{Theme, buffer, creatures, devices, embers, glimmer, hazards, machines, set_off, shore, works};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
 use crate::shapes::{Part, Point, Shape, View, arc, is_near, stroke};
-use sim::arena::{Arena, Unit, VaneKind};
+use sim::arena::{Arena, Sign, Unit, VaneKind};
 use sim::footprint::Side;
 use sim::structure::{Structure, outward};
 use sim::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
@@ -79,10 +79,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             mirror(arena, s, &mut parts);
         } else if let Some(lock) = s.door_lock() {
             // A string holds until the wave of its trigger is there.
-            let coming = |color| set_off::on_its_way(arena).any(|t| t.lock == lock && Some(t.color) == color);
-            let strings: Vec<(Option<f32>, bool)> =
-                arena.lock(lock).map(|(color, on)| (color, on && !coming(color))).collect();
-            door(s, theme, &strings, arena.tick(), &mut parts);
+            let coming = |sign| set_off::on_its_way(arena).any(|t| t.lock == lock && Sign::Wave(t.color) == sign);
+            let signs: Vec<(Sign, bool)> = arena.lock(lock).map(|(sign, on)| (sign, on && !coming(sign))).collect();
+            door(s, theme, &signs, arena.tick(), &mut parts);
             if let Some(left) = arena.held_open(i) {
                 devices::about_to_shut(s, theme, left, &mut parts);
             }
@@ -91,6 +90,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
         } else if s.is_gauge() {
             devices::gauge(s, &mut parts);
         } else if let Some(trigger) = s.as_trigger().filter(|_| !s.is_broken()) {
+            if embers::moth_lamp(arena, i, &mut parts) {
+                continue;
+            }
             let (x, y) = s.center();
             let half = 0.21 * (x1 - x0).min(y1 - y0) as f32;
             if trigger.color == VIOLET && !s.is_on() && waits_for_a_well(arena, (x, y)) {
@@ -125,6 +127,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     works::hammers(arena, view, &mut parts);
     works::stones(arena, view, &mut parts);
     works::posts(arena, view, &mut parts);
+    embers::embers(arena, view, &mut parts);
     shore::lanterns(arena, view, &mut parts);
     shore::conches(arena, view, &mut parts);
     shore::rings(arena, view, &mut parts);
@@ -323,8 +326,9 @@ fn ends(s: &Structure) -> Option<(Point, Point)> {
 }
 
 /// A dark slab in the doorway, and across it a string for each trigger, that sings the
-/// wave it waits for; set, it has snapped. Open, only what held them is left.
-fn door(s: &Structure, theme: Theme, strings: &[(Option<f32>, bool)], tick: u64, parts: &mut Vec<Part>) {
+/// wave it waits for; set, it has snapped. Lamps and irons show there as they have to be.
+/// Open, only what held them is left.
+fn door(s: &Structure, theme: Theme, signs: &[(Sign, bool)], tick: u64, parts: &mut Vec<Part>) {
     let (x0, y0, x1, y1) = s.bounds();
     let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let (thick, long) = (w.min(h), w.max(h));
@@ -341,6 +345,13 @@ fn door(s: &Structure, theme: Theme, strings: &[(Option<f32>, bool)], tick: u64,
         parts.push(block(0.0, 0.0, thick, long, [29, 36, 48, 255]));
         parts.push(block(0.15, 0.0, 1.45, long, edge));
         parts.push(block(thick - 1.45, 0.0, thick - 0.15, long, edge));
+        let strings = signs.iter().filter_map(|&(sign, set)| match sign {
+            Sign::Wave(color) => Some((Some(color), set)),
+            Sign::Plain => Some((None, set)),
+            Sign::Lamp { .. } | Sign::Iron => None,
+        });
+        let strings: Vec<(Option<f32>, bool)> = strings.collect();
+        embers::on_a_door(s.bounds(), signs, parts);
         for (k, &(color, set)) in strings.iter().enumerate() {
             let (a, swing) = string(thick, k, strings.len());
             if set {

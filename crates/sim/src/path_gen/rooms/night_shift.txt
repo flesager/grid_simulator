@@ -50,8 +50,8 @@
 door 49 22 1
 door 24 33 9
 gauge 12 1 r 1
-trigger 27 22 b 8
+trigger 27 22 r 8
 trigger 9 39 b 9
 fire 14 17 at 14 3 r
-fire 22 18 at 28 24 b
+fire 22 18 at 28 24 r
 fire 5 30 at 5 35 b

@@ -63,7 +63,7 @@ const WEATHERCOCK: &[Stop] = &[
     room!("bars", BLUE, RED, BLUE),
     room!("snail"),
     room!("pump", BLUE, BLUE, BLUE),
-    room!("relay"),
+    room!("first_lamp"),
     room!("vane_den", BLUE, RED, BLUE),
     room!("buffer_round"),
 ];
@@ -99,7 +99,7 @@ const AMMOUT: &[Stop] = &[
     room!("glasses", RED, BLUE),
     room!("vat"),
     room!("gallery", BLUE, RED),
-    room!("two_mirrors"),
+    room!("vigil"),
     room!("scales_den", RED, BLUE, RED),
     room!("buffer_round"),
 ];
@@ -147,7 +147,7 @@ const EAGLE: &[Stop] = &[
     room!("cage", BLUE, TRIO),
     room!("vat"),
     room!("furnace_den", TRIO, BLUE),
-    room!("shutter"),
+    room!("gusts"),
     room!("perch_den", BLUE, TRIO),
     room!("buffer"),
 ];
@@ -159,7 +159,7 @@ const CLAW_MACHINE: &[Stop] = &[
     room!("catwalks", RED, BLUE, RED),
     room!("night_shift"),
     room!("two_caves", TRIO, BLUE),
-    room!("spill"),
+    room!("drawbar"),
     room!("crane_den", BLUE, RED),
     room!("buffer_nave"),
 ];
@@ -195,7 +195,7 @@ const GREAT_EAR: &[Stop] = &[
     room!("pinwheel", BLUE, TRIO, RED),
     room!("airlock"),
     room!("eye"),
-    room!("pipes"),
+    room!("shutter_glass"),
     room!("post_den", RED, BLUE),
     room!("buffer_nave"),
 ];
@@ -229,7 +229,7 @@ const MURMURATION: &[Stop] = &[
     room!("start_hall"),
     room!("flock"),
     room!("comb", BLUE, EGGS, TRIO),
-    room!("windmill"),
+    room!("twin_bars"),
     room!("wind_tunnel", TRIO, EGGS, TRIO),
     room!("aviary"),
     room!("flock_den", RED, BLUE),

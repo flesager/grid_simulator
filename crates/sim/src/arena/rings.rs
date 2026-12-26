@@ -2,7 +2,7 @@
 //! Locks in rings: a trigger inside a trigger inside a trigger. The outer one set off, the next
 //! one is bare, cold. A wrong color does nothing. Some are gray, and sing their colors instead.
 
-use super::{Arena, Events};
+use super::{Arena, Events, Sign};
 use crate::structure::{Rect, Structure};
 use crate::tuning::{SONG_AGAIN, SONG_NOTE};
 
@@ -71,9 +71,9 @@ impl Arena {
 
     /// What the door of a lock in rings shows of it: each ring, and whether it is gone. Of one
     /// that sings, how many they are, not their colors.
-    pub(super) fn states_of_rings(&self, i: usize) -> Vec<(Option<f32>, bool)> {
+    pub(super) fn states_of_rings(&self, i: usize) -> Vec<(Sign, bool)> {
         let p = self.rings.iter().find(|p| p.rings.body == i).expect("a lock in rings");
-        let shown = |&c: &f32| (!p.rings.sings).then_some(c);
+        let shown = |&c: &f32| if p.rings.sings { Sign::Plain } else { Sign::Wave(c) };
         let open = self.structures[i].is_on();
         p.rings.colors.iter().enumerate().map(|(k, c)| (shown(c), open || k < p.gone)).collect()
     }

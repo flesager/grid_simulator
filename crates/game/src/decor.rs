@@ -7,6 +7,8 @@ mod bosses;
 mod buffer;
 mod creatures;
 mod devices;
+mod embers;
+mod fittings;
 mod glimmer;
 mod ground;
 mod hazards;
@@ -20,10 +22,10 @@ mod works;
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;
 pub use bosses::with_the_boss;
+pub use embers::frost_and_embers;
 pub use ground::{charge, ground};
 pub use rock::Rock;
 pub use set_off::set_off;
-use sim::arena::Arena;
 pub use things::things;
 
 /// What the rock of a chapter is made of.
@@ -76,22 +78,39 @@ impl Theme {
 
 /// Where the rock of a map is, to be painted from: none on a map that has none.
 pub struct Bedrock {
+    theme: Theme,
+    /// How much of the village is lit: nothing at its first level, all of it at its last.
+    lights: f32,
     size: (usize, usize),
     is_rock: Vec<bool>,
+    /// What is set in the walls, or has to be seen first: nothing stands over it.
+    keep_off: Vec<fittings::Area>,
 }
 
 impl Bedrock {
-    pub fn of(arena: &Arena) -> Option<Self> {
+    pub fn of(play: &Play) -> Option<Self> {
+        let (arena, level) = (play.arena(), play.adventure().map_or(1, |a| a.level()));
         let size = (arena.width(), arena.height());
         let mut is_rock = vec![false; size.0 * size.1];
         for (x, y) in arena.structures().iter().filter(|s| s.is_bedrock()).flat_map(|s| s.cells()) {
             is_rock[y * size.0 + x] = true;
         }
-        is_rock.contains(&true).then_some(Self { size, is_rock })
+        let around = |(x0, y0, x1, y1): sim::structure::Rect, by: f32| {
+            (x0 as f32 - by, y0 as f32 - by, x1 as f32 + by, y1 as f32 + by)
+        };
+        // A hearth is as warm as an iron that is soft: farther from those.
+        let irons = arena.embers().map(|e| around(arena.structures()[e.body].bounds(), 24.0));
+        let set = arena.structures().iter().filter(|s| !s.is_bedrock()).map(|s| around(s.bounds(), 4.0));
+        let medal = play.adventure().and_then(|a| buffer::medal_box(a.path()));
+        let keep_off = irons.chain(set).chain(medal).collect();
+        let lights = ((level - 1) as f32 / 9.0).min(1.0);
+        is_rock.contains(&true).then_some(Self { theme: Theme::of(play), lights, size, is_rock, keep_off })
     }
 
-    pub fn paint(&self, theme: Theme, palette: Palette) -> Rock {
-        Rock::new(self.size, |x, y| self.is_rock[y * self.size.0 + x], theme, palette)
+    pub fn paint(&self, palette: Palette) -> Rock {
+        let mut rock = Rock::new(self.size, |x, y| self.is_rock[y * self.size.0 + x], self.theme, palette);
+        rock.furnish(self.lights, &self.keep_off);
+        rock
     }
 }
 

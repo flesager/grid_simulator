@@ -1,0 +1,12 @@
+fly 34 21
+hold r at 34 4 for 1.2
+fly 16 21
+hold r at 16 4 for 1.2
+wait 1
+fly 20 21
+hold b at 20 4 for 0.2
+wait 0.6
+fly 38 21
+hold b at 38 4 for 0.2
+wait 1
+on 1

@@ -8,7 +8,7 @@ use crate::hud::PLAYER;
 use crate::shapes::{Part, Shape, stroke};
 use sim::arena::{ARROW, Gusts, Vane};
 use sim::structure::Structure;
-use sim::tuning::{GAUGE_FALLS, GAUGE_MARK, GAUGE_SHUTS, VANE_LANE};
+use sim::tuning::{GAUGE_MARK, VANE_LANE};
 
 /// What creaks, and the way of the gust to come.
 pub(super) const WARNS: [u8; 3] = [255, 245, 170];
@@ -46,7 +46,7 @@ pub(super) fn gauge(s: &Structure, parts: &mut Vec<Part>) {
     }
 }
 
-/// The two leaves of a door that only a gauge holds: folded while there is time, they come
+/// The two leaves of a door that only a gauge or an iron holds: folded while there is time, they come
 /// back over its last second.
 pub(super) fn about_to_shut(s: &Structure, theme: Theme, left: f32, parts: &mut Vec<Part>) {
     let (x0, y0, x1, y1) = s.bounds();
@@ -101,10 +101,10 @@ pub(super) fn vane(v: Vane, does: Gusts, theme: Theme, tick: u64, parts: &mut Ve
     }
 }
 
-/// How much of a doorway each of its leaves covers, `left` being how long a gauge still
-/// holds it, from 1 (full) to 0.
+/// How much of a doorway each of its leaves covers, a gauge or an iron holding it for so many
+/// ticks more.
 fn folded(left: f32) -> f32 {
-    const LAST_SECOND: f32 = 180.0 * GAUGE_FALLS / (1.0 - GAUGE_SHUTS);
+    const LAST_SECOND: f32 = 180.0;
     let shuts = (1.0 - left / LAST_SECOND).max(0.0);
     0.08 + 0.3 * shuts * shuts
 }
@@ -112,13 +112,14 @@ fn folded(left: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim::tuning::{GAUGE_FALLS, GAUGE_SHUTS};
 
     #[test]
     fn a_held_door_looks_open_until_its_last_second() {
-        let opens = (GAUGE_MARK - GAUGE_SHUTS) / (1.0 - GAUGE_SHUTS);
+        let opens = (GAUGE_MARK - GAUGE_SHUTS) / GAUGE_FALLS;
         // The ship is 8 cells wide, a doorway 24.
         assert!((1.0 - 2.0 * folded(opens)) * 24.0 > 12.0, "as it opens");
-        assert_eq!(folded(1.0), folded(0.3));
+        assert_eq!(folded(720.0), folded(200.0));
         assert!(folded(0.0) > 0.35, "nearly shut");
     }
 }

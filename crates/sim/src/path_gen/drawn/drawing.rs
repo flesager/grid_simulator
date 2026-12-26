@@ -17,6 +17,7 @@
 //!   hammer, `S` a stone that burns and hardens, `E` a listening post, `F` what a flock
 //!   turns round;
 //! - `v` water that runs, `O` a lock in rings;
+//! - `p` a lamp, `I` an iron;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -35,6 +36,8 @@
 //! - `train COL ROW WAY COLORS LOCK`: where its engine starts and the way it goes, its
 //!   wagons from the tail;
 //! - `vat COL ROW BLUE RED LOCK`: its marks, in tenths; `0 0` if it only spills;
+//! - `lamp COL ROW NOW WANTED LOCK`: how it is, then how its door wants it, `r` if it burns, `b`
+//!   if not; `iron COL ROW LOCK`;
 //! - `jaws COL ROW COL ROW LOCK`: their two leaves, and the lock that holds them open;
 //! - `vine COL ROW COL ROW COLOR LOCK`: what grows, then its root, and what burns it;
 //! - `perch COL ROW WAY COLOR LOCK`, `shy COL ROW WAY COLOR LOCK`: as a vane;
@@ -106,6 +109,8 @@ const LINES: &[(&str, char, &[Field])] = {
         ("ear", 'E', &[Lock]),
         ("flock", 'F', &[Color, Lock]),
         ("lantern", 'i', &[Color, Lock]),
+        ("lamp", 'p', &[Color, Color, Lock]),
+        ("iron", 'I', &[Lock]),
         ("current", 'v', &[Way]),
         // The outer one first.
         ("rings", 'O', &[Colors, Lock]),

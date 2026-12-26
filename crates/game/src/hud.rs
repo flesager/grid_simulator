@@ -256,6 +256,7 @@ pub fn boss_signs(arena: &Arena, view: (f32, f32, f32, f32)) -> Vec<Part> {
     let mut signs = wind_lanes(arena);
     // Asleep too: it belongs to it.
     signs.extend(crate::decor::with_the_boss(arena));
+    signs.extend(crate::decor::frost_and_embers(arena));
     signs.extend(spines(arena));
     signs.extend(arena.strikes().iter().flat_map(|s| strike_look(arena, s)));
     let Some(boss) = arena.boss().filter(|b| b.is_awake()) else { return signs };

@@ -1,0 +1,6 @@
+fly 23 15
+hold r at 23 3 for 5 till 1
+hold b at 15 4 for 0.4
+hold b at 30 4 for 0.4
+wait 5
+on 1

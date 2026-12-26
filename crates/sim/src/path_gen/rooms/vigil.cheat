@@ -1,0 +1,17 @@
+; a tap of red for each of the two, straight before it
+fly 11 21
+tap r at 11 4
+wait 1.5
+fly 29 21
+tap r at 29 4
+wait 2
+on 1
+
+; the same, a little aside
+fly 8 21
+tap r at 11 4
+wait 1.5
+fly 26 21
+tap r at 29 4
+wait 2
+on 1

@@ -596,8 +596,12 @@ impl Arena {
 
     /// The lamps of the boss's room, by number.
     pub fn lamps(&self) -> Vec<usize> {
-        let of_it = |s: &crate::structure::Structure| s.as_trigger().is_some_and(|t| t.lock == LAMPS);
-        (0..self.structures.len()).filter(|&i| of_it(&self.structures[i])).collect()
+        (0..self.structures.len()).filter(|&i| self.is_a_lamp_of_the_boss(i)).collect()
+    }
+
+    /// Whether this structure, by number, is one of them.
+    pub fn is_a_lamp_of_the_boss(&self, i: usize) -> bool {
+        self.structures[i].as_trigger().is_some_and(|t| t.lock == LAMPS)
     }
 
     /// The lamp that is lit, if one is, and its middle.

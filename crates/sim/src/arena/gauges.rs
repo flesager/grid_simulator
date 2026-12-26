@@ -3,8 +3,8 @@
 //! then runs. Once one is in the doorway, it stays open for good.
 
 use super::{Arena, Events};
-use crate::structure::rects_overlap;
-use crate::tuning::GAUGE_SHUTS;
+use crate::structure::{Structure, rects_overlap};
+use crate::tuning::{GAUGE_FALLS, GAUGE_SHUTS};
 
 impl Arena {
     /// The gauges go off as they empty, and their doors shut.
@@ -12,34 +12,42 @@ impl Arena {
         for g in 0..self.structures.len() {
             let Some(trigger) = self.structures[g].as_trigger().filter(|t| t.leaks) else { continue };
             self.structures[g].slip_off();
-            let doors: Vec<usize> =
-                (0..self.structures.len()).filter(|&d| self.structures[d].door_lock() == Some(trigger.lock)).collect();
-            let player = self.player_cells();
-            // Someone in it: nobody is crushed, and one may come back that way.
-            if doors.iter().any(|&d| self.structures[d].is_open() && rects_overlap(self.structures[d].bounds(), player))
-            {
+            if self.keep_the_doors(trigger.lock, events) {
                 self.structures[g].seal(tick);
-                continue;
-            }
-            if self.lock(trigger.lock).all(|(_, on)| on) {
-                continue;
-            }
-            for d in doors {
-                // An enemy in it: later.
-                if self.structures[d].is_open() && self.has_room(&self.structures[d]) {
-                    self.structures[d].shut();
-                    self.fill_cells(d);
-                    events.shut.push(d);
-                }
             }
         }
     }
 
-    /// For an open door that gauges hold: how long they still will, from 1 (full) to 0.
+    /// Shuts the doors of a lock that no longer has all it waits for; or says that the player is
+    /// in one, which then has to stay open for good: nobody is crushed, and one may come back
+    /// that way.
+    pub(super) fn keep_the_doors(&mut self, lock: usize, events: &mut Events) -> bool {
+        let is_its = |s: &Structure| s.door_lock() == Some(lock) && s.is_open();
+        let doors: Vec<usize> = (0..self.structures.len()).filter(|&d| is_its(&self.structures[d])).collect();
+        let player = self.player_cells();
+        if doors.iter().any(|&d| rects_overlap(self.structures[d].bounds(), player)) {
+            return true;
+        }
+        if self.lock(lock).all(|(_, on)| on) {
+            return false;
+        }
+        for d in doors {
+            // An enemy in it: later.
+            if self.has_room(&self.structures[d]) {
+                self.structures[d].shut();
+                self.fill_cells(d);
+                events.shut.push(d);
+            }
+        }
+        false
+    }
+
+    /// For an open door that gauges or irons hold: for how many ticks more, once
+    /// nothing fills or heats them.
     pub fn held_open(&self, door: usize) -> Option<f32> {
         let lock = self.structures[door].door_lock().filter(|_| self.structures[door].is_open())?;
         let gauges = self.structures.iter().filter(|s| s.as_trigger().is_some_and(|t| t.leaks && t.lock == lock));
-        gauges.map(|s| ((s.charge() - GAUGE_SHUTS) / (1.0 - GAUGE_SHUTS)).clamp(0.0, 1.0)).reduce(f32::min)
+        gauges.map(|s| ((s.charge() - GAUGE_SHUTS) / GAUGE_FALLS).max(0.0)).chain(self.soft_for(lock)).reduce(f32::min)
     }
 }
 
@@ -47,7 +55,6 @@ impl Arena {
 mod tests {
     use super::*;
     use crate::arena::Input;
-    use crate::structure::Structure;
     use crate::tuning::SHOT_LEVELS;
 
     /// A red gauge ahead of the ship, and a door behind it.

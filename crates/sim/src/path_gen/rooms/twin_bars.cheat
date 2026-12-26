@@ -1,0 +1,27 @@
+; red, and run
+fly 23 15
+hold r at 23 3 for 5 till 1
+fly 3 17
+fly 3 22
+fly 42 23
+fly 42 29
+fly 3 29
+fly 3 34
+fly 45 34
+
+; the same, from as near to the way out as it goes
+fly 5 17
+hold r at 22 3 for 9 till 1
+fly 3 23
+fly 42 23
+fly 42 29
+fly 3 29
+fly 3 34
+fly 45 34
+
+; one blue for the two
+fly 23 15
+hold r at 23 3 for 5 till 1
+hold b at 23 3 for 1
+wait 6
+on 1

@@ -5,8 +5,8 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post, Rings,
-    Stone, Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post,
+    Rings, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -76,6 +76,7 @@ impl Made {
         self.put_flocks(&here);
         self.put_lanterns(&here);
         self.put_conches(&here);
+        self.put_embers(&here);
         for c in drawing.things(&["current"]) {
             self.map.currents.push(Current { bounds: here.box_from(c.at), way: pose.side(c.way()) });
         }
@@ -319,6 +320,41 @@ impl Made {
             let mouth = here.pose.side(c.way());
             self.map.conches.push(Conch { body: self.map.structures.len(), mouth });
             self.map.structures.push(Structure::conch(here.box_from(c.at), mouth));
+        }
+    }
+
+    /// Lamps and irons: red burns, blue does not. In the order their door shows them, which is
+    /// that of the map, whatever the position of the room: along the door if they are spread that
+    /// way, across it if not.
+    fn put_embers(&mut self, here: &Here) {
+        let mut all: Vec<(&Thing, (f32, f32))> =
+            here.drawing.things(&["lamp", "iron"]).map(|e| (e, middle(here.box_from(e.at)))).collect();
+        let door = here.drawing.things(&["door"]).find(|d| all.iter().any(|(e, _)| e.lock == d.lock));
+        let is_upright = door.is_none_or(|d| {
+            let (x0, y0, x1, y1) = here.box_from(d.at);
+            y1 - y0 >= x1 - x0
+        });
+        let along = |at: (f32, f32)| if is_upright { (at.1, at.0) } else { at };
+        let spread = |of: fn((f32, f32)) -> f32| {
+            let of = all.iter().map(|&(_, at)| of(along(at)));
+            of.clone().fold(f32::MIN, f32::max) - of.fold(f32::MAX, f32::min)
+        };
+        let is_along = spread(|at| at.0) > 4.0 * BLOCK as f32;
+        let place = |at: (f32, f32)| if is_along { along(at).0 } else { along(at).1 };
+        all.sort_by(|a, b| place(a.1).total_cmp(&place(b.1)));
+        for (e, _) in all {
+            let burns = |k: usize| match e.colors[k] {
+                red if red == SHOT_LEVELS[2] => true,
+                blue if blue == SHOT_LEVELS[0] => false,
+                _ => panic!("a lamp burns, `r`, or not, `b`: {e:?}"),
+            };
+            let temper = match e.word {
+                "lamp" => Temper::Lamp { lit: burns(0), wanted: burns(1) },
+                _ => Temper::Iron,
+            };
+            let (body, lock) = (self.map.structures.len(), here.lock(e.lock));
+            self.map.embers.push(Ember { room: here.inside, body, lock, temper });
+            self.map.structures.push(Structure::vat(here.box_from(e.at)));
         }
     }
 

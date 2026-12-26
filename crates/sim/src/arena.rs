@@ -41,6 +41,7 @@ mod conches;
 mod cranes;
 mod currents;
 mod dens;
+mod embers;
 mod enemies;
 mod eyes;
 mod flow;
@@ -82,6 +83,7 @@ pub use conches::{Conch, PEARLS, Shell};
 pub use cranes::{Crane, Load};
 pub use currents::Current;
 pub use dens::{Burrow, Den, Pack};
+pub use embers::{Ember, EmberLook, Heat as EmberHeat, Temper, Tempered};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
 pub use hammers::Hammers;
@@ -149,7 +151,7 @@ pub struct Events {
     pub triggered: Vec<usize>,
     /// Doors that opened this tick, by index too.
     pub opened: Vec<usize>,
-    /// Doors that shut again this tick, a gauge being too low, by index too.
+    /// Doors that shut again this tick, a gauge being too low or an iron hard, by index too.
     pub shut: Vec<usize>,
     /// Projectiles that a wave broke in flight this tick, as they were.
     pub shot_down: Vec<Projectile>,
@@ -166,6 +168,8 @@ pub struct Events {
     pub sung: Vec<f32>,
     /// Stones of cranes and hammers that landed this tick, by index too.
     pub landed: Vec<usize>,
+    /// What lamps and irons did this tick, by index of their body.
+    pub tempered: Vec<(usize, Tempered)>,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
@@ -188,6 +192,19 @@ pub struct Events {
     pub wave: Option<u32>,
     /// The game ended this tick: the ship's hull is gone.
     pub game_over: bool,
+}
+
+/// What a door shows of something it waits for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sign {
+    /// A wave of this color.
+    Wave(f32),
+    /// No wave: a pad that waits for a stone, or a ring that sings its color.
+    Plain,
+    /// A lamp, that has to burn or not to.
+    Lamp { lit: bool },
+    /// An iron to soften.
+    Iron,
 }
 
 /// A shot, as fired.
@@ -392,6 +409,7 @@ pub struct Arena {
     flocks: Vec<sparrows::Flying>,
     lanterns: Vec<lanterns::Shining>,
     conches: Vec<conches::Swallowing>,
+    embers: Vec<embers::Burning>,
     currents: Vec<Current>,
     rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
@@ -475,6 +493,7 @@ impl Arena {
             currents: map.currents.clone(),
             rings: map.rings.iter().cloned().map(rings::Peeling::new).collect(),
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
+            embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
@@ -634,7 +653,8 @@ impl Arena {
     /// boss still standing: it is back as before the fight.
     pub(crate) fn put_player(&mut self, at: (f32, f32)) {
         self.player = Unit { aim: self.player.aim, ..Unit::new(at) };
-        // Trains go on from where they are, and vats keep what they hold.
+        // Trains go on from where they are, vats keep what they hold, lamps and irons are as
+        // they were left.
         self.restore_boss();
         self.go_back_to_the_dens();
         self.let_the_vines_be();
@@ -827,6 +847,7 @@ impl Arena {
                 }
             }
         }
+        self.run_embers(tick, &mut events);
         self.feed_the_furnaces(&mut events);
         self.run_vats(tick, &mut events);
         self.run_conches(tick, &mut events);
@@ -866,6 +887,7 @@ impl Arena {
             Keeper::Eye(k) => self.eyes[k].0.iris,
             Keeper::Furnace(k) => self.furnaces[k].furnace.body,
             Keeper::Vat(k) => self.vats[k].body,
+            Keeper::Ember(k) => self.embers[k].body(),
             Keeper::Flock(k) => return Some(self.flocks[k].flock.at),
             Keeper::Pad(k, pad) => return Some(structure::middle(self.cranes[k].crane.pads[pad].0)),
             Keeper::Den(_) => return None,
@@ -873,32 +895,36 @@ impl Arena {
         Some(self.structures[body].center())
     }
 
-    /// What a lock waits for, by number: the color and state of each of its triggers, then
-    /// of all else that keeps it shut. A pad has no color.
-    pub fn lock(&self, lock: usize) -> impl Iterator<Item = (Option<f32>, bool)> + '_ {
+    /// What a lock waits for, by number: what each of its triggers shows of itself and whether
+    /// it is done with, then all else that keeps it shut.
+    pub fn lock(&self, lock: usize) -> impl Iterator<Item = (Sign, bool)> + '_ {
         let keepers = self.keepers.iter().filter(move |(l, _)| *l == lock);
         keepers.flat_map(|&(_, keeper)| self.states_of(keeper))
     }
 
-    /// What a keeper shows of itself: a color and whether it is done, once or several times.
-    fn states_of(&self, keeper: Keeper) -> Vec<(Option<f32>, bool)> {
+    /// What a keeper shows of itself, and whether it is done, once or several times.
+    fn states_of(&self, keeper: Keeper) -> Vec<(Sign, bool)> {
         match keeper {
             Keeper::Trigger(i) if self.is_in_rings(i) => self.states_of_rings(i),
             Keeper::Trigger(i) => {
                 let s = &self.structures[i];
-                vec![(s.as_trigger().map(|t| t.color), s.is_on())]
+                vec![(s.as_trigger().map_or(Sign::Plain, |t| Sign::Wave(t.color)), s.is_on())]
             }
-            Keeper::Den(k) => self.packs_of(&self.dens[k]).map(|(color, dead)| (Some(color), dead)).collect(),
-            Keeper::Eye(k) => vec![(Some(SHOT_LEVELS[2]), self.structures[self.eyes[k].0.iris].is_broken())],
+            Keeper::Den(k) => self.packs_of(&self.dens[k]).map(|(color, dead)| (Sign::Wave(color), dead)).collect(),
+            Keeper::Eye(k) => vec![(Sign::Wave(SHOT_LEVELS[2]), self.structures[self.eyes[k].0.iris].is_broken())],
             Keeper::Furnace(k) => {
                 let f = &self.furnaces[k];
-                vec![(f.furnace.colors.last().copied(), f.is_choked())]
+                vec![(f.furnace.colors.last().map_or(Sign::Plain, |&c| Sign::Wave(c)), f.is_choked())]
             }
             // Blue and red, each as its column is right: what to pour.
-            Keeper::Vat(k) => self.right_columns(k).map(|(color, right)| (Some(color), right)).into(),
-            Keeper::Flock(k) => vec![(self.structures[self.flocks[k].flock.first].color(), self.flocks[k].done)],
-            Keeper::Stone(i) => vec![(Some(SHOT_LEVELS[2]), self.structures[i].is_broken())],
-            Keeper::Pad(k, pad) => vec![(None, self.cranes[k].set[pad])],
+            Keeper::Vat(k) => self.right_columns(k).map(|(color, right)| (Sign::Wave(color), right)).into(),
+            Keeper::Ember(k) => vec![self.state_of_ember(k)],
+            Keeper::Flock(k) => {
+                let color = self.structures[self.flocks[k].flock.first].color();
+                vec![(color.map_or(Sign::Plain, Sign::Wave), self.flocks[k].done)]
+            }
+            Keeper::Stone(i) => vec![(Sign::Wave(SHOT_LEVELS[2]), self.structures[i].is_broken())],
+            Keeper::Pad(k, pad) => vec![(Sign::Plain, self.cranes[k].set[pad])],
         }
     }
 
@@ -931,6 +957,7 @@ impl Arena {
         // For good.
         let tick = self.tick;
         self.structures.iter_mut().filter(|s| s.is_gauge()).for_each(|g| g.seal(tick));
+        self.let_the_embers_be();
     }
 
     /// Keeps the waves around the player's view (see `Medium::follow`).
@@ -2586,7 +2613,10 @@ mod tests {
         };
         assert_eq!(fire(&mut a, [true, false], (102.0, -98.0)), (vec![3], vec![]));
         assert!(a.is_wall(305, 150) && !a.structures()[2].is_broken(), "it waits for the other one");
-        assert_eq!(a.lock(4).collect::<Vec<_>>(), [(Some(SHOT_LEVELS[0]), true), (Some(SHOT_LEVELS[2]), false)]);
+        assert_eq!(
+            a.lock(4).collect::<Vec<_>>(),
+            [(Sign::Wave(SHOT_LEVELS[0]), true), (Sign::Wave(SHOT_LEVELS[2]), false)]
+        );
         assert_eq!(fire(&mut a, [false, true], (102.0, 98.0)), (vec![4], vec![2]));
         assert!(!a.is_wall(305, 150) && a.structures()[2].is_broken());
         // The ship flies through.

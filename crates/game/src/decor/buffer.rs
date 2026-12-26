@@ -87,6 +87,12 @@ fn nest(at: Point, hull: u32, parts: &mut Vec<Part>) {
     }
 }
 
+/// The box a medal fills in the rock.
+pub(super) fn medal_box(path: &sim::path_gen::PathMap) -> Option<(f32, f32, f32, f32)> {
+    let ((x, y), half) = (path.buffer.as_ref()?.medal, MEDAL + 4.0);
+    Some((x - half, y - half, x + half, y + half))
+}
+
 /// Who waits behind the door, cut from its own shape, set in the rock beside it.
 pub(super) fn medal(a: &Adventure, theme: Theme, view: View, parts: &mut Vec<Part>) {
     let Some(buffer) = a.path().buffer.filter(|b| is_near(view, b.medal)) else { return };
