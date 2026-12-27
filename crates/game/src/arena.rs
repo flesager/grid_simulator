@@ -468,9 +468,12 @@ impl ArenaView {
             }
         });
         // What flies in a boss's room goes over what stands there.
-        self.draw_structures(layout, false);
+        let bars = self.draw_structures(layout, false);
         draw_parts(layout, decor::things(&self.play, view));
-        self.draw_structures(layout, true);
+        // Over the decor: it paints the walls again, and would hide what is left of an eye in one.
+        draw_strength_bars(layout, bars);
+        let bars = self.draw_structures(layout, true);
+        draw_strength_bars(layout, bars);
         self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
         draw_parts(layout, decor::set_off(self.arena()));
@@ -688,8 +691,9 @@ impl ArenaView {
 
     /// Structures over the grid: their color, its strength bar showing damage, and a
     /// shake while they are being hit. Broken ones are gone. Those of a boss, or the others;
-    /// the rock is drawn already.
-    fn draw_structures(&self, layout: &Layout, of_a_boss: bool) {
+    /// the rock is drawn already. Their strength bars are for whoever calls to draw, over all of them: a
+    /// part of a boss that turns would hide another's.
+    fn draw_structures(&self, layout: &Layout, of_a_boss: bool) -> Vec<hud::StrengthBar> {
         let rect = |(x, y, w, h): (f32, f32, f32, f32)| {
             let corner = layout.grid_to_screen((x, y));
             (corner.x, corner.y, w * layout.cell, h * layout.cell)
@@ -743,13 +747,7 @@ impl ArenaView {
             }
             bars.extend(look.bar);
         }
-        // Over all of them: a part of a boss that turns would hide another's.
-        for hud::StrengthBar { at: bar, filled, color, .. } in bars {
-            let (x, y, w, h) = rect(bar);
-            let edge = hud::STRENGTH_BAR_EDGE * layout.cell;
-            draw_rectangle(x - edge, y - edge, w + 2.0 * edge, h + 2.0 * edge, rgba(hud::STRENGTH_BAR_BACK, 1.0));
-            draw_rectangle(x, y, w * filled, h, rgba(color, 1.0));
-        }
+        bars
     }
 
     /// The boss's strength, at the bottom of the view while it fights (see
@@ -857,6 +855,17 @@ fn draw_parts(layout: &Layout, parts: Vec<Part>) {
                 }
             }
         }
+    }
+}
+
+/// What is left of structures, over them.
+fn draw_strength_bars(layout: &Layout, bars: Vec<hud::StrengthBar>) {
+    for hud::StrengthBar { at: (x, y, w, h), filled, color, .. } in bars {
+        let (corner, w, h) = (layout.grid_to_screen((x, y)), w * layout.cell, h * layout.cell);
+        let edge = hud::STRENGTH_BAR_EDGE * layout.cell;
+        let around = (corner.x - edge, corner.y - edge, w + 2.0 * edge, h + 2.0 * edge);
+        draw_rectangle(around.0, around.1, around.2, around.3, rgba(hud::STRENGTH_BAR_BACK, 1.0));
+        draw_rectangle(corner.x, corner.y, w * filled, h, rgba(color, 1.0));
     }
 }
 

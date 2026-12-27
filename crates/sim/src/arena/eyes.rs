@@ -62,19 +62,25 @@ impl Arena {
     /// How far a strike reaches, by strips along its lane: walls stop a look. Nothing for
     /// one they do not stop.
     pub fn lit_by(&self, strike: &Strike) -> Vec<Zone> {
-        const HALF: f32 = 2.0;
         let (true, Zone::Lane { from, to, half }) = (strike.is_a_look(), strike.zone) else { return Vec::new() };
         let long = (to.0 - from.0).hypot(to.1 - from.1).max(1.0);
         let (ux, uy) = ((to.0 - from.0) / long, (to.1 - from.1) / long);
-        let strips = (half / HALF) as i32;
-        (0..strips)
-            .filter_map(|k| {
-                let aside = (2 * k + 1) as f32 * HALF - half;
-                let at = |far: f32| (from.0 + far * ux - aside * uy, from.1 + far * uy + aside * ux);
-                let far = (0..long as usize).map(|f| f as f32).take_while(|&f| !self.stops_a_look(at(f))).last()?;
-                Some(Zone::Lane { from: at(0.0), to: at(far + 1.0), half: HALF })
-            })
-            .collect()
+        let at = |far: f32, aside: f32| (from.0 + far * ux - aside * uy, from.1 + far * uy + aside * ux);
+        // A cell wide each, as walls are drawn by cells; those that go as far, in one.
+        let mut strips: Vec<(f32, f32, usize)> = Vec::new();
+        for k in 0..(2.0 * half) as usize {
+            let start = k as f32 - half;
+            let far = (0..long as usize).take_while(|&f| !self.stops_a_look(at(f as f32 + 0.5, start + 0.5))).count();
+            match strips.last_mut() {
+                Some((_, end, as_far)) if *as_far == far => *end = start + 1.0,
+                _ => strips.push((start, start + 1.0, far)),
+            }
+        }
+        let zone = |(start, end, far): (f32, f32, usize)| {
+            let middle = (start + end) / 2.0;
+            Zone::Lane { from: at(0.0, middle), to: at(far as f32, middle), half: (end - start) / 2.0 }
+        };
+        strips.into_iter().filter(|s| s.2 > 0).map(zone).collect()
     }
 
     /// Whether a wall is between an eye and a point of the lane it looks at.
@@ -132,8 +138,10 @@ mod tests {
         }
         let lanes = a.lit_by(&a.strikes()[0]).into_iter();
         let strips: Vec<_> =
-            lanes.map(|z| if let Zone::Lane { from, to, .. } = z { (from, to) } else { panic!() }).collect();
-        let ends = |x: f32| strips.iter().find(|s| (s.0.0 - x).abs() <= 2.0).expect("a strip there").1.1;
+            lanes.map(|z| if let Zone::Lane { from, to, half } = z { (from, to, half) } else { panic!() }).collect();
+        let ends = |x: f32| strips.iter().find(|s| (s.0.0 - x).abs() < s.2).expect("a strip there").1.1;
+        // To the very side of the low wall, that ends at 112.
+        assert!(ends(111.5) < 82.0 && ends(112.5) > 170.0, "{} {}", ends(111.5), ends(112.5));
         assert!((78.0..=81.0).contains(&ends(101.0)) && ends(128.0) > 170.0, "{} {}", ends(101.0), ends(128.0));
     }
 
