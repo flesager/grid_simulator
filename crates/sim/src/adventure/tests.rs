@@ -2,6 +2,8 @@
 //! Tests of the adventure: its levels here, then each boss in a file of its own.
 
 use super::*;
+use crate::boss::kit::Play;
+use crate::boss::{Act, Mood};
 use crate::structure::middle;
 use crate::tuning::PLAYER_HULL;
 
@@ -13,6 +15,7 @@ mod birdcage;
 mod bonnacon;
 mod carcinos;
 mod charybdis;
+mod city;
 mod claw_machine;
 mod cracked_bell;
 mod eagle;
@@ -87,6 +90,29 @@ fn facing_boss(seed: u64, level: u32) -> (Adventure, (f32, f32)) {
     assert!(a.go_to_boss());
     let out = outward(a.arena.boss().unwrap().facing());
     (a, out)
+}
+
+/// The room of the boss.
+fn lair(a: &Adventure) -> Rect {
+    a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds
+}
+
+/// Where its fight is, once it began.
+fn play_of(a: &Adventure) -> Option<Play> {
+    match a.arena.boss().unwrap().mood {
+        Mood::Fighting(Act::Kit(play)) => Some(play),
+        _ => None,
+    }
+}
+
+/// Stays there, alive, until this is so or so many seconds: when it was.
+fn until(a: &mut Adventure, at: (f32, f32), seconds: u64, so: impl Fn(&Adventure) -> bool) -> Option<f32> {
+    (0..180 * seconds).find_map(|t| {
+        a.arena.move_player_to(at);
+        a.step(Input::default());
+        a.arena.add_hull(1);
+        so(a).then_some(t as f32 / 180.0)
+    })
 }
 
 /// A tick with the player held there, alive, whatever hits them.

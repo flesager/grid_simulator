@@ -299,6 +299,16 @@ impl Medium {
         }
     }
 
+    /// Takes a share of the blue out of the waves in these map cells, or else of all that is
+    /// longer (see `Spectrum::tint_row`).
+    pub(super) fn tint(&mut self, (x0, y0, x1, y1): Rect, blue: bool, share: f32) {
+        for y in y0..y1 {
+            if let Some((y, xs)) = self.kept_run(y, (x0, x1)) {
+                self.spectrum.tint_row(&mut self.field, y, xs, blue, share);
+            }
+        }
+    }
+
     /// Fires a burst whose source is at a map cell. The only way waves
     /// enter the game. Fired where no wave can be, it is lost.
     pub(super) fn emit(&mut self, burst: Burst) {

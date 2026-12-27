@@ -106,10 +106,11 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
                 });
             }
             // The Moth, that nothing draws down, stays in the air; the Organ only plays, the
-            // Snowman stays on his isle;
-            // and Arachne is safe until one breaks her knots.
+            // Snowman stays on his isle, the Magic Lantern against its wall, the Hourglass stands
+            // where it is until it turns over;
+            // and Arachne is safe until one breaks her knots, the Simoom until red heats its sand.
             assert!(
-                (moved || [25, 37].contains(&level)) && (open || [7, 29].contains(&level)),
+                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49].contains(&level)),
                 "level {level}: moves {moved}, can be hurt {open}"
             );
         }

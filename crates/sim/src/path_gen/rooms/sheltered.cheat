@@ -1,0 +1,21 @@
+; the way through the glass
+fly 14 12
+fly 26 11
+wait 9
+fly 36 14
+fly 36 27
+fly 26 28
+hold r at 26 38 for 3
+hold b at 26 32 for 1.5
+fly 26 34
+hold r at 26 38 for 2
+wait 14
+on 1
+
+; the upper one left to burn
+fly 36 14
+fly 36 27
+fly 26 28
+hold r at 26 38 for 3.5
+wait 5
+on 1

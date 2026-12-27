@@ -308,6 +308,25 @@ pub const ICE_MELTS: f32 = 3.0;
 pub const ICE_CRACKS: f32 = 8.0;
 /// So many blocks of ice at the foot of a machine hold it still.
 pub const ICE_HOLDS: usize = 4;
+/// Sand: how much it damps waves each step: 2 blocks stop every color short of a trigger; how much
+/// of what a block took is left after a tick; the red that melts one, and the blue that breaks hot
+/// glass, counted as for ice. From 8 blocks, red opens a window in 2 blocks in a second. Harder to
+/// melt, heat would die in what it has to melt.
+pub const SAND_SMOTHERS: f32 = 0.16;
+pub const SAND_FADES: f32 = 0.99;
+pub const SAND_MELTS: f32 = 0.4;
+pub const GLASS_BREAKS: f32 = 1.0;
+/// How long glass is hot after the last red, and how long litter stays with nobody on it, in ticks
+/// (4 s, 20 s).
+pub const GLASS_GLOWS: u32 = 720;
+pub const LITTER_LASTS: u32 = 3600;
+/// How many times faster it heaps up again where it lets nobody through (2.2 s).
+pub const HALF_A_BREACH: u32 = 8;
+/// How many ticks a crack takes from one block of hot glass to the next.
+pub const CRACK_RUNS: u64 = 5;
+/// The share of the movement of the color it keeps back that a pane takes each step: less would leak
+/// through one block of it.
+pub const PANE_TAKES: f32 = 0.75;
 /// An aurora changes color every so many ticks (4 s).
 pub const AURORA_EVERY: u64 = 720;
 /// How fast a current runs, in cells per tick: faster than one flies (`UNIT_SPEED`).

@@ -6,25 +6,33 @@
 //! here.
 
 use super::drawing::Blueprint;
-use crate::arena::{Arena, Events, KiteAct, NeckAct, Run, Shape};
+use crate::arena::{Arena, BellLook, Dust, Events, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, WhirlOfSand};
 use crate::footprint::Side;
 
 mod ankou;
+mod ant_lion;
 mod arachne;
 mod aurora_fox;
 mod birdcage;
 mod charybdis;
 mod claw_machine;
+mod colossi;
 mod cracked_bell;
+mod dung_beetle;
 pub(crate) mod geyser;
 mod giant;
+mod glass_tear;
+mod glassblower;
 mod hermit_crab;
 mod hidebehind;
+mod hourglass;
 mod hut;
 pub(crate) mod hydra;
 mod kelpie;
 pub(crate) mod kite;
+mod magic_lantern;
 mod magnetic_mountain;
+mod mirage;
 mod moth;
 pub(crate) mod murmuration;
 mod naglfar;
@@ -32,7 +40,9 @@ mod nian;
 mod night_train;
 pub(crate) mod organ;
 mod rat_king;
+mod scorpion;
 mod sea_urchin;
+mod simoom;
 mod snow_queen;
 mod snowman;
 mod talos;
@@ -41,21 +51,29 @@ mod wolves;
 mod world_serpent;
 
 use ankou::ANKOU;
+use ant_lion::ANT_LION;
 use arachne::ARACHNE;
 use aurora_fox::AURORA_FOX;
 use birdcage::BIRDCAGE;
 use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
+use colossi::COLOSSI;
 use cracked_bell::CRACKED_BELL;
+use dung_beetle::DUNG_BEETLE;
 use geyser::GEYSER;
 use giant::GIANT;
+use glass_tear::GLASS_TEAR;
+use glassblower::GLASSBLOWER;
 use hermit_crab::HERMIT_CRAB;
 use hidebehind::HIDEBEHIND;
+use hourglass::HOURGLASS;
 use hut::HUT;
 use hydra::HYDRA;
 use kelpie::KELPIE;
 use kite::KITE;
+use magic_lantern::MAGIC_LANTERN;
 use magnetic_mountain::MAGNETIC_MOUNTAIN;
+use mirage::MIRAGE;
 use moth::MOTH;
 use murmuration::MURMURATION;
 use naglfar::NAGLFAR;
@@ -64,7 +82,9 @@ pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
 use organ::ORGAN;
 use rat_king::RAT_KING;
+use scorpion::SCORPION;
 use sea_urchin::SEA_URCHIN;
+use simoom::SIMOOM;
 use snow_queen::SNOW_QUEEN;
 use snowman::SNOWMAN;
 use talos::TALOS;
@@ -73,7 +93,7 @@ use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 30] = [
+pub(crate) const KIT: [(u32, &Recipe); 40] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -104,6 +124,16 @@ pub(crate) const KIT: [(u32, &Recipe); 30] = [
     (38, &GIANT),
     (39, &HERMIT_CRAB),
     (40, &SNOW_QUEEN),
+    (41, &ANT_LION),
+    (42, &SCORPION),
+    (43, &GLASS_TEAR),
+    (44, &MAGIC_LANTERN),
+    (45, &COLOSSI),
+    (46, &DUNG_BEETLE),
+    (47, &HOURGLASS),
+    (48, &MIRAGE),
+    (49, &SIMOOM),
+    (50, &GLASSBLOWER),
 ];
 
 /// A boss of the kit.
@@ -116,6 +146,9 @@ pub struct Recipe {
     /// Another drawing of the same parts, in the same order, that its rule changes it into:
     /// only its blueprint and the way it is drawn count.
     pub(crate) second: Option<&'static Recipe>,
+    /// Further drawings of its bodies, one after the other: whose each is, and what it is; the same
+    /// parts of that body, in the same order.
+    pub(crate) poses: &'static [(usize, &'static Recipe)],
     /// The drawing its medal is cut from, for one whose bodies are drawn side by side.
     pub(crate) medal: Option<&'static str>,
     /// From the first to the last: it is in the first that asks for no more
@@ -124,6 +157,9 @@ pub struct Recipe {
     /// Steps only its own rule leads to (see `ASIDE`); the first of its stage comes
     /// after.
     pub(crate) aside: &'static [Step],
+    /// Whether its steps aside go on to their end, whatever breaks meanwhile: what one opened stays
+    /// open. Else a part that breaks brings the next stage at once.
+    pub(crate) keeps_aside: bool,
     /// Whether it runs away in the end instead of breaking.
     pub(crate) flees: bool,
     /// Whether its bodies follow one another: only the last of them can be hurt.
@@ -149,10 +185,18 @@ pub struct Recipe {
     pub(crate) only_cores: bool,
     /// Whether it swims under the ice most of the time: it changes its ways without coming up.
     pub(crate) swims: bool,
+    /// Whether it goes under the sand when it leaves the ground.
+    pub(crate) digs: bool,
+    /// Whether all its bodies but the first are not there: only seen.
+    pub(crate) false_ones: bool,
+    /// Whether time stands still in its first step aside: what flies hangs in the air.
+    pub(crate) stills: bool,
     /// Whether it flies on a line.
     pub(crate) line: bool,
     /// What its room is like.
     pub(crate) room: RoomOf,
+    /// What there is of it besides its bodies.
+    pub(crate) besides: Option<fn(&Play, u64) -> Besides>,
     /// What it does besides, every tick.
     pub(crate) rule: Option<Rule>,
 }
@@ -174,10 +218,20 @@ pub(crate) struct RoomOf {
     pub(crate) pools: bool,
     /// Its water, that freezes.
     pub(crate) waters: &'static [Pool],
+    /// Its sand.
+    pub(crate) sands: &'static [Bed],
     /// Heaps of snow in it, in blocks from its middle.
     pub(crate) heaps: &'static [(f32, f32)],
     /// Whether the way in, once it fights, is no shelter: who stays there is drawn in.
     pub(crate) clears_the_door: bool,
+}
+
+/// Some sand in the room of a boss: as wide as such water, what it is dyed with, how it is at first.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bed {
+    pub(crate) area: Pool,
+    pub(crate) dust: Dust,
+    pub(crate) state: SandState,
 }
 
 /// Some water in the room of a boss, in blocks.
@@ -229,6 +283,7 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     light: &[],
     pools: false,
     waters: &[],
+    sands: &[],
     heaps: &[],
     clears_the_door: false,
 };
@@ -241,9 +296,11 @@ pub(crate) const PLAIN: Recipe = Recipe {
     epithet: "",
     blueprint: || unreachable!("every boss has a drawing"),
     second: None,
+    poses: &[],
     medal: None,
     stages: &[],
     aside: &[],
+    keeps_aside: false,
     flees: false,
     chain: false,
     bursts: false,
@@ -255,8 +312,12 @@ pub(crate) const PLAIN: Recipe = Recipe {
     in_turn: &[],
     only_cores: false,
     swims: false,
+    digs: false,
+    false_ones: false,
+    stills: false,
     line: false,
     room: ROOM,
+    besides: None,
     rule: None,
 };
 
@@ -292,6 +353,31 @@ pub(crate) struct Step {
     /// Whether a rule of its own may cut it short: on its feet, free to do something
     /// else.
     pub(crate) yields: bool,
+}
+
+/// What there is of a boss besides its bodies, for who draws it and for who asks: each recipe tells
+/// it from its own play.
+#[derive(Clone, Debug)]
+pub(crate) enum Besides {
+    /// How much its bodies show, from 0 to 1.
+    Shows(f32),
+    /// Its ball is of glass: how much it still glows, from 0 to 1.
+    Ball {
+        glass: Option<f32>,
+    },
+    /// The heap its sting is stuck in: how much heat it took, from 0 to 1, and whether it is glass.
+    Heap(Option<(f32, bool)>),
+    /// For how long a crack has run up the tail of each of its heads, in ticks.
+    Cracks([Option<u64>; HEADS]),
+    Whirl {
+        whirl: WhirlOfSand,
+        gust: Option<Gust>,
+    },
+    /// The bell over it, wherever it is, and the one over the ship.
+    Bells {
+        his: Option<BellLook>,
+        yours: Option<BellLook>,
+    },
 }
 
 /// Something done so many ticks after the step began, then again every so many
@@ -576,6 +662,9 @@ pub(crate) struct Shot {
     pub(crate) bounces: u32,
 }
 
+/// `Play::runs` has room for as many heads: named there, rustc 1.95 breaks on it.
+const _: () = assert!(HEADS == 6);
+
 /// Where it is in its fight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Play {
@@ -595,7 +684,7 @@ pub struct Play {
     /// The body its steps are about: a rule of its own may choose another.
     pub(crate) body: usize,
     /// Where each of its bodies that run front first is, and where it goes.
-    pub(crate) runs: [Run; 4],
+    pub(crate) runs: [Run; 6],
     /// Which of its bodies show that it is about to act, a bit for each: all of them if none is
     /// said.
     pub(crate) warns: u16,
@@ -618,6 +707,12 @@ impl Play {
         (self.step, self.from, self.until) = (step, tick, tick + lasts);
     }
 
+    /// Goes to a step as this tick ends, for so many ticks: what that step does as it begins is done
+    /// at the next one.
+    pub(crate) fn goes_on_to(&mut self, step: usize, tick: u64, lasts: u64) {
+        self.begins(step, tick + 1, lasts);
+    }
+
     /// Whether that one of its parts that act in turn does, this very tick.
     pub(crate) fn acts_now(&self, k: usize, tick: u64) -> bool {
         self.acts[k] > 0 && self.acts[k] == tick
@@ -638,7 +733,7 @@ impl Recipe {
             left: (0.0, 0.0),
             prey: (0.0, 0.0),
             body: 0,
-            runs: [Run::default(); 4],
+            runs: [Run::default(); 6],
             warns: 0,
             notes: [0; 4],
             acts: [0; 8],
@@ -689,13 +784,14 @@ mod tests {
             let several = parts.iter().any(|p| p.body > 0);
             assert!(!several || parts.iter().all(|p| p.name != "armor"), "{recipe:?}: whose armor?");
             // Another drawing of the same parts, in the same order.
-            if let Some(second) = recipe.second {
-                let others = BossKind::Kit(second).parts((200, 200), Side::Bottom);
-                let same = |(a, b): (&crate::boss::drawing::Cut, &crate::boss::drawing::Cut)| {
-                    (a.name, a.role, a.body, b.body) == (b.name, b.role, 0, 0)
+            for (n, (body, other)) in BossKind::Kit(recipe).other_drawings().into_iter().enumerate() {
+                let others = other.parts((200, 200), Side::Bottom);
+                let first: Vec<_> = parts.iter().filter(|p| p.body == body).collect();
+                let same = |(a, b): (&&crate::boss::drawing::Cut, &crate::boss::drawing::Cut)| {
+                    (a.name, a.role, b.body) == (b.name, b.role, 0)
                 };
-                let same = parts.len() == others.len() && parts.iter().zip(&others).all(same);
-                assert!(same, "{recipe:?}: its two drawings differ");
+                let same = first.len() == others.len() && first.iter().zip(&others).all(same);
+                assert!(same, "{recipe:?}: its drawing {n} differs from the first of body {body}");
             }
             let last = recipe.stages.last().expect("a stage");
             assert_eq!(last.standing, 0, "{recipe:?}: no stage for the end");

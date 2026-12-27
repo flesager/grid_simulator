@@ -16,6 +16,7 @@ BOSSES = [
     "hut-on-hens-legs", "ullikummi", "birdcage", "kelpie", "sea-urchin", "kite-and-reel", "organ", "geyser", "charybdis", "hidebehind", "arachne", "ankou",
     "skoll-and-hati", "rat-king", "naglfar", "aurora-fox", "world-serpent", "magnetic-mountain", "snowman", "heartless-giant",
     "hermit-crab", "snow-queen",
+    "ant-lion", "scorpion", "glass-tear", "magic-lantern", "colossi", "dung-beetle", "hourglass", "mirage", "simoom", "glassblower",
 ]
 
 for level, boss in enumerate(BOSSES, 1):

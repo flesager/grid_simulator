@@ -114,15 +114,19 @@ pub(super) fn veil(tick: u64, on: impl Fn(f32) -> Point, half: f32, color: [u8; 
     }
 }
 
-/// Rime at the feet of what the ice holds still.
+/// Rime at the feet of what the ice holds still; where glass does, it climbs them in points.
 pub(super) fn rime(arena: &Arena, view: View, parts: &mut Vec<Part>) {
-    for (x0, y0, x1, y1) in arena.held_by_the_ice() {
+    for ((x0, y0, x1, y1), is_glass) in arena.held_still() {
         let (x0, y0, x1, y1) = (x0 as f32, y0 as f32, x1 as f32, y1 as f32);
         if !is_near(view, ((x0 + x1) / 2.0, (y0 + y1) / 2.0)) {
             continue;
         }
         let corners = [(x0, y0, 1.0, 1.0), (x1, y0, -1.0, 1.0), (x1, y1, -1.0, -1.0), (x0, y1, 1.0, -1.0)];
         for (x, y, dx, dy) in corners {
+            if is_glass {
+                super::sand::clasp((x, y), (dx, dy), parts);
+                continue;
+            }
             for (a, b) in [((-1.5, 0.0), (6.5, 0.0)), ((0.0, -1.5), (0.0, 6.5)), ((-1.0, -1.0), (3.5, 3.5))] {
                 let on = |(a, b): (f32, f32)| (x + a * dx, y + b * dy);
                 parts.push(stroke(on(a), on(b), 0.8, RIM));

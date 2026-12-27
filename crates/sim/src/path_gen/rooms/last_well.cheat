@@ -1,0 +1,6 @@
+; both keys at the sand
+fly 16 21
+hold r at 16 9 for 4
+fly 35 9
+hold g at 35 23 for 8 till 1
+on 1

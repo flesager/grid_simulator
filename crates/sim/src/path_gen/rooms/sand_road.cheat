@@ -1,0 +1,4 @@
+; both keys
+fly 17 11
+hold g at 34 11 for 12 till 1
+on 1

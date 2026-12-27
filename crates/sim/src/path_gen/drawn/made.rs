@@ -5,8 +5,8 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post,
-    Rings, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack,
+    Post, Rings, Sand, SandState, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -46,6 +46,13 @@ impl Here<'_> {
         cells(self.pose.rect(self.drawing.box_from(at)))
     }
 
+    /// The place of a block on the map, counted in blocks.
+    fn on_the_map(&self, at: Point) -> (usize, usize) {
+        let (x, y) = self.pose.block(at);
+        let (x0, y0, ..) = cells((x, y, x + 1, y + 1));
+        (x0 / BLOCK, y0 / BLOCK)
+    }
+
     /// The map cells around each group of blocks of this letter.
     fn boxes_of(&self, letter: char) -> impl Iterator<Item = Rect> + '_ {
         self.drawing.groups(letter).into_iter().map(|g| cells(self.pose.rect(box_around(&g))))
@@ -81,6 +88,7 @@ impl Made {
             self.map.currents.push(Current { bounds: here.box_from(c.at), way: pose.side(c.way()) });
         }
         self.put_water(&here);
+        self.put_sand(&here);
         self.put_doors(&here, &set_by);
         self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
@@ -115,14 +123,28 @@ impl Made {
 
     fn put_water(&mut self, here: &Here) {
         let of = |letter, frozen| here.drawing.groups(letter).into_iter().flatten().map(move |at| (at, frozen));
-        let block = |(at, frozen)| {
-            let (x, y) = here.pose.block(at);
-            let (x0, y0, ..) = cells((x, y, x + 1, y + 1));
-            ((x0 / BLOCK, y0 / BLOCK), frozen)
-        };
-        let blocks: Vec<_> = of('W', false).chain(of('K', true)).map(block).collect();
+        let blocks: Vec<_> =
+            of('W', false).chain(of('K', true)).map(|(at, frozen)| (here.on_the_map(at), frozen)).collect();
         if !blocks.is_empty() {
             self.map.waters.push(Water { room: here.inside, blocks });
+        }
+    }
+
+    fn put_sand(&mut self, here: &Here) {
+        let kinds = [
+            ('D', Dust::Plain, SandState::Heap),
+            ('R', Dust::Red, SandState::Heap),
+            ('U', Dust::Blue, SandState::Heap),
+            ('X', Dust::Red, SandState::Window),
+            ('Y', Dust::Blue, SandState::Window),
+            ('Z', Dust::Plain, SandState::Mirage),
+        ];
+        let all = kinds.into_iter().flat_map(|(letter, dust, ground)| {
+            here.drawing.groups(letter).into_iter().flatten().map(move |at| (here.on_the_map(at), dust, ground))
+        });
+        let blocks: Vec<_> = all.collect();
+        if !blocks.is_empty() {
+            self.map.sands.push(Sand { room: here.inside, blocks });
         }
     }
 

@@ -94,6 +94,10 @@ impl Adventure {
         let cut_off = self.is_cut_off(room);
         if shut || cut_off {
             shown.extend(self.arena.water_to_freeze(bounds, cut_off));
+            // Sand too: the nearest to the way, or to what it may hide.
+            let ship = (self.arena.player().x, self.arena.player().y);
+            let near = shown.first().copied().filter(|_| !cut_off).unwrap_or(ship);
+            shown.extend(self.arena.sand_to_melt(bounds, near));
         }
         shown
     }
@@ -282,6 +286,6 @@ mod tests {
             }
         }
         assert!(spills >= 3, "{spills}");
-        assert_eq!(embers, 11, "a lamp or an iron that is not as it has to be");
+        assert_eq!(embers, 14, "a lamp or an iron that is not as it has to be");
     }
 }

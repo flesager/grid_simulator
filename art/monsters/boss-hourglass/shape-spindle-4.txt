@@ -1,0 +1,75 @@
+; The Hourglass
+; Boss, level 47. The side that is open on its neck to the front, downward.
+; Its hinges gone, the beam split over the spindle, all the sand on the right.
+; r: its neck; g: the spindle, bare behind;
+; #: the edges, the frame, grains of sand; o: the dark of the frame and of the glass, the sand between its grains.
+; Point: (59, 38).
+......................................................gggggggggg......................................................
+..#######...........................................gggggggggggggg...........................................#######..
+.##########........................................gggggggggggggggg........................................##########.
+#ooooooooo#######################################gggggggggggggggggggg#######################################ooooooooo#
+#ooooooooo######################################oggggggggggggggggggggo######################################ooooooooo#
+#ooooooooo#ooooooooooooooooooooooooooooooooooooooooooggggggggggggoooooooooooooooooooooooooooooooooooooooooo#ooooooooo#
+#oooo#oooo#ooooooooooooooooooooooooooooooooooo#gggooooooooooooooooooggg#ooooooooooooooooooooooooooooooooooo#oooo#oooo#
+#oooo#oooo#oooooooooooooooooooooooooooooooooo#gggggggggooooooooggggggggg#oooooooooooooooooooooooooooooooooo#oooo#oooo#
+#oooo#oooo#oooooooooooooooooooooooooooooooooo#gggggggggggggggggggggggggg#oooooooooooooooooooooooooooooooooo#oooo#oooo#
+#oooo#oooo#oooooooooooooooooooooooooooooooooo#gggggggggggggggggggggggggg#oooooooooooooooooooooooooooooooooo#oooo#oooo#
+#oooo#oooo####################################oooooggggggggggggggggooooo####################################oooo#oooo#
+#oooo#oooo####################################ggooooooooooggoooooooooogg####################################oooo#oooo#
+#oooo#oooo#...................................gggggggooooooooooooggggggg...................................#oooo#oooo#
+#oooo#oooo#....................................gggggggggggggggggggggggg....................................#oooo#oooo#
+#oooo#oooo#....................................gggggggggggggggggggggggg....................................#oooo#oooo#
+#oooo#oooo#.....................................oggggggggggggggggggggo.....................................#oooo#oooo#
+#oooo#oooo#...##########........................oooooggggggggggggooooo........................##########...#oooo#oooo#
+#oooo#oooo#...#oooooooo###.......................goooooooooooooooooog.......................##############.#oooo#oooo#
+#oooo#oooo####ooooooooooo#.......................ggggggoooooooogggggg.....................############o#####oooo#oooo#
+#oooo#ooo##ooooooooooooooo####....................gggggggggggggggggg....................#####o##oo##oo##o####ooo#oooo#
+#oooo#oo##ooooooooooooooooooo##.....................gggggggggggggg.....................####ooooooooooooooo####oo#oooo#
+#oooo#oo##ooooooooooo###ooooooo##....................................................#######oo##oo##oo##oo####oo#oooo#
+#oooo#oo##oooooooooooo######oooo##..................................................######oo##oo##oo##oo######oo#oooo#
+#oooo#oo##oooooooooooooooo####oooo##..............................................###ooooooooooooooooooooo####oo#oooo#
+#oooo#oo##ooooooooooooooooooo###ooo##............................................#####oo##oo##oo##oo##oo######oo#oooo#
+#ooooooo##ooooooooooooooooooooo###ooo##........................................#####oo##oo##oo##oo##oo##oo####ooooooo#
+#ooooooo##ooooooooooooooooooooooo###oo##...............rrrrrrrr...............####oooooooooooooooooooooooo####ooooooo#
+##oooooo##ooooooooooooooooooooooooo##ooo##.........rrrrrrrrrrrrrrrr.........####oo##oo##oo##oo##oo##oo##oo####oooooo##
+.#########oooooooooooooooooooooooooo###oo###......rrrrrrrrrrrrrrrrrr......####oo##oo##oo##oo##oo##oo##oo#############.
+........##oooooooooooooooooooooooooooo##ooo##.....rrrrrrrrrrrrrrrrrr.....##ooooooooooooooooooooooooooooooo####........
+........##ooooooooooooooooooooooooooooooooooo####.rrrrrrrrrrrrrrrrrr.####ooo##oo##oo##oo##oo##oo##oo##oo######........
+........##oooooooooooooooooooooooooooooooooooooo##rrrrrrrrrrrrrrrrrr##oooooooo##oo##oo##oo##oo##oo##oo##oo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooooooooooooooooooooooooooooooo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooo##oo##oo##oo##oo##oo##oo##oo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooooo##oo##oo##oo##oo##oo##oo######........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooooooooooooooooooooooooooooooo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrroorrrrrroorrr#oooooooooooo##oo##oo##oo##oo##oo##oo######........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrooorrrrooorrr#ooooooooooo#oo##oo##oo##oo##oo##oo##oo####........
+........##oooooooooooooooooooooooooooooooooooooooo#oorrrrroorrrrroo#oooooooooooooooooooooooooooooooooooooo####........
+........##oooooooooooooooooooooooooooooooooooooooo#oorrrrroorrrrroo#oooooooooo##oo##oo##oo##oo##oo##oo##oo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooooo##oo##oo##oo##oo##oo##oo######........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooooooooooooooooooooooooooooooo####........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#ooooooooo#oo##oo##oo##oo##oo##oo##oo######........
+........##oooooooooooooooooooooooooooooooooooooooo#rrrrrrrrrrrrrrrr#oooooooooo##oo##oo##oo##oo##oo##oo##oo####........
+........##oooooooooooooooooooooooooooooooooooooo##rrrrrrrrrrrrrrrrrr##oooooooooooooooooooooooooooooooooooo####........
+........##ooooooooooooooooooooooooooooooooooo####.rrrrrrrrrrrrrrrrrr.####ooooo##oo##oo##oo##oo##oo##oo##oo####........
+........##ooooooooooooooooooooooooooooooooo##.....rrrrrrrrrrrrrrrrrr.....##oo#oo##oo##oo##oo##oo##oo##oo######........
+.#########ooooooooooooooooooooooooooooooo###......rrrrrrrrrrrrrrrrrr......####oooooooooooooooooooooooooooo###########.
+##oooooo##oooooooooooooooooooooooooooooo##.........rrrrrrrrrrrrrrrr.........######oo##oo##oo##oo##oo##oo######oooooo##
+#ooooooo##oooooooooooooooooooooooooooo##...............rrrrrrrr...............######oo##oo##oo##oo##oo##oo####ooooooo#
+#ooooooo##ooooooooooooooooooooooooooo##........................................####ooooooooooooooooooooooo####ooooooo#
+#oooo#oo##ooooooooooooooooooooooooo##............................................####o##oo##oo##oo##oo##oo####oo#oooo#
+#oooo#oo##oooooooooooooooooooooooo##..............................................####oo##oo##oo##oo##oo######oo#oooo#
+#oooo#oo##oooooooooooooooooooooo##..................................................####oooooooooooooooooo####oo#oooo#
+#oooo#oo##ooooooooooooooooooooo##....................................................#####oo##oo##oo##oo######oo#oooo#
+#oooo#oo##ooooooooooooooooooo##........................................................#####oo##oo##oo##oo####oo#oooo#
+#oooo#ooo##ooooooooooooooooo##..........................................................#####oooooooooooo####ooo#oooo#
+#oooo#oooo##oooooooooooooo##..............................................................##########oo######oooo#oooo#
+#oooo#oooo#.##ooooooooo###..................................................................##############.#oooo#oooo#
+#oooo#oooo#...##########......................................................................##########...#oooo#oooo#
+#oooo#oooo#................................................................................................#oooo#oooo#
+#oooo#oooo#................................................................................................#oooo#oooo#
+#oooo#oooo#................................................................................................#oooo#oooo#
+#oooo#oooo#................................................................................................#oooo#oooo#
+#oooo#oooo#................................................................................................#oooo#oooo#
+#ooooooooo#................................................................................................#ooooooooo#
+#ooooooooo#................................................................................................#ooooooooo#
+.##########................................................................................................##########.
+..#######....................................................................................................#######..

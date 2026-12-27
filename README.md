@@ -124,6 +124,14 @@ lit, and a wave runs from it to the door it opens:
   gauge no longer leaks, a bird no longer turns;
 - a red trigger in a **thick** frame loses what it takes in as fast as plain red gives it: it asks
   for red gathered by a frozen pond;
+- a heap of **sand** stops you, and smothers waves. Red melts it to glass, that lets waves by and still
+  stops you: a window. Blue breaks glass while it glows, for four seconds, and a crack runs through all
+  that is hot: you go through, waves do not, until the wind has heaped it up again, twenty seconds
+  after you left. A way for you, or for your waves, never both. What stands in glass stands still, as
+  in ice;
+- **colored glass** keeps a color back: red glass, with wide bars, lets the red by, blue glass, with
+  thin lines, the blue. Green is both of them at once: a pane parts it. Dyed sand shows its bars or its
+  lines before it is melted; its color comes as the glass cools;
 - an **aurora** is a lantern whose light goes from one color to the next, every four seconds;
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
@@ -364,6 +372,28 @@ each part you have to break, in its color: edged in white while waves can hurt i
   the next but the last; then her clasp, between the splinters of the troll's mirror that go round
   her; then her heart, across a lake that you freeze: it gathers red. Over open water, that
   mends her, plain red does nothing.
+- **The Ant Lion** (level 41) sits in a hole, a ring of sand round it. Melt a window, and fire through
+  it; it digs from hole to hole, and the windows stay. Too near, it throws itself out at you.
+- **The Scorpion** (level 42): its sting throws up a heap, and sticks in it. Red makes that heap glass,
+  and it is caught: it pulls, all bare. Blue would free it.
+- **The Glass Tear** (level 43), a Prince Rupert's drop: no wave harms its head. Break the end of its
+  tail, a crack runs up it, and it bursts. Six of them, by one, two, three.
+- **The Magic Lantern** (level 44): a slide of colored panes goes by before its three hearts. Each is
+  only hit through a pane that lets its color by. Its light falls before each mouth, its pictures run
+  across.
+- **The Colossi of Memnon** (level 45) sing at each other, in blue and red at once. Between them lie a
+  bed of red dust and one of blue: through the glass you make, only one voice goes on, and breaks the
+  seal of its color. What is left of one sings on.
+- **The Dung Beetle** (level 46) pushes its ball backward, and looks at the sky first. The ball grows.
+  Red makes it glass, and its feet slip; blue breaks it while it glows.
+- **The Hourglass** (level 47): its sand rains on the half of the room it runs to. Red on its neck sets
+  the trickle, and time stands: what flies hangs in the air, its hinges are bare.
+- **The Mirage** (level 48): an oasis that walks, among up to three that are not there. Yours is the one
+  with a shade, that stops your waves.
+- **The Simoom** (level 49) sends a wall of wind across its room: be behind glass, never behind sand,
+  or in the gap between its folds. Red on the whirl lays bare what it carries.
+- **The Glassblower** (level 50) blows bells over himself, and one over you. Blue breaks a bell while it
+  glows; cold, it lets its own color in. The last is half red, half blue: both keys at its seam.
 
 ### Survival: waves of enemies
 
@@ -539,7 +569,8 @@ whatever the number.
     are put together from rooms drawn as text (`path_gen/rooms`), and what each level
     holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and
     the charge one carries; `arena/embers.rs`: what red heats and blue cools;
-    `arena/ice.rs`: water that freezes.
+    `arena/ice.rs`: water that freezes; `arena/sand.rs`: sand, glass and panes, on the same blocks
+    (`arena/blocks.rs`); `arena/panes.rs`: the glass that goes with a boss.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

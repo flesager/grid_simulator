@@ -1,0 +1,25 @@
+; The Simoom
+; A lost thing, only to be thrown: a door.
+; #: its edge, its lines; o: its dark.
+; Point: (8, 11).
+.......##.......
+.....######.....
+....##oooo##....
+..####oooo####..
+..#oo#oooo#oo#..
+..#oo#oooo#oo#..
+..#oo#oooo#oo#..
+##ooo#oooo#ooo##
+#oooo#oooo#oooo#
+#oooo#oooo#oooo#
+#oooo#oooo#oooo#
+#oooo#oooo###oo#
+#oooo#oooo####o#
+#oooo#oooo####o#
+#oooo#oooo###oo#
+#oooo#oooo#oooo#
+#oooo#oooo#oooo#
+#oooo#oooo#oooo#
+#oooo#oooo#oooo#
+################
+.##############.

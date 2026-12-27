@@ -1,0 +1,3 @@
+fly 14 21
+hold r at 28 21 for 5 till 1
+on 1

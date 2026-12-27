@@ -28,6 +28,7 @@
 
 use rayon::prelude::*;
 
+use crate::tuning::SHOT_LEVELS;
 use crate::wave::{CALMS_EVERY, ROWS_PER_TASK, Stirred, SurfaceCell, Window, carry_over};
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
@@ -132,6 +133,38 @@ impl Spectrum {
     /// Mirrors `WaveField::calm_row`.
     pub(crate) fn calm_row(&mut self, y: usize, xs: (usize, usize), share: f32) {
         self.channels().for_each(|c| c.calm_row(y, xs, share));
+    }
+
+    /// Slows the blue of the waves in the cells `x0..x1` of row `y` of the real field, or else the red
+    /// and the violet, by this share of how much they just moved: each cell is a sum of the three, that
+    /// the channels tell apart, and each goes as if it were alone. A rub, that only takes energy.
+    pub(crate) fn tint_row(&mut self, field: &mut WaveField, y: usize, xs: (usize, usize), blue: bool, share: f32) {
+        let (of_blue, of_red) = (self.high_share(SHOT_LEVELS[0]), self.high_share(SHOT_LEVELS[2]));
+        // Where one of them is still water, it is not computed: what one would write there would never go
+        // out. It has none of its color there, then.
+        if !field.stirred().has(y) {
+            return;
+        }
+        let has_high = self.high.stirred().has(y);
+        let violets = self.beyond.as_mut().filter(|b| b.field.stirred().has(y));
+        let mut beyond = violets.map(|b| b.field.states_of_row(y, xs));
+        let ([real, real_was], [high, high_was]) = (field.states_of_row(y, xs), self.high.states_of_row(y, xs));
+        for k in 0..real.len() {
+            // How much each moved in this step.
+            let moved = |now: &[f32], was: &[f32]| now[k] - was[k];
+            let violet = beyond.as_ref().map_or(0.0, |[now, was]| moved(now, was));
+            let (all, of_high) = (moved(real, real_was) - violet, moved(high, high_was));
+            let cold = if has_high { (of_high - of_red * all) / (of_blue - of_red) } else { 0.0 };
+            let hot = if has_high { all - cold } else { 0.0 };
+            if blue {
+                (real[k], high[k]) = (real[k] - share * cold, high[k] - share * of_blue * cold);
+            } else {
+                (real[k], high[k]) = (real[k] - share * (hot + violet), high[k] - share * of_red * hot);
+                if let Some([now, _]) = &mut beyond {
+                    now[k] -= share * violet;
+                }
+            }
+        }
     }
 
     /// Mirrors the real field's window: same damping, same cells computed.

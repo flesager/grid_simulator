@@ -25,6 +25,16 @@ pub struct Run {
     pub(crate) to: Spot,
 }
 
+impl Run {
+    /// Where it is so many cells farther on, never beyond where it goes, and how far that was.
+    pub(crate) fn on_by(&self, speed: f32) -> (Spot, f32) {
+        let (dx, dy) = (self.to.0 - self.at.0, self.to.1 - self.at.1);
+        let far = dx.hypot(dy);
+        let by = speed.min(far) / far.max(0.01);
+        ((self.at.0 + by * dx, self.at.1 + by * dy), far)
+    }
+}
+
 /// The way along the walls of a room, as near them as a body holds: a rectangle.
 struct Bank {
     middle: Spot,

@@ -1,0 +1,26 @@
+; The Glass Tear
+; The end of its tail: a hook, thin lines. It holds by the front, downward.
+; b: all of it; o: its bars.
+; Point: (10, 12).
+...bbbbbbbbb......
+..bbbbbbbbbbbb....
+.bbbbbbbbbbbbbbb..
+bbbbbbbbbbbbbbbbb.
+.bbbbbbbbbbbbbbbb.
+......boooooooooo.
+.......obbbbbbbboo
+........bbbbbbbbbb
+........bbbbbbbbbb
+........oooooooooo
+........bbbbbbbbbo
+........bbbbbbbbbb
+.......bbbbbbbbbbb
+.......ooooooooooo
+......bbbbbbbbbbbb
+.....bbbbbbbbbbbb.
+.....bbbbboooobbb.
+.....ooooooooooo..
+.....bbbbbbbbbbb..
+.....bbbbbbbbbb...
+......bbbbbbbb....
+......bbbbbbbb....

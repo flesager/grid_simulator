@@ -196,10 +196,11 @@ impl BossKind {
         }
     }
 
-    /// The same boss as its other drawing shows it, if it has two.
-    pub(crate) fn second(self) -> Option<BossKind> {
-        let BossKind::Kit(recipe) = self else { return None };
-        recipe.second.map(BossKind::Kit)
+    /// The other drawings of its bodies: whose each is, and as a boss of its own.
+    pub(crate) fn other_drawings(self) -> Vec<(usize, BossKind)> {
+        let BossKind::Kit(recipe) = self else { return Vec::new() };
+        let second = recipe.second.map(|r| (0, r));
+        second.into_iter().chain(recipe.poses.iter().copied()).map(|(body, r)| (body, BossKind::Kit(r))).collect()
     }
 
     /// Whether masts stand in its room, and mirrors hang there.
@@ -216,6 +217,14 @@ impl BossKind {
     pub(crate) fn heaps(self) -> &'static [(f32, f32)] {
         match self {
             BossKind::Kit(recipe) => recipe.room.heaps,
+            _ => &[],
+        }
+    }
+
+    /// Its sand.
+    pub(crate) fn sands(self) -> &'static [kit::Bed] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.sands,
             _ => &[],
         }
     }
@@ -439,6 +448,35 @@ impl Boss {
         self.mood
     }
 
+    /// Whether time stands still now, for what flies.
+    pub(crate) fn has_stopped_time(&self) -> bool {
+        match (self.kind, self.mood) {
+            (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) => recipe.stills && play.aside() == Some(0),
+            _ => false,
+        }
+    }
+
+    /// Whether all its bodies but the first are only seen.
+    pub(crate) fn has_false_ones(&self) -> bool {
+        matches!(self.kind, BossKind::Kit(recipe) if recipe.false_ones)
+    }
+
+    /// What there is of it besides its bodies, as its recipe tells it, once it fights.
+    pub(crate) fn besides(&self, tick: u64) -> Option<kit::Besides> {
+        match (self.kind, self.mood) {
+            (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) => recipe.besides.map(|tells| tells(&play, tick)),
+            _ => None,
+        }
+    }
+
+    /// How much of it shows now, from 0 to 1: all of it, but for those that fade.
+    pub(crate) fn shows(&self, tick: u64) -> f32 {
+        match self.besides(tick) {
+            Some(kit::Besides::Shows(share)) => share,
+            _ => 1.0,
+        }
+    }
+
     /// Whether this part, by number, is of a body that shows it, as one of several is about to act.
     pub fn warns_with(&self, i: usize) -> bool {
         let Mood::Fighting(Act::Kit(play)) = self.mood else { return true };
@@ -564,7 +602,10 @@ impl Boss {
 
     /// What has to be broken to beat it: its limbs, then its core.
     pub fn to_break(&self) -> impl Iterator<Item = usize> + '_ {
-        self.parts(Role::Limb).chain(self.parts(Role::Core))
+        // What is not there is not to be broken.
+        let there = move |p: &&Part| !self.has_false_ones() || p.body == 0;
+        let of = move |role: Role| self.parts.iter().filter(there).filter(move |p| p.role == role).map(|p| p.number);
+        of(Role::Limb).chain(of(Role::Core))
     }
 
     /// Its parts of this name, by number among the structures.

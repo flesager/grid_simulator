@@ -18,6 +18,9 @@
 //!   turns round;
 //! - `v` water that runs, `O` a lock in rings;
 //! - `p` a lamp, `I` an iron; `W` water that blue freezes, `K` ice, that red melts;
+//! - `D` a heap of sand, that red melts to glass; `R` one of red dust and `U` one of blue dust, whose
+//!   glass is a pane; `X` an old window of red glass, `Y` one of blue glass, that nothing changes;
+//!   `Z` a heap that is not there, that waves and ships go through;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -125,7 +128,7 @@ const LINES: &[(&str, char, &[Field])] = {
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNMWK";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]

@@ -1,0 +1,8 @@
+; both keys from below
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 40 22
+hold g at 40 8 for 8
+hold r at 40 8 for 8 till 1
+on 1

@@ -4,7 +4,7 @@
 //! for a wall.
 
 use super::things::DARK;
-use super::{bosses, buffer, frost, machines, shore, works};
+use super::{bosses, buffer, frost, machines, sand, shore, works};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -33,6 +33,8 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
         ditch(s, view, &mut parts);
     }
     frost::ice(arena, view, &mut parts);
+    sand::sand(arena, view, &mut parts);
+    sand::panes(arena, &mut parts);
     if let Some(a) = play.adventure() {
         buffer::floor(a, view, &mut parts);
     }

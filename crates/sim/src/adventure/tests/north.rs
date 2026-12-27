@@ -3,29 +3,6 @@
 
 use super::*;
 use crate::arena::Zone;
-use crate::boss::kit::Play;
-use crate::boss::{Act, Mood};
-
-fn lair(a: &Adventure) -> Rect {
-    a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds
-}
-
-fn play_of(a: &Adventure) -> Option<Play> {
-    match a.arena.boss().unwrap().mood {
-        Mood::Fighting(Act::Kit(play)) => Some(play),
-        _ => None,
-    }
-}
-
-/// Stays there, alive, until this is so or so many seconds: when it was.
-fn until(a: &mut Adventure, at: (f32, f32), seconds: u64, so: impl Fn(&Adventure) -> bool) -> Option<f32> {
-    (0..180 * seconds).find_map(|t| {
-        a.arena.move_player_to(at);
-        a.step(Input::default());
-        a.arena.add_hull(1);
-        so(a).then_some(t as f32 / 180.0)
-    })
-}
 
 /// Level 32: all six hold one another; three side by side gone, the others run it into a wall, and
 /// its heart is bare.

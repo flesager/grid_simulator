@@ -151,6 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
+            Theme::City => {}
         }
         rock
     }
@@ -172,6 +173,7 @@ impl Rock {
                 Theme::Works => self.plate(x, y),
                 Theme::Sea => self.layer(x, y, to_ground),
                 Theme::North => self.slab(x, y, depth),
+                Theme::City => self.brick(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -318,6 +320,38 @@ impl Rock {
         // Lighter up and to the left, a little inside its side.
         let up = (near.at.0 - x) + 1.2 * (near.at.1 - y) > 0.45 * first.0;
         let lit = near.depth < 15.0 && up && (gap + 0.7..gap + 1.4).contains(&side);
+        Some(if lit { shade(face, 1.22) } else { face })
+    }
+
+    /// The brick a point is of, in courses, each half a brick off the last; sand in the joints near
+    /// the ground, and some of glass, that still shine a little.
+    fn brick(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const HIGH: f32 = 7.0;
+        const LONG: f32 = 15.0;
+        const JOINT: f32 = 0.45;
+        if depth > 34.0 {
+            return None;
+        }
+        let row = (y / HIGH).floor();
+        let along = x / LONG + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 };
+        let column = along.floor();
+        let (u, v) = ((along - column) * LONG, y - row * HIGH);
+        let toss = |k: u32| {
+            let seed = (column as i64 as u32).wrapping_mul(0x9E37_79B1) ^ (row as i64 as u32).wrapping_mul(0x85EB_CA77);
+            let h = (seed ^ k.wrapping_mul(0xC2B2_AE3D)).wrapping_mul(0x27D4_EB2F);
+            ((h ^ (h >> 15)) & 0xffff) as f32 / 65536.0
+        };
+        let deep = ((depth - 3.0) / 26.0).clamp(0.0, 1.0).powf(0.6);
+        let side = u.min(LONG - u).min(v).min(HIGH - v);
+        if side < JOINT {
+            const SAND: [f32; 3] = [104.0, 92.0, 76.0];
+            return Some(mix(SAND, shade(DEEP, 0.8), (0.35 + deep).min(1.0)));
+        }
+        let is_glass = toss(1) < 0.07 && depth < 22.0;
+        let face = if is_glass { [64.0, 96.0, 104.0] } else { self.theme.face() };
+        let face = shade(mix(face, DEEP, deep), 0.84 + 0.3 * toss(2));
+        // Lit from above; glass has a glint across it.
+        let lit = (v < JOINT + 0.8 && depth < 16.0) || (is_glass && (u - v - 3.0).abs() < 0.8);
         Some(if lit { shade(face, 1.22) } else { face })
     }
 

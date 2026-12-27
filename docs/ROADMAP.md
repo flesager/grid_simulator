@@ -694,6 +694,16 @@ The steps:
      the Hermit Crab, the Snow Queen. Four of the first plan moved on: the Cadejos, the Caleuche and
      the Dullahan are from other lands, the Sown Phalanx became the Queen's guard. What they share is
      in `arena/bosses/`: `runs.rs` (what runs front first), `waters.rs` (what they ask of the ice).
+   - **Levels 41 to 50, the City under the Sand: done**, not played by anyone yet (the user left the
+     theme too to be reviewed at once). Sand smothers waves (`WaveField::set_damping`), red melts it to
+     glass, blue breaks hot glass (`arena/sand.rs`). A pane takes one color out of a wave: green is a
+     blue shot and a red one at once, so that a pane parts it, exactly (`Spectrum::tint_row`), and two
+     side by side make it again behind their seam. Measured: 2 blocks of sand stop every color; red
+     opens 2 blocks from 8 blocks away in a second. Bosses: the Ant Lion, the Scorpion, the Glass Tear,
+     the Magic Lantern, the Colossi of Memnon, the Dung Beetle, the Hourglass, the Mirage, the Simoom,
+     the Glassblower. A body may now have as many drawings as it wants (`Recipe::poses`), and a boss
+     may hold glass of its own (`arena/panes.rs`). The Prism planned at 66 is too near the panes: to
+     change.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

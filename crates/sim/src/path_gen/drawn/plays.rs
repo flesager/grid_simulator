@@ -10,7 +10,7 @@
 use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
-use crate::arena::{Arena, Chime, Chimes, Input};
+use crate::arena::{Arena, Chime, Chimes, Input, SandState};
 use crate::tuning::SHOT_LEVELS;
 
 /// The rooms that have a play: their name, their drawing, their play.
@@ -330,6 +330,18 @@ fn look() {
                 };
                 let ship = (arena.player().x - cx + 3.0).abs() < 3.0 && (arena.player().y - cy + 3.0).abs() < 3.0;
                 let ice = arena.ice().find(|i| holds(i.bounds));
+                if let Some(s) = arena.sand().find(|s| holds(s.bounds)).filter(|_| !ship) {
+                    // A window, hot glass, cold glass, litter, a heap.
+                    return match s.state {
+                        SandState::Window => 'X',
+                        SandState::Glass if s.glows > 0.0 => 'G',
+                        SandState::Glass => 'g',
+                        SandState::Litter => ',',
+                        SandState::Heap => 'D',
+                        SandState::Bare => ' ',
+                        SandState::Mirage => 'Z',
+                    };
+                }
                 match (ship, ice) {
                     (true, _) => '@',
                     (_, Some(i)) if i.frozen => 'K',
@@ -369,7 +381,25 @@ fn nobody_is_shut_in_by_water() {
     }
 }
 
-/// A room with water, all its doors open but the way out, and its pieces of land.
+/// Nor by sand, once it heaped up again behind who broke it: from each place it shuts, red then blue
+/// lead to another one, and so to the way in.
+#[test]
+#[ignore = "long: to run after a room with sand changed"]
+fn nobody_is_shut_in_by_sand() {
+    let has_sand = |d: &Drawing| ['D', 'R', 'U'].into_iter().any(|c| d.find(c).is_some());
+    for (name, text, _) in with_a("txt") {
+        let drawing = Drawing::read(&text);
+        if !has_sand(&drawing) || drawing.find('N').is_some() || drawing.find('P').is_some() {
+            continue;
+        }
+        let room = Wet::of(&text, &drawing);
+        let cut_off = room.lands_cut_off();
+        println!("{name}: {} places, cut off {cut_off:?}", room.lands.len());
+        assert!(cut_off.is_empty(), "{name}: {cut_off:?}");
+    }
+}
+
+/// A room with water, or sand, all its doors open but the way out, and its pieces of land.
 struct Wet<'a> {
     drawing: &'a Drawing,
     pose: Pose,
@@ -438,9 +468,12 @@ impl<'a> Wet<'a> {
         }
         a.put_player(at);
         let way = |a: &Arena| (there.0 - a.player().x, there.1 - a.player().y);
+        let has_sand = !self.map.sands.is_empty();
         Some((0..4).any(|_| {
-            for _ in 0..360 {
-                a.step(Input { fire: [true, false], aim: way(&a), ..Input::default() });
+            for t in 0..if has_sand { 720 } else { 360 } {
+                // Through sand: red first, for longer.
+                let red = has_sand && t < 480;
+                a.step(Input { fire: [!red, red], aim: way(&a), ..Input::default() });
             }
             for _ in 0..220 {
                 a.step(Input { move_dir: way(&a), ..Input::default() });

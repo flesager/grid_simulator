@@ -1,0 +1,24 @@
+; The Simoom
+; A lost thing, only to be thrown: a sandal.
+; #: its edge, its lines; o: its dark.
+; Point: (5, 10).
+....#.....
+..#####...
+.##ooo##..
+.#oo##oo#.
+#ooo##oo#.
+#ooo##oo##
+#oo###oo#.
+#o##oo###.
+###oooo##.
+##oooooo#.
+.#oooooo#.
+.#oooooo#.
+.#oooooo#.
+.#oooooo#.
+.#ooooo##.
+.#ooooo#..
+.##oooo#..
+..#oooo#..
+..#ooo##..
+...####...

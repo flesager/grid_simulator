@@ -1,0 +1,6 @@
+fly 16 22
+hold r at 16 10 for 2
+hold b at 16 10 for 2
+fly 37 11
+hold r at 37 24 for 6 till 1
+on 1

@@ -247,7 +247,8 @@ impl Arena {
         bomb.missed |= gone >= 1.0 && self.is_the_boss_away();
         for i in 0..self.structures.len() {
             let s = &self.structures[i];
-            if s.is_broken() || !can_strike(s) || !bomb.touches(s, gone.min(1.0)) {
+            // Nor what is only seen.
+            if s.is_broken() || !can_strike(s) || !bomb.touches(s, gone.min(1.0)) || self.is_a_mirage(s) {
                 continue;
             }
             if self.structures[i].is_of_a_boss() {

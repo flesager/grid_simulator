@@ -1,0 +1,10 @@
+; The Magic Lantern
+; A pane of its slide, 40 by 6. Clear: two pairs of slanted glints. Not a target: a window that keeps one color back.
+; #: the lead, the glints; o: the glass between.
+; Point: (20, 3).
+########################################
+#ooooooooooo#ooo#oooooooooooo#ooo#ooooo#
+#oooooooooo#ooo#oooooooooooo#ooo#oooooo#
+#ooooooooo#ooo#oooooooooooo#ooo#ooooooo#
+#oooooooo#ooo#oooooooooooo#ooo#oooooooo#
+########################################

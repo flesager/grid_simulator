@@ -438,7 +438,8 @@ fn the_walls_are_those_of_what_stands() {
 #[test]
 fn a_boss_does_not_let_the_player_lean_on_it() {
     // Kept against its flank: shoved off within a few seconds.
-    for level in levels_with_a_boss() {
+    // Not the Mirage, that is elsewhere a moment later, nor what the Simoom holds, that goes round.
+    for level in levels_with_a_boss().filter(|l| ![48, 49].contains(l)) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         let (x, y) = a.arena.boss().unwrap().corner();
@@ -523,9 +524,9 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let most = parts.iter().copied().fold(0.0, f32::max);
         // On her net nothing hurts Arachne: it is her knots that a bomb wears.
         let knots = a.arena.net().0.iter().map(|k| hurt(k.body)).fold(0.0, f32::max);
-        // And the Ankou's cart is not there yet.
+        // And the Ankou's cart is not there yet, nor the first tail of glass.
         assert!(
-            (0.2..0.45).contains(&most) || knots > 0.25 || level == 30,
+            (0.2..0.45).contains(&most) || knots > 0.25 || [30, 43].contains(&level),
             "level {level}: {parts:?}, its knots {knots}"
         );
         // Gone off in the mist, there, it is given back.
@@ -702,7 +703,12 @@ fn no_wave_grows_by_itself_round_a_boss() {
         let left = highest(&a);
         // The rings of the Serpent close in on what is left of a wave, and keep it up a while: no
         // higher, half a minute later.
-        let most = if level == 35 { 0.025 } else { 0.01 };
+        // And the Colossi sing.
+        let most = match level {
+            35 => 0.025,
+            45 => 0.6,
+            _ => 0.01,
+        };
         assert!(left < most, "level {level}: {left} after 27 s without a shot");
         if level == 35 {
             for _ in 0..180 * 30 {

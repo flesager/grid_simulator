@@ -279,6 +279,133 @@ impl Fighter {
         if boss.kind().name() == "THE MAGNETIC MOUNTAIN" && arena.is_sheltered(target) {
             return (c, [false; 2], middle(room_of(a)));
         }
+        // Out of a bell of their own; blue on his while it glows; its color once it is cold.
+        if boss.kind().name() == "THE GLASSBLOWER"
+            && let crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) = boss.mood
+        {
+            if play.bare[0] > 0 {
+                return ((p.x + 20.0, p.y), [true, false], (p.x, p.y));
+            }
+            let q = arena.boss_body(0).map_or(c, |b| b.0);
+            let far = away(q).max(1.0);
+            let from = (q.0 + 80.0 * (p.x - q.0) / far, q.1 + 80.0 * (p.y - q.1) / far);
+            match play.notes[0] {
+                4 => {
+                    let angle = arena.front_of(0);
+                    let from = (q.0 + 92.0 * angle.cos(), q.1 + 92.0 * angle.sin());
+                    return ((q.0 + 14.0 * angle.cos(), q.1 + 14.0 * angle.sin()), [true, true], from);
+                }
+                1..=3 if play.notes[1] > 0 => return (q, [true, false], from),
+                _ => {}
+            }
+        }
+        // What hands do not cover; else red on the dust that will let the right voice by.
+        if boss.kind().name() == "THE COLOSSI OF MEMNON" {
+            let is_seen = |i: &usize| {
+                let b = st[*i].bounds();
+                (b.2 - b.0) * (b.3 - b.1) > 300 && !arena.is_sheltered(*i)
+            };
+            let all: Vec<usize> = boss.to_break().filter(|&i| !st[i].is_broken()).filter(is_seen).collect();
+            let m = middle(room_of(a));
+            if let Some(i) = nearest(all) {
+                let (q, color) = (st[i].center(), st[i].color());
+                let far = (m.0 - q.0).hypot(m.1 - q.1).max(1.0);
+                let from = (q.0 + 60.0 * (m.0 - q.0) / far, q.1 + 60.0 * (m.1 - q.1) / far);
+                return (q, [color != Some(SHOT_LEVELS[2]), color != Some(SHOT_LEVELS[0])], from);
+            }
+            if let crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) = boss.mood {
+                use crate::arena::{Dust, SandState};
+                let dust = if play.notes[0] == 1 { Dust::Red } else { Dust::Blue };
+                let heaps = arena.sand().filter(|s| s.dust == dust && s.state == SandState::Heap);
+                let bed = heaps.map(|s| middle(s.bounds)).min_by(|a, b| away(*a).total_cmp(&away(*b)));
+                if let Some(q) = bed {
+                    let far = away(q).max(1.0);
+                    return (q, [false, true], (q.0 + 45.0 * (p.x - q.0) / far, q.1 + 45.0 * (p.y - q.1) / far));
+                }
+            }
+            return (m, [false; 2], (p.x, p.y));
+        }
+        // A heart whose pane lets its color by.
+        if boss.kind().name() == "THE MAGIC LANTERN" {
+            let angle = arena.front_of(0);
+            let lets_by = |&i: &usize| {
+                let q = st[i].center();
+                let pane = arena.panes().iter().min_by(|a, b| {
+                    let far = |p: &crate::arena::Pane| {
+                        let (y, x0, x1) = p.runs[p.runs.len() / 2];
+                        ((x0 + x1) as f32 / 2.0 - q.0).hypot(y as f32 - q.1)
+                    };
+                    far(a).total_cmp(&far(b))
+                });
+                match (pane.map(|p| p.dust), st[i].color()) {
+                    (Some(crate::arena::Dust::Red), Some(l)) => l == SHOT_LEVELS[2],
+                    (Some(crate::arena::Dust::Blue), Some(l)) => l == SHOT_LEVELS[0],
+                    _ => true,
+                }
+            };
+            let hearts: Vec<usize> = standing(Role::Core).into_iter().filter(lets_by).collect();
+            if let Some(i) = nearest(hearts).or_else(|| nearest(standing(Role::Core))) {
+                let (q, color) = (st[i].center(), st[i].color());
+                let fire = [color != Some(SHOT_LEVELS[2]), color != Some(SHOT_LEVELS[0])];
+                return (q, fire, (q.0 + 62.0 * angle.cos(), q.1 + 62.0 * angle.sin()));
+            }
+        }
+        // The gap in its wall first; then red on it, until what it holds is bare.
+        if boss.kind().name() == "THE SIMOOM"
+            && let Some(whirl) = arena.whirl_of_sand()
+        {
+            if let Some(gust) = arena.wall_of_wind() {
+                return (whirl.at, [false, true], (p.x, gust.gap.0));
+            }
+            if !whirl.thin {
+                let ((x, y), far) = (whirl.at, away(whirl.at).max(1.0));
+                return ((x, y), [false, true], (x + 90.0 * (p.x - x) / far, y + 90.0 * (p.y - y) / far));
+            }
+        }
+        // Its neck, from its open side, until time stands still; then what is bare.
+        if boss.kind().name() == "THE HOURGLASS" {
+            let bare = nearest(open(standing(Role::Core)));
+            let neck = boss.parts(Role::Limb).next().filter(|&i| !arena.is_sheltered(i));
+            if let Some(i) = bare.or(neck) {
+                let (q, color) = (st[i].center(), st[i].color());
+                let fire = [color != Some(SHOT_LEVELS[2]), color != Some(SHOT_LEVELS[0])];
+                let angle = arena.boss_body(0).map_or(0.0, |b| b.1) + FRAC_PI_2;
+                let (dx, dy) = (q.0 - c.0, q.1 - c.1);
+                let far = dx.hypot(dy).max(1.0);
+                let way = match color {
+                    Some(l) if l == SHOT_LEVELS[2] => (angle.cos(), angle.sin()),
+                    Some(l) if l == SHOT_LEVELS[1] => (-angle.cos(), -angle.sin()),
+                    _ => (dx / far, dy / far),
+                };
+                return (q, fire, (q.0 + 56.0 * way.0, q.1 + 56.0 * way.1));
+            }
+        }
+        // The heap round its sting: red.
+        if boss.kind().name() == "THE SCORPION"
+            && let Some(((x, y), _, false)) = arena.heap_round_the_sting()
+        {
+            let far = (p.x - x).hypot(p.y - y).max(1.0);
+            return ((x, y), [false, true], (x + 60.0 * (p.x - x) / far, y + 60.0 * (p.y - y) / far));
+        }
+        // Its ball: red until it is glass, then blue; but what is bare on its back first.
+        if boss.kind().name() == "THE DUNG BEETLE"
+            && let Some(((x, y), radius, glass)) = arena.ball()
+        {
+            let far = (p.x - x).hypot(p.y - y).max(1.0);
+            let from = radius + 38.0;
+            return (
+                (x, y),
+                [glass.is_some(), glass.is_none()],
+                (x + from * (p.x - x) / far, y + from * (p.y - y) / far),
+            );
+        }
+        // The one that has a shade.
+        if boss.kind().name() == "THE MIRAGE" {
+            let feet = open(standing(Role::Core));
+            let Some(i) = nearest(feet) else { return (c, [false; 2], (p.x, p.y)) };
+            let (q, color) = (st[i].center(), st[i].color());
+            return (q, [color != Some(SHOT_LEVELS[2]), color != Some(SHOT_LEVELS[0])], (q.0, q.1 + 50.0));
+        }
         // The shell it is in, not those it left; its belly first, while it runs.
         if boss.kind().name() == "THE HERMIT CRAB" {
             let belly = boss.named("belly").find(|&i| !arena.is_sheltered(i));
@@ -436,7 +563,14 @@ impl Fighter {
         if t.is_multiple_of(90) {
             self.off = (self.rng.unit() * 2.0 - 1.0) * 0.09;
         }
-        let (target, mut fire, (gx, gy)) = self.aims(a);
+        let (mut target, mut fire, (mut gx, mut gy)) = self.aims(a);
+        // Sand in between: a window first, from close by.
+        if let Some(heap) = heap_before(a, target) {
+            let p = a.arena.player();
+            let far = (p.x - heap.0).hypot(p.y - heap.1).max(1.0);
+            (gx, gy) = (heap.0 + 40.0 * (p.x - heap.0) / far, heap.1 + 40.0 * (p.y - heap.1) / far);
+            (target, fire) = (heap, [false, true]);
+        }
         let boss = a.arena.boss().unwrap();
         let harm = boss.every_part().map(|i| a.arena.structures()[i].damage()).sum::<f32>();
         if harm > self.harm.0 + 0.02 || harm < self.harm.0 - 0.02 {
@@ -488,6 +622,20 @@ impl Fighter {
     }
 }
 
+/// The first heap of sand on the way from the player to there.
+fn heap_before(a: &Adventure, to: (f32, f32)) -> Option<(f32, f32)> {
+    let p = a.arena.player();
+    let heaps: Vec<Rect> =
+        a.arena.sand().filter(|s| s.state == crate::arena::SandState::Heap).map(|s| s.bounds).collect();
+    let far = (to.0 - p.x).hypot(to.1 - p.y);
+    let on = |k: usize| (p.x + (to.0 - p.x) * k as f32 / far, p.y + (to.1 - p.y) * k as f32 / far);
+    let holds = |(x, y): (f32, f32)| {
+        let holds = |b: &&Rect| (b.0 as f32..b.2 as f32).contains(&x) && (b.1 as f32..b.3 as f32).contains(&y);
+        heaps.iter().find(holds).map(|&b| middle(b))
+    };
+    (0..far as usize).step_by(2).find_map(|k| holds(on(k)))
+}
+
 /// A fight, to the end or for so many seconds; a death starts it again.
 fn fight(seed: u64, level: u32, seconds: u64) -> Outcome {
     fight_with(seed, level, seconds, reaction())
@@ -505,7 +653,9 @@ pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Ou
         let (events, progress) = a.step(input);
         took.push(start.elapsed().as_secs_f64() * 1e3);
         outcome.hits += events.hit as u32;
-        if std::env::var("WATCH").is_ok() && (events.hit || t % 180 == 0) {
+        // Every second, or every so many ticks.
+        let every = std::env::var("WATCH").ok().map(|w| w.parse().ok().filter(|&w| w > 1).unwrap_or(180));
+        if every.is_some_and(|every: u64| events.hit || t.is_multiple_of(every)) {
             let (b, p) = (boss_at(&a), a.arena.player());
             let harm: Vec<String> = a
                 .arena

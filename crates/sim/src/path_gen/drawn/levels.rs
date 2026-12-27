@@ -512,6 +512,123 @@ const SNOW_QUEEN: &[Stop] = &[
     room!("buffer_snow"),
 ];
 
+/// Level 41, the Ant Lion: a window in its wall.
+const ANT_LION: &[Stop] = &[
+    room!("start_city"),
+    room!("last_well"),
+    room!("dunes", TRIO, BLUE, TRIO),
+    room!("sand_road"),
+    room!("latches_den", EGGS, TRIO),
+    room!("shutter_glass"),
+    room!("ring_den", TRIO, EGGS),
+    room!("buffer_city"),
+];
+
+/// Level 42, the Scorpion: what stands in glass stands still.
+const SCORPION: &[Stop] = &[
+    room!("start_hall"),
+    room!("sand_gate"),
+    room!("caravan", TRIO, EGGS, TRIO),
+    room!("sand_bird"),
+    room!("vane_den", EGGS, TRIO, EGGS),
+    room!("hammers"),
+    room!("gate_den", TRIO, EGGS),
+    room!("buffer_nave"),
+];
+
+/// Level 43, the Glass Tear: a crack runs through all that is hot.
+const GLASS_TEAR: &[Stop] = &[
+    room!("start_round"),
+    room!("glass_bank"),
+    room!("crossfire", EGGS, TRIO),
+    room!("you_first"),
+    room!("cage_den", TRIO, EGGS),
+    room!("web"),
+    room!("ring_den", EGGS, TRIO, EGGS),
+    room!("buffer_round"),
+];
+
+/// Level 44, the Magic Lantern: the glass, before the button.
+const MAGIC_LANTERN: &[Stop] = &[
+    room!("start_city"),
+    room!("old_windows"),
+    room!("glass_alley", TRIO, EGGS, TRIO),
+    room!("lamplit_glass"),
+    room!("moth_den", EGGS, TRIO, EGGS),
+    room!("orrery"),
+    room!("lamps_den", EGGS, TRIO),
+    room!("buffer_city"),
+];
+
+/// Level 45, the Colossi: green is two voices.
+const COLOSSI: &[Stop] = &[
+    room!("start"),
+    room!("conch_dune"),
+    room!("caravan", EGGS, TRIO, EGGS),
+    room!("seam"),
+    room!("mill", TRIO, EGGS),
+    room!("echoes"),
+    room!("kiln_yard", EGGS, TRIO, EGGS),
+    room!("buffer"),
+];
+
+/// Level 46, the Dung Beetle: what stands in glass goes nowhere. A short path.
+const DUNG_BEETLE: &[Stop] = &[
+    room!("start_hall"),
+    room!("caught_train"),
+    room!("dunes", EGGS, TRIO, EGGS),
+    room!("sand_road"),
+    room!("dung_yard", TRIO, EGGS),
+    room!("buffer_nave"),
+];
+
+/// Level 47, the Hourglass: what glass holds stops.
+const HOURGLASS: &[Stop] = &[
+    room!("start_city"),
+    room!("still_hours"),
+    room!("gate_den", TRIO, EGGS, TRIO),
+    room!("you_first"),
+    room!("perch_den", EGGS, TRIO),
+    room!("conch_dune"),
+    room!("hour_den", EGGS, TRIO, EGGS),
+    room!("buffer_city"),
+];
+
+/// Level 48, the Mirage: what is real stops a wave.
+const MIRAGE: &[Stop] = &[
+    room!("start_round"),
+    room!("mirage"),
+    room!("glass_alley", EGGS, TRIO, EGGS),
+    room!("lamplit_glass"),
+    room!("dung_yard", EGGS, TRIO),
+    room!("loom"),
+    room!("white_pan", TRIO, EGGS, TRIO),
+    room!("buffer_round"),
+];
+
+/// Level 49, the Simoom: out of the wind, behind glass. The longest path.
+const SIMOOM: &[Stop] = &[
+    room!("start"),
+    room!("sheltered"),
+    room!("hour_den", TRIO, EGGS),
+    room!("flock"),
+    room!("roofs", EGGS, TRIO, EGGS),
+    room!("gusts"),
+    room!("perch"),
+    room!("kiln_yard", EGGS, TRIO, EGGS),
+    room!("buffer"),
+];
+
+/// Level 50, the Glassblower: while it glows, or by its own color. A short path.
+const GLASSBLOWER: &[Stop] = &[
+    room!("start_city"),
+    room!("bells"),
+    room!("white_pan", EGGS, TRIO, EGGS),
+    room!("last_window"),
+    room!("workshop", TRIO, EGGS, TRIO),
+    room!("buffer_city"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -537,6 +654,15 @@ const AT_SEA: Point = (64, 48);
 const WITH_ISLES: Point = (62, 48);
 /// One for a guard in one rank, round a lake.
 const COURT: Point = (62, 50);
+
+/// The largest of the city.
+const WORKSHOP: Point = (60, 46);
+/// One with someone at each end.
+const OF_TWO: Point = (60, 54);
+/// One for four that walk.
+const OF_AIR: Point = (60, 44);
+/// One with four holes in it.
+const WITH_HOLES: Point = (56, 44);
 
 /// What a level is made of.
 pub(super) fn plan(level: u32) -> Level {
@@ -583,6 +709,21 @@ pub(super) fn plan(level: u32) -> Level {
         38 => (GIANT, WITH_ISLES),
         39 => (HERMIT_CRAB, LAIR),
         40 => (SNOW_QUEEN, COURT),
+        // Four holes, and ways between them.
+        41 => (ANT_LION, WITH_HOLES),
+        // Room for a long tail; for a ball, and for who pushes it.
+        42 => (SCORPION, WITH_HOLES),
+        // Long tails.
+        43 => (GLASS_TEAR, OF_AIR),
+        44 => (MAGIC_LANTERN, LAIR),
+        // One at each end, whichever way one comes in.
+        45 => (COLOSSI, OF_TWO),
+        46 => (DUNG_BEETLE, WITH_HOLES),
+        47 => (HOURGLASS, WITH_HOLES),
+        // Four oases, and ways between them.
+        48 => (MIRAGE, OF_AIR),
+        49 => (SIMOOM, WITH_HOLES),
+        50 => (GLASSBLOWER, WORKSHOP),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

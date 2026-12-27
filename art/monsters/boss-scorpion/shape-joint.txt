@@ -1,0 +1,23 @@
+; The Scorpion
+; A joint of its tail: second and fourth.
+; g: all of it; o: its three bars.
+; Point: (10, 10).
+.......g....g.......
+....gggggggggggg....
+...gggggggggggggg...
+..gggggggggggggggg..
+..ooggggggggggggoo..
+.goooooooggooooooog.
+.ggggoooooooooogggg.
+.gggggggggggggggggg.
+gggggggggggggggggggg
+ooooggggggggggggoooo
+gooooooooggoooooooog
+gggggooooooooooggggg
+gggggggggggggggggggg
+.gggggggggggggggggg.
+.oooggggggggggggooo.
+..oooooooooooooooo..
+..ggggoooooooogggg..
+...gggggggggggggg...
+....gggggggggggg....

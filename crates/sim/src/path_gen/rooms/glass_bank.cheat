@@ -1,0 +1,10 @@
+; the gauge through hot glass
+fly 27 18
+hold r at 27 4 for 5
+fly 44 18
+hold r at 44 10 for 2
+hold g at 44 4 for 3
+fly 10 18
+hold r at 10 10 for 2.5
+hold b at 10 4 for 10 till 1
+on 1

@@ -40,6 +40,10 @@ impl Arena {
             rule(self, &mut play, tick, events);
         }
         let Some(step) = recipe.step(play) else { return play };
+        // Its rule just chose another step: from the next tick on.
+        if play.from > tick {
+            return play;
+        }
         let since = ((tick - play.from) as f32 * recipe.stages[play.stage].pace) as u64;
         let before = ((tick - play.from) as f32 - 1.0) * recipe.stages[play.stage].pace;
         for timed in step.does {
@@ -240,7 +244,8 @@ impl Arena {
         };
         // Nor halfway through a turn.
         let turns = recipe.step(play).is_some_and(|step| matches!(step.moves, Move::Spin { .. })) && tick < play.until;
-        if stage != play.stage && !aloft && !turns {
+        let aside = recipe.keeps_aside && play.aside().is_some() && tick < play.until;
+        if stage != play.stage && !aloft && !turns && !aside {
             begins(0)
         } else if tick < play.until {
             play
@@ -284,7 +289,9 @@ impl Arena {
         let part = boss.parts.iter().find(|p| p.number == i);
         let shut = part.is_some_and(|core| {
             let holds = |p: &&Part| p.role == Role::Limb && p.body == core.body;
-            core.role == Role::Core && boss.parts.iter().filter(holds).any(|p| !self.structures[p.number].is_broken())
+            core.role == Role::Core
+                && !recipe.only_cores
+                && boss.parts.iter().filter(holds).any(|p| !self.structures[p.number].is_broken())
         });
         let open = recipe.step(play).map_or(&[][..], |step| step.open);
         // Of those that are bare in turn, the ones that just acted: once they have.
@@ -463,6 +470,12 @@ impl Arena {
         super::middle(self.lair.as_ref().expect("a boss has a lair").room)
     }
 
+    /// How wide its room is, and how high, in cells.
+    pub(crate) fn size_of_the_lair(&self) -> (f32, f32) {
+        let (x0, y0, x1, y1) = self.lair.as_ref().expect("a boss has a lair").room;
+        ((x1 - x0) as f32, (y1 - y0) as f32)
+    }
+
     /// The nearest place to a point that is so far from the walls of its room, as far as it lets
     /// one.
     pub(crate) fn within_the_walls(&self, (x, y): (f32, f32), far: f32) -> (f32, f32) {
@@ -527,6 +540,27 @@ impl Arena {
     pub(crate) fn wear_of(&self, name: &'static str) -> f32 {
         let i = self.boss.as_ref().and_then(|b| b.named(name).next());
         i.map_or(0.0, |i| self.structures[i].damage())
+    }
+
+    /// Its part of this name is as new.
+    pub(crate) fn mend_it(&mut self, name: &'static str) {
+        let parts: Vec<usize> = self.boss.as_ref().map_or(Vec::new(), |b| b.named(name).collect());
+        parts.into_iter().for_each(|i| self.structures[i].mend(1.0));
+    }
+
+    /// A body turns to face that way, in radians, so many steps of its drawing at most.
+    pub(crate) fn turn_by_hand(&mut self, body: usize, angle: f32, most: i64, events: &mut Events) {
+        let off = (angle - self.points(body).1 + PI).rem_euclid(TAU) - PI;
+        let steps = ((off * POSES as f32 / TAU).round() as i64).clamp(-most, most);
+        if steps != 0 {
+            self.turn_further(body, steps, events);
+        }
+    }
+
+    /// A body turns so many steps of its drawing further, round its point.
+    pub(crate) fn turn_further(&mut self, body: usize, steps: i64, events: &mut Events) {
+        let next = turned_further(self.boss.as_ref().expect("a boss").bodies[body].pose, steps);
+        self.turn_round(body, self.points(body).0, next, |_| true, None, events);
     }
 
     /// Strikes the ground where the player will be in so many ticks.

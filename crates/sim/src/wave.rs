@@ -655,6 +655,12 @@ impl WaveField {
         }
     }
 
+    /// The cells `x0..x1` of row `y`, now and a step before: to change how fast they move.
+    pub(crate) fn states_of_row(&mut self, y: usize, (x0, x1): (usize, usize)) -> [&mut [f32]; 2] {
+        let cells = y * self.width + x0..y * self.width + x1;
+        [&mut self.u[cells.clone()], &mut self.prev[cells]]
+    }
+
     /// `set_wall` for the cells `x0..x1` of row `y`.
     pub(crate) fn set_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
         self.mark_wall_row(y, (x0, x1), wall);

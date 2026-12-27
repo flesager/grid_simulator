@@ -1,0 +1,12 @@
+; blue on glass that is cold
+fly 9 15
+hold r at 17 15 for 2
+wait 5
+hold b at 17 15 for 4
+fly 25 15
+
+; red alone
+fly 9 15
+hold r at 17 15 for 2
+hold r at 17 15 for 4
+fly 25 15

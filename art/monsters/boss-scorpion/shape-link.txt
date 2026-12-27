@@ -1,0 +1,20 @@
+; The Scorpion
+; A link of its tail: first, third, fifth. Its root is behind, upward.
+; #: the edge, two ridges; o: the dark of the shell.
+; Point: (7, 8).
+...########...
+..##########..
+.####oooo####.
+.#o##oooo##o#.
+##o##oooo##o##
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+#oo#oooooo#oo#
+.#o#oooooo#o#.
+..##########..
+.....####.....

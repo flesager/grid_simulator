@@ -1,0 +1,7 @@
+fly 8 8
+fly 26 9
+fly 26 14
+hold g at 26 2 for 3 till 1
+on 1
+fly 26 26
+fly 44 26

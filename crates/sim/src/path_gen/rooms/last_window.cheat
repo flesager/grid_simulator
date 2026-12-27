@@ -1,0 +1,6 @@
+; the lantern dark
+fly 30 18
+fly 31 7
+hold g at 49 7 for 5
+hold b at 49 7 for 5 till 3
+on 3

@@ -88,7 +88,7 @@ impl Arena {
                 } else if self.is_by_the_boss(p.i) {
                     self.undo_a_porter(p.i);
                     self.regrow(play, p.mends);
-                    self.mend_a_part(p.mends);
+                    self.mend_it(p.mends);
                     continue;
                 }
             }
@@ -133,11 +133,5 @@ impl Arena {
         let by = GIVES as usize;
         let around: Rect = (x0.saturating_sub(by), y0.saturating_sub(by), x1 + by, y1 + by);
         self.standing_numbers().into_iter().any(|j| self.structures[j].covers_any(around))
-    }
-
-    /// Its part of this name is as new.
-    fn mend_a_part(&mut self, name: &'static str) {
-        let parts: Vec<usize> = self.boss.as_ref().map_or(Vec::new(), |b| b.named(name).collect());
-        parts.into_iter().for_each(|i| self.structures[i].mend(1.0));
     }
 }

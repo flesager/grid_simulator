@@ -120,10 +120,12 @@ pub struct ExchangerLook {
 /// Its strength bar spans its box's width, above it; a part of a boss, in the
 /// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
-    if s.is_broken() || s.is_ditch() || s.is_moth() || arena.is_under_dark_water(s) {
+    if s.is_broken() || s.is_ditch() || s.is_moth() || arena.is_under_dark_water(s) || arena.is_under_the_sand(s) {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
+    // What is not there looks like the rest: neither its shadow, nor off the ground.
+    let is_aloft = s.is_aloft() && arena.how_much_it_shows() >= 1.0 && !arena.is_a_mirage(s);
     let warns = is_about_to_strike(arena, s);
     let rest = resting(arena, s);
     let (dx, dy) = match rest {
@@ -134,7 +136,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     // Of what comes by eight, only those that are hurt.
     let only_hurt = s.is_of_a_boss() || s.is_sparrow();
-    let bar = (s.is_breakable() && !s.is_aloft() && (!only_hurt || s.damage() > SHOWS_HURT)).then(|| {
+    let bar = (s.is_breakable() && !is_aloft && (!only_hurt || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         // White would be lost on the white of a boss: in the color of its part.
         let color = if s.is_of_a_boss() { crate::colors::structure_color(s) } else { STRENGTH_BAR };
@@ -159,12 +161,12 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         ([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], lit(if s.is_on() { 1.0 } else { s.charge() }))
     });
     let marks = s.marks().map(|(shape, (x, y))| (shape, (origin.0 + x as f32, origin.1 + y as f32)));
-    let marks = marks.filter(|_| !s.is_aloft());
+    let marks = marks.filter(|_| !is_aloft);
     let blinks = warns && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
     let fill = match crate::colors::structure_color(s) {
         [r, g, b, a] if let Some(rest) = rest => rest.lit([r, g, b, a]),
         // Its shadow.
-        _ if s.is_aloft() => SHADOW,
+        _ if is_aloft => SHADOW,
         _ if blinks => WARNING,
         // Out of reach behind its armor: dull until it opens.
         color if is_shut_in(arena, s) => dull(color),
@@ -174,7 +176,13 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
         [r, g, b, a] if is_cooling(arena, s) => [r / 2 + 110, g / 2 + 110, b / 2 + 110, a],
         color => color,
     };
+    let fill = if s.is_of_a_boss() { faded(fill, arena.how_much_it_shows()) } else { fill };
     Some(StructureLook { shape: s.shape(), origin, fill, bar, marks, exchanger, diamond, core, ring })
+}
+
+/// A color that lets through what is behind, for as much of it as does not show.
+fn faded([r, g, b, a]: [u8; 4], shows: f32) -> [u8; 4] {
+    [r, g, b, (a as f32 * shows) as u8]
 }
 
 /// From a barrel's dark color to the ship's light one: how close something
@@ -423,7 +431,8 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
     const CORE: f32 = 0.25;
     let boss = arena.boss().filter(|b| b.is_awake() && arena.in_the_lair())?;
     let of = |role: Role| -> Vec<&Structure> {
-        let mut parts: Vec<&Structure> = boss.parts(role).map(|i| &arena.structures()[i]).collect();
+        let of_it = boss.parts(role).filter(|&i| boss.to_break().any(|b| b == i));
+        let mut parts: Vec<&Structure> = of_it.map(|i| &arena.structures()[i]).collect();
         // A neck cut is gone from the bar: another may come, or not.
         parts.retain(|s| !(boss.has_necks() && role == Role::Limb && s.is_broken()));
         // Those of one color side by side, but where there is an order to them.
@@ -592,7 +601,9 @@ fn is_cooling(arena: &Arena, s: &Structure) -> bool {
 /// or what is not lit.
 fn is_shut_in(arena: &Arena, s: &Structure) -> bool {
     let Some(i) = arena.structures().iter().position(|o| std::ptr::eq(o, s)) else { return false };
-    arena.is_dark(i) || arena.boss().is_some_and(|b| b.parts(Role::Core).any(|c| c == i) && is_plate_up(arena, b))
+    // What is not there looks as open as what is.
+    let is_dark = arena.is_dark(i) && !arena.is_a_mirage(s);
+    is_dark || arena.boss().is_some_and(|b| b.parts(Role::Core).any(|c| c == i) && is_plate_up(arena, b))
 }
 
 /// How a part of a boss that does not fight yet looks.

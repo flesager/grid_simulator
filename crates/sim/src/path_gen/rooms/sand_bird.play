@@ -1,0 +1,9 @@
+fly 13 19
+hold r at 24 19 for 4
+fly 14 9
+fly 24 6
+fly 34 9
+fly 36 19
+hold r at 25 19 for 4
+hold b at 25 19 for 4 till 1
+on 1

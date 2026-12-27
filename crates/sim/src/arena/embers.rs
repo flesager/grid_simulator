@@ -196,7 +196,12 @@ impl Arena {
             let mut taken = [0, 1].map(|c| drunk[c] * VAT_CHARGE[c]);
             // A gust does as a breath of blue, to a lamp.
             let at = self.structures[body].center();
-            let gust = |w: &Wind| w.room == room && (w.from..w.until).contains(&tick) && w.zone.depth(at) > 0.0;
+            let gust = |w: &Wind| {
+                w.room == room
+                    && (w.from..w.until).contains(&tick)
+                    && w.zone.depth(at) > 0.0
+                    && !self.is_out_of_the_wind(w, at)
+            };
             if matches!(self.embers[k].state, State::Lamp { .. }) && self.winds.iter().any(gust) {
                 taken = [2.0 * LAMP_TURNS, 0.0];
             }

@@ -377,6 +377,12 @@ pub(crate) fn pose_of(angle: f32) -> u32 {
     (turned * POSES as f32 / std::f32::consts::TAU).round() as u32 % POSES
 }
 
+/// How much to turn from one angle to another, by the shorter side, in radians.
+pub(crate) fn turn(from: f32, to: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (to - from + PI).rem_euclid(TAU) - PI
+}
+
 /// This step of a turn, so many further, clockwise: mirrored still, if it was.
 pub(crate) fn turned_further(pose: u32, by: i64) -> u32 {
     let mirrored = if pose >= MIRRORED { MIRRORED } else { 0 };

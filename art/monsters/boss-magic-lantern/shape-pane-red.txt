@@ -1,0 +1,10 @@
+; The Magic Lantern
+; A pane of its slide, 40 by 6. Red: three wide bars. Not a target: a window that keeps one color back.
+; #: the lead; o: the glass between.
+; Point: (20, 3).
+########################################
+#orrrrrrrrrrooorrrrrrrrrrooorrrrrrrrrro#
+#orrrrrrrrrrooorrrrrrrrrrooorrrrrrrrrro#
+#orrrrrrrrrrooorrrrrrrrrrooorrrrrrrrrro#
+#orrrrrrrrrrooorrrrrrrrrrooorrrrrrrrrro#
+########################################

@@ -33,6 +33,7 @@ use crate::tuning::{
 };
 use crate::waves::Waves;
 
+mod blocks;
 mod bomb;
 mod bosses;
 mod charge;
@@ -55,10 +56,12 @@ mod landing;
 mod lanterns;
 mod medium;
 mod moths;
+mod panes;
 mod perches;
 mod posts;
 mod projectiles;
 mod rings;
+mod sand;
 mod sparrows;
 mod stones;
 mod strikes;
@@ -69,16 +72,24 @@ mod vines;
 mod winds;
 
 pub use bomb::{Bolt, Bomb};
+pub use bosses::bells::BellLook;
+pub(crate) use bosses::bells::{HIS as HIS_BELL, YOURS as YOUR_BELL, takes_cold};
 pub(crate) use bosses::cart::Way;
 pub(crate) use bosses::flock::Shape;
 pub use bosses::holds::Whirl;
 pub use bosses::kit::InTurn;
 pub(crate) use bosses::kit::LAMPS;
 pub use bosses::kite::KiteAct;
+pub(crate) use bosses::lantern::pane_before;
 pub(crate) use bosses::necks::NeckAct;
 pub use bosses::net::Knot;
 pub(crate) use bosses::net::first_mesh;
 pub(crate) use bosses::runs::Run;
+pub(crate) use bosses::simoom::GAP;
+pub use bosses::simoom::{Gust, WhirlOfSand};
+pub(crate) use bosses::stinger::{STRUCK, UP};
+pub use bosses::tails::TailLook;
+pub(crate) use bosses::tails::{CRACK_CLIMBS, HEADS};
 pub use charge::Well;
 pub use chimes::{Chime, Chimes};
 pub use conches::{Conch, PEARLS, Shell};
@@ -94,9 +105,11 @@ pub use ice::{IceLook, Water};
 pub use jaws::{Bite, Jaws};
 pub use lanterns::Lantern;
 pub use moths::{Flight, Moth};
+pub use panes::Pane;
 pub use posts::{Hearing, Post};
 pub use projectiles::Projectile;
 pub use rings::{Rings, Song};
+pub use sand::{Dust, Sand, SandLook, SandState};
 pub use sparrows::{Flock, SPARROWS};
 pub use stones::{Heat, Stone};
 pub use strikes::{Strike, Zone};
@@ -176,6 +189,9 @@ pub struct Events {
     /// How many blocks of water froze this tick, and how many of ice melted.
     pub froze: usize,
     pub melted: usize,
+    /// How many blocks of sand melted this tick, and how many of glass broke.
+    pub melted_sand: usize,
+    pub shattered: usize,
     /// Those the ice gave way under this tick, where they were.
     pub drowned: Vec<(f32, f32)>,
     /// Furnaces that choked this tick, by index of their body.
@@ -423,6 +439,10 @@ pub struct Arena {
     embers: Vec<embers::Burning>,
     /// The water that can freeze, room by room.
     sheets: Vec<ice::Sheet>,
+    /// Its sand, and the glass red makes of it.
+    dunes: Vec<sand::Dune>,
+    /// The panes that go with the boss, for this tick.
+    panes: Vec<Pane>,
     currents: Vec<Current>,
     rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
@@ -510,6 +530,8 @@ impl Arena {
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
             sheets: map.waters.iter().map(ice::Sheet::new).collect(),
+            dunes: map.sands.iter().map(sand::Dune::new).collect(),
+            panes: Vec::new(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
@@ -525,6 +547,7 @@ impl Arena {
         arena.add_moths(&map.moths);
         arena.add_lanterns(&map.lanterns);
         arena.restore_ice();
+        arena.restore_sand();
         Ok(arena)
     }
 
@@ -823,6 +846,8 @@ impl Arena {
                 total.others += step.others;
             }
             self.medium.step();
+            self.tint_the_waves();
+            self.tint_by_the_panes();
         }
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
@@ -864,6 +889,7 @@ impl Arena {
             }
         }
         self.run_ice(&mut events);
+        self.run_sand(&mut events);
         self.run_embers(tick, &mut events);
         self.feed_the_furnaces(&mut events);
         self.run_vats(tick, &mut events);
@@ -993,6 +1019,7 @@ impl Arena {
             self.medium.restore_walls(s);
         }
         self.restore_ice();
+        self.restore_sand();
     }
 
     /// Moves the mobile structures one tick: patrols along their way, and
@@ -1001,7 +1028,8 @@ impl Arena {
     /// (see `Structure::blocked`).
     fn move_structures(&mut self, tick: u64, events: &mut Events) {
         if self.structures.iter().any(|s| matches!(s.motion(), Motion::Seek { .. }) && !s.is_broken()) {
-            let water = self.open_water();
+            let mut water = self.open_water();
+            water.extend(self.heaps_of_sand());
             let obstacles = (&self.structures[..], &water[..]);
             self.flow.update((self.player.x, self.player.y), tick, obstacles, self.obstacle_changes);
         }
@@ -1048,7 +1076,7 @@ impl Arena {
         // Skins only lie on the map, never in the absorbing margin around
         // it: clearing their damping leaves the margin's alone.
         for (x, y) in std::mem::take(&mut self.skin_cells) {
-            self.medium.set_damping(x, y, 0.0);
+            self.medium.set_damping(x, y, self.ground_damping((x, y)));
         }
         // Each skin cell, its damping, which structure sets it, the wavelength there and the
         // one it is taken for.
@@ -1134,7 +1162,11 @@ impl Arena {
             return false;
         }
         let body = ((x - r) as usize, (y - r) as usize, (x + r) as usize + 1, (y + r) as usize + 1);
-        if self.is_over_water(body) || self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body)) {
+        if self.is_over_water(body)
+            || self.is_in_sand(body)
+            || self.is_in_a_pane(body)
+            || self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body))
+        {
             return false;
         }
         let steps = (2.0 * r).ceil() as usize;

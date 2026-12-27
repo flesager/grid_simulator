@@ -79,6 +79,8 @@ pub struct Soundtrack {
     lost: bool,
     /// When ice was last heard to change.
     ice_heard_at: u64,
+    /// When glass was last heard to break.
+    glass_heard_at: u64,
 }
 
 impl Soundtrack {
@@ -140,10 +142,15 @@ impl Soundtrack {
             let mut now = arena.embers().filter(|e| events.tempered.iter().any(|(body, _)| *body == e.body));
             now.any(|e| e.is_right == rightly)
         };
-        // Ice that grows, or that goes, is heard now and then: not each block.
-        let ice = events.froze + events.melted > 0 && self.tick >= self.ice_heard_at + ICE_TICKS;
+        // Ice that grows, or that goes, is heard now and then: not each block. So is sand that melts.
+        let ice = events.froze + events.melted + events.melted_sand > 0 && self.tick >= self.ice_heard_at + ICE_TICKS;
         if ice {
             self.ice_heard_at = self.tick;
+        }
+        // A crack that runs through glass is one sound.
+        if events.shattered > 0 && self.tick >= self.glass_heard_at + ICE_TICKS {
+            self.glass_heard_at = self.tick;
+            self.accents.push(Accent::Broken { color: color_of(SHOT_LEVELS[0]), size: 0.6 });
         }
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
@@ -163,7 +170,7 @@ impl Soundtrack {
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
-            (ice, Accent::Moved { up: events.froze > 0 }),
+            (ice, Accent::Moved { up: events.froze + events.melted_sand > 0 }),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),

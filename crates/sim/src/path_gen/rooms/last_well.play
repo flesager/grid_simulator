@@ -1,0 +1,6 @@
+fly 16 21
+hold r at 16 9 for 4
+fly 35 9
+hold r at 35 23 for 1.5
+hold g at 35 23 for 4 till 1
+on 1

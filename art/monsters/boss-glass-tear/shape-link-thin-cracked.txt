@@ -1,0 +1,20 @@
+; The Glass Tear
+; A link of its tail, 10 across, cracked.
+; #: the edge, a glint, the crack; o: the glass.
+; Point: (6, 8).
+...######...
+..########..
+..#ooo#oo#..
+.#oooo##oo#.
+.#ooooo#oo#.
+.#o#oo##oo#.
+##o#o##ooo##
+##o###oooo##
+##o###ooooo#
+##o#o##ooo##
+##o#oo#ooo##
+.#ooooo#oo#.
+.#oooo##oo#.
+.##ooo#oo##.
+..########..
+....####....

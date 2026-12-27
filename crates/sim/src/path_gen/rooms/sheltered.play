@@ -1,0 +1,9 @@
+fly 14 12
+fly 26 11
+wait 9
+fly 36 14
+fly 36 27
+fly 26 28
+hold r at 26 38 for 3.5
+wait 14
+on 1

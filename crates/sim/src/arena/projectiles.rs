@@ -46,6 +46,8 @@ pub struct Projectile {
     furnace: Option<usize>,
     /// Whether it is a white spine, that no wave breaks.
     bone: bool,
+    /// Whether it is not there: it hits nobody, no wave breaks it, and it has no shade.
+    air: bool,
 }
 
 impl Projectile {
@@ -66,6 +68,7 @@ impl Projectile {
             lasts: u32::MAX,
             furnace: None,
             bone: false,
+            air: false,
         }
     }
 
@@ -107,6 +110,15 @@ impl Projectile {
     /// The same, a white spine: no wave breaks it.
     pub(super) fn of_bone(self) -> Self {
         Self { bone: true, ..self }
+    }
+
+    /// The same, but not there.
+    pub(super) fn of_air(self) -> Self {
+        Self { air: true, ..self }
+    }
+
+    pub fn is_air(&self) -> bool {
+        self.air
     }
 
     pub fn is_bone(&self) -> bool {
@@ -187,6 +199,10 @@ impl Arena {
 
     /// Moves what is in flight by one tick, and has it hit, break or go out.
     pub(super) fn run_projectiles(&mut self, events: &mut Events) {
+        // Hanging in the air: nothing meets them.
+        if self.boss.as_ref().is_some_and(|b| b.has_stopped_time()) {
+            return;
+        }
         let flying = std::mem::take(&mut self.projectiles);
         for mut p in flying {
             p.seen += 1;
@@ -205,6 +221,13 @@ impl Arena {
             p.at = (p.at.0 + dx, p.at.1 + dy);
             p.age += 1;
             if p.age > p.lasts {
+                continue;
+            }
+            if p.air {
+                // Gone where the true ones stop.
+                if self.has_room_for(p.at, p.radius) {
+                    self.projectiles.push(p);
+                }
                 continue;
             }
             if !self.has_room_for(p.at, p.radius) && !self.bounce(&mut p, (dx, dy)) {

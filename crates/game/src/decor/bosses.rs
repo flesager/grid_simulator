@@ -5,6 +5,7 @@ mod ankou;
 mod arachne;
 mod birdcage;
 mod charybdis;
+mod city;
 mod geyser;
 mod hidebehind;
 mod kelpie;
@@ -28,6 +29,11 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE MAGNETIC MOUNTAIN") => north::filings(arena),
         Some("THE HERMIT CRAB") => north::slabs(arena),
         Some("THE SNOWMAN") => north::heaps(arena),
+        Some("THE ANT LION") => city::mound(arena),
+        Some("THE SCORPION") => city::stinger(arena),
+        Some("THE SIMOOM") => city::gust(arena),
+        Some("THE GLASSBLOWER") => city::bells(arena),
+        Some("THE DUNG BEETLE") => city::ball(arena),
         _ => Vec::new(),
     }
 }
@@ -44,6 +50,10 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("CHARYBDIS") => charybdis::water(arena),
         Some("THE HIDEBEHIND") => hidebehind::ripples(arena).into_iter().chain(edges(arena)).collect(),
         Some("SKOLL AND HATI") => north::hole(arena, 0..2, 27.0).into_iter().chain(edges(arena)).collect(),
+        Some("THE MIRAGE") => city::sand_and_shade(arena),
+        Some("THE SCORPION") => edges(arena).into_iter().chain(city::heap_round_the_sting(arena)).collect(),
+        Some("THE SIMOOM") => edges(arena).into_iter().chain(city::whirl_of_sand(arena)).collect(),
+        Some("THE GLASS TEAR") => edges(arena).into_iter().chain(city::glass_tails(arena)).collect(),
         Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
         Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
         _ => edges(arena),

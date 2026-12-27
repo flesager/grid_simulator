@@ -17,7 +17,18 @@ pub struct Wind {
     pub room: Rect,
 }
 
+/// How far behind glass one is out of the wind, in cells.
+const LEE: f32 = 54.0;
+
 impl Arena {
+    /// Whether glass stands between a point and where a wind comes from: a heap does not shelter.
+    pub(super) fn is_out_of_the_wind(&self, wind: &Wind, (x, y): (f32, f32)) -> bool {
+        let (px, py) = wind.push;
+        let strong = px.hypot(py);
+        let back = |by: f32| (x - by * px / strong, y - by * py / strong);
+        strong > 0.0 && (1..=(LEE / 3.0) as u32).any(|k| self.is_glass_at(back(3.0 * k as f32)))
+    }
+
     /// The winds that blow, or are about to.
     pub fn winds(&self) -> &[Wind] {
         &self.winds
@@ -31,7 +42,9 @@ impl Arena {
     /// How far the winds push the player, in cells per tick.
     pub(super) fn blown(&self) -> (f32, f32) {
         let (x, y) = (self.player.x, self.player.y);
-        let blows = |w: &&Wind| (w.from..w.until).contains(&self.tick) && w.zone.depth((x, y)) > 0.0;
+        let blows = |w: &&Wind| {
+            (w.from..w.until).contains(&self.tick) && w.zone.depth((x, y)) > 0.0 && !self.is_out_of_the_wind(w, (x, y))
+        };
         if let Some((dx, dy)) = self.drawn_in((x, y)) {
             return (dx, dy);
         }

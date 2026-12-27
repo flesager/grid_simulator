@@ -1,0 +1,25 @@
+; The Simoom
+; A lost thing that shines: a jar with two handles; two zigzags.
+; g: all of it;
+; #: ears, handles; o: its mark, its neck.
+; Point: (12, 10).
+......gggggggggggg......
+...##.#gggggggggg#.##...
+.######gggggggggg######.
+##....#oooooooooo#....##
+##....gggggggggggg....##
+##...gggggggggggggg...##
+##..gggggggggggggggg..##
+###ooggggggooggggggoo###
+.#oooooggooooooggooooo#.
+.#oggooooooggooooooggo#.
+.ggggggooggggggoogggggg.
+.gggggggggggggggggggggg.
+.ggooggggggooggggggoogg.
+.goooooggooooooggooooog.
+..oggooooooggooooooggo..
+...ggggooggggggoogggg...
+...gggggggggggggggggg...
+....gggggggggggggggg....
+.....gggggggggggggg.....
+......gggggggggggg......

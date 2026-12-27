@@ -1,0 +1,6 @@
+; the lantern dark, every key
+fly 40 23
+hold g at 47 7 for 6
+hold b at 47 7 for 4
+hold r at 47 7 for 4 till 1
+on 1

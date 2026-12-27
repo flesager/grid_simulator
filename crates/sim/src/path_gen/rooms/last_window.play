@@ -1,0 +1,20 @@
+fly 9 7
+hold b at 20 7 for 4
+fly 14 18
+fly 30 18
+fly 31 7
+hold r at 25 7 for 1.5
+hold b at 49 7 for 5 till 3
+on 3
+fly 30 18
+fly 30 26
+fly 36 26
+hold g at 36 38 for 5 till 1
+on 1
+fly 30 26
+fly 30 18
+fly 10 18
+fly 9 13
+hold r at 9 4 for 2
+hold b at 9 2 for 2 till 9
+on 9

@@ -2,7 +2,7 @@
 //! The bodies of a boss: where they are, on the ground or off it, how they move, turn,
 //! take off, land and go home, all that is in their way kept in mind.
 
-use super::{BOSS_REACHES, Moved, NICHES, OUT_OF_IT, around_both, middle};
+use super::{BOSS_REACHES, Drawn, Moved, NICHES, OUT_OF_IT, around_both, middle};
 use crate::arena::projectiles::around;
 use crate::arena::{Arena, Events};
 use crate::boss::Part;
@@ -531,35 +531,54 @@ impl Arena {
     }
 
     pub(super) fn change_shape_turned(&mut self, pose: u32) {
-        let at = self.points(0).0;
+        let is_other = self.has_its_other_shape();
+        self.draw_as(0, usize::from(!is_other), pose);
+    }
+
+    /// A body takes one of its drawings, where it is and as it is turned: 0 is the first, then
+    /// the others in the order of the recipe. What its parts lost is lost; whoever is in the way is
+    /// moved aside. Nothing done if it is drawn so.
+    pub(crate) fn take_the_pose(&mut self, body: usize, drawing: usize) {
+        let pose = self.boss.as_ref().expect("a boss").bodies[body].pose;
+        self.draw_as(body, drawing, pose);
+    }
+
+    fn draw_as(&mut self, body: usize, drawing: usize, pose: u32) {
+        let at = self.points(body).0;
+        let is_aloft = self.is_body_aloft(body);
         let lair = self.lair.as_mut().expect("a boss has a lair");
-        let Some((parts, pivot)) = lair.second.as_mut() else { return };
-        std::mem::swap(&mut lair.structures, parts);
-        std::mem::swap(&mut lair.boss.bodies[0].pivot, pivot);
-        lair.is_second = !lair.is_second;
-        let now = lair.boss.bodies[0].pivot;
-        let parts = self.drawn_parts_at(0, at, pose);
+        let of_it: Vec<usize> = (0..lair.drawings.len()).filter(|&d| lair.drawings[d].body == body).collect();
+        let Some(&d) = of_it.get(drawing).filter(|&&d| d != lair.drawn_as[body]) else { return };
+        lair.drawn_as[body] = d;
+        let Drawn { parts, pivot: now, .. } = lair.drawings[d].clone();
+        lair.boss.bodies[body].pivot = now;
+        let of_the_body = lair.boss.parts.iter().enumerate().filter(|(_, p)| p.body == body).map(|(k, _)| k);
+        for (k, s) in of_the_body.collect::<Vec<_>>().into_iter().zip(parts) {
+            lair.structures[k] = s;
+        }
+        let parts = self.drawn_parts_at(body, at, pose);
         // Off the ground first, one part after the other: none is left where another was.
-        self.leave_the_ground(0);
+        self.leave_the_ground(body);
         for (i, s) in parts {
             self.structures[i].turn_into(s);
         }
-        let body = &mut self.boss.as_mut().expect("a boss").bodies[0];
-        (body.pivot, body.corner) = (now, ((at.0 - now.0).round() as i64, (at.1 - now.1).round() as i64));
-        body.pose = pose;
-        self.come_down_there(0);
+        let of_it = &mut self.boss.as_mut().expect("a boss").bodies[body];
+        (of_it.pivot, of_it.corner) = (now, ((at.0 - now.0).round() as i64, (at.1 - now.1).round() as i64));
+        of_it.pose = pose;
+        if !is_aloft {
+            self.come_down_there(body);
+        }
     }
 
     /// Whether it is drawn as its other drawing now.
     pub(crate) fn has_its_other_shape(&self) -> bool {
-        self.lair.as_ref().is_some_and(|lair| lair.is_second)
+        self.lair.as_ref().is_some_and(|lair| lair.drawn_as[0] != 0)
     }
 
     /// The drawing it had at first, if it has the other one.
     pub(super) fn take_its_first_shape(&mut self) {
-        if self.has_its_other_shape() {
-            self.change_shape();
-        }
+        let Some(bodies) = self.lair.as_ref().map(|l| l.drawn_as.len()) else { return };
+        (0..bodies).for_each(|b| self.take_the_pose(b, 0));
     }
 
     /// Its bodies are where they were at first, as they were drawn: at once, the player

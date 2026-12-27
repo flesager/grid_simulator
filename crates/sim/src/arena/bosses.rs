@@ -18,10 +18,14 @@ use bodies::on_map;
 
 mod ammout;
 mod bakunawa;
+mod ball;
+pub(super) mod bells;
 mod bodies;
 mod bonnacon;
 mod carcinos;
 pub(super) mod cart;
+mod colossi;
+mod dunes;
 mod eagle;
 pub(super) mod flock;
 mod gallop;
@@ -32,7 +36,9 @@ pub(super) mod holds;
 mod humbaba;
 pub(super) mod kit;
 pub(super) mod kite;
+pub(super) mod lantern;
 mod masts;
+mod mirage;
 pub(super) mod necks;
 pub(super) mod net;
 pub(super) mod porters;
@@ -41,8 +47,11 @@ mod rank;
 pub(super) mod runs;
 mod sampo;
 mod shells;
+pub(super) mod simoom;
 mod spines;
+pub(super) mod stinger;
 mod swims;
+pub(super) mod tails;
 mod ullikummi;
 mod waters;
 
@@ -67,16 +76,27 @@ pub(super) enum Moving {
     /// Ruts, a point every cell, and how far along them it is.
     Cart(Vec<(f32, f32)>, f32),
     Swim(swims::Swim),
+    /// Where each head that drags a tail went.
+    Tails(tails::Trails),
+}
+
+/// A drawing of a body, where the boss was put: its parts in order, and the point it turns round.
+#[derive(Clone)]
+struct Drawn {
+    body: usize,
+    parts: Vec<Structure>,
+    pivot: (f32, f32),
 }
 
 /// A boss as it was put on the map, to put it back.
 pub(super) struct Lair {
     boss: Boss,
     structures: Vec<Structure>,
-    /// Its other drawing, at the same place, and the point it turns round there.
-    second: Option<(Vec<Structure>, (f32, f32))>,
-    /// Whether it is drawn as that now: the two are swapped.
-    is_second: bool,
+    /// All the drawings of its bodies: those `structures` starts from, one for each body, then the
+    /// others.
+    drawings: Vec<Drawn>,
+    /// Which of them each body is drawn as now, in `structures` too.
+    drawn_as: Vec<usize>,
     /// The room it keeps to, and fights in.
     room: Rect,
     /// The boss facing each way, its box starting at (0, 0), and the size of
@@ -167,13 +187,18 @@ impl Arena {
             let parts = kind.parts((0, 0), side).into_iter().map(|p| p.structure).collect();
             (side, kind.size(side), parts)
         });
-        let second = kind.second().map(|other| {
+        let first = |body: usize| {
+            let parts = cuts.iter().zip(&structures).filter(|(c, _)| c.body == body).map(|(_, s)| s.clone());
+            Drawn { body, parts: parts.collect(), pivot: boss.bodies[body].pivot }
+        };
+        let others = kind.other_drawings().into_iter().map(|(body, other)| {
             let there = |s: Structure| bodies::moved_with(&s, (0, 0), (at.0 as i64, at.1 as i64));
             let parts = other.parts((0, 0), facing).into_iter().map(|p| there(p.structure)).collect();
-            (parts, other.pivots(facing)[0])
+            Drawn { body, parts, pivot: other.pivots(facing)[0] }
         });
+        let drawings: Vec<Drawn> = (0..count).map(first).chain(others).collect();
         let ways = ways.collect();
-        self.lair = Some(Lair { boss: boss.clone(), structures, second, is_second: false, room, ways });
+        self.lair = Some(Lair { boss: boss.clone(), structures, drawings, drawn_as: (0..count).collect(), room, ways });
         self.boss = Some(boss);
         true
     }
@@ -237,6 +262,7 @@ impl Arena {
             self.structures[lamp].switch_off();
         }
         self.let_the_waters_be();
+        self.let_the_sand_be();
         self.dismiss_the_porters();
     }
 
@@ -281,6 +307,8 @@ impl Arena {
     pub(super) fn run_boss(&mut self, tick: u64, events: &mut Events) {
         // It holds them again this tick, or lets them go.
         self.whirl = None;
+        // So does what it has made of glass.
+        self.panes.clear();
         let was_held = self.held.take().is_some();
         self.boss_acts(tick, events);
         if was_held && self.held.is_none() {
@@ -565,7 +593,7 @@ impl Arena {
     }
 
     /// The same, round another point.
-    fn player_round(&self, (cx, cy): (f32, f32), ticks: u64) -> (f32, f32) {
+    pub(crate) fn player_round(&self, (cx, cy): (f32, f32), ticks: u64) -> (f32, f32) {
         let (dx, dy) = (self.player.x - cx, self.player.y - cy);
         let (vx, vy) = self.player.velocity;
         let far = dx.hypot(dy).max(1.0);
@@ -796,6 +824,7 @@ impl Arena {
         self.take_its_first_shape();
         self.dismiss_the_porters();
         self.let_the_waters_be();
+        self.let_the_sand_be();
         if self.body_count() > 1 || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;

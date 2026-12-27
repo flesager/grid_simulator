@@ -1,0 +1,5 @@
+; one key, then the other
+fly 29 25
+hold b at 29 6 for 4
+hold r at 29 6 for 4 till 1
+on 1

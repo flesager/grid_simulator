@@ -101,6 +101,7 @@ impl Arena {
             && !self.structures.iter().any(|o| !o.is_broken() && o.overlaps(s))
             && !s.covers_any(self.player_cells())
             && !self.is_over_water(s.bounds())
+            && !self.is_in_sand(s.bounds())
     }
 
     /// Whether no standing structure comes within `margin` cells of `s`
@@ -232,7 +233,7 @@ impl Arena {
         {
             return SeekStep::Blocked;
         }
-        if self.wades_in((x, y, x1, y1), boxed(at)) {
+        if self.wades_in((x, y, x1, y1), boxed(at)) || self.is_in_sand(boxed(at)) {
             return SeekStep::Blocked;
         }
         if s.covers_any_at(at, self.player_cells()) {

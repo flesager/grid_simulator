@@ -61,7 +61,7 @@ One rule all along: red is heat, blue is cold.
 | 11-20 | The forge under the mountain | red softens iron, blue quenches it (rooms in 11, 14 and 17) |
 | 21-30 | The drowned shore | the sea mixes colors: lanterns, conches |
 | 31-40 | The Far North | blue freezes water, red melts ice; ice carries waves |
-| 41-50 | to be found | |
+| 41-50 | The City under the Sand | sand smothers, red melts it to glass, blue breaks hot glass; a pane parts green |
 | 51-60 | The storm | lightning, rods and wires |
 | 61-70 | The fair | an echo does again what one did |
 
@@ -72,7 +72,9 @@ Kept for level 100, the Silence: to be rid of Echo, it only has to part the two.
 
 Levels 31 to 40 changed with their land, and are built: Skoll and Hati, the Rat King, Naglfar, the Fox of the Northern Lights (from 85), the World
 Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart, the Hermit Crab, the Snow Queen. The Cadejos, the Caleuche, the Storm Cloud, the
-Anthill, the Dullahan and the Sown Phalanx of the table below are spares, the Storm Cloud for the storm. Those of 41 to 70 will change with theirs.
+Anthill, the Dullahan and the Sown Phalanx of the table below are spares, the Storm Cloud for the storm. Levels 41 to 50 changed too: the Ant Lion, the Scorpion, the Glass Tear, the Magic Lantern, the Colossi of Memnon, the Dung Beetle, the
+Hourglass, the Mirage, the Simoom, the Glassblower. The Metronome, the Crystal Goblet, the Conductor, the Grootslang and the Tarasque are spares.
+Those of 51 to 70 will change with theirs.
 
 ### How it breathes
 
@@ -127,7 +129,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 40 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 50 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 

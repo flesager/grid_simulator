@@ -448,7 +448,6 @@ impl Structure {
     }
 
     /// Takes damage, as a share of its strength.
-    #[cfg(test)]
     pub(crate) fn wound(&mut self, share: f32) {
         self.damage += share * self.strength().unwrap_or(0.0);
     }
@@ -469,6 +468,15 @@ impl Structure {
     pub(crate) fn mend(&mut self, share: f32) {
         if let (Some(strength), false) = (self.strength(), self.broken) {
             self.damage = (self.damage - share * strength).max(0.0);
+        }
+    }
+
+    /// Is as worn as this other one, and gone if it is.
+    pub(crate) fn wears_as(&mut self, other: &Self) {
+        if other.broken {
+            (self.broken, self.away) = (true, true);
+        } else {
+            self.damage = other.damage;
         }
     }
 

@@ -1,0 +1,9 @@
+; the way first
+fly 13 9
+hold r at 23 9 for 3
+fly 13 18
+hold r at 23 19 for 2
+hold b at 23 19 for 2
+fly 13 9
+hold g at 32 9 for 6 till 1
+on 1

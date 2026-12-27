@@ -1,0 +1,11 @@
+fly 13 9
+hold r at 23 9 for 3
+hold g at 32 9 for 4 till 1
+on 1
+fly 11 20
+hold b at 11 30 for 3 till 9
+on 9
+fly 13 22
+hold r at 23 22 for 2.5
+hold b at 23 22 for 1.5
+fly 33 22

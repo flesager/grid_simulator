@@ -5,6 +5,7 @@
 //! gathers them behind a round pond. It holds the ship as long as she is there; not enemies, that
 //! go down with it.
 
+use super::blocks::{Plot, cells_of};
 use super::{Arena, Events, Medium, UNIT_RADIUS};
 use crate::path_gen::BLOCK;
 use crate::structure::{Motion, Rect, Structure, middle, rects_overlap};
@@ -34,10 +35,7 @@ pub struct IceLook {
 pub(super) struct Sheet {
     room: Rect,
     blocks: Vec<Block>,
-    /// Which block is where in the box around them all: where it starts, how many across.
-    from: (usize, usize),
-    across: usize,
-    here: Vec<Option<usize>>,
+    plot: Plot,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,8 +56,7 @@ impl Block {
     }
 
     fn bounds(&self) -> Rect {
-        let (x, y) = (self.at.0 * BLOCK, self.at.1 * BLOCK);
-        (x, y, x + BLOCK, y + BLOCK)
+        cells_of(self.at)
     }
 
     fn look(&self) -> IceLook {
@@ -74,36 +71,20 @@ impl Block {
 
 impl Sheet {
     pub(super) fn new(water: &Water) -> Self {
-        let at = |k: fn((usize, usize)) -> usize| water.blocks.iter().map(move |b| k(b.0));
-        let from = (at(|b| b.0).min().unwrap_or(0), at(|b| b.1).min().unwrap_or(0));
-        let to = (at(|b| b.0).max().map_or(0, |x| x + 1), at(|b| b.1).max().map_or(0, |y| y + 1));
-        let across = to.0 - from.0;
-        let mut here = vec![None; across * (to.1 - from.1)];
-        for (k, &((x, y), _)) in water.blocks.iter().enumerate() {
-            here[(y - from.1) * across + x - from.0] = Some(k);
-        }
         let blocks =
             water.blocks.iter().map(|&(at, frozen)| Block { at, frozen, at_first: frozen, took: [0.0; 2] }).collect();
-        Self { room: water.room, blocks, from, across, here }
+        Self { room: water.room, blocks, plot: Plot::new(water.blocks.iter().map(|b| b.0)) }
     }
 
     /// The blocks that some of these map cells are in.
-    fn under(&self, (x0, y0, x1, y1): Rect) -> impl Iterator<Item = &Block> {
-        let rows = y0 / BLOCK..=(y1 - 1) / BLOCK;
-        let all = rows.flat_map(move |y| (x0 / BLOCK..=(x1 - 1) / BLOCK).map(move |x| (x, y)));
-        all.filter_map(|(x, y)| {
-            let (x, y) = (x.checked_sub(self.from.0)?, y.checked_sub(self.from.1)?);
-            let k = if x < self.across { *self.here.get(y * self.across + x)? } else { None };
-            Some(&self.blocks[k?])
-        })
+    fn under(&self, cells: Rect) -> impl Iterator<Item = &Block> {
+        self.plot.under(cells).map(|k| &self.blocks[k])
     }
 }
 
 /// How far round the feet of a machine, or of a mast, its ice counts, in cells.
 pub(super) const ROUND_A_MACHINE: usize = 4;
 pub(super) const ROUND_A_MAST: usize = 14;
-/// What does nothing to water, as a strength: far under all that would ever change it.
-const STIRS: f32 = 1e-5;
 
 /// The cell a mast stands on.
 pub(super) fn foot_of((x, y): (f32, f32)) -> Rect {
@@ -116,9 +97,9 @@ fn wider((x0, y0, x1, y1): Rect) -> Rect {
     (x0.saturating_sub(by), y0.saturating_sub(by), x1 + by, y1 + by)
 }
 
-/// How blue, and how red, a wave of this length is, from 0 to 1: green is neither.
-fn cold_and_hot(wavelength: f32) -> (f32, f32) {
-    (((28.0 - wavelength) / 8.0).clamp(0.0, 1.0), ((wavelength - 48.0) / 10.0).clamp(0.0, 1.0))
+/// These cells, and so many round them.
+fn grown((x0, y0, x1, y1): Rect, round: usize) -> Rect {
+    (x0.saturating_sub(round), y0.saturating_sub(round), x1 + round, y1 + round)
 }
 
 impl Arena {
@@ -179,23 +160,23 @@ impl Arena {
         }
     }
 
-    /// Whether there is enough ice under these cells, or so many cells round them, to hold still a
-    /// machine that stands there.
-    pub(super) fn is_held_by_ice(&self, (x0, y0, x1, y1): Rect, round: usize) -> bool {
-        let all = (x0.saturating_sub(round), y0.saturating_sub(round), x1 + round, y1 + round);
+    /// Whether there is enough ice, or glass, under these cells, or so many cells round them, to hold
+    /// still a machine that stands there: what is caught in glass does not move either.
+    pub(super) fn is_held_by_ice(&self, feet: Rect, round: usize) -> bool {
+        let all = grown(feet, round);
         let frozen = self.sheets.iter().flat_map(|s| s.under(all)).filter(|b| b.frozen);
-        frozen.count() >= ICE_HOLDS
+        frozen.count() + self.glass_under(all) >= ICE_HOLDS
     }
 
-    /// The feet of the machines that ice holds still.
-    pub fn held_by_the_ice(&self) -> Vec<Rect> {
+    /// The feet of the machines that ice holds still, or glass: whether it is glass.
+    pub fn held_still(&self) -> Vec<(Rect, bool)> {
         let gauges = self.structures.iter().filter(|s| s.is_gauge()).map(|s| (s.bounds(), ROUND_A_MACHINE));
         let masts = self.vanes.iter().map(|v| (foot_of(v.vane.at), ROUND_A_MAST));
         let hulls = self.trains.iter().flat_map(|t| t.train.hulls());
         let hulls =
             hulls.filter(|&h| !self.structures[h].is_broken()).map(|h| (self.structures[h].bounds(), ROUND_A_MACHINE));
         let held = gauges.chain(masts).chain(hulls).filter(|&(feet, round)| self.is_held_by_ice(feet, round));
-        held.map(|(feet, _)| feet).collect()
+        held.map(|(feet, round)| (feet, self.glass_under(grown(feet, round)) > 0)).collect()
     }
 
     /// One more sheet of water in a room.
@@ -271,19 +252,12 @@ impl Arena {
             }
             for k in 0..self.sheets[s].blocks.len() {
                 let block = self.sheets[s].blocks[k];
-                let (x0, y0, ..) = block.bounds();
-                let points = [(1, 1), (4, 1), (1, 4), (4, 4)].map(|(dx, dy)| (x0 + dx, y0 + dy));
-                let strength = points.iter().map(|p| self.medium.value(p.0, p.1).powi(2)).sum::<f32>() / 4.0;
-                let mut took = block.took.map(|v| v * ICE_FADES);
-                if strength > STIRS
-                    && let Some(wavelength) = self.medium.own_wavelength(x0 + BLOCK / 2, y0 + BLOCK / 2)
-                {
-                    let (cold, mut hot) = cold_and_hot(wavelength);
-                    if heavy.iter().any(|&h| rects_overlap(h, block.bounds())) {
-                        hot *= ICE_CRACKS;
-                    }
-                    took = [took[0] + cold * strength / ICE_FREEZES, took[1] + hot * strength / ICE_MELTS];
+                let (cold, mut hot) = self.cold_and_heat_over(block.bounds());
+                if heavy.iter().any(|&h| rects_overlap(h, block.bounds())) {
+                    hot *= ICE_CRACKS;
                 }
+                let [was_cold, was_hot] = block.took.map(|v| v * ICE_FADES);
+                let took = [was_cold + cold / ICE_FREEZES, was_hot + hot / ICE_MELTS];
                 self.sheets[s].blocks[k].took = took;
                 let block = self.sheets[s].blocks[k];
                 if block.turns() < 1.0 || (block.frozen && self.bears_the_ship(block.bounds())) {
