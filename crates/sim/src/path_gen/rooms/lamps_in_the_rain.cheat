@@ -1,0 +1,20 @@
+; blow it out first
+fly 30 18
+hold b at 30 7 for 3
+fly 17 16
+hold b at 15 10 for 1
+hold b at 19 10 for 1
+fly 9 15
+call 6 9
+on 1
+
+; no rain
+fly 9 15
+call 6 9
+fly 30 18
+hold b at 30 7 for 3
+on 1
+
+; wait for it
+wait 27
+on 1

@@ -1,0 +1,26 @@
+; call at once
+fly 20 14
+call 24 5
+call 24 5
+on 1
+
+; rain
+fly 9 15
+hold b at 15 15 for 1.6
+fly 20 12
+call 24 5
+on 1
+
+; cut the long one
+fly 23 12
+fly 31 12
+fly 32 15
+hold r at 38 15 for 1.8
+fly 31 12
+fly 20 12
+call 24 5
+on 1
+
+; wait for it
+wait 27
+on 1

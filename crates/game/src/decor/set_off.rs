@@ -23,7 +23,7 @@ pub fn set_off(arena: &Arena) -> Vec<Part> {
     for (i, age) in arena.set_off_since(SHOWS) {
         let s = &arena.structures()[i];
         // A gong is its own door.
-        let Some(trigger) = s.as_trigger() else { continue };
+        let Some(trigger) = s.as_trigger().filter(|_| !arena.is_a_rod(i)) else { continue };
         let along = age as f32 / SHOWS as f32;
         let (from, color) = (s.center(), shot_color(trigger.color));
         rings(from, along / 0.5, color, &mut parts);

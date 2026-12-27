@@ -151,7 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
-            Theme::City => {}
+            Theme::City | Theme::Storm => {}
         }
         rock
     }
@@ -174,6 +174,7 @@ impl Rock {
                 Theme::Sea => self.layer(x, y, to_ground),
                 Theme::North => self.slab(x, y, depth),
                 Theme::City => self.brick(x, y, depth),
+                Theme::Storm => self.slate(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -353,6 +354,42 @@ impl Rock {
         // Lit from above; glass has a glint across it.
         let lit = (v < JOINT + 0.8 && depth < 16.0) || (is_glass && (u - v - 3.0).abs() < 0.8);
         Some(if lit { shade(face, 1.22) } else { face })
+    }
+
+    /// The leaf of slate a point is of: they lean one way, each broken here and there, wet where they
+    /// are near the ground; and thin veins, crooked, of what lightning melted once.
+    fn slate(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const LEAF: f32 = 4.6;
+        const LONG: f32 = 26.0;
+        const JOINT: f32 = 0.4;
+        const VEIN: [f32; 3] = [128.0, 142.0, 156.0];
+        if depth > 34.0 {
+            return None;
+        }
+        // Across the leaves, and along them.
+        let (across, along) = (0.42 * x + 0.91 * y, 0.91 * x - 0.42 * y);
+        let across = across + 0.7 * (0.11 * along).sin();
+        let leaf = (across / LEAF).floor();
+        let toss = |a: f32, k: u32| {
+            let seed = (a as i64 as u32).wrapping_mul(0x9E37_79B1) ^ (leaf as i64 as u32).wrapping_mul(0x85EB_CA77);
+            let h = (seed ^ k.wrapping_mul(0xC2B2_AE3D)).wrapping_mul(0x27D4_EB2F);
+            ((h ^ (h >> 15)) & 0xffff) as f32 / 65536.0
+        };
+        let on = along / LONG + 7.0 * toss(0.0, 1);
+        let piece = on.floor();
+        let (v, u) = (across - leaf * LEAF, (on - piece) * LONG);
+        let deep = ((depth - 3.0) / 26.0).clamp(0.0, 1.0).powf(0.6);
+        if v < JOINT || u < JOINT {
+            return Some(shade(DEEP, 0.75));
+        }
+        let vein = 26.0 * (0.5 + 0.5 * (0.045 * along).sin()) + 3.0 * ((along / 3.0).fract() - 0.5).abs();
+        if (across.rem_euclid(58.0) - vein).abs() < 0.42 && depth < 24.0 {
+            return Some(mix(VEIN, DEEP, 0.8 * deep));
+        }
+        let face = shade(mix(self.theme.face(), DEEP, deep), 0.8 + 0.34 * toss(piece, 2));
+        // Water runs down the edge of some.
+        let lit = v < JOINT + 0.9 && depth < 15.0 && toss(piece, 3) < 0.7;
+        Some(if lit { shade(face, 1.3) } else { face })
     }
 
     /// The slab of ice a point is of: they fit each other, a crack between two, some lighter than

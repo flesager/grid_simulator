@@ -90,6 +90,34 @@ impl Arena {
         play.runs[body].to = self.end_of_a_run(body, from, (to.0 - from.0, to.1 - from.1));
     }
 
+    /// It goes backward, away from a point, that much, as it is turned.
+    pub(crate) fn backs_away(&mut self, play: &mut Play, body: usize, (x, y): Spot, by: f32) {
+        let at = play.runs[body].at;
+        let far = (at.0 - x).hypot(at.1 - y).max(1.0);
+        let next = (at.0 + by * (at.0 - x) / far, at.1 + by * (at.1 - y) / far);
+        let pose = self.boss.as_ref().expect("a boss").bodies[body].pose;
+        if self.put_a_runner(body, next, pose) {
+            play.runs[body].at = next;
+        }
+    }
+
+    /// What stands on the way it settled ends it there: it shows no more than it will run.
+    pub(crate) fn stop_before_what_stands(&self, play: &mut Play, body: usize) {
+        const EVERY: f32 = 4.0;
+        let Run { at, to } = play.runs[body];
+        let long = (to.0 - at.0).hypot(to.1 - at.1);
+        let pose = self.pose_facing(body, (to.0 - at.0, to.1 - at.1), POSES);
+        let on = |far: f32| (at.0 + far * (to.0 - at.0) / long, at.1 + far * (to.1 - at.1) / long);
+        // Once it has turned: it is free where it is.
+        let blocked = |k: &usize| {
+            let there = self.drawn_parts_at(body, on(EVERY * *k as f32), pose).into_iter();
+            !self.is_clear(&there.filter(|(i, _)| !self.structures[*i].is_broken()).collect::<Vec<_>>())
+        };
+        if let Some(k) = (4..(long / EVERY) as usize).find(blocked) {
+            play.runs[body].to = on(EVERY * (k as f32 - 1.5));
+        }
+    }
+
     /// Whatever it was about to do, it goes on the way it faces, to the wall.
     pub(crate) fn keep_straight_on(&self, play: &mut Play, body: usize) {
         self.takes_its_mark(play, body);

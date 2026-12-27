@@ -1,0 +1,17 @@
+; no rain
+fly 10 12
+call 6 6
+on 1
+
+; call, wait, then go
+fly 12 14
+hold b at 12 7 for 1.2
+fly 10 12
+call 6 6
+wait 2.5
+fly 14 22
+fly 19 22
+fly 31 6
+fly 35 6
+fly 45 20
+on 1

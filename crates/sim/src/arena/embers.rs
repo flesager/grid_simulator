@@ -6,7 +6,7 @@
 
 use super::{Arena, Events, Sign, Wind};
 use crate::structure::Rect;
-use crate::tuning::{IRON_HEAT, IRON_QUENCH, IRON_REHEAT, IRON_SOFT, LAMP_TURNS, VAT_CHARGE};
+use crate::tuning::{IRON_HEAT, IRON_QUENCH, IRON_REHEAT, IRON_SOFT, LAMP_TURNS, LAMPS_SETTLE, VAT_CHARGE};
 
 /// How much of what they took in is left after a tick.
 const FLAME_FADES: f32 = 0.996;
@@ -83,6 +83,8 @@ pub(super) struct Burning {
     passed: bool,
     /// The tick it last did something.
     since: Option<u64>,
+    /// For how many ticks all that its door waits for has been so.
+    steady: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -137,7 +139,7 @@ impl Burning {
             Temper::Lamp { lit, .. } => State::Lamp { lit, flame: 0.0 },
             Temper::Iron => State::Iron { heat: 0.0, cold: 0.0, soft: 0, quenched: false },
         };
-        Self { ember, state, passed: false, since: None }
+        Self { ember, state, passed: false, since: None, steady: 0 }
     }
 
     /// What takes the waves in, by number.
@@ -178,6 +180,23 @@ impl Arena {
         })
     }
 
+    /// The lamps and the irons of a room: the number of each.
+    pub(super) fn embers_in(&self, room: Rect) -> impl Iterator<Item = usize> + '_ {
+        self.embers.iter().filter(move |b| b.ember.room == room).map(|b| b.ember.body)
+    }
+
+    /// Lights that lamp at once, or softens that iron: whether it is one.
+    pub(super) fn light_the_lamp(&mut self, body: usize, tick: u64, events: &mut Events) -> bool {
+        let Some(k) = self.embers.iter().position(|b| b.ember.body == body) else { return false };
+        let (state, did) = self.embers[k].state.takes([0.0, 2.0 * IRON_REHEAT.max(IRON_HEAT).max(LAMP_TURNS)]);
+        self.embers[k].state = state;
+        if let Some(did) = did {
+            self.embers[k].since = Some(tick);
+            events.tempered.push((body, did));
+        }
+        true
+    }
+
     /// What a door shows of an ember, and whether it is as wanted.
     pub(super) fn state_of_ember(&self, k: usize) -> (Sign, bool) {
         let burning = &self.embers[k];
@@ -206,13 +225,17 @@ impl Arena {
                 taken = [2.0 * LAMP_TURNS, 0.0];
             }
             let (state, did) = self.embers[k].state.takes(taken);
-            let was_right = self.embers[k].is_right();
             self.embers[k].state = state;
             if let Some(did) = did {
                 self.embers[k].since = Some(tick);
                 events.tempered.push((body, did));
             }
-            if !was_right && self.embers[k].is_right() {
+            // Several lamps have to stay as wanted for a moment: they do not all change at once.
+            let lamps = self.embers.iter().filter(|b| b.ember.lock == lock && b.ember.temper != Temper::Iron);
+            let settles = if lamps.count() > 1 { LAMPS_SETTLE } else { 1 };
+            let is_done = self.lock(lock).all(|(_, on)| on);
+            self.embers[k].steady = if is_done { self.embers[k].steady.saturating_add(1) } else { 0 };
+            if self.embers[k].steady == settles {
                 self.open_doors(lock, events);
             }
             if self.keep_the_doors(lock, events) {
@@ -301,6 +324,33 @@ mod tests {
         let mut a = arena(Temper::Lamp { lit: true, wanted: false });
         assert_eq!(a.lock(1).collect::<Vec<_>>(), [(Sign::Lamp { lit: false }, false)]);
         assert_eq!(hold(&mut a, BLUE, 360), [Tempered::BlownOut]);
+        assert!(is_open(&a));
+    }
+
+    /// Two lamps, one of them wanted out: lit at once, they open nothing unless they stay so.
+    #[test]
+    fn several_lamps_have_to_settle() {
+        let all = vec![
+            Structure::vat((240, 135, 270, 165)),
+            Structure::door((90, 138, 102, 162), 1),
+            Structure::vat((400, 135, 430, 165)),
+        ];
+        let mut map = Map::one_screen((150.0, 150.0), all);
+        let lamp =
+            |body, wanted| Ember { room: (0, 0, 480, 300), body, lock: 1, temper: Temper::Lamp { lit: false, wanted } };
+        map.embers = vec![lamp(0, true), lamp(2, false)];
+        let mut a = Arena::from_map(&map);
+        a.light_the_lamp(0, 0, &mut Events::default());
+        hold(&mut a, NOTHING, LAMPS_SETTLE - 1);
+        assert!(!is_open(&a), "a moment too soon");
+        // The other one is lit, then out again: all over.
+        a.light_the_lamp(2, 0, &mut Events::default());
+        hold(&mut a, NOTHING, 180);
+        assert!(!is_open(&a), "one of them is wrong");
+        a.embers[1].state = a.embers[1].state.takes([2.0 * LAMP_TURNS, 0.0]).0;
+        hold(&mut a, NOTHING, LAMPS_SETTLE - 1);
+        assert!(!is_open(&a), "from the start");
+        hold(&mut a, NOTHING, 1);
         assert!(is_open(&a));
     }
 

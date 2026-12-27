@@ -1,0 +1,16 @@
+; the other rod
+fly 32 12
+call 45 7
+on 1
+
+; rain, then the other rod
+fly 9 8
+hold b at 20 8 for 1.6
+fly 9 12
+fly 38 12
+call 45 7
+on 1
+
+; wait for it
+wait 40
+on 1

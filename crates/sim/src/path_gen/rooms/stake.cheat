@@ -1,0 +1,20 @@
+; rain everywhere
+fly 18 11
+hold b at 18 22 for 1.4
+fly 20 26
+hold b at 33 26 for 1.6
+fly 12 14
+call 10 9
+call 10 9
+on 1
+
+; cut, no rain
+fly 28 15
+hold r at 28 10 for 1.8
+fly 12 14
+call 10 9
+on 1
+
+; wait for it
+wait 27
+on 1

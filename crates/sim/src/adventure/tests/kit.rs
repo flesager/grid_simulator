@@ -20,7 +20,8 @@ fn no_wall_is_left_where_nothing_stands() {
             }
             if t % 60 == 0 {
                 for (x, y) in (end.1..end.3).step_by(3).flat_map(|y| (end.0..end.2).step_by(3).map(move |x| (x, y))) {
-                    let there = |s: &Structure| !s.is_broken() && !s.is_aloft() && s.covers_any((x, y, x + 1, y + 1));
+                    // Waves go over a ditch, and over the horns, that are laid as one.
+                    let there = |s: &Structure| !s.is_broken() && s.stops_waves() && s.covers_any((x, y, x + 1, y + 1));
                     let stands = a.arena.structures().iter().any(there);
                     assert_eq!(a.arena.is_wall(x, y), stands, "level {level}, tick {t}, at ({x}, {y})");
                 }
@@ -107,10 +108,11 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             }
             // The Moth, that nothing draws down, stays in the air; the Organ only plays, the
             // Snowman stays on his isle, the Magic Lantern against its wall, the Hourglass stands
-            // where it is until it turns over;
+            // where it is until it turns over; the Leyden Jar is shut until it is full, or emptied, and the
+            // Storm Cloud never comes down;
             // and Arachne is safe until one breaks her knots, the Simoom until red heats its sand.
             assert!(
-                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49].contains(&level)),
+                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60].contains(&level)),
                 "level {level}: moves {moved}, can be hurt {open}"
             );
         }

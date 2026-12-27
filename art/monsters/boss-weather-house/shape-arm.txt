@@ -1,0 +1,43 @@
+; The Weather House
+; The end of the beam, that carries one of them out. Nothing to hit.
+; Point: (3, 20).
+######
+######
+######
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+##oo##
+######
+######
+######

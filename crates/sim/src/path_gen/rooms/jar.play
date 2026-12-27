@@ -1,0 +1,21 @@
+fly 17 9
+hold b at 17 18 for 1.4
+fly 18 8
+fly 27 3
+hold r at 27 8 for 1.8
+wait 0.6
+fly 10 12
+call 9 7
+fly 16 27
+take
+fly 44 14
+throw 44 3
+on 1
+fly 11 13
+fly 10 12
+call 9 7
+fly 16 27
+take
+fly 30 23
+throw 30 31
+on 9

@@ -4,7 +4,7 @@
 //! for a wall.
 
 use super::things::DARK;
-use super::{bosses, buffer, frost, machines, sand, shore, works};
+use super::{bosses, buffer, frost, machines, sand, shore, storm, works};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -35,6 +35,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
     frost::ice(arena, view, &mut parts);
     sand::sand(arena, view, &mut parts);
     sand::panes(arena, &mut parts);
+    storm::circuits(arena, view, &mut parts);
     if let Some(a) = play.adventure() {
         buffer::floor(a, view, &mut parts);
     }
@@ -48,6 +49,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
     for (w, full) in arena.wells().filter(|(w, _)| is_near(view, w.at)) {
         well(w, full, arena.tick(), &mut parts);
     }
+    storm::jars(arena, view, &mut parts);
     for gift in play.adventure().into_iter().flat_map(|a| a.gifts()).filter(|g| is_near(view, g.at)) {
         let beat = (arena.tick() as f32 * 0.035).sin();
         match gift.kind {

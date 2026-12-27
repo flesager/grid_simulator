@@ -207,6 +207,8 @@ fn cells((x0, y0, x1, y1): Box) -> Rect {
 }
 
 #[cfg(test)]
+mod lures;
+#[cfg(test)]
 pub(crate) mod plays;
 #[cfg(test)]
 mod tests;

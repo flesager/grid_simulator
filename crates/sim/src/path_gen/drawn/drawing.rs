@@ -21,6 +21,9 @@
 //! - `D` a heap of sand, that red melts to glass; `R` one of red dust and `U` one of blue dust, whose
 //!   glass is a pane; `X` an old window of red glass, `Y` one of blue glass, that nothing changes;
 //!   `Z` a heap that is not there, that waves and ships go through;
+//! - `-` hollow ground, dry, that blue wets, `=` wet, that red dries; `:` a wire; `^` a rod, that calls the
+//!   lightning, two blocks across; `_` an earth, that drinks it; `C` a horn it sounds; `J` a jar it
+//!   fills with violet;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -35,6 +38,8 @@
 //!   only goes on under waves gathered by ice;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
 //!   `up`, `down`), and the trigger on its tail;
+//! - `arrow COL ROW WAY`: a vane without a trigger, and `wagons COL ROW WAY COLORS` a train without
+//!   any, a wagon for each color: iron, that leads lightning and that nothing stops;
 //! - `eye COL ROW WAY LOCK`: the way it looks, and the lock it keeps shut;
 //! - `furnace COL ROW WAY COLORS LOCK`: the way it spits, its balls in turn (`brb`);
 //! - `train COL ROW WAY COLORS LOCK`: where its engine starts and the way it goes, its
@@ -56,6 +61,7 @@
 //! - `rings COL ROW COLORS LOCK`: a trigger in a trigger, the outer one first, a `fire` line for
 //!   each, after those of the vanes;
 //! - `conch COL ROW WAY`: the way it throws;
+//! - `horn COL ROW COLOR`: a blue one rains, a red one dries;
 //! - `hammer COL ROW COL ROW COLORS LOCK`: two heads, the first one down first, a color each;
 //! - `song LOCK`: the rings of that lock sing their colors, and do not show them;
 //! - `turn LOCK`: the triggers of that lock are lit in turn, in the order of their lines;
@@ -63,7 +69,7 @@
 //! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes
 //!   last: the tests try it, and it is where the glimmer shows who is stuck to fire; `v` is let
 //!   go after it was taken from the well; `fire spill` for one that only what a vat spills
-//!   reaches, `fire throw` for what a conch throws. `after` at the end of the line: that alone
+//!   reaches, `fire throw` for what a conch throws, `fire bolt` for lightning. `after` at the end of the line: that alone
 //!   does nothing, something else comes first, that the play of the room tells.
 
 use super::{BLOCK, Box, LOCKS, NOTHING, Point, add};
@@ -97,6 +103,7 @@ const LINES: &[(&str, char, &[Field])] = {
         ("gauge", 'a', &[Color, Lock]),
         ("thick", 'B', &[Lock]),
         ("vane", 'V', &[Way, Color, Lock]),
+        ("arrow", 'V', &[Way]),
         ("perch", 'Q', &[Way, Color, Lock]),
         ("shy", 'L', &[Way, Color, Lock]),
         ("hut", 'T', &[Way, Color, Lock, Legs]),
@@ -106,6 +113,7 @@ const LINES: &[(&str, char, &[Field])] = {
         ("furnace", 'f', &[Way, Colors, Lock]),
         // Their rails are drawn, not where they are.
         ("train", '+', &[Way, Colors, Lock]),
+        ("wagons", '+', &[Way, Colors]),
         ("vat", 'y', &[Marks, Lock]),
         ("jaws", 'j', &[To('j'), Lock]),
         ("vine", 'l', &[To('o'), Color, Lock]),
@@ -123,12 +131,13 @@ const LINES: &[(&str, char, &[Field])] = {
         ("rings", 'O', &[Colors, Lock]),
         // The way it throws.
         ("conch", 'c', &[Way]),
+        ("horn", 'C', &[Color]),
         ("door", 'd', &[Lock]),
     ]
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -157,6 +166,11 @@ impl Thing {
 
     pub(super) fn color(&self) -> f32 {
         self.colors[0]
+    }
+
+    /// Whether it is a vane, or a train, without a trigger.
+    pub(super) fn is_bare(&self) -> bool {
+        ["arrow", "wagons"].contains(&self.word)
     }
 }
 
@@ -278,7 +292,7 @@ impl Drawing {
                 "den" => d.den = Some(words.lock()),
                 "turn" => d.turns = Some(words.lock()),
                 "song" => d.song = Some(words.lock()),
-                "fire" if ["fire spill", "fire throw"].contains(&line) => {
+                "fire" if ["fire spill", "fire throw", "fire bolt"].contains(&line) => {
                     words.next();
                     d.fires.push(None);
                 }
@@ -311,7 +325,7 @@ impl Drawing {
     /// fills half of the way out...
     fn check(&self, text: &str) {
         let mut places: Vec<(char, Vec<Point>)> = vec![('G', self.find('G').into_iter().collect())];
-        for line in LINES.iter().filter(|l| l.0 != "train") {
+        for line in LINES.iter().filter(|l| l.1 != '+') {
             for (letter, second) in letters_of(line) {
                 let of = self.things(&[line.0]).map(|t| if second { t.to() } else { t.at }).collect::<Vec<_>>();
                 match places.iter_mut().find(|p| p.0 == letter) {
@@ -345,7 +359,7 @@ impl Drawing {
         assert_eq!(self.fires.len(), shot, "a shot for each trigger in:\n{text}");
         let in_turn = |lock| self.things(&["trigger"]).filter(|t| t.lock == lock).count();
         assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");
-        let closed = self.things(&["train"]).all(|t| self.rails(t.at, t.way()).is_some());
+        let closed = self.things(&["train", "wagons"]).all(|t| self.rails(t.at, t.way()).is_some());
         assert!(closed, "rails that do not close in:\n{text}");
         // What only watches a lock: nothing holds it, and it would be on from the start.
         let lit = self.things(&["lantern", "aurora"]).map(|l| l.lock).filter(|&l| l != NOTHING);
@@ -358,7 +372,7 @@ impl Drawing {
         // A vane sweeps the ground round its mast: one never comes back there.
         let (x, y) = self.stand();
         let far = |p: Point| (((p.0 - x) * BLOCK as i64) as f32).hypot(((p.1 - y) * BLOCK as i64) as f32);
-        let mut masts = self.things(&["vane", "perch", "shy", "hut"]).map(|v| v.at);
+        let mut masts = self.things(&["vane", "arrow", "perch", "shy", "hut"]).map(|v| v.at);
         assert!(masts.all(|m| far(m) > SWEEPS + 2.0 * UNIT_RADIUS), "one comes back under a vane in:\n{text}");
     }
 

@@ -327,6 +327,21 @@ pub const CRACK_RUNS: u64 = 5;
 /// The share of the movement of the color it keeps back that a pane takes each step: less would leak
 /// through one block of it.
 pub const PANE_TAKES: f32 = 0.75;
+/// Hollow ground: how much of what a block took is left after a tick; the blue that wets one and the
+/// red that dries one, counted as for ice. Rain falls far and straight, heat works close.
+pub const RAIN_FADES: f32 = 0.99;
+pub const WETS: f32 = 1.0;
+pub const DRIES: f32 = 2.0;
+/// Lightning: how long after it is called it falls, how often it falls on a rod by itself while one is
+/// there, and how long it shows, in ticks (1 s, 12 s, 0.3 s).
+pub const BOLT_WARNS: u64 = 180;
+pub const ROD_EVERY: u64 = 2160;
+pub const BOLT_LINGERS: u64 = 54;
+/// How high the ring a horn sings is, blue then red, and how many waves long.
+pub const HORN_SINGS: [f32; 2] = [5.0, 4.0];
+pub const HORN_CYCLES: f32 = 3.0;
+/// How long several lamps of one door have to be as it wants them, in ticks (0.3 s).
+pub const LAMPS_SETTLE: u32 = 54;
 /// An aurora changes color every so many ticks (4 s).
 pub const AURORA_EVERY: u64 = 720;
 /// How fast a current runs, in cells per tick: faster than one flies (`UNIT_SPEED`).

@@ -126,8 +126,9 @@ impl Adventure {
             shown.extend(quenched.filter(|&at| self.is_of(room, at)));
             return shown;
         }
-        // No hand sets it off: it waits for what a vat spills, or a conch throws.
+        // No hand sets it off: it waits for what a vat spills, a conch throws, or for lightning.
         let bodies = self.arena.vats().iter().map(|v| v.body).chain(self.arena.conches().map(|c| c.0.body));
+        let bodies = bodies.chain(self.arena.rods().map(|r| r.0));
         let bodies = bodies.map(|b| self.arena.structures()[b].center()).filter(|&at| self.is_of(room, at));
         let at = self.arena.structures()[i].center();
         vec![nearest(bodies, at).unwrap_or(at)]
@@ -286,6 +287,6 @@ mod tests {
             }
         }
         assert!(spills >= 3, "{spills}");
-        assert_eq!(embers, 14, "a lamp or an iron that is not as it has to be");
+        assert_eq!(embers, 17, "a lamp or an iron that is not as it has to be");
     }
 }

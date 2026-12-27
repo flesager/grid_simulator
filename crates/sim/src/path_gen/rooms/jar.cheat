@@ -1,0 +1,21 @@
+; the stake left in
+fly 17 9
+hold b at 17 18 for 1.4
+fly 10 12
+call 9 7
+fly 16 27
+take
+
+; no rain
+fly 18 8
+fly 27 3
+hold r at 27 8 for 1.8
+fly 10 12
+call 9 7
+fly 16 27
+take
+
+; wait for it
+fly 16 27
+wait 27
+take

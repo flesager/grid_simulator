@@ -1,0 +1,22 @@
+; the stake left in
+fly 10 7
+hold b at 23 7 for 1.6
+fly 9 11
+call 6 6
+wait 1.5
+call 6 6
+on 1
+
+; one bolt
+fly 10 7
+hold b at 23 7 for 1.6
+fly 6 16
+hold r at 14 16 for 1.8
+wait 0.6
+fly 9 11
+call 6 6
+on 1
+
+; wait for it
+wait 40
+on 1

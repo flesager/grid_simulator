@@ -1,0 +1,8 @@
+fly 14 14
+hold b at 12 9 for 1
+hold b at 16 9 for 1
+fly 6 13
+call 6 8
+wait 1.5
+call 6 8
+on 1

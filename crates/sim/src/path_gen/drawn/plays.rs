@@ -5,12 +5,14 @@
 //!
 //! An order a line: `fly COL ROW`, or `drift COL ROW` to about there, over a current; `ride
 //! COLOR at COL ROW for SECONDS by COL ROW`: as near to there as the water lets one; `hold COLOR at COL ROW for SECONDS`, `tap COLOR at COL ROW`
-//! for a moment, `next N` waits for the Nth of those lit in turn to be about to, `... till LOCK` to stop as that lock is on; `wait SECONDS`; `on LOCK`: that lock must be on by now.
+//! for a moment, `next N` waits for the Nth of those lit in turn to be about to, `... till LOCK` to stop as that lock is on; `call COL ROW`: both keys at that rod, then
+//! waits there until the lightning fell; `wait SECONDS`; `take`: what the well there holds, that has to be full,
+//! then `throw COL ROW`; `passes COL ROW`: waits for the engine of a train there; `on LOCK`: that lock must be on by now.
 
 use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
-use crate::arena::{Arena, Chime, Chimes, Input, SandState};
+use crate::arena::{Arena, Chime, Chimes, Input, Lead, SandState};
 use crate::tuning::SHOT_LEVELS;
 
 /// The rooms that have a play: their name, their drawing, their play.
@@ -111,6 +113,11 @@ fn play(text: &str, orders: &str, heading: Point, flipped: bool) -> Result<f32, 
 }
 
 impl Script {
+    /// These orders, in a room that is alone.
+    pub(super) fn of(orders: &str, pose: Pose) -> Self {
+        Self { orders: orders.to_owned(), pose, room: 1 }
+    }
+
     /// Plays it from where the player is: how long it took, or the order that failed.
     pub(crate) fn run(&self, path: &PathMap, stage: &mut impl Played) -> Result<f32, String> {
         let (pose, first) = (self.pose, LOCKS * self.room);
@@ -139,6 +146,19 @@ impl Script {
                     }
                     true
                 }
+                "call" => {
+                    let (from, at) = (p.place(), place(1));
+                    let falls = |a: &Arena| a.rods().any(|r| r.1.is_some());
+                    let called = (0..180 * 4).any(|_| {
+                        p.act(from, [true; 2], Some(at));
+                        falls(p.stage.arena())
+                    });
+                    called
+                        && (0..180 * 2).any(|_| {
+                            p.act(from, [false; 2], None);
+                            !falls(p.stage.arena())
+                        })
+                }
                 // As near to there as the water lets one, once near enough: aiming, then firing.
                 "ride" => {
                     let (at, by) = (place(3), place(8));
@@ -151,6 +171,25 @@ impl Script {
                     }
                     (0..(180.0 * number(6)) as u32).for_each(|_| p.act(by, cannons(words[1]), Some(at)));
                     true
+                }
+                "take" => {
+                    p.stage.step(Input { action: true, ..Input::default() });
+                    p.stage.arena().charge().is_some()
+                }
+                "throw" => {
+                    let (from, at) = (p.place(), place(1));
+                    let carries = p.stage.arena().charge().is_some();
+                    p.stage.step(Input { action: true, aim: (at.0 - from.0, at.1 - from.1), ..Input::default() });
+                    (0..180 * 3).for_each(|_| p.act(from, [false; 2], None));
+                    carries
+                }
+                // Until the engine of a train is there.
+                "passes" => {
+                    let (from, (x, y)) = (p.place(), place(1));
+                    (0..180 * 20).any(|_| {
+                        p.act(from, [false; 2], None);
+                        p.stage.arena().trains().any(|t| (t.engine.0.0 - x).hypot(t.engine.0.1 - y) < 5.0)
+                    })
                 }
                 "wait" => {
                     let from = p.place();
@@ -207,13 +246,24 @@ fn puzzles_are_solved_in_every_position() {
 #[test]
 fn what_a_room_forbids_does_not_work() {
     let all: Vec<_> = positions().collect();
+    try_to_cheat(|k| vec![all[k % 8]]);
+}
+
+#[test]
+#[ignore = "long: to run after a room or a wave changed"]
+fn what_a_room_forbids_works_in_no_position() {
+    try_to_cheat(|_| positions().collect());
+}
+
+fn try_to_cheat(of_try: impl Fn(usize) -> Vec<(Point, bool)>) {
     for (k, (name, text, tries)) in with_a("cheat").into_iter().enumerate() {
         for (n, one) in tries.split("\n\n").enumerate() {
             let (what, orders) = one.split_once('\n').expect("what it is, then its orders");
-            let (heading, flipped) = all[(3 * k + n) % 8];
-            let took = play(&text, orders, heading, flipped);
-            println!("{name}, {what}: {took:?}");
-            assert!(took.is_err(), "{name}, {heading:?}, {flipped}: {what}, in {took:?} s");
+            for (heading, flipped) in of_try(3 * k + n) {
+                let took = play(&text, orders, heading, flipped);
+                println!("{name}, {what}: {took:?}");
+                assert!(took.is_err(), "{name}, {heading:?}, {flipped}: {what}, in {took:?} s");
+            }
         }
     }
 }
@@ -301,7 +351,7 @@ fn a_lock_in_rings_is_not_opened_without_a_thought() {
 }
 
 /// Shows a play, order after order: the ice, and how far each trigger is. `LOOK=room` one of
-/// `rooms/`, `ORDERS=file` others than its own, `DRY=1` with ditches in place of its water.
+/// `rooms/`, `AT=3` in the fourth of its positions, `ORDERS=file` others than its own, `DRY=1` with ditches in place of its water.
 #[test]
 #[ignore = "a tool: what becomes of a room as it is played"]
 fn look() {
@@ -312,8 +362,10 @@ fn look() {
         text = text.replace('W', "~");
     }
     let orders = std::fs::read_to_string(std::env::var("ORDERS").unwrap_or(of("play"))).unwrap();
-    let path = alone(&text, (1, 0), false, &[]);
-    let pose = pose_of(&path, &text, (1, 0), false);
+    let at = std::env::var("AT").map_or(0, |k| k.parse().expect("AT=0 to 7"));
+    let (heading, flipped) = positions().nth(at).expect("one of the eight");
+    let path = alone(&text, heading, flipped, &[]);
+    let pose = pose_of(&path, &text, heading, flipped);
     let map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
     let mut arena = Arena::from_map(&map);
     let drawing = Drawing::read(&text);
@@ -342,6 +394,25 @@ fn look() {
                         SandState::Mirage => 'Z',
                     };
                 }
+                if let Some(l) = arena.leads().find(|l| holds(l.bounds)).filter(|_| !ship) {
+                    return match l.lead {
+                        // Just struck.
+                        _ if l.struck.is_some() => '*',
+                        Lead::Gutter { wet } => {
+                            if wet {
+                                '='
+                            } else {
+                                '-'
+                            }
+                        }
+                        Lead::Wire => ':',
+                        Lead::Earth => '_',
+                    };
+                }
+                let iron = |&((ex, ey), _): &((f32, f32), f32)| (ex - cx).hypot(ey - cy) < 9.0;
+                if arena.trains().any(|t| iron(&t.engine) || t.wagons.iter().any(iron)) {
+                    return 'o';
+                }
                 match (ship, ice) {
                     (true, _) => '@',
                     (_, Some(i)) if i.frozen => 'K',
@@ -366,19 +437,25 @@ fn look() {
 #[test]
 #[ignore = "long: twenty minutes or so"]
 fn nobody_is_shut_in_by_water() {
-    let wet = |drawn: &str| drawn.contains('W') || drawn.contains('K');
-    for (name, text, _) in with_a("txt").into_iter().filter(|r| wet(&r.1)) {
+    // On the drawing: what is said of a room has capitals too.
+    let is_wet = |d: &Drawing| ['W', 'K'].into_iter().any(|c| d.find(c).is_some());
+    let mut wrong = Vec::new();
+    for (name, text, _) in with_a("txt") {
         let drawing = Drawing::read(&text);
         // Starts and buffers: one only goes through.
-        if drawing.find('N').is_some() || drawing.find('P').is_some() {
+        if !is_wet(&drawing) || drawing.find('N').is_some() || drawing.find('P').is_some() {
             continue;
         }
         let room = Wet::of(&text, &drawing);
         let (cut_off, stuck) = (room.lands_cut_off(), room.floes_one_is_stuck_on());
-        println!("{name}: {} pieces of land, cut off {cut_off:?}, stuck on {stuck:?}", room.lands.len());
+        let tried = room.floes().count();
+        println!("{name}: {} pieces of land, cut off {cut_off:?}, {tried} floes, stuck on {stuck:?}", room.lands.len());
         // In one room a floe halfway is needed, twice as far as blue goes at once.
-        assert!(cut_off.is_empty() && stuck.len() <= 1, "{name}: {cut_off:?} {stuck:?}");
+        if !cut_off.is_empty() || stuck.len() > 1 {
+            wrong.push(name);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// Nor by sand, once it heaped up again behind who broke it: from each place it shuts, red then blue
@@ -502,14 +579,51 @@ impl<'a> Wet<'a> {
             let n = pairs.len();
             let some = [0, n / 200, n / 50, n / 15, n / 8].map(|k| pairs[k.min(n - 1)]);
             some.into_iter().any(|(_, p, q)| self.gets(p, q) == Some(true))
+        }) || self.leads_there_by_a_floe(land, linked)
+    }
+
+    /// Whether one gets from that piece of land to somewhere on the water, then from there, with only
+    /// a floe left under oneself, to one of the others: round a corner, the straight way is rock.
+    fn leads_there_by_a_floe(&self, land: usize, linked: &[usize]) -> bool {
+        let nearest =
+            |to: Point, l: usize| self.lands[l].iter().copied().min_by_key(|&q| apart(to, q)).expect("a block");
+        let mut floes: Vec<Point> = self.floes().collect();
+        floes.sort_by_key(|&f| apart(f, nearest(f, land)));
+        floes.into_iter().take(12).any(|floe| {
+            let goes_on = |&l: &usize| {
+                let (near, level) = (nearest(floe, l), self.lands[l].iter().copied().find(|q| q.1 == floe.1));
+                [Some(near), level].into_iter().flatten().any(|q| self.gets(floe, q) == Some(true))
+            };
+            self.gets(nearest(floe, land), floe) == Some(true) && linked.iter().any(goes_on)
         })
+    }
+
+    /// Places all over the water, but where nobody ever gets, all of it frozen: a pond in a ditch.
+    fn floes(&self) -> impl Iterator<Item = Point> + '_ {
+        let (w, h) = self.drawing.size();
+        let mut map = self.map.clone();
+        map.waters.iter_mut().flat_map(|w| &mut w.blocks).for_each(|b| b.1 = true);
+        let frozen = Arena::from_map(&map);
+        let holds = |p: Point| {
+            let (x, y) = self.pose.middle(p);
+            (0..w).contains(&p.0) && (0..h).contains(&p.1) && frozen.fits(x, y)
+        };
+        let mut seen = std::collections::HashSet::from([self.drawing.stand()]);
+        let mut next = vec![self.drawing.stand()];
+        while let Some((x, y)) = next.pop() {
+            for q in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if !seen.contains(&q) && holds(q) {
+                    seen.insert(q);
+                    next.push(q);
+                }
+            }
+        }
+        let all = (2..h).step_by(6).flat_map(move |y| (2..w).step_by(6).map(move |x| (x, y)));
+        all.filter(move |p| matches!(self.drawing.at(*p), 'W' | 'K') && seen.contains(p))
     }
 
     /// Places on the water from which no land is reached.
     fn floes_one_is_stuck_on(&self) -> Vec<Point> {
-        let (w, h) = self.drawing.size();
-        let floes = (2..h).step_by(6).flat_map(|y| (2..w).step_by(6).map(move |x| (x, y)));
-        let floes = floes.filter(|&p| matches!(self.drawing.at(p), 'W' | 'K'));
         let is_stuck = |&p: &Point| {
             let nearest = |l: &Vec<Point>| l.iter().copied().min_by_key(|&q| apart(p, q));
             let mut near: Vec<Point> = self.lands.iter().filter_map(nearest).collect();
@@ -520,6 +634,21 @@ impl<'a> Wet<'a> {
             self.gets(p, near[0])
                 .is_some_and(|got| !got && !near[1..].iter().take(5).any(|&q| self.gets(p, q) == Some(true)))
         };
-        floes.filter(is_stuck).collect()
+        self.floes().filter(is_stuck).collect()
+    }
+}
+
+/// Lightning that falls by itself opens no door of a room that has a play, not even for a moment.
+#[test]
+fn nothing_is_solved_by_waiting_for_lightning() {
+    for (name, text, _) in plays().into_iter().filter(|p| p.1.lines().any(|l| !l.starts_with(';') && l.contains('^'))) {
+        let path = alone(&text, (1, 0), false, &[]);
+        let map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
+        let mut arena = Arena::from_map(&map);
+        for t in 0..180 * 50 {
+            let events = arena.step(Input::default());
+            assert!(events.opened.is_empty(), "{name}: a door opens after {} s", t / 180);
+            arena.add_hull(1);
+        }
     }
 }

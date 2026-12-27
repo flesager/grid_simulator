@@ -1,0 +1,12 @@
+; call at once, then give it the stake
+fly 10 12
+call 6 6
+fly 30 31
+hold b at 30 17 for 1.8
+fly 10 12
+call 6 6
+on 1
+
+; wait for it
+wait 40
+on 1

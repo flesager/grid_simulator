@@ -1,0 +1,26 @@
+; one bolt
+fly 14 14
+hold b at 12 9 for 1
+hold b at 16 9 for 1
+call 6 8
+on 1
+
+; call twice, no rain
+fly 6 13
+call 6 8
+call 6 8
+on 1
+
+; rain through the hole
+fly 14 14
+hold b at 12 9 for 1
+hold b at 16 9 for 1
+fly 15 12
+hold b at 20 12 for 5
+fly 6 13
+call 6 8
+on 1
+
+; wait for it
+wait 40
+on 1

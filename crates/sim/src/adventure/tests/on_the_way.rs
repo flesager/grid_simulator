@@ -69,21 +69,30 @@ fn fight(a: &mut Adventure, door: usize, done: impl Fn(&Adventure, &Events) -> b
     );
 }
 
+/// All of them, or those of `LEVEL=51,52`.
+fn asked_for(level: &u32) -> bool {
+    std::env::var("LEVEL").map_or(true, |only| only.split(',').any(|l| l.parse() == Ok(*level)))
+}
+
 #[test]
 fn a_level_drawn_by_hand_can_be_played_to_its_boss() {
-    (1..=LEVELS).step_by(2).for_each(|level| play_to_the_boss(level as u64, level));
+    (1..=LEVELS).step_by(2).filter(asked_for).for_each(|level| play_to_the_boss(level as u64, level));
 }
 
 /// Apart from the others, for the time it takes.
 #[test]
 fn every_second_level_drawn_by_hand_can_be_played_too() {
-    (2..=LEVELS).step_by(2).for_each(|level| play_to_the_boss(level as u64, level));
+    (2..=LEVELS).step_by(2).filter(asked_for).for_each(|level| play_to_the_boss(level as u64, level));
 }
 
 #[test]
 #[ignore = "long: to run after a room changed"]
 fn a_level_drawn_by_hand_can_be_played_from_other_seeds() {
-    (1..=LEVELS).for_each(|level| (100..103).for_each(|seed| play_to_the_boss(seed, level)));
+    // To the end, whatever fails on the way: one failure must not hide another.
+    let fails = |&(level, seed): &(u32, u64)| std::panic::catch_unwind(|| play_to_the_boss(seed, level)).is_err();
+    let all = (1..=LEVELS).filter(asked_for).flat_map(|level| (100..103).map(move |seed| (level, seed)));
+    let failed: Vec<(u32, u64)> = all.filter(fails).collect();
+    assert!(failed.is_empty(), "levels, and their seeds: {failed:?}");
 }
 
 /// From the start to the door of the boss, as one who knows how.

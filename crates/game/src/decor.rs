@@ -18,6 +18,7 @@ mod rock;
 mod sand;
 mod set_off;
 mod shore;
+mod storm;
 mod things;
 mod works;
 
@@ -44,6 +45,8 @@ pub enum Theme {
     North,
     /// Dark stone under the sand, in courses, with niches and jars.
     City,
+    /// Wet slate in leaves that all lean one way, with veins of what lightning melted.
+    Storm,
 }
 
 impl Theme {
@@ -54,7 +57,8 @@ impl Theme {
             2 => Theme::Works,
             3 => Theme::Sea,
             4 => Theme::North,
-            _ => Theme::City,
+            5 => Theme::City,
+            _ => Theme::Storm,
         }
     }
 
@@ -63,7 +67,7 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 5] = [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City];
+    pub const ALL: [Self; 6] = [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm];
 
     /// The face of its rock, at the wall.
     fn face(self) -> [f32; 3] {
@@ -73,6 +77,7 @@ impl Theme {
             Theme::Sea => [72.0, 86.0, 92.0],
             Theme::North => [84.0, 98.0, 118.0],
             Theme::City => [76.0, 66.0, 72.0],
+            Theme::Storm => [70.0, 74.0, 84.0],
         }
     }
 
@@ -85,6 +90,7 @@ impl Theme {
             Theme::Sea => [125.0, 150.0, 156.0],
             Theme::North => [158.0, 174.0, 192.0],
             Theme::City => [150.0, 134.0, 134.0],
+            Theme::Storm => [140.0, 146.0, 158.0],
         }
     }
 }

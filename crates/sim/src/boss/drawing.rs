@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::{BossKind, Role};
 use crate::footprint::{Footprint, Side};
 use crate::structure::{Rect, Structure};
-use crate::tuning::{SHOT_LEVELS, VIOLET};
+use crate::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
 
 /// Makes parts round this point, facing this way.
 pub(super) type Later = fn((usize, usize), Side) -> Vec<Cut>;
@@ -508,6 +508,7 @@ pub(crate) fn color_of(letter: char) -> Option<f32> {
         'g' => Some(SHOT_LEVELS[1]),
         'r' => Some(SHOT_LEVELS[2]),
         'v' => Some(VIOLET),
+        'y' => Some(YELLOW),
         _ => None,
     }
 }
@@ -530,6 +531,17 @@ const PLATE: char = '=';
 /// The rows of a drawing: its lines but for the comments (`;`).
 pub(super) fn rows(shape: &str) -> Vec<&str> {
     shape.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).collect()
+}
+
+/// A drawing with two cells by two of each of these letters that it does not have, at that place: a
+/// part that does not show has cells all the same.
+pub(super) fn with_hints(shape: &[&str], hints: &[(u8, (usize, usize))]) -> Vec<String> {
+    let mut all = Canvas::new((shape[0].len(), shape.len()));
+    all.lay(shape, (0, 0), (0, 0));
+    for &(letter, at) in hints.iter().filter(|h| !shape.iter().any(|row| row.as_bytes().contains(&h.0))) {
+        all.fill(at, (2, 2), letter);
+    }
+    all.rows()
 }
 
 /// The rows of a drawing, as they are.

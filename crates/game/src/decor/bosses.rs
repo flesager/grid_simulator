@@ -12,6 +12,7 @@ mod kelpie;
 mod kite;
 mod north;
 mod organ;
+mod storm;
 
 use crate::shapes::{Part, Point, stroke};
 use sim::arena::Arena;
@@ -34,7 +35,7 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE SIMOOM") => city::gust(arena),
         Some("THE GLASSBLOWER") => city::bells(arena),
         Some("THE DUNG BEETLE") => city::ball(arena),
-        _ => Vec::new(),
+        _ => storm::over(arena),
     }
 }
 
@@ -56,7 +57,7 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE GLASS TEAR") => edges(arena).into_iter().chain(city::glass_tails(arena)).collect(),
         Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
         Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
-        _ => edges(arena),
+        _ => edges(arena).into_iter().chain(storm::under(arena)).collect(),
     }
 }
 

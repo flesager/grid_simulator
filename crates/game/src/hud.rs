@@ -120,7 +120,7 @@ pub struct ExchangerLook {
 /// Its strength bar spans its box's width, above it; a part of a boss, in the
 /// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
-    if s.is_broken() || s.is_ditch() || s.is_moth() || arena.is_under_dark_water(s) || arena.is_under_the_sand(s) {
+    if s.is_broken() || s.is_ditch() || s.is_moth() || arena.is_under_dark_water(s) || arena.is_unseen(s) {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
@@ -155,7 +155,8 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     });
     let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
     let exchanger = s.exchange().map(|e| exchanger_look(s, e, origin));
-    let diamond = s.as_trigger().filter(|t| !t.leaks).map(|_| {
+    let is_a_rod = || arena.rods().any(|r| std::ptr::eq(&arena.structures()[r.0], s));
+    let diamond = s.as_trigger().filter(|t| !t.leaks && !is_a_rod()).map(|_| {
         let r = TRIGGER_DIAMOND * w.min(h) as f32;
         let (x, y) = center;
         ([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], lit(if s.is_on() { 1.0 } else { s.charge() }))

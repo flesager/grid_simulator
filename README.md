@@ -132,6 +132,15 @@ lit, and a wave runs from it to the door it opens:
 - **colored glass** keeps a color back: red glass, with wide bars, lets the red by, blue glass, with
   thin lines, the blue. Green is both of them at once: a pane parts it. Dyed sand shows its bars or its
   lines before it is melted; its color comes as the glass cools;
+- **hollow ground** gets wet under blue, and dries under red; it stops neither you nor waves. Wet, it
+  conducts, as **wires** do. Both keys at once on a **rod** call the lightning there, a second later; it
+  also falls by itself every twelve seconds. It runs through all that conducts and touches, sets off
+  any button, whatever its color, and hurts whoever stands in it, you too. But an **earth**, a stake with
+  three bars, drinks it: then it takes the shortest way there, and all the rest is dead. A small spark
+  shows now and then what a rod is joined to; what crackles is about to be struck;
+- a **horn** that lightning reaches sings one ring of its color: a blue one rains, a red one dries. A
+  **jar** fills with violet, for you to take. The arrow of a vane, the wagons of a train are iron: they
+  lead lightning too;
 - an **aurora** is a lantern whose light goes from one color to the next, every four seconds;
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
@@ -394,6 +403,26 @@ each part you have to break, in its color: edged in white while waves can hurt i
   or in the gap between its folds. Red on the whirl lays bare what it carries.
 - **The Glassblower** (level 50) blows bells over himself, and one over you. Blue breaks a bell while it
   glows; cold, it lets its own color in. The last is half red, half blue: both keys at its seam.
+- **The Blasted Oak** (level 51) is shut in its bark. Rain on a gutter up to its roots, then both keys
+  on the rod: the bark flies open. In the end its roots drink one gutter dry, then the other.
+- **The Raiju** (level 52), a thunder beast, is a glow in the cloud. It comes down by you, or on the rod
+  you call the lightning to, and there it is stuck for longer, its back to the outside.
+- **The Telegraph** (level 53) taps a message, that runs down one of its lines. Dry a gap in the wire
+  before it: it burns back, and its drum bursts open.
+- **The Ball Lightning** (level 54), three of them, floats to you. By wet ground a ball is caught, and
+  rolls along: where the road ends in an earth, it goes flat.
+- **The Kraken** (level 55) has an arm in each of six basins. Rain from one basin to the next, then call:
+  one bolt goes through all the arms in that water. Its eye opens once none is left.
+- **The Weather House** (level 56): over a wet yard he comes out, over a dry one she does. What hurts one
+  of them, fired over the yard, sends that one back in: stand aside.
+- **The Wild Hunt** (level 57) rides over the whole room but one road. In the middle of it you are between
+  the horses, and every brand faces you; the hounds come down the road, one rut after the other.
+- **The Leyden Jar** (level 58) walks after you, its chain behind it, and fills until it bursts out all
+  round. With its feet and its chain in the same water, it empties through itself.
+- **The Gates of Ys** (level 59): a gate opens, and its water runs down to a rod. Lightning on that rod
+  goes up the water, and welds the bar.
+- **The Storm Cloud** (level 60) swallows all you fire. Only a horn hurts it, struck while it is above.
+  In the end it fills the room, but for a clear eye, and its heart is in it.
 
 ### Survival: waves of enemies
 
@@ -570,7 +599,8 @@ whatever the number.
     holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and
     the charge one carries; `arena/embers.rs`: what red heats and blue cools;
     `arena/ice.rs`: water that freezes; `arena/sand.rs`: sand, glass and panes, on the same blocks
-    (`arena/blocks.rs`); `arena/panes.rs`: the glass that goes with a boss.
+    (`arena/blocks.rs`); `arena/panes.rs`: the glass that goes with a boss; `arena/storm.rs`: wet ground,
+    wires, rods, and what lightning goes through.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

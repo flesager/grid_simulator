@@ -1,0 +1,9 @@
+; one side only
+fly 15 20
+hold b at 15 7 for 1.6
+call 8 15
+on 1
+
+; call at once
+call 8 15
+on 1

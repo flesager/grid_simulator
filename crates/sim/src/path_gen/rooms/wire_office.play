@@ -1,0 +1,6 @@
+fly 9 15
+hold r at 15 15 for 1.6
+wait 0.6
+fly 20 12
+call 24 5
+on 1

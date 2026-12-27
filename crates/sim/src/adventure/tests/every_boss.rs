@@ -524,14 +524,15 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let most = parts.iter().copied().fold(0.0, f32::max);
         // On her net nothing hurts Arachne: it is her knots that a bomb wears.
         let knots = a.arena.net().0.iter().map(|k| hurt(k.body)).fold(0.0, f32::max);
-        // And the Ankou's cart is not there yet, nor the first tail of glass.
+        // And the Ankou's cart is not there yet, nor the first tail of glass, nor the Hunt. It calls
+        // the lightning too, that goes through an arm of the Kraken.
         assert!(
-            (0.2..0.45).contains(&most) || knots > 0.25 || [30, 43].contains(&level),
+            (0.2..0.45).contains(&most) || knots > 0.25 || [30, 43, 55, 57].contains(&level),
             "level {level}: {parts:?}, its knots {knots}"
         );
         // Gone off in the mist, there, it is given back.
         let left = a.arena.bombs();
-        assert_eq!(left, if level == 30 { before } else { before - 1 }, "level {level}");
+        assert_eq!(left, if [30, 57].contains(&level) { before } else { before - 1 }, "level {level}");
         // Beaten: one more, unless the way there held one.
         let cores: Vec<usize> = a.arena.boss().unwrap().parts(Role::Core).collect();
         for i in cores {
@@ -580,7 +581,8 @@ fn nobody_is_left_in_peace_next_to_a_boss() {
 
 #[test]
 fn ten_bombs_do_not_beat_a_boss() {
-    for level in levels_with_a_boss() {
+    // But for the Gates: in the time that takes, the lightning that falls by itself welds them.
+    for level in levels_with_a_boss().filter(|&l| l != 59) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         let mut taken = 0;

@@ -13,12 +13,15 @@ mod ankou;
 mod ant_lion;
 mod arachne;
 mod aurora_fox;
+mod ball_lightning;
 mod birdcage;
+mod blasted_oak;
 mod charybdis;
 mod claw_machine;
 mod colossi;
 mod cracked_bell;
 mod dung_beetle;
+mod gates_of_ys;
 pub(crate) mod geyser;
 mod giant;
 mod glass_tear;
@@ -30,6 +33,8 @@ mod hut;
 pub(crate) mod hydra;
 mod kelpie;
 pub(crate) mod kite;
+mod kraken;
+mod leyden_jar;
 mod magic_lantern;
 mod magnetic_mountain;
 mod mirage;
@@ -39,14 +44,19 @@ mod naglfar;
 mod nian;
 mod night_train;
 pub(crate) mod organ;
+mod raiju;
 mod rat_king;
 mod scorpion;
 mod sea_urchin;
 mod simoom;
 mod snow_queen;
 mod snowman;
+mod storm_cloud;
 mod talos;
+mod telegraph;
+mod weather_house;
 mod weathercock;
+mod wild_hunt;
 mod wolves;
 mod world_serpent;
 
@@ -54,12 +64,15 @@ use ankou::ANKOU;
 use ant_lion::ANT_LION;
 use arachne::ARACHNE;
 use aurora_fox::AURORA_FOX;
+use ball_lightning::BALL_LIGHTNING;
 use birdcage::BIRDCAGE;
+use blasted_oak::BLASTED_OAK;
 use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
 use colossi::COLOSSI;
 use cracked_bell::CRACKED_BELL;
 use dung_beetle::DUNG_BEETLE;
+use gates_of_ys::GATES_OF_YS;
 use geyser::GEYSER;
 use giant::GIANT;
 use glass_tear::GLASS_TEAR;
@@ -71,6 +84,8 @@ use hut::HUT;
 use hydra::HYDRA;
 use kelpie::KELPIE;
 use kite::KITE;
+use kraken::KRAKEN;
+use leyden_jar::LEYDEN_JAR;
 use magic_lantern::MAGIC_LANTERN;
 use magnetic_mountain::MAGNETIC_MOUNTAIN;
 use mirage::MIRAGE;
@@ -81,19 +96,24 @@ use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
 use organ::ORGAN;
+use raiju::RAIJU;
 use rat_king::RAT_KING;
 use scorpion::SCORPION;
 use sea_urchin::SEA_URCHIN;
 use simoom::SIMOOM;
 use snow_queen::SNOW_QUEEN;
 use snowman::SNOWMAN;
+use storm_cloud::STORM_CLOUD;
 use talos::TALOS;
+use telegraph::TELEGRAPH;
+use weather_house::WEATHER_HOUSE;
 use weathercock::WEATHERCOCK;
+use wild_hunt::WILD_HUNT;
 use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 40] = [
+pub(crate) const KIT: [(u32, &Recipe); 50] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -134,6 +154,16 @@ pub(crate) const KIT: [(u32, &Recipe); 40] = [
     (48, &MIRAGE),
     (49, &SIMOOM),
     (50, &GLASSBLOWER),
+    (51, &BLASTED_OAK),
+    (52, &RAIJU),
+    (53, &TELEGRAPH),
+    (54, &BALL_LIGHTNING),
+    (55, &KRAKEN),
+    (56, &WEATHER_HOUSE),
+    (57, &WILD_HUNT),
+    (58, &LEYDEN_JAR),
+    (59, &GATES_OF_YS),
+    (60, &STORM_CLOUD),
 ];
 
 /// A boss of the kit.
@@ -181,12 +211,18 @@ pub struct Recipe {
     /// Its parts that show they are about to act, one by one, and are only bare a while after,
     /// in the order of `Play::acts`.
     pub(crate) in_turn: &'static [&'static str],
+    /// Whether its limbs are only bare one after the other, in the order they are told.
+    pub(crate) one_by_one: bool,
     /// Whether only its cores tell how far the fight is: all else comes and goes.
     pub(crate) only_cores: bool,
     /// Whether it swims under the ice most of the time: it changes its ways without coming up.
     pub(crate) swims: bool,
     /// Whether it goes under the sand when it leaves the ground.
     pub(crate) digs: bool,
+    /// Whether it goes up into the cloud when it leaves the ground: only its glow shows.
+    pub(crate) climbs: bool,
+    /// Whether it never comes down: it changes its ways up there.
+    pub(crate) stays_aloft: bool,
     /// Whether all its bodies but the first are not there: only seen.
     pub(crate) false_ones: bool,
     /// Whether time stands still in its first step aside: what flies hangs in the air.
@@ -220,6 +256,8 @@ pub(crate) struct RoomOf {
     pub(crate) waters: &'static [Pool],
     /// Its sand.
     pub(crate) sands: &'static [Bed],
+    /// What lightning runs through in it.
+    pub(crate) storm: &'static [Strip],
     /// Heaps of snow in it, in blocks from its middle.
     pub(crate) heaps: &'static [(f32, f32)],
     /// Whether the way in, once it fights, is no shelter: who stays there is drawn in.
@@ -232,6 +270,32 @@ pub(crate) struct Bed {
     pub(crate) area: Pool,
     pub(crate) dust: Dust,
     pub(crate) state: SandState,
+}
+
+/// Some blocks of what lightning runs through in the room of a boss, or something that stands there:
+/// from this corner to that one, in blocks from the middle of the room.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Strip {
+    pub(crate) from: (i32, i32),
+    pub(crate) to: (i32, i32),
+    pub(crate) laid: Laid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Laid {
+    Dry,
+    Wet,
+    Wire,
+    Earth,
+    Rod,
+    /// A post, that nothing goes through.
+    Post,
+    /// A horn of this color.
+    Horn(f32),
+}
+
+pub(crate) const fn strip(laid: Laid, from: (i32, i32), to: (i32, i32)) -> Strip {
+    Strip { from, to, laid }
 }
 
 /// Some water in the room of a boss, in blocks.
@@ -284,6 +348,7 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     pools: false,
     waters: &[],
     sands: &[],
+    storm: &[],
     heaps: &[],
     clears_the_door: false,
 };
@@ -310,9 +375,12 @@ pub(crate) const PLAIN: Recipe = Recipe {
     far_side: false,
     along_a_wall: false,
     in_turn: &[],
+    one_by_one: false,
     only_cores: false,
     swims: false,
     digs: false,
+    climbs: false,
+    stays_aloft: false,
     false_ones: false,
     stills: false,
     line: false,
@@ -373,12 +441,42 @@ pub(crate) enum Besides {
         whirl: WhirlOfSand,
         gust: Option<Gust>,
     },
+    /// The side its roots drink on, -1 on the left or 1, and for how much of that time.
+    Roots(Option<(f32, f32)>),
+    /// The messages under way, from the middle of the room, and whether each burns back; the line
+    /// about to carry one, by how far beside the middle it is; whether the key is down.
+    Line {
+        messages: [Option<((f32, f32), bool)>; 2],
+        lit: Option<f32>,
+        key_down: bool,
+    },
+    /// The arc about to be between two of its bodies: how near it is, from 0 to 1.
+    Arc(Option<(usize, usize, f32)>),
+    /// How far out he is, from 0 to 1, or she, below 0; the side a bird flies down, -1 or 1, and
+    /// how far from the wall, if it does.
+    Beam(f32, Option<(f32, f32)>),
+    /// The end of a chain it drags, on the map, and whether it holds it up.
+    Chain {
+        end: (f32, f32),
+        is_up: bool,
+    },
+    /// For each of three gates, how near it is to open, from 0 to 1, and 2 once it is.
+    Tide([f32; 3]),
+    /// The clear eye in the dark: where it is, how far one sees in it, and for how much of the time
+    /// one may one has been out of it, from 0 to 1.
+    Eye(Option<((f32, f32), f32, f32)>),
+    /// The road one is safe on: from where to where it goes, from the middle of the room, and how
+    /// near they are, from 0 to 1, or 2 once they come; how far along the first are then, and the last.
+    Road(Option<RoadToBe>),
     /// The bell over it, wherever it is, and the one over the ship.
     Bells {
         his: Option<BellLook>,
         yours: Option<BellLook>,
     },
 }
+
+/// A road, told so.
+type RoadToBe = ((f32, f32), (f32, f32), f32, Option<(f32, f32)>);
 
 /// Something done so many ticks after the step began, then again every so many
 /// ticks until it ends, or once (0).
@@ -694,6 +792,17 @@ pub struct Play {
     /// it is bare until from then on: 0 if it is not.
     pub(crate) acts: [u64; 8],
     pub(crate) bare: [u64; 8],
+    /// What each of its bodies, or of what it sends out, does by itself, if they do not act together.
+    pub(crate) each: [Does; 8],
+}
+
+/// What one of several does by itself: its own rule knows what by a number, 0 for nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Does {
+    pub(crate) what: u8,
+    /// The ticks it began and ends at.
+    pub(crate) from: u64,
+    pub(crate) until: u64,
 }
 
 impl Play {
@@ -738,6 +847,7 @@ impl Recipe {
             notes: [0; 4],
             acts: [0; 8],
             bare: [0; 8],
+            each: [Does::default(); 8],
         }
     }
 
@@ -852,7 +962,10 @@ mod tests {
                     assert!(after >= 144, "{recipe:?}: struck in {after} ticks, too soon to get away");
                 }
             }
-            for name in colored {
+            // What stays in the air is out of reach of all one fires: its own rule wears its limbs down.
+            let is_worn =
+                |name: &str| recipe.stays_aloft && parts.iter().any(|p| p.name == name && p.role == Role::Limb);
+            for name in colored.into_iter().filter(|name| !is_worn(name)) {
                 let opened =
                     recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside).any(|s| s.open.contains(&name));
                 assert!(opened, "{recipe:?}: nothing ever opens {name}");

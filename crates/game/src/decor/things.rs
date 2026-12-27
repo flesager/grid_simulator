@@ -3,7 +3,9 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, embers, frost, glimmer, hazards, machines, set_off, shore, works};
+use super::{
+    Theme, buffer, creatures, devices, embers, frost, glimmer, hazards, machines, set_off, shore, storm, works,
+};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -75,6 +77,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             }
             continue;
         }
+        if arena.is_a_rod(i) {
+            continue;
+        }
         if s.is_mirror() && !s.is_broken() {
             mirror(arena, s, &mut parts);
         } else if let Some(lock) = s.door_lock() {
@@ -126,6 +131,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             wave((x - half, y), (x + half, y), waves_of(trigger.color), 0.5 * half, 0.5, color, 0.0, &mut parts);
         }
     }
+    storm::masts(arena, view, &mut parts);
     works::chimes(arena, view, &mut parts);
     works::hammers(arena, view, &mut parts);
     works::stones(arena, view, &mut parts);

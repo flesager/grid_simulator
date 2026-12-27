@@ -180,14 +180,17 @@ impl Arena {
             let mut others = self.structures.iter().enumerate().filter(|(i, o)| !own.contains(i) && !o.is_broken());
             !s.covers_any(player) && !others.any(|(_, o)| o.overlaps(s))
         };
-        if !turned.iter().all(free) {
+        // One may have no trigger.
+        let stands = own.map(|i| !self.structures[i].is_broken());
+        if !turned.iter().zip(stands).all(|(s, stands)| !stands || free(s)) {
             return;
         }
-        own.into_iter().for_each(|i| self.clear_cells(i));
+        let standing = || own.into_iter().zip(stands).filter(|&(_, stands)| stands).map(|(i, _)| i);
+        standing().for_each(|i| self.clear_cells(i));
         for (i, part) in own.into_iter().zip(turned) {
             self.structures[i].turn_into(part);
-            self.fill_cells(i);
         }
+        standing().for_each(|i| self.fill_cells(i));
         vane.angle = angle;
     }
 
@@ -250,6 +253,18 @@ mod tests {
         assert_eq!(seen[..5], [Gusts::Still, Gusts::Turns, Gusts::Creaks, Gusts::Blows, Gusts::Still]);
         assert!(a.player().y < 30.0, "blown to the wall: {}", a.player().y);
         assert_eq!(a.player().hull(), crate::tuning::PLAYER_HULL);
+    }
+
+    /// It turns as the others do, and nothing is there where its tail would be.
+    #[test]
+    fn an_arrow_without_a_trigger_turns_too() {
+        let mut a = arena();
+        a.clear_cells(5);
+        a.structures[5].fall();
+        a.move_player_to((128.0, 40.0));
+        (0..VANE_WAKES + 400).for_each(|_| drop(a.step(Input::default())));
+        assert!((a.vanes().next().unwrap().0.angle.sin() + 1.0).abs() < 0.01, "it points up");
+        assert!(!a.is_wall(128, 124) && a.is_wall(128, 109), "a fin, no tail");
     }
 
     /// The bird faces whoever flies round it, and nothing reaches its back but by a mirror.

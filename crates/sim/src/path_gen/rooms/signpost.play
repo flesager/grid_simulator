@@ -1,0 +1,7 @@
+fly 26 5
+wait 4
+call 17 28
+fly 40 15
+wait 4
+call 17 28
+on 1

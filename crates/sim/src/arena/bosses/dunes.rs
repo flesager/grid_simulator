@@ -62,7 +62,7 @@ impl Arena {
     }
 
     /// The recipe of the boss, if it is one of the kit that is fighting.
-    fn recipe_in_play(&self) -> Option<&'static Recipe> {
+    pub(super) fn recipe_in_play(&self) -> Option<&'static Recipe> {
         let boss = self.boss.as_ref()?;
         match (boss.kind, boss.mood) {
             (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(_))) => Some(recipe),
@@ -70,9 +70,9 @@ impl Arena {
         }
     }
 
-    /// Whether this is a part of a boss that digs its way now: under the sand, nobody sees it.
-    pub fn is_under_the_sand(&self, s: &Structure) -> bool {
-        s.is_of_a_boss() && s.is_aloft() && self.recipe_in_play().is_some_and(|r| r.digs)
+    /// Whether this is a part of a boss that nobody sees now: under the sand, or in the cloud.
+    pub fn is_unseen(&self, s: &Structure) -> bool {
+        s.is_of_a_boss() && s.is_aloft() && self.recipe_in_play().is_some_and(|r| r.digs || r.climbs || r.stays_aloft)
     }
 
     /// Where the boss digs its way now, if it does, and the way it goes, in radians.

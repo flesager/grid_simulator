@@ -629,6 +629,118 @@ const GLASSBLOWER: &[Stop] = &[
     room!("buffer_city"),
 ];
 
+/// Level 51, the Blasted Oak: rain to its roots, then call.
+const BLASTED_OAK: &[Stop] = &[
+    room!("start_storm"),
+    room!("first_rain"),
+    room!("heath", TRIO, BLUE, TRIO),
+    room!("roots"),
+    room!("old_oak", EGGS, TRIO),
+    room!("vines"),
+    room!("buffer_storm"),
+];
+
+/// Level 52, the Raiju: it comes down where one calls it.
+const RAIJU: &[Stop] = &[
+    room!("start_hall"),
+    room!("two_rods"),
+    room!("rod_yard", TRIO, BLUE, TRIO),
+    room!("moth"),
+    room!("stake_den", TRIO, EGGS),
+    room!("stake"),
+    room!("buffer_nave"),
+];
+
+/// Level 53, the Telegraph: cut the line.
+const TELEGRAPH: &[Stop] = &[
+    room!("start_storm"),
+    room!("wire_office"),
+    room!("wire_yard", TRIO, EGGS, TRIO),
+    room!("switchboard"),
+    room!("heath", TRIO, EGGS, TRIO),
+    room!("post"),
+    room!("buffer_storm"),
+];
+
+/// Level 54, the Ball Lightning: a road that ends in the earth.
+const BALL_LIGHTNING: &[Stop] = &[
+    room!("start_round"),
+    room!("horn"),
+    room!("laboratory", TRIO, EGGS, TRIO),
+    room!("one_too_many"),
+    room!("stake_den", RED, TRIO),
+    room!("pipes"),
+    room!("buffer_round"),
+];
+
+/// Level 55, the Kraken: one water for all, then one bolt.
+const KRAKEN: &[Stop] = &[
+    room!("start_storm"),
+    room!("basins"),
+    room!("quay", TRIO, RED, TRIO),
+    room!("roots"),
+    room!("wire_yard", TRIO, RED),
+    room!("foghorn"),
+    room!("old_oak", EGGS, TRIO, EGGS),
+    room!("buffer_storm"),
+];
+
+/// Level 56, the Weather House: step aside. A short path.
+const WEATHER_HOUSE: &[Stop] = &[
+    room!("start"),
+    room!("weather"),
+    room!("rain_yard", BLUE, RED, TRIO),
+    room!("stake"),
+    room!("rod_yard", TRIO, EGGS, TRIO),
+    room!("buffer"),
+];
+
+/// Level 57, the Wild Hunt: in the middle of the road.
+const WILD_HUNT: &[Stop] = &[
+    room!("start_storm"),
+    room!("run"),
+    room!("high_road", TRIO, EGGS, TRIO),
+    room!("switchboard"),
+    room!("calm", TRIO, TRIO),
+    room!("wagon_road"),
+    room!("buffer_storm"),
+];
+
+/// Level 58, the Leyden Jar: close the ring, and at the right moment.
+const LEYDEN_JAR: &[Stop] = &[
+    room!("start_hall"),
+    room!("signpost"),
+    room!("jar_hall", TRIO, EGGS, TRIO),
+    room!("jar"),
+    room!("laboratory", TRIO, EGGS),
+    room!("conch"),
+    room!("rain_yard", TRIO, BLUE, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 59, the Gates of Ys: strike while it touches. The longest path.
+const GATES_OF_YS: &[Stop] = &[
+    room!("start"),
+    room!("wagon"),
+    room!("dyke", TRIO, EGGS, TRIO),
+    room!("lamps_in_the_rain"),
+    room!("high_road", TRIO, TRIO),
+    room!("one_too_many"),
+    room!("quay", TRIO, BLUE, TRIO),
+    room!("spill"),
+    room!("buffer"),
+];
+
+/// Level 60, the Storm Cloud: all of it. A short path.
+const STORM_CLOUD: &[Stop] = &[
+    room!("start_storm"),
+    room!("horn"),
+    room!("calm", TRIO, EGGS, TRIO),
+    room!("last_bolt"),
+    room!("jar_hall", TRIO, EGGS, TRIO),
+    room!("buffer_storm"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -661,6 +773,16 @@ const WORKSHOP: Point = (60, 46);
 const OF_TWO: Point = (60, 54);
 /// One for four that walk.
 const OF_AIR: Point = (60, 44);
+/// One with a way to the earth on three sides.
+const OF_ROADS: Point = (52, 44);
+/// One with a large hollow on each side.
+const OF_TWO_POOLS: Point = (60, 48);
+/// One with basins in it.
+const HARBOR: Point = (62, 46);
+/// One with a horn in each quarter.
+const OF_HORNS: Point = (56, 40);
+/// One with a rod in each quarter.
+const OF_RODS: Point = (56, 46);
 /// One with four holes in it.
 const WITH_HOLES: Point = (56, 44);
 
@@ -724,6 +846,21 @@ pub(super) fn plan(level: u32) -> Level {
         48 => (MIRAGE, OF_AIR),
         49 => (SIMOOM, WITH_HOLES),
         50 => (GLASSBLOWER, WORKSHOP),
+        51 => (BLASTED_OAK, LAIR),
+        // Four rods, and room to go behind who holds one.
+        52 => (RAIJU, OF_RODS),
+        53 => (TELEGRAPH, LAIR),
+        // Three roads to the earth, and room to go round them.
+        54 => (BALL_LIGHTNING, OF_ROADS),
+        // Six basins, and a head between them.
+        55 => (KRAKEN, HARBOR),
+        56 => (WEATHER_HOUSE, LAIR),
+        57 => (WILD_HUNT, LAIR),
+        // It is large, and drags a chain.
+        58 => (LEYDEN_JAR, OF_TWO_POOLS),
+        59 => (GATES_OF_YS, LAIR),
+        // Four horns, and the way between them.
+        60 => (STORM_CLOUD, OF_HORNS),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

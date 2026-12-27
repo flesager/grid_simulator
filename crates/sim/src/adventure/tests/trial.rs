@@ -74,7 +74,7 @@ fn boss_at(a: &Adventure) -> (f32, f32) {
     middle(all.unwrap_or(room_of(a)))
 }
 
-fn room_of(a: &Adventure) -> Rect {
+pub(super) fn room_of(a: &Adventure) -> Rect {
     a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds
 }
 
@@ -156,6 +156,9 @@ impl Fighter {
 
     /// What they fire at, with which cannons, and from where.
     fn aims(&self, a: &Adventure) -> ((f32, f32), [bool; 2], (f32, f32)) {
+        if let Some(trick) = super::storm_bots::trick(a) {
+            return trick;
+        }
         let (arena, boss) = (&a.arena, a.arena.boss().unwrap());
         let (st, p, c) = (arena.structures(), arena.player(), boss_at(a));
         let away = |q: (f32, f32)| (q.0 - p.x).hypot(q.1 - p.y);
@@ -492,6 +495,9 @@ impl Fighter {
                 return Some(s.zone.way_out(at));
             }
         }
+        if let Some(way) = super::storm_bots::off_the_live_ground(a, self.reacts) {
+            return Some(way);
+        }
         // They read the shape the birds make.
         if let Some(way) = arena.way_out_of_the_flock(self.reacts) {
             return Some(way);
@@ -578,7 +584,7 @@ impl Fighter {
         }
         // Nothing gives way for a while: they try red, then blue, for a second.
         let stuck = t - self.harm.1;
-        if stuck > 540 && stuck % 540 < 180 {
+        if stuck > 540 && stuck % 540 < 180 && super::storm_bots::trick(a).is_none() {
             fire = if (stuck / 540).is_multiple_of(3) { [true, false] } else { [false, true] };
         }
         let (p, room) = (*a.arena.player(), room_of(a));
@@ -665,16 +671,22 @@ pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Ou
                 .map(|i| format!("{:.2}", a.arena.structures()[i].damage()))
                 .collect();
             println!(
-                "{:.1} s {} {} at {:?} from it, {:?}, {harm:?} fires {:?} toward {:?}",
+                "{:.1} s {} {} at {:?} from it, {:?} in the room, {:?}, {harm:?} fires {:?} toward {:?}",
                 t as f32 / 180.0,
                 if events.hit { "HIT" } else { "" },
                 if a.arena.is_held() { "held" } else { "" },
                 ((p.x - b.0) as i32, (p.y - b.1) as i32),
+                ((p.x - middle(room_of(&a)).0) as i32, (p.y - middle(room_of(&a)).1) as i32),
                 a.arena.boss().map(|b| match b.mood {
                     crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) => play.step as i32,
                     _ => -1,
                 }),
-                input.fire,
+                (
+                    super::storm_bots::trick(&a)
+                        .map(|t| ((t.2.0 - middle(room_of(&a)).0) as i32, (t.2.1 - middle(room_of(&a)).1) as i32)),
+                    input.move_dir,
+                    input.fire
+                ),
                 ((input.aim.0 * 100.0) as i32, (input.aim.1 * 100.0) as i32)
             );
         }
@@ -845,5 +857,18 @@ fn still_there() {
         all.sort_by(f64::total_cmp);
         let at = |share: usize| all[(all.len() - 1) * share / 100];
         println!("COST {step:?}: {:.2} ms, one in ten {:.2}, the slowest {:.2}", at(50), at(90), at(100));
+    }
+}
+
+/// Only the fights: with the trick, and with `PLAIN=1` without it.
+#[test]
+#[ignore = "a report, to read: one boss at a time"]
+fn duels() {
+    for level in levels_with_a_boss() {
+        // Without the trick it is long: fewer of them.
+        let (seeds, seconds) = if std::env::var("PLAIN").is_ok() { (1..3, 130) } else { (1..5, 110) };
+        for seed in seeds {
+            println!("  fight {seed}: {:?}", fight(seed, level, seconds));
+        }
     }
 }

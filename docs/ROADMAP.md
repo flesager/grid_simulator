@@ -704,6 +704,15 @@ The steps:
      the Glassblower. A body may now have as many drawings as it wants (`Recipe::poses`), and a boss
      may hold glass of its own (`arena/panes.rs`). The Prism planned at 66 is too near the panes: to
      change.
+   - **Levels 51 to 60, the Storm: done**, not played by anyone yet. A puzzle is a circuit: join with
+     rain, cut with heat, call the lightning with both keys on a rod (`arena/storm.rs`, a search over
+     the blocks; waves and ships do not mind that ground). Measured: rain is a hose, 6 to 8 blocks wide
+     as far as one likes; heat only cuts within 10 blocks; gutters are 2 wide, 3 apart, 8 between a cut
+     and what has to stay. An earth is what makes raining everywhere a mistake. Each boss was fought by
+     two simulated players, one who knows its trick and one who only fires (`tests/storm_bots.rs`): the
+     trick takes about half the time or less in most fights, a third less against the Weather House. The
+     Ball Lightning cannot be compared so: shots alone do next to nothing to it, and firing blue wets its
+     roads by accident.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

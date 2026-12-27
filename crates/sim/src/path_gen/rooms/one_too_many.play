@@ -1,0 +1,11 @@
+fly 30 31
+hold b at 30 17 for 1.8
+fly 10 12
+call 6 6
+on 1
+fly 17 17
+fly 39 24
+hold b at 45 22 for 1
+hold b at 45 26 for 1
+call 45 19
+on 9

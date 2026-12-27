@@ -24,6 +24,7 @@ mod bodies;
 mod bonnacon;
 mod carcinos;
 pub(super) mod cart;
+mod clouds;
 mod colossi;
 mod dunes;
 mod eagle;
@@ -50,6 +51,7 @@ mod shells;
 pub(super) mod simoom;
 mod spines;
 pub(super) mod stinger;
+pub(super) mod storms;
 mod swims;
 pub(super) mod tails;
 mod ullikummi;
@@ -263,6 +265,7 @@ impl Arena {
         }
         self.let_the_waters_be();
         self.let_the_sand_be();
+        self.let_the_storm_be();
         self.dismiss_the_porters();
     }
 
@@ -349,7 +352,8 @@ impl Arena {
             if !boss.is_striking() {
                 for b in 0..self.body_count() {
                     if self.is_body_aloft(b) {
-                        self.land(b);
+                        // Several are all put back where they were at first: wherever this is.
+                        if self.body_count() > 1 { self.come_down_there(b) } else { self.land(b) }
                     }
                 }
                 // Nothing comes down any more where it was called; eyes of other rooms go on.
@@ -825,6 +829,7 @@ impl Arena {
         self.dismiss_the_porters();
         self.let_the_waters_be();
         self.let_the_sand_be();
+        self.let_the_storm_be();
         if self.body_count() > 1 || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;

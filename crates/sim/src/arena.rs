@@ -64,6 +64,7 @@ mod rings;
 mod sand;
 mod sparrows;
 mod stones;
+mod storm;
 mod strikes;
 mod trains;
 mod vanes;
@@ -88,6 +89,7 @@ pub(crate) use bosses::runs::Run;
 pub(crate) use bosses::simoom::GAP;
 pub use bosses::simoom::{Gust, WhirlOfSand};
 pub(crate) use bosses::stinger::{STRUCK, UP};
+pub use bosses::storms::StormSight;
 pub use bosses::tails::TailLook;
 pub(crate) use bosses::tails::{CRACK_CLIMBS, HEADS};
 pub use charge::Well;
@@ -112,6 +114,7 @@ pub use rings::{Rings, Song};
 pub use sand::{Dust, Sand, SandLook, SandState};
 pub use sparrows::{Flock, SPARROWS};
 pub use stones::{Heat, Stone};
+pub use storm::{Lead, LeadLook, Storm};
 pub use strikes::{Strike, Zone};
 pub use trains::{Train, TrainLook, Wagon, smooth};
 pub(crate) use vanes::SWEEPS;
@@ -192,6 +195,13 @@ pub struct Events {
     /// How many blocks of sand melted this tick, and how many of glass broke.
     pub melted_sand: usize,
     pub shattered: usize,
+    /// How many blocks of hollow ground got wet this tick, and how many dried.
+    pub rained: usize,
+    pub dried: usize,
+    /// How many times lightning was called this tick, and fell; the color of each horn it sounded.
+    pub called: usize,
+    pub bolts: usize,
+    pub horns: Vec<f32>,
     /// Those the ice gave way under this tick, where they were.
     pub drowned: Vec<(f32, f32)>,
     /// Furnaces that choked this tick, by index of their body.
@@ -441,6 +451,8 @@ pub struct Arena {
     sheets: Vec<ice::Sheet>,
     /// Its sand, and the glass red makes of it.
     dunes: Vec<sand::Dune>,
+    /// The ground lightning runs through, room by room.
+    circuits: Vec<storm::Circuit>,
     /// The panes that go with the boss, for this tick.
     panes: Vec<Pane>,
     currents: Vec<Current>,
@@ -531,6 +543,7 @@ impl Arena {
             embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
             sheets: map.waters.iter().map(ice::Sheet::new).collect(),
             dunes: map.sands.iter().map(sand::Dune::new).collect(),
+            circuits: map.storms.iter().map(storm::Circuit::new).collect(),
             panes: Vec::new(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
@@ -548,6 +561,8 @@ impl Arena {
         arena.add_lanterns(&map.lanterns);
         arena.restore_ice();
         arena.restore_sand();
+        arena.link_the_circuits();
+        arena.empty_the_jars();
         Ok(arena)
     }
 
@@ -709,6 +724,7 @@ impl Arena {
         self.cool_the_stones();
         self.silence_the_posts();
         self.call_the_flocks_back();
+        self.calm_the_storms();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -831,6 +847,9 @@ impl Arena {
         self.run_charge(tick, &events);
         // Under way, it goes off even if the player fell.
         self.run_bomb(tick, &mut events);
+        if !self.is_over() {
+            self.run_storms(tick, &mut events);
+        }
         // The waves move on `WAVE_STEPS_PER_TICK` solver steps; what each
         // structure absorbs over them adds up.
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];

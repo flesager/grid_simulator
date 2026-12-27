@@ -5,8 +5,9 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack,
-    Post, Rings, Sand, SandState, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Lead, Moth,
+    Pack, Post, Rings, Sand, SandState, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well,
+    smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -96,6 +97,7 @@ impl Made {
             self.gifts.extend(drawing.find(letter).map(|at| Gift { at: middle_of(at), kind }));
         }
         self.map.wells.extend(here.boxes_of('w').map(|b| Well { at: middle(b), color: VIOLET }));
+        self.put_a_storm(&here);
         if let (Some(nest), Some(medal)) = (drawing.find('N'), drawing.find('M')) {
             self.buffer = Some(Buffer { room: k, nest: middle_of(nest), medal: middle_of(medal) });
         }
@@ -148,6 +150,37 @@ impl Made {
         }
     }
 
+    /// Hollow ground, wires and earths; the rods, that no lock waits for; horns and jars.
+    fn put_a_storm(&mut self, here: &Here) {
+        let kinds = [
+            ('-', Lead::Gutter { wet: false }),
+            ('=', Lead::Gutter { wet: true }),
+            (':', Lead::Wire),
+            ('_', Lead::Earth),
+        ];
+        let all = kinds.into_iter().flat_map(|(letter, lead)| {
+            here.drawing.groups(letter).into_iter().flatten().map(move |at| (here.on_the_map(at), lead))
+        });
+        let mut storm = Storm { room: here.inside, leads: all.collect(), ..Storm::default() };
+        for rod in here.boxes_of('^') {
+            storm.rods.push(self.map.structures.len());
+            self.map.structures.push(Structure::trigger(rod, SHOT_LEVELS[1], here.lock(NOTHING)));
+        }
+        for h in here.drawing.things(&["horn"]) {
+            let (x0, y0, x1, y1) = here.box_from(h.at);
+            storm.horns.push((self.map.structures.len(), h.color()));
+            // On a foot: waves go over it, ships do not.
+            self.map.structures.push(Structure::ditch_shaped((x0, y0), Footprint::rect(x1 - x0, y1 - y0)));
+        }
+        for jar in here.boxes_of('J') {
+            storm.jars.push(self.map.wells.len());
+            self.map.wells.push(Well { at: middle(jar), color: VIOLET });
+        }
+        if storm != (Storm { room: here.inside, ..Storm::default() }) {
+            self.map.storms.push(storm);
+        }
+    }
+
     /// Triggers, gauges and vanes, in the order of the `fire` lines: the lock each is
     /// for, as drawn, and its number.
     fn put_triggers(&mut self, here: &Here) -> Vec<(usize, usize)> {
@@ -172,7 +205,7 @@ impl Made {
             let sings = here.drawing.song == Some(r.lock);
             self.map.rings.push(Rings { room: here.inside, body, colors: r.colors.clone(), sings });
         }
-        for v in here.drawing.things(&["perch", "shy", "hut"]) {
+        for v in here.drawing.things(&["arrow", "perch", "shy", "hut"]) {
             self.put_a_vane(here, v);
         }
         set_by
@@ -183,7 +216,11 @@ impl Made {
         let (at, (dx, dy)) = (here.pose.middle(v.at), outward(here.pose.side(v.way())));
         let angle = dy.atan2(dx);
         let fin = self.map.structures.len();
-        self.map.structures.extend(Vane::parts(at, angle, v.color(), here.lock(v.lock)));
+        let color = v.colors.first().copied().unwrap_or(SHOT_LEVELS[1]);
+        self.map.structures.extend(Vane::parts(at, angle, color, here.lock(v.lock)));
+        if v.is_bare() {
+            self.map.structures[fin + 1].fall();
+        }
         let kind = match v.word {
             "perch" => VaneKind::Bird,
             "shy" => VaneKind::Lion,
@@ -223,7 +260,7 @@ impl Made {
     }
 
     fn put_trains(&mut self, here: &Here) {
-        for t in here.drawing.things(&["train"]) {
+        for t in here.drawing.things(&["train", "wagons"]) {
             let turns = here.drawing.rails(t.at, t.way()).expect("checked");
             let corners: Vec<(f32, f32)> = turns.into_iter().map(|p| here.pose.middle(p)).collect();
             let mut rails = smooth(&corners);
@@ -235,7 +272,11 @@ impl Made {
             let engine = self.map.structures.len();
             self.map.structures.extend(Train::parts(&rails, &t.colors, here.lock(t.lock)));
             let wagons = (0..t.colors.len()).map(|k| Wagon { hull: engine + 1 + 2 * k, trigger: engine + 2 + 2 * k });
-            self.map.trains.push(Train { room: here.inside, rails, engine, wagons: wagons.collect() });
+            let wagons: Vec<Wagon> = wagons.collect();
+            if t.is_bare() {
+                wagons.iter().for_each(|w| self.map.structures[w.trigger].fall());
+            }
+            self.map.trains.push(Train { room: here.inside, rails, engine, wagons });
         }
     }
 

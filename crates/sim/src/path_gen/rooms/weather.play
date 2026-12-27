@@ -1,0 +1,12 @@
+fly 28 24
+hold b at 25 17 for 1
+hold b at 31 17 for 1
+fly 17 20
+fly 11 6
+hold r at 27 4 for 6 till 2
+on 2
+fly 12 17
+fly 12 21
+fly 7 26
+call 7 16
+on 1

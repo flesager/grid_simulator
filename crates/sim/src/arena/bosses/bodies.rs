@@ -369,7 +369,7 @@ impl Arena {
 
     /// Whether these parts of the boss, as they would be, are on the map and
     /// on nothing else than themselves.
-    fn is_clear(&self, parts: &[(usize, Structure)]) -> bool {
+    pub(super) fn is_clear(&self, parts: &[(usize, Structure)]) -> bool {
         let moves = |j: usize| parts.iter().any(|p| p.0 == j);
         let others = || self.structures.iter().enumerate().filter(|&(j, o)| !o.is_broken() && !moves(j));
         parts.iter().all(|(_, s)| {
@@ -554,7 +554,10 @@ impl Arena {
         lair.boss.bodies[body].pivot = now;
         let of_the_body = lair.boss.parts.iter().enumerate().filter(|(_, p)| p.body == body).map(|(k, _)| k);
         for (k, s) in of_the_body.collect::<Vec<_>>().into_iter().zip(parts) {
+            // One that never comes down is up there in every drawing.
+            let is_up = lair.structures[k].is_aloft();
             lair.structures[k] = s;
+            lair.structures[k].lift(is_up);
         }
         let parts = self.drawn_parts_at(body, at, pose);
         // Off the ground first, one part after the other: none is left where another was.

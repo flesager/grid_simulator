@@ -50,6 +50,13 @@ impl Arena {
         self.wells.iter().position(|(well, full_at)| near(well) && self.tick >= *full_at)
     }
 
+    /// Jars are empty at first.
+    pub(super) fn empty_the_jars(&mut self) {
+        for k in (0..self.wells.len()).filter(|&k| self.is_a_jar(k)).collect::<Vec<_>>() {
+            self.wells[k].1 = u64::MAX;
+        }
+    }
+
     /// The action key: takes the charge of the well that is there, or lets go the one
     /// carried, a wave as wide as red and as high as blue, whatever its color.
     pub(super) fn act(&mut self, tick: u64, events: &mut Events) {
@@ -86,7 +93,9 @@ impl Arena {
     /// The charge is gone; its well fills again.
     pub(crate) fn put_out_the_charge(&mut self) {
         if let Some(charge) = self.carried.take() {
-            self.wells[charge.well].1 = self.tick + WELL_FILLS;
+            // Only lightning fills a jar.
+            let jar = self.is_a_jar(charge.well);
+            self.wells[charge.well].1 = if jar { u64::MAX } else { self.tick + WELL_FILLS };
         }
     }
 }

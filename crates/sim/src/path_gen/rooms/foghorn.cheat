@@ -1,0 +1,16 @@
+; one bolt
+fly 17 11
+hold b at 17 22 for 1.4
+fly 8 14
+call 9 9
+on 1
+
+; no rain
+fly 8 14
+call 9 9
+call 9 9
+on 1
+
+; wait for it
+wait 40
+on 1

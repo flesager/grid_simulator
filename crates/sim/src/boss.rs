@@ -229,6 +229,14 @@ impl BossKind {
         }
     }
 
+    /// What lightning runs through there.
+    pub(crate) fn storm(self) -> &'static [kit::Strip] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.storm,
+            _ => &[],
+        }
+    }
+
     /// The water of its room that freezes.
     pub(crate) fn waters(self) -> &'static [kit::Pool] {
         match self {

@@ -1,0 +1,9 @@
+fly 9 21
+hold b at 24 21 for 2
+fly 9 12
+call 8 6
+fly 9 26
+take
+fly 26 21
+throw 38 21
+on 1

@@ -142,8 +142,10 @@ impl Soundtrack {
             let mut now = arena.embers().filter(|e| events.tempered.iter().any(|(body, _)| *body == e.body));
             now.any(|e| e.is_right == rightly)
         };
-        // Ice that grows, or that goes, is heard now and then: not each block. So is sand that melts.
-        let ice = events.froze + events.melted + events.melted_sand > 0 && self.tick >= self.ice_heard_at + ICE_TICKS;
+        // Ice that grows, or that goes, is heard now and then: not each block. So is sand that melts, and
+        // rain, or what it left that dries.
+        let turned = events.froze + events.melted + events.melted_sand + events.rained + events.dried;
+        let ice = turned > 0 && self.tick >= self.ice_heard_at + ICE_TICKS;
         if ice {
             self.ice_heard_at = self.tick;
         }
@@ -151,6 +153,10 @@ impl Soundtrack {
         if events.shattered > 0 && self.tick >= self.glass_heard_at + ICE_TICKS {
             self.glass_heard_at = self.tick;
             self.accents.push(Accent::Broken { color: color_of(SHOT_LEVELS[0]), size: 0.6 });
+        }
+        // Lightning is one crack, dry: the thunder is gone.
+        if events.bolts > 0 {
+            self.accents.push(Accent::Broken { color: Color::Violet, size: 1.0 });
         }
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
@@ -160,7 +166,8 @@ impl Soundtrack {
                     || tempered(true)
                     || !events.choked.is_empty()
                     || !events.thrown.is_empty()
-                    || !events.sung.is_empty(),
+                    || !events.sung.is_empty()
+                    || !events.horns.is_empty(),
                 Accent::Trigger,
             ),
             (
@@ -170,7 +177,8 @@ impl Soundtrack {
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
-            (ice, Accent::Moved { up: events.froze + events.melted_sand > 0 }),
+            (ice, Accent::Moved { up: events.froze + events.melted_sand + events.rained > 0 }),
+            (events.called > 0, Accent::Moved { up: true }),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),

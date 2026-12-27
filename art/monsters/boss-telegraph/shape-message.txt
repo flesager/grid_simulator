@@ -1,0 +1,29 @@
+; The Telegraph
+; A message: a dot, a dash, a dot, that runs downward. A light, nothing to hit. In three pieces.
+; Point: (2, 13).
+.##.
+####
+####
+####
+####
+.##.
+....
+####
+####
+####
+####
+####
+####
+####
+####
+####
+####
+####
+####
+....
+.##.
+####
+####
+####
+####
+.##.

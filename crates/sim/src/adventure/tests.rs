@@ -42,6 +42,8 @@ mod organ;
 mod sampo;
 mod sea_urchin;
 mod snow_queen;
+mod storm;
+mod storm_bots;
 mod talos;
 mod trial;
 mod ullikummi;

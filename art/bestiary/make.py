@@ -17,6 +17,7 @@ BOSSES = [
     "skoll-and-hati", "rat-king", "naglfar", "aurora-fox", "world-serpent", "magnetic-mountain", "snowman", "heartless-giant",
     "hermit-crab", "snow-queen",
     "ant-lion", "scorpion", "glass-tear", "magic-lantern", "colossi", "dung-beetle", "hourglass", "mirage", "simoom", "glassblower",
+    "blasted-oak", "raiju", "telegraph", "ball-lightning", "kraken", "weather-house", "wild-hunt", "leyden-jar", "gates-of-ys", "storm-cloud",
 ]
 
 for level, boss in enumerate(BOSSES, 1):

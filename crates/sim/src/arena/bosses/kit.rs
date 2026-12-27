@@ -229,7 +229,7 @@ impl Arena {
         let play = Play { body, ..play };
         let stage = self.stage_of(recipe);
         // Not in the air: it comes down first, but for what never does.
-        let aloft = self.is_body_aloft(play.body) && !recipe.line && !recipe.swims;
+        let aloft = self.is_body_aloft(play.body) && !recipe.line && !recipe.swims && !recipe.stays_aloft;
         let begins = |step: usize| {
             let stage = if aloft { play.stage } else { stage };
             let Stage { steps, pace, .. } = &recipe.stages[stage];
@@ -293,6 +293,13 @@ impl Arena {
                 && !recipe.only_cores
                 && boss.parts.iter().filter(holds).any(|p| !self.structures[p.number].is_broken())
         });
+        let shut = shut
+            || recipe.one_by_one
+                && part.is_some_and(|p| {
+                    let before = boss.parts.iter().take_while(|o| o.number != p.number);
+                    let before = before.filter(|o| o.role == Role::Limb && o.body == p.body);
+                    before.map(|o| o.number).any(|o| !self.structures[o].is_broken())
+                });
         let open = recipe.step(play).map_or(&[][..], |step| step.open);
         // Of those that are bare in turn, the ones that just acted: once they have.
         let waits = part
@@ -679,7 +686,7 @@ impl Arena {
     }
 
     /// Throws one from there, but if that is nearer than so many cells to the player.
-    fn throw_from(&mut self, at: (f32, f32), angle: f32, shot: Shot, spares: f32) {
+    pub(super) fn throw_from(&mut self, at: (f32, f32), angle: f32, shot: Shot, spares: f32) {
         let Shot { color, speed, radius, waits, bounces } = shot;
         if (at.0 - self.player.x).hypot(at.1 - self.player.y) > spares {
             let thrown = Projectile::new(at, (speed * angle.cos(), speed * angle.sin()), SHOT_LEVELS[color]);

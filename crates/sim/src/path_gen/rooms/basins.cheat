@@ -1,0 +1,23 @@
+; join them, leave the stake
+fly 7 18
+fly 12 17
+hold b at 39 17 for 2.5
+fly 3 13
+fly 3 8
+fly 17 8
+fly 18 7
+call 11 6
+on 1
+
+; cut, not joined
+fly 3 8
+fly 22 8
+fly 36 6
+hold r at 28 6 for 1.8
+fly 18 7
+call 11 6
+on 1
+
+; wait for it
+wait 27
+on 1

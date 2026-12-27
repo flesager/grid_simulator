@@ -1,0 +1,7 @@
+fly 14 25
+hold b at 12 19 for 0.9
+hold b at 15 19 for 0.9
+fly 4 26
+passes 21 29
+call 6 18
+on 1

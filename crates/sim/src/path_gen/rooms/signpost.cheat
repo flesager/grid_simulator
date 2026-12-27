@@ -1,0 +1,16 @@
+; call from the rod
+fly 11 22
+wait 4
+call 17 28
+call 17 28
+on 1
+
+; one of them
+fly 26 5
+wait 4
+call 17 28
+on 1
+
+; wait for it
+wait 40
+on 1

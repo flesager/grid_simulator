@@ -1,0 +1,15 @@
+; call at once
+fly 12 10
+call 8 7
+call 8 7
+on 1
+
+; wait for it
+wait 27
+on 1
+
+; both keys along it
+fly 12 10
+hold g at 24 8 for 2
+call 8 7
+on 1

@@ -62,7 +62,7 @@ One rule all along: red is heat, blue is cold.
 | 21-30 | The drowned shore | the sea mixes colors: lanterns, conches |
 | 31-40 | The Far North | blue freezes water, red melts ice; ice carries waves |
 | 41-50 | The City under the Sand | sand smothers, red melts it to glass, blue breaks hot glass; a pane parts green |
-| 51-60 | The storm | lightning, rods and wires |
+| 51-60 | The Storm | blue wets hollow ground, red dries it, both on a rod call the lightning; wet ground conducts, an earth drinks it |
 | 61-70 | The fair | an echo does again what one did |
 
 The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
@@ -74,7 +74,9 @@ Levels 31 to 40 changed with their land, and are built: Skoll and Hati, the Rat 
 Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart, the Hermit Crab, the Snow Queen. The Cadejos, the Caleuche, the Storm Cloud, the
 Anthill, the Dullahan and the Sown Phalanx of the table below are spares, the Storm Cloud for the storm. Levels 41 to 50 changed too: the Ant Lion, the Scorpion, the Glass Tear, the Magic Lantern, the Colossi of Memnon, the Dung Beetle, the
 Hourglass, the Mirage, the Simoom, the Glassblower. The Metronome, the Crystal Goblet, the Conductor, the Grootslang and the Tarasque are spares.
-Those of 51 to 70 will change with theirs.
+Levels 51 to 60 changed as well: the Blasted Oak, the Raiju, the Telegraph, the Ball Lightning, the Kraken, the Weather House, the Wild Hunt, the Leyden Jar, the Gates of Ys, the Storm
+Cloud. The Sorting Floor, Namazu, the Tornado, the Mandrake, the Boulder of Sisyphus, Antero Vipunen, the Oil Slick and the Scrap Press are spares, and so is Galvani's frog.
+Those of 61 to 70 will change with theirs.
 
 ### How it breathes
 
@@ -129,7 +131,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 50 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 60 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 

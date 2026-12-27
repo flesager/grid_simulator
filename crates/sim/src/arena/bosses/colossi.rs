@@ -35,7 +35,7 @@ impl Arena {
         y.atan2(x)
     }
 
-    fn in_the_frame(&self, spot: Spot) -> Spot {
+    pub(crate) fn in_the_frame(&self, spot: Spot) -> Spot {
         let (c, d) = (self.middle_of_the_lair(), turned(spot, self.frame()));
         (c.0 + d.0, c.1 + d.1)
     }
