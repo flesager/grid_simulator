@@ -49,6 +49,7 @@ mod furnaces;
 mod gauges;
 mod hammers;
 mod hands;
+mod ice;
 mod jaws;
 mod landing;
 mod lanterns;
@@ -77,6 +78,7 @@ pub use bosses::kite::KiteAct;
 pub(crate) use bosses::necks::NeckAct;
 pub use bosses::net::Knot;
 pub(crate) use bosses::net::first_mesh;
+pub(crate) use bosses::runs::Run;
 pub use charge::Well;
 pub use chimes::{Chime, Chimes};
 pub use conches::{Conch, PEARLS, Shell};
@@ -88,6 +90,7 @@ pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
 pub use hammers::Hammers;
 pub use hands::Hand;
+pub use ice::{IceLook, Water};
 pub use jaws::{Bite, Jaws};
 pub use lanterns::Lantern;
 pub use moths::{Flight, Moth};
@@ -170,6 +173,11 @@ pub struct Events {
     pub landed: Vec<usize>,
     /// What lamps and irons did this tick, by index of their body.
     pub tempered: Vec<(usize, Tempered)>,
+    /// How many blocks of water froze this tick, and how many of ice melted.
+    pub froze: usize,
+    pub melted: usize,
+    /// Those the ice gave way under this tick, where they were.
+    pub drowned: Vec<(f32, f32)>,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
@@ -372,9 +380,12 @@ pub struct Arena {
     whirl: Option<Whirl>,
     /// The masts of a boss's room.
     masts: Vec<(f32, f32)>,
+    /// The heaps of snow there, and who carries parts back from them.
+    heaps: Vec<(f32, f32)>,
+    porters: Vec<bosses::porters::Porter>,
     /// The light that goes with a boss; the color most fired by who fell before it last, and how
     /// many shots of each cannon were fired there since.
-    his_light: Option<medium::Glow>,
+    light_of_a_boss: Option<medium::Glow>,
     fell_here: Option<usize>,
     fired_here: [u32; 2],
     net: bosses::net::Net,
@@ -410,6 +421,8 @@ pub struct Arena {
     lanterns: Vec<lanterns::Shining>,
     conches: Vec<conches::Swallowing>,
     embers: Vec<embers::Burning>,
+    /// The water that can freeze, room by room.
+    sheets: Vec<ice::Sheet>,
     currents: Vec<Current>,
     rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
@@ -465,7 +478,9 @@ impl Arena {
             held: None,
             whirl: None,
             masts: Vec::new(),
-            his_light: None,
+            heaps: Vec::new(),
+            porters: Vec::new(),
+            light_of_a_boss: None,
             fell_here: None,
             fired_here: [0; 2],
             net: Default::default(),
@@ -494,6 +509,7 @@ impl Arena {
             rings: map.rings.iter().cloned().map(rings::Peeling::new).collect(),
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
+            sheets: map.waters.iter().map(ice::Sheet::new).collect(),
             trains: map.trains.iter().cloned().map(trains::Running::new).collect(),
             furnaces: map.furnaces.iter().cloned().map(furnaces::Burning::new).collect(),
             boss_leaves_a_bomb: true,
@@ -508,6 +524,7 @@ impl Arena {
         }
         arena.add_moths(&map.moths);
         arena.add_lanterns(&map.lanterns);
+        arena.restore_ice();
         Ok(arena)
     }
 
@@ -702,7 +719,6 @@ impl Arena {
     }
 
     /// Breaks a structure at once, as waves would.
-    #[cfg(test)]
     pub(crate) fn break_part(&mut self, i: usize) {
         self.structures[i].fall();
         self.break_structure(i, &mut Events::default());
@@ -847,6 +863,7 @@ impl Arena {
                 }
             }
         }
+        self.run_ice(&mut events);
         self.run_embers(tick, &mut events);
         self.feed_the_furnaces(&mut events);
         self.run_vats(tick, &mut events);
@@ -975,6 +992,7 @@ impl Arena {
         for s in self.structures.iter().filter(|s| !s.is_broken() && s.stops_waves()) {
             self.medium.restore_walls(s);
         }
+        self.restore_ice();
     }
 
     /// Moves the mobile structures one tick: patrols along their way, and
@@ -983,7 +1001,9 @@ impl Arena {
     /// (see `Structure::blocked`).
     fn move_structures(&mut self, tick: u64, events: &mut Events) {
         if self.structures.iter().any(|s| matches!(s.motion(), Motion::Seek { .. }) && !s.is_broken()) {
-            self.flow.update((self.player.x, self.player.y), tick, &self.structures, self.obstacle_changes);
+            let water = self.open_water();
+            let obstacles = (&self.structures[..], &water[..]);
+            self.flow.update((self.player.x, self.player.y), tick, obstacles, self.obstacle_changes);
         }
         for i in 0..self.structures.len() {
             // Rammed to the end: nothing moves any more.
@@ -1114,7 +1134,7 @@ impl Arena {
             return false;
         }
         let body = ((x - r) as usize, (y - r) as usize, (x + r) as usize + 1, (y + r) as usize + 1);
-        if self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body)) {
+        if self.is_over_water(body) || self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body)) {
             return false;
         }
         let steps = (2.0 * r).ceil() as usize;

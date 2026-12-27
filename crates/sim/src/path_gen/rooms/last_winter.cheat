@@ -1,0 +1,11 @@
+; quick, without ice at the feet of the gauge
+fly 8 17
+hold r at 8 6 for 5
+fly 26 22
+hold b at 26 6 for 13 till 3
+on 3
+
+; the light not lit
+fly 26 22
+hold b at 26 6 for 13 till 3
+on 3

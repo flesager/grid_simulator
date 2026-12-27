@@ -265,6 +265,38 @@ pub(crate) fn carry_over(
     left_behind(old, (x0, y0, x1, y1), |x, y| cells[y * size.0 + x] = 0.0);
 }
 
+/// Ground where waves go slower than elsewhere, as ice: it bends them.
+///
+/// The field then solves `u_tt = ∇·(c² ∇u)`: what leaves a cell gets into the next one, whatever
+/// the ground and however it changes. With `c² ∇²u`, ice that came under a wave would leave it a
+/// push that nothing takes back, and the whole field would swell.
+#[derive(Clone, Default)]
+struct Slow {
+    /// For each cell, its wave speed squared, as a share of `C2`, less 1: 0 on
+    /// open ground. Empty as long as there is none.
+    lag: Vec<f32>,
+    /// For each row, the cells out of which there is none (from, to, exclusive).
+    reach: Vec<(usize, usize)>,
+}
+
+impl Slow {
+    fn is_none(&self) -> bool {
+        self.lag.is_empty()
+    }
+
+    /// The cells of row `y`, among these (from, to, exclusive), that are slow ground or touch
+    /// some.
+    fn near(&self, y: usize, (left, right): (usize, usize)) -> Option<(usize, usize)> {
+        if self.is_none() {
+            return None;
+        }
+        let rows = [y - 1, y, y + 1].map(|y| self.reach[y]).into_iter().filter(|r| r.0 < r.1);
+        let (from, to) = rows.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+        let (from, to) = (from.saturating_sub(1).max(left), (to + 1).min(right));
+        (from < to).then_some((from, to))
+    }
+}
+
 pub struct WaveField {
     width: usize,
     height: usize,
@@ -287,6 +319,8 @@ pub struct WaveField {
     absorbing_edges: bool,
     /// The walls' cells that absorb (see `add_surface`).
     surface: Vec<SurfaceCell>,
+    /// The ground where waves are slow (see `slow_row`).
+    slow: Slow,
     /// Which edges have an absorbing layer: left, top, right, bottom. All
     /// do, unless the field is a part of a larger one (see `relocate`).
     layers: [bool; 4],
@@ -319,6 +353,7 @@ impl WaveField {
             ramp_rows: Vec::new(),
             absorbing_edges: true,
             surface: Vec::new(),
+            slow: Slow::default(),
             layers: [true; 4],
             tick: 0,
             stirred: Stirred::NONE,
@@ -342,6 +377,7 @@ impl WaveField {
             ramp_columns: self.ramp_columns.clone(),
             ramp_rows: self.ramp_rows.clone(),
             surface: self.surface.clone(),
+            slow: self.slow.clone(),
             stirred: Stirred::NONE,
             ..*self
         }
@@ -479,6 +515,7 @@ impl WaveField {
         self.stirred = self.stirred.moved(by.1, self.height);
         self.wall.fill(false);
         self.surface.clear();
+        self.slow = Slow::default();
         self.layers = layers;
         self.rebuild_damping();
         self.drop_bursts_left_behind(by);
@@ -575,6 +612,27 @@ impl WaveField {
         self.wall[y * self.width + x0..y * self.width + x1].fill(wall);
     }
 
+    /// Has waves go at this share of their speed in the cells `x0..x1` of row `y`: 1 as on
+    /// open ground, less in ice. `relocate` forgets it, like the walls.
+    pub(crate) fn slow_row(&mut self, y: usize, (x0, x1): (usize, usize), speed: f32) {
+        assert!(x0 <= x1 && x1 <= self.width && y < self.height, "row {y}, {x0} to {x1}: out of bounds");
+        // Faster than open ground, the scheme would not be stable.
+        assert!((0.0..=1.0).contains(&speed), "speed {speed} must be 0 to 1");
+        if self.slow.is_none() {
+            if speed == 1.0 {
+                return;
+            }
+            self.slow = Slow { lag: vec![0.0; self.width * self.height], reach: vec![(0, 0); self.height] };
+        }
+        let row = y * self.width;
+        self.slow.lag[row + x0..row + x1].fill(speed * speed - 1.0);
+        let (from, to) = self.slow.reach[y];
+        let (from, to) = if from == to { (x0, x1) } else { (from.min(x0), to.max(x1)) };
+        let lag = &self.slow.lag[row..row + self.width];
+        let first = (from..to).find(|&x| lag[x] != 0.0);
+        self.slow.reach[y] = first.map_or((0, 0), |a| (a, (a..to).rev().find(|&x| lag[x] != 0.0).unwrap_or(a) + 1));
+    }
+
     /// Whether the last shot left a while ago (see `LAST_SHOT_GONE`).
     pub(crate) fn is_long_after_shots(&self) -> bool {
         self.bursts.is_empty() && self.tick > self.fired + LAST_SHOT_GONE
@@ -638,7 +696,7 @@ impl WaveField {
     /// result is the same, bit for bit, either way.
     fn step_with(&mut self, pool: Option<&ThreadPool>) {
         let w = self.width;
-        let (u, wall, damping) = (&self.u, &self.wall, &self.damping);
+        let (u, wall, damping, slow) = (&self.u, &self.wall, &self.damping, &self.slow);
         let (ramp_columns, ramp_rows, windowed) = (&self.ramp_columns, &self.ramp_rows, self.window.is_some());
         // Border rows and columns are not updated here: they stay 0
         // (reflective edge) unless the absorbing boundary below sets them.
@@ -674,6 +732,23 @@ impl WaveField {
                     let next = h + (h - *cell) * (1.0 - d) + C2 * laplacian;
                     *cell = if is_wall { *cell } else { next };
                 }
+            }
+            // Then what waves lag in ice, over its cells and those that touch it only: open ground
+            // costs nothing more.
+            let Some((from, to)) = slow.near(y, (left, right)) else { return };
+            let long = to - from;
+            // The cells above, below, before, after, and these.
+            let starts = [(y - 1) * w + from, (y + 1) * w + from, y * w + from - 1, y * w + from + 1, y * w + from];
+            let [un, us, uw, ue, uh] = starts.map(|i| &u[i..i + long]);
+            let [ln, ls, lw, le, lh] = starts.map(|i| &slow.lag[i..i + long]);
+            let walls = &wall[y * w + from..y * w + to];
+            for (k, cell) in row[from..to].iter_mut().enumerate() {
+                let (h, l) = (uh[k], lh[k]);
+                let through = (ln[k] + l) * (un[k] - h)
+                    + (ls[k] + l) * (us[k] - h)
+                    + (lw[k] + l) * (uw[k] - h)
+                    + (le[k] + l) * (ue[k] - h);
+                *cell += if walls[k] { 0.0 } else { 0.5 * C2 * through };
             }
         };
         let rows = &mut self.prev[top * w..bottom * w];
@@ -926,6 +1001,84 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[ignore = "a measure: what ice costs a step"]
+    #[test]
+    fn what_ice_costs() {
+        // As large as what the game keeps, two channels, three steps a tick.
+        let (w, h) = (1100, 700);
+        let run = |share: f32, thread: Option<&ThreadPool>| {
+            let mut f = WaveField::new(w, h);
+            let rows = (h as f32 * share) as usize;
+            (0..rows).for_each(|y| f.slow_row(y, (0, w), 0.6));
+            (0..60).for_each(|k| f.fire(Burst::beam(100 + 15 * k, 100 + 8 * k, 24.0, (1.0, 0.3), 8.0)));
+            f.stir_all();
+            f.keep_faint();
+            (0..60).for_each(|_| f.step_with(thread));
+            let start = std::time::Instant::now();
+            (0..600).for_each(|_| f.step_with(thread));
+            start.elapsed().as_secs_f64() / 600.0 * 1e6
+        };
+        let pool = ThreadPoolBuilder::new().num_threads(8).build().unwrap();
+        for share in [0.0, 0.1, 0.3, 1.0, 0.0, 0.1, 0.3, 1.0] {
+            println!(
+                "ice {:>3.0}%: {:>5.0} us a step alone, {:>5.0} us on 8",
+                share * 100.0,
+                run(share, None),
+                run(share, Some(&pool))
+            );
+        }
+    }
+
+    #[test]
+    fn waves_go_slower_in_ice_and_come_out_as_they_were() {
+        // A thick sheet across the way: the wave gets behind it later, by what it lost in it.
+        let arrival = |speed: f32| {
+            let mut f = WaveField::new(400, 200);
+            (0..200).for_each(|y| f.slow_row(y, (120, 220), speed));
+            f.fire(Burst::beam(60, 100, 36.0, (1.0, 0.0), 30.0));
+            let mut best = (0, 0.0_f32);
+            for t in 0..1100 {
+                f.step();
+                let v = f.values()[100 * 400 + 300].abs();
+                if v > best.1 {
+                    best = (t, v);
+                }
+            }
+            best
+        };
+        let (open, ice) = (arrival(1.0), arrival(0.6));
+        let late = ice.0 as f32 - open.0 as f32;
+        let expected = 100.0 / SPEED * (1.0 / 0.6 - 1.0);
+        assert!((late - expected).abs() < 25.0, "late by {late} steps, {expected} expected");
+        assert!(ice.1 > 0.6 * open.1, "{} left of {}", ice.1, open.1);
+    }
+
+    #[test]
+    fn ice_that_comes_and_goes_never_makes_a_storm() {
+        // Ice laid block by block under waves that go by, and taken away, over and over: once the
+        // last shot has left, nothing is left of them.
+        let mut f = WaveField::new(300, 300);
+        f.fire(Burst::beam(60, 150, 15.0, (1.0, 0.1), 20.0));
+        let highest = |f: &WaveField| f.values().iter().fold(0.0_f32, |m, v| v.abs().max(m));
+        let mut most = 0.0_f32;
+        for t in 0..6000_usize {
+            if t % 60 == 0 && t < 3000 {
+                f.fire(Burst::beam(60, 150, 15.0, (1.0, 0.1), 20.0));
+            }
+            // A block a step, all of them in turn, frozen then melted: none is left in the end.
+            let (block, speed) = (t % 625, if t / 625 % 2 == 0 { 0.6 } else { 1.0 });
+            let (x, y) = (90 + 6 * (7 * block % 25), 75 + 6 * (block / 25));
+            if t < 3750 {
+                (y..y + 6).for_each(|y| f.slow_row(y, (x, x + 6), speed));
+            }
+            f.step();
+            most = most.max(highest(&f));
+        }
+        println!("highest {most}, then {}", highest(&f));
+        assert!(most < 2.0, "it grew to {most}");
+        assert!(highest(&f) < 0.01, "{} left", highest(&f));
     }
 
     /// Whether every cell outside `area` (left, top, right, bottom) is at

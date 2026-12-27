@@ -1,0 +1,46 @@
+; Ice from wall to wall, with holes in it, and more as one fights. Who walks on it sinks where red has been; blue mends
+; one's own floor.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%nnnn%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%uuuu%%%%%
+%......................................................%
+%......................................................%
+%......................................................%
+%......................................................%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKWWWWKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKWWWWKKKKKKK...........%
+%...........KKKKKKWWWWKKKKKKKKKKKWWWWKKKKKKK...........%
+%...........KKKKKKWWWWKKKKKKKKKKKWWWWKKKKKKK...........%
+%...........KKKKKKWWWWKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKWWWWKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+............KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........d
+............KKKKKKKKKKKKKWWWWKKKKKKKKKKKKKKK...........d
+............KKKKKKKKKKKKKWWWWKKKKKKKKKKKKKKK...........d
+............KKKKKKKKKKKKKWWWWKKKKKKKKKKKKKKK...........d
+%...........KKKKKKKKKKKKKWWWWKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKWWWWKKKK...........%
+%...........KKKKKWWWWKKKKKKKKKKKKKKKWWWWKKKK...........%
+%...........KKKKKWWWWKKKKKKKKKKKKKKKWWWWKKKK...........%
+%...........KKKKKWWWWKKKKKKKKKKKKKKKWWWWKKKK...........%
+%...........KKKKKWWWWKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%...........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...........%
+%......................................................%
+%......................................................%
+%......................................................%
+%......................................................%
+%%%%%uuuu%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%nnnn%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 55 19 1
+den 1

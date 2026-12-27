@@ -28,6 +28,9 @@ fn with_a(kind: &str) -> Vec<(String, String, String)> {
         (name, text(&path.with_extension("txt")), text(&path))
     };
     let mut all: Vec<_> = files.filter(|p| p.extension().is_some_and(|e| e == kind)).map(read).collect();
+    // `ROOM=ice,isles` only tries those whose name starts so.
+    let only = std::env::var("ROOM").unwrap_or_default();
+    all.retain(|(name, ..)| only.split(',').any(|o| name.starts_with(o)));
     all.sort();
     all
 }
@@ -235,8 +238,9 @@ fn sweep() {
         let places = (1..drawing.size().1 - 1)
             .step_by(4)
             .flat_map(|y| (1..drawing.size().0 - 1).step_by(4).map(move |x| (x, y)));
-        for at in
-            places.filter(|&p| (0..2).all(|d| drawing.at((p.0 + d, p.1)) == '.' && drawing.at((p.0, p.1 + d)) == '.'))
+        let is_free = |c| matches!(c, '.' | 'K');
+        for at in places
+            .filter(|&p| (0..2).all(|d| is_free(drawing.at((p.0 + d, p.1))) && is_free(drawing.at((p.0, p.1 + d)))))
         {
             let (from, to) = (pose.middle(at), pose.middle(fire.at));
             let map = Map { start: from, dens: Vec::new(), ..path.map.clone() };
@@ -293,5 +297,196 @@ fn a_lock_in_rings_is_not_opened_without_a_thought() {
             println!("{name}, {how}: from {opened} places of {tried}");
             assert!(10 * opened <= tried, "{name}, {how}: from {opened} places of {tried}");
         }
+    }
+}
+
+/// Shows a play, order after order: the ice, and how far each trigger is. `LOOK=room` one of
+/// `rooms/`, `ORDERS=file` others than its own, `DRY=1` with ditches in place of its water.
+#[test]
+#[ignore = "a tool: what becomes of a room as it is played"]
+fn look() {
+    let name = std::env::var("LOOK").expect("LOOK=room");
+    let of = |kind: &str| format!("{}/src/path_gen/rooms/{name}.{kind}", env!("CARGO_MANIFEST_DIR"));
+    let mut text = std::fs::read_to_string(of("txt")).unwrap();
+    if std::env::var("DRY").is_ok() {
+        text = text.replace('W', "~");
+    }
+    let orders = std::fs::read_to_string(std::env::var("ORDERS").unwrap_or(of("play"))).unwrap();
+    let path = alone(&text, (1, 0), false, &[]);
+    let pose = pose_of(&path, &text, (1, 0), false);
+    let map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
+    let mut arena = Arena::from_map(&map);
+    let drawing = Drawing::read(&text);
+    for order in orders.lines().filter(|l| !l.is_empty()) {
+        let script = Script { orders: order.to_owned(), pose, room: 1 };
+        let took = script.run(&path, &mut arena);
+        println!("{order}: {took:?}, at {:?}", (arena.player().x, arena.player().y));
+        let (w, h) = drawing.size();
+        for y in 0..h {
+            let row = (0..w).map(|x| {
+                let (cx, cy) = pose.middle((x, y));
+                let holds = |b: crate::structure::Rect| {
+                    (b.0 as f32..b.2 as f32).contains(&(cx - 3.0)) && (b.1 as f32..b.3 as f32).contains(&(cy - 3.0))
+                };
+                let ship = (arena.player().x - cx + 3.0).abs() < 3.0 && (arena.player().y - cy + 3.0).abs() < 3.0;
+                let ice = arena.ice().find(|i| holds(i.bounds));
+                match (ship, ice) {
+                    (true, _) => '@',
+                    (_, Some(i)) if i.frozen => 'K',
+                    (_, Some(_)) => 'W',
+                    _ => match drawing.at((x, y)) {
+                        '.' => ' ',
+                        c => c,
+                    },
+                }
+            });
+            println!("{}", row.collect::<String>());
+        }
+        for (i, s) in arena.structures().iter().enumerate().filter(|(_, s)| s.as_trigger().is_some()) {
+            println!("  button {i} at {:?}: {:.3}, on {}", s.bounds(), s.charge(), s.is_on());
+        }
+    }
+}
+
+/// Nobody is shut in by water, whatever froze and whatever melted. All of it open, blue lays a way
+/// from each piece of land to another one, and so to the way in; and from a floe anywhere on it,
+/// the last one left, to some land.
+#[test]
+#[ignore = "long: twenty minutes or so"]
+fn nobody_is_shut_in_by_water() {
+    let wet = |drawn: &str| drawn.contains('W') || drawn.contains('K');
+    for (name, text, _) in with_a("txt").into_iter().filter(|r| wet(&r.1)) {
+        let drawing = Drawing::read(&text);
+        // Starts and buffers: one only goes through.
+        if drawing.find('N').is_some() || drawing.find('P').is_some() {
+            continue;
+        }
+        let room = Wet::of(&text, &drawing);
+        let (cut_off, stuck) = (room.lands_cut_off(), room.floes_one_is_stuck_on());
+        println!("{name}: {} pieces of land, cut off {cut_off:?}, stuck on {stuck:?}", room.lands.len());
+        // In one room a floe halfway is needed, twice as far as blue goes at once.
+        assert!(cut_off.is_empty() && stuck.len() <= 1, "{name}: {cut_off:?} {stuck:?}");
+    }
+}
+
+/// A room with water, all its doors open but the way out, and its pieces of land.
+struct Wet<'a> {
+    drawing: &'a Drawing,
+    pose: Pose,
+    map: Map,
+    lands: Vec<Vec<Point>>,
+}
+
+fn apart(p: Point, q: Point) -> i64 {
+    (p.0 - q.0).pow(2) + (p.1 - q.1).pow(2)
+}
+
+impl<'a> Wet<'a> {
+    fn of(text: &str, drawing: &'a Drawing) -> Self {
+        let packs: &[Pack] = if drawing.den.is_some() { &[Pack::Same(SHOT_LEVELS[0])] } else { &[] };
+        let path = alone(text, (1, 0), false, packs);
+        let open = super::tests::with_open_doors(&path.map);
+        let mut map = Map { start: path.rooms[0].center, dens: Vec::new(), ..open };
+        let inner = |s: &&mut crate::structure::Structure| s.door_lock().is_some_and(|l| l % LOCKS != 1);
+        map.structures.iter_mut().filter(inner).for_each(|s| s.open());
+        let mut room = Self { drawing, pose: pose_of(&path, text, (1, 0), false), map, lands: Vec::new() };
+        room.find_the_lands();
+        room
+    }
+
+    /// The blocks where a ship holds, in pieces: those too small to stand on are left out.
+    fn find_the_lands(&mut self) {
+        let (w, h) = self.drawing.size();
+        let probe = Arena::from_map(&self.map);
+        let holds = |p: Point| {
+            let is_land = matches!(self.drawing.at(p), '.' | 'h') || (self.drawing.at(p) == 'd' && p.0 < w - 1);
+            let (x, y) = self.pose.middle(p);
+            is_land && probe.fits(x, y)
+        };
+        let mut lands: Vec<Vec<Point>> = Vec::new();
+        for p in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+            if !holds(p) || lands.iter().any(|l| l.contains(&p)) {
+                continue;
+            }
+            let (mut seen, mut k) = (vec![p], 0);
+            while k < seen.len() {
+                let (x, y) = seen[k];
+                k += 1;
+                let new = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)].into_iter().filter(|&q| holds(q));
+                let new: Vec<Point> = new.filter(|q| !seen.contains(q)).collect();
+                seen.extend(new);
+            }
+            if seen.len() > 5 {
+                lands.push(seen);
+            }
+        }
+        self.lands = lands;
+    }
+
+    /// Whether blue held toward there for a while, then flying, gets one from here to there in a
+    /// few goes, on a floe of nine blocks at first: `None` if one does not hold there.
+    fn gets(&self, from: Point, to: Point) -> Option<bool> {
+        let (at, there) = (self.pose.middle(from), self.pose.middle(to));
+        let here = (at.0 as usize / BLOCK, at.1 as usize / BLOCK);
+        let mut map = self.map.clone();
+        for (block, frozen) in map.waters.iter_mut().flat_map(|w| &mut w.blocks) {
+            *frozen = block.0.abs_diff(here.0) <= 1 && block.1.abs_diff(here.1) <= 1;
+        }
+        let mut a = Arena::from_map(&map);
+        if !a.fits(at.0, at.1) {
+            return None;
+        }
+        a.put_player(at);
+        let way = |a: &Arena| (there.0 - a.player().x, there.1 - a.player().y);
+        Some((0..4).any(|_| {
+            for _ in 0..360 {
+                a.step(Input { fire: [true, false], aim: way(&a), ..Input::default() });
+            }
+            for _ in 0..220 {
+                a.step(Input { move_dir: way(&a), ..Input::default() });
+            }
+            way(&a).0.hypot(way(&a).1) < 14.0
+        }))
+    }
+
+    /// A block of each piece of land that no way leads back from.
+    fn lands_cut_off(&self) -> Vec<Point> {
+        let main = self.lands.iter().position(|l| l.contains(&self.drawing.stand())).unwrap_or(0);
+        let mut linked = vec![main];
+        while let Some(k) = (0..self.lands.len()).find(|k| !linked.contains(k) && self.leads_to_one_of(*k, &linked)) {
+            linked.push(k);
+        }
+        (0..self.lands.len()).filter(|k| !linked.contains(k)).map(|k| self.lands[k][0]).collect()
+    }
+
+    fn leads_to_one_of(&self, land: usize, linked: &[usize]) -> bool {
+        linked.iter().any(|&other| {
+            let pairs = self.lands[land].iter().step_by(3);
+            let pairs = pairs.flat_map(|&p| self.lands[other].iter().step_by(5).map(move |&q| (apart(p, q), p, q)));
+            let mut pairs: Vec<(i64, Point, Point)> = pairs.collect();
+            pairs.sort();
+            // The nearest, then a few others: a hole may be left on the shortest way.
+            let n = pairs.len();
+            let some = [0, n / 200, n / 50, n / 15, n / 8].map(|k| pairs[k.min(n - 1)]);
+            some.into_iter().any(|(_, p, q)| self.gets(p, q) == Some(true))
+        })
+    }
+
+    /// Places on the water from which no land is reached.
+    fn floes_one_is_stuck_on(&self) -> Vec<Point> {
+        let (w, h) = self.drawing.size();
+        let floes = (2..h).step_by(6).flat_map(|y| (2..w).step_by(6).map(move |x| (x, y)));
+        let floes = floes.filter(|&p| matches!(self.drawing.at(p), 'W' | 'K'));
+        let is_stuck = |&p: &Point| {
+            let nearest = |l: &Vec<Point>| l.iter().copied().min_by_key(|&q| apart(p, q));
+            let mut near: Vec<Point> = self.lands.iter().filter_map(nearest).collect();
+            near.sort_by_key(|&q| apart(p, q));
+            let straight = |l: &Vec<Point>| l.iter().copied().filter(|q| q.1 == p.1 || q.0 == p.0).take(2).collect();
+            near.extend(self.lands.iter().flat_map(|l| -> Vec<Point> { straight(l) }));
+            // Not where one could not stand at all.
+            self.gets(p, near[0])
+                .is_some_and(|got| !got && !near[1..].iter().take(5).any(|&q| self.gets(p, q) == Some(true)))
+        };
+        floes.filter(is_stuck).collect()
     }
 }

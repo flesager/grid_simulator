@@ -4,6 +4,7 @@
 //! gets it from right behind. Once it is on, that wagon is no more, and the next one shows
 //! its own; after the last, the engine stops.
 
+use super::ice::ROUND_A_MACHINE;
 use super::{Arena, Events, UNIT_RADIUS};
 use crate::footprint::Footprint;
 use crate::structure::{Rect, Structure};
@@ -36,6 +37,11 @@ pub struct Train {
 }
 
 impl Train {
+    /// The bodies on its rails, its engine too.
+    pub(super) fn hulls(&self) -> impl Iterator<Item = usize> + '_ {
+        self.wagons.iter().map(|w| w.hull).chain([self.engine])
+    }
+
     /// What one is made of as it starts on these rails: the engine, then the hull and the
     /// trigger of each wagon, from the tail, of these colors.
     pub fn parts(rails: &[(f32, f32)], colors: &[f32], lock: usize) -> Vec<Structure> {
@@ -97,7 +103,7 @@ fn wagon_at((at, way): ((f32, f32), f32), color: f32, lock: usize) -> [Structure
 /// A train in the arena.
 #[derive(Clone, Debug)]
 pub(super) struct Running {
-    train: Train,
+    pub(super) train: Train,
     /// Where the engine is on its rails, in cells from their start.
     at: f32,
 }
@@ -138,7 +144,11 @@ impl Arena {
             let Running { train, at } = self.trains[k].clone();
             self.uncouple(&train, events);
             let runs = train.wagons.iter().any(|w| !self.structures[w.hull].is_broken());
-            if !runs || !tick.is_multiple_of(EVERY) || !self.is_in(train.room) {
+            let held = train.hulls().any(|h| {
+                let hull = &self.structures[h];
+                !hull.is_broken() && self.is_held_by_ice(hull.bounds(), ROUND_A_MACHINE)
+            });
+            if held || !runs || !tick.is_multiple_of(EVERY) || !self.is_in(train.room) {
                 continue;
             }
             let at = (at + TRAIN_SPEED * EVERY as f32).rem_euclid(train.rails.len() as f32);

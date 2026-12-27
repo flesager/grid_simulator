@@ -6,7 +6,7 @@ In the game: Carcinos, the Bonnacon, Ammout, the Ghost Net, the Eagle, the
 Sampo, the Great Ear, Bakunawa, Humbaba and Ullikummi, cut from their `shape.txt`
 when the game is built (`crates/sim/src/boss.rs`): a retouch of these files changes the
 fights. Of the eleven new ones, below, the Cracked Bell, the Weathercock,
-the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne and the Ankou are too.
+the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne, the Ankou, Skoll and Hati, the Rat King, Naglfar, the Fox of the Northern Lights, the World Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart, the Hermit Crab and the Snow Queen are too.
 
 ![All the monsters](sheet.png)
 
@@ -30,7 +30,7 @@ Two for each pair of levels, for variety.
 ### New ones
 
 For the plan of a hundred levels (docs/HUNDRED_LEVELS.md), one level each. The
-Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne and the Ankou are in the game. Those that move in pieces have a `shape-<part>.txt` beside
+Cracked Bell, the Weathercock, the Claw Machine, Nian, the Moth, the Hut on Hen's Legs, Talos, the Night Train, the Murmuration, the Hydra, the Birdcage, the Kelpie, the Sea Urchin, the Kite and its Reel, the Organ, the Geyser, Charybdis, the Hidebehind, Arachne, the Ankou, Skoll and Hati, the Rat King, Naglfar, the Fox of the Northern Lights, the World Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart, the Hermit Crab and the Snow Queen are in the game. Those that move in pieces have a `shape-<part>.txt` beside
 their `shape.txt`; their cards say where the joints are.
 
 | Monster | Origin | Level | Colors, in order | Shoots | In a line |
@@ -55,6 +55,16 @@ their `shape.txt`; their cards say where the joints are.
 | [The Hidebehind](boss-hidebehind/monster.md) | Lumberjacks' tales | 28 | blue, green | red splinters | It keeps its mast between you: use the mirrors |
 | [Arachne](boss-arachne/monster.md) | Greece | 29 | blue, red | blue tangles | Cut the net under her |
 | [The Ankou](boss-ankou/monster.md) | Brittany | 30 | blue and red, green, blue | blue and red sparks | His cart is heard before it is seen; who dies here drives with him next |
+| [Skoll and Hati](boss-skoll-and-hati/monster.md) | The Edda | 31 | red and blue | no | She freezes a road and runs along it, ice does not bear him: drop them in the water |
+| [The Rat King](boss-rat-king/monster.md) | Germany | 32 | two of each, then red | no | It goes where most of them pull: choose whom to cut |
+| [Naglfar](boss-naglfar/monster.md) | The Edda | 33 | green, blue, red | green nails, from her sides | Never beside her; ice before her bow holds her |
+| [The Fox of the Northern Lights](boss-aurora-fox/monster.md) | Finland | 34 | blue, green, red | blue and green sparks | On ice she cannot turn |
+| [The World Serpent](boss-world-serpent/monster.md) | The Edda | 35 | blue, green and red, then red | green venom | The ice is one's window and one's floor: mend it |
+| [The Magnetic Mountain](boss-magnetic-mountain/monster.md) | Old maps | 36 | blue and red, then green | green nails | Stand between its halves, then leave |
+| [The Snowman](boss-snowman/monster.md) | A custom | 37 | red, green, blue | blue snowballs | Cut the road of those who mend him |
+| [The Giant without a Heart](boss-heartless-giant/monster.md) | Norway | 38 | green, blue, red | rocks | His heart is on an isle; one's bridge is his too |
+| [The Hermit Crab](boss-hermit-crab/monster.md) | An animal | 39 | blue, red, green shells, then green | red spines | Shut the door before it gets home |
+| [The Snow Queen](boss-snow-queen/monster.md) | Andersen, 1844 | 40 | all three, green, then red | blue shards | Begin at the end nobody covers; the lake is a lens |
 
 ### Shots: a common rule
 

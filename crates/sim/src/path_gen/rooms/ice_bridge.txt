@@ -1,0 +1,30 @@
+; Two arms of a river across the way, an island between: blue freezes a bridge, twice, and the
+; rock of the island is in the way of who would do it from the bank in one go.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.%%%.WWWWWWWW..........%
+%..........WWWWWWWWW.%%%.WWWWWWWW..........%
+...........WWWWWWWWW.%%%.WWWWWWWW...........
+...........WWWWWWWWW.%%%.WWWWWWWW...........
+...........WWWWWWWWW.%%%.WWWWWWWW...........
+...........WWWWWWWWW.%%%.WWWWWWWW...........
+%..........WWWWWWWWW.%%%.WWWWWWWW..........%
+%..........WWWWWWWWW.%%%.WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%..........WWWWWWWWW%%%%%WWWWWWWW..........%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

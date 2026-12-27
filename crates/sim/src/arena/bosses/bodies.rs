@@ -70,6 +70,10 @@ impl Arena {
         // map.
         let drawn = boss.parts.iter().zip(&lair.structures).filter(|(p, _)| of_it(p));
         let (numbers, drawn): (Vec<usize>, Vec<Structure>) = drawn.map(|(p, s)| (p.number, s.clone())).unzip();
+        // Nothing of it stands: only its place goes on.
+        if drawn.is_empty() {
+            return (Vec::new(), corner);
+        }
         let pivot = (home.corner.0 as f32 + now.pivot.0, home.corner.1 as f32 + now.pivot.1);
         let turned = turned_by(&drawn, pivot, pose).into_iter().map(|s| moved_with(&s, home.corner, corner));
         (numbers.into_iter().zip(turned).collect(), corner)
@@ -209,6 +213,46 @@ impl Arena {
     fn carry(&mut self, body: usize, (dx, dy): (i64, i64)) {
         let corner = &mut self.boss.as_mut().expect("a boss").bodies[body].corner;
         *corner = (corner.0 + dx, corner.1 + dy);
+    }
+
+    /// Bodies go there at once, over everything but on the ground: also those that were gone, if
+    /// they come back.
+    pub(super) fn put_there(&mut self, places: &[(usize, (f32, f32), u32)], comes_back: bool) {
+        let mut moved = Vec::new();
+        for &(body, at, pose) in places {
+            let there = |i: usize| {
+                let s = &self.structures[i];
+                !s.is_broken() || (comes_back && s.is_away())
+            };
+            moved.extend(self.drawn_parts_at(body, at, pose).into_iter().filter(|(i, _)| there(*i)));
+            let now = &mut self.boss.as_mut().expect("a boss").bodies[body];
+            let to = |v: f32, pivot: f32| (v - pivot).round() as i64;
+            (now.corner, now.pose) = ((to(at.0, now.pivot.0), to(at.1, now.pivot.1)), pose);
+        }
+        let before: Vec<(usize, Rect)> = moved.iter().map(|(i, _)| (*i, self.structures[*i].bounds())).collect();
+        for &(i, _) in &before {
+            if !self.structures[i].is_broken() {
+                self.clear_cells(i);
+            }
+        }
+        for (i, s) in moved {
+            self.structures[i].turn_into(s);
+            self.structures[i].shows_up();
+        }
+        for (i, was) in before {
+            self.fill_cells(i);
+            self.fill_those_under(i, was);
+        }
+        // Walls that move pump the waves between them.
+        places.iter().for_each(|&(body, ..)| self.calm_hollows_of(body));
+    }
+
+    /// A body is gone, at once, without breaking: it may come back.
+    pub(crate) fn send_away(&mut self, body: usize) {
+        for i in self.numbers_of(body) {
+            self.give_cells_back(i);
+            self.structures[i].goes_away();
+        }
     }
 
     /// The nearest place to a point where a body could come down, its middle there, that
@@ -477,6 +521,15 @@ impl Arena {
         self.change_shape_turned(quarters * POSES / 4);
     }
 
+    /// The same, the right of its drawing to the middle of its room: it falls that way.
+    pub(crate) fn fall_over(&mut self) {
+        let (at, angle) = self.points(0);
+        let (cx, cy) = middle(self.lair.as_ref().expect("a boss has a lair").room);
+        let pose = self.boss.as_ref().expect("a boss").bodies[0].pose;
+        let faces_the_wall = angle.sin() * (cx - at.0) - angle.cos() * (cy - at.1) < 0.0;
+        self.change_shape_turned(if faces_the_wall { (pose + POSES / 2) % POSES } else { pose });
+    }
+
     pub(super) fn change_shape_turned(&mut self, pose: u32) {
         let at = self.points(0).0;
         let lair = self.lair.as_mut().expect("a boss has a lair");
@@ -497,9 +550,14 @@ impl Arena {
         self.come_down_there(0);
     }
 
+    /// Whether it is drawn as its other drawing now.
+    pub(crate) fn has_its_other_shape(&self) -> bool {
+        self.lair.as_ref().is_some_and(|lair| lair.is_second)
+    }
+
     /// The drawing it had at first, if it has the other one.
     pub(super) fn take_its_first_shape(&mut self) {
-        if self.lair.as_ref().is_some_and(|lair| lair.is_second) {
+        if self.has_its_other_shape() {
             self.change_shape();
         }
     }
@@ -508,6 +566,7 @@ impl Arena {
     /// is not there to see it.
     pub(super) fn put_home(&mut self) {
         self.moving = None;
+        self.dismiss_the_porters();
         self.take_its_first_shape();
         self.mend_the_net();
         let lair = self.lair.as_ref().expect("a boss has a lair");
@@ -529,7 +588,9 @@ impl Arena {
             if !self.structures[*i].is_broken() {
                 self.clear_cells(*i);
             }
-            if first.is_away() {
+            if self.structures[*i].is_destroyed() {
+                // What one broke stays broken, even if it only came later.
+            } else if first.is_away() {
                 self.structures[*i].goes_away();
             } else if first.is_broken() {
                 self.structures[*i].fall();

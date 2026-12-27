@@ -1,0 +1,11 @@
+; blue straight in, both roads whole
+fly 9 13
+hold b at 22 13 for 5
+wait 1
+on 1
+
+; blue by the window
+fly 45 8
+hold b at 31 14 for 3
+hold b at 31 8 for 2
+on 1

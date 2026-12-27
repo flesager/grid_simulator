@@ -1,0 +1,14 @@
+; the red button from the bank
+fly 8 28
+hold r at 28 19 for 3
+fly 4 27
+hold r at 28 14 for 3
+on 1
+
+; red on the ice, then straight on to the way out
+fly 6 28
+fly 8 10
+fly 28 6
+hold r at 28 19 for 5
+fly 50 10
+fly 50 29

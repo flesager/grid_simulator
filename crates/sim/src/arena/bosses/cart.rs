@@ -4,12 +4,8 @@
 //! himself, on foot.
 
 use super::{Moving, middle};
-use crate::arena::medium::Glow;
 use crate::arena::{Arena, Events, Zone};
 use crate::boss::drawing::POSES;
-use crate::path_gen::BLOCK;
-use crate::structure::Rect;
-use crate::tuning::{GLOW_REACH, SHOT_LEVELS};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Its bodies: the cart, the one who leads, the one who loads; and the man on foot.
@@ -25,8 +21,6 @@ const NOSE: f32 = 62.0;
 const TAIL: f32 = 58.0;
 const WOUNDS: f32 = 41.0;
 const SHOVES: f32 = 58.0;
-/// How far from its lantern one sees red, in cells.
-const LIGHTS: f32 = 84.0;
 /// How far from the man's middle his head and his boots are, and his sides.
 const MAN_HIGH: f32 = 50.0;
 const MAN_WIDE: f32 = 34.0;
@@ -143,48 +137,9 @@ impl Arena {
         self.find_room_for_the_player();
     }
 
-    /// Bodies go there at once, over everything but on the ground: also those that were gone, if
-    /// they come back.
-    fn put_there(&mut self, places: &[(usize, (f32, f32), u32)], comes_back: bool) {
-        let mut moved = Vec::new();
-        for &(body, at, pose) in places {
-            let there = |i: usize| {
-                let s = &self.structures[i];
-                !s.is_broken() || (comes_back && s.is_away())
-            };
-            moved.extend(self.drawn_parts_at(body, at, pose).into_iter().filter(|(i, _)| there(*i)));
-            let now = &mut self.boss.as_mut().expect("a boss").bodies[body];
-            let to = |v: f32, pivot: f32| (v - pivot).round() as i64;
-            (now.corner, now.pose) = ((to(at.0, now.pivot.0), to(at.1, now.pivot.1)), pose);
-        }
-        let before: Vec<(usize, Rect)> = moved.iter().map(|(i, _)| (*i, self.structures[*i].bounds())).collect();
-        for &(i, _) in &before {
-            if !self.structures[i].is_broken() {
-                self.clear_cells(i);
-            }
-        }
-        for (i, s) in moved {
-            self.structures[i].turn_into(s);
-            self.structures[i].shows_up();
-        }
-        for (i, was) in before {
-            self.fill_cells(i);
-            self.fill_those_under(i, was);
-        }
-        // Walls that move pump the waves between them.
-        places.iter().for_each(|&(body, ..)| self.calm_hollows_of(body));
-    }
-
     /// The cart, with those who walk by it, is gone in the mist.
     pub(crate) fn send_the_cart_away(&mut self) {
         CART.into_iter().for_each(|body| self.send_away(body));
-    }
-
-    fn send_away(&mut self, body: usize) {
-        for i in self.numbers_of(body) {
-            self.give_cells_back(i);
-            self.structures[i].goes_away();
-        }
     }
 
     /// It comes out of the mist where its ruts begin.
@@ -205,6 +160,11 @@ impl Arena {
         self.moving = None;
         self.put_there(&[(MAN, at, 0)], true);
         self.find_room_for_the_player();
+    }
+
+    /// Where the light of his lantern is: with the cart, then with the man.
+    pub(in crate::arena) fn where_his_light_is(&self) -> Option<(f32, f32)> {
+        if self.is_the_cart_gone() { self.body_box(MAN).map(middle) } else { Some(self.points(0).0) }
     }
 
     pub(crate) fn is_the_man_there(&self) -> bool {
@@ -250,28 +210,6 @@ impl Arena {
     pub(crate) fn swing_the_scythe(&mut self, inner: f32, outer: f32, after: u64) {
         let at = if self.is_the_man_there() { self.body_middle(MAN) } else { self.points(0).0 };
         self.call_strike(Zone::Ring { at, inner, outer }, after);
-    }
-
-    /// The red light of his lantern goes where the cart, or the man, is: over everything.
-    pub(in crate::arena) fn carry_the_light(&mut self) {
-        let is_his = self.boss.as_ref().is_some_and(|b| b.kind.has_a_light() && b.is_awake());
-        if !is_his {
-            self.his_light = None;
-            return;
-        }
-        let at = if self.is_the_cart_gone() { self.body_box(MAN).map(middle) } else { Some(self.points(0).0) };
-        let Some(at) = at else {
-            self.his_light = None;
-            return;
-        };
-        let room = self.lair.as_ref().expect("a boss has a lair").room;
-        if self.his_light.is_none() {
-            let (across, down) = ((room.2 - room.0).div_ceil(BLOCK), (room.3 - room.1).div_ceil(BLOCK));
-            // No wall stops it, but it goes less far than those that float.
-            let detours = vec![GLOW_REACH - LIGHTS; across * down].into();
-            self.his_light = Some(Glow { at, color: SHOT_LEVELS[2], from: (room.0, room.1), across, detours });
-        }
-        self.his_light.as_mut().expect("just made").at = at;
     }
 
     /// The color most fired by who fell here last, among those of the cannons.

@@ -74,6 +74,10 @@ impl Arena {
         let half = match recipe.step(play)?.moves {
             Move::Rear | Move::Gallop { to: Goal::Through, .. } => HALF,
             Move::Crouch | Move::LeapToTheMast => Self::leaps_as_wide_as(),
+            Move::Hum { half } | Move::Meet { half, .. } => return Some(self.line_of_the_halves(half)),
+            Move::Eye { half, .. } | Move::Dash { half, .. } | Move::Own { half } => {
+                return Some(self.way_of_a_run(&play, play.body, half));
+            }
             Move::Settle { .. } | Move::Roll { .. } => self.reach_of(play.body),
             _ => return None,
         };

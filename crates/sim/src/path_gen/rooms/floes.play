@@ -1,0 +1,15 @@
+fly 6 28
+fly 8 10
+fly 28 6
+hold r at 28 19 for 4 till 1
+on 1
+hold b at 48 9 for 1.5
+wait 0.6
+fly 48 10
+hold b at 50 29 for 1.5
+wait 0.6
+fly 50 29
+fly 40 34
+fly 28 36
+hold b at 28 25 for 3 till 9
+on 9

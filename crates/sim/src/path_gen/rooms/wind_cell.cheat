@@ -1,0 +1,9 @@
+; the lamp lit, the vane left free
+fly 26 10
+wait 9
+fly 16 28
+fly 26 30
+fly 26 33
+hold r at 26 40 for 1.5
+wait 8
+on 1

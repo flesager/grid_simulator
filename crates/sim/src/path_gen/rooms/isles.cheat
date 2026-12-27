@@ -1,0 +1,13 @@
+; the red button from the banks
+fly 12 9
+hold r at 29 2 for 3
+fly 12 22
+hold r at 29 2 for 3
+on 1
+
+; the blue one from the bank
+fly 12 22
+hold b at 29 37 for 2
+fly 12 30
+hold b at 29 37 for 3
+on 9

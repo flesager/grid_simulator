@@ -45,6 +45,8 @@ const BOSS_NEAR: f32 = 120.0;
 const BOSS_FAR: f32 = 600.0;
 /// How long a strike lasts for the music, once its warning ends, in ticks.
 const STRIKE_TICKS: u64 = 110;
+/// The least time between two notes of ice that changes.
+const ICE_TICKS: u64 = 45;
 
 /// How long the player must be out of the boss's room for the fight to be over
 /// for the music, in ticks (1 s): a strike often throws them out.
@@ -75,6 +77,8 @@ pub struct Soundtrack {
     /// Ticks the player has been out of its room, in a row.
     outside: u32,
     lost: bool,
+    /// When ice was last heard to change.
+    ice_heard_at: u64,
 }
 
 impl Soundtrack {
@@ -136,6 +140,11 @@ impl Soundtrack {
             let mut now = arena.embers().filter(|e| events.tempered.iter().any(|(body, _)| *body == e.body));
             now.any(|e| e.is_right == rightly)
         };
+        // Ice that grows, or that goes, is heard now and then: not each block.
+        let ice = events.froze + events.melted > 0 && self.tick >= self.ice_heard_at + ICE_TICKS;
+        if ice {
+            self.ice_heard_at = self.tick;
+        }
         let happened = [
             (!events.triggered.is_empty(), Accent::Trigger),
             (!events.opened.is_empty(), Accent::Opened),
@@ -154,6 +163,7 @@ impl Soundtrack {
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
+            (ice, Accent::Moved { up: events.froze > 0 }),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),

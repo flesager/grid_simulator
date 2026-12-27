@@ -3,7 +3,7 @@
 //! trigger they wait for, or a gong, the sign of its wave on each trigger, burrows.
 
 use super::ground::BEAT;
-use super::{Theme, buffer, creatures, devices, embers, glimmer, hazards, machines, set_off, shore, works};
+use super::{Theme, buffer, creatures, devices, embers, frost, glimmer, hazards, machines, set_off, shore, works};
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
 use crate::play::Play;
@@ -93,6 +93,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             if embers::moth_lamp(arena, i, &mut parts) {
                 continue;
             }
+            if s.is_thick() {
+                frost::thick(s, &mut parts);
+            }
             let (x, y) = s.center();
             let half = 0.21 * (x1 - x0).min(y1 - y0) as f32;
             if trigger.color == VIOLET && !s.is_on() && waits_for_a_well(arena, (x, y)) {
@@ -128,6 +131,7 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
     works::stones(arena, view, &mut parts);
     works::posts(arena, view, &mut parts);
     embers::embers(arena, view, &mut parts);
+    frost::rime(arena, view, &mut parts);
     shore::lanterns(arena, view, &mut parts);
     shore::conches(arena, view, &mut parts);
     shore::rings(arena, view, &mut parts);

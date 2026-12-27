@@ -124,7 +124,7 @@ impl Arena {
     }
 
     /// Calls a strike on this zone, in so many ticks.
-    pub(super) fn call_strike(&mut self, zone: Zone, after: u64) {
+    pub(crate) fn call_strike(&mut self, zone: Zone, after: u64) {
         let called = self.tick;
         self.strikes.push(Strike { zone, called, lands: called + after, is_a_look: false, is_a_shove: false });
     }

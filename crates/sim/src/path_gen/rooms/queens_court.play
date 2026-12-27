@@ -1,0 +1,8 @@
+fly 11 20
+hold b at 24 20 for 1.5
+hold b at 24 15 for 1.5
+hold b at 24 25 for 1.5
+hold b at 24 20 for 1.5
+wait 0.4
+hold r at 37 20 for 5 till 1
+on 1

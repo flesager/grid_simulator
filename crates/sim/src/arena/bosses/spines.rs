@@ -95,7 +95,7 @@ impl Arena {
 
     /// Its parts of this name that were gone are there again, as it is turned now; whoever is
     /// in the way is moved aside.
-    pub(super) fn regrow(&mut self, play: &Play, name: &'static str) {
+    pub(crate) fn regrow(&mut self, play: &Play, name: &'static str) {
         let (at, pose) = (self.points(play.body).0, self.boss.as_ref().expect("a boss").bodies[play.body].pose);
         for (i, part) in self.drawn_parts_at(play.body, at, pose) {
             let boss = self.boss.as_ref().expect("a boss");

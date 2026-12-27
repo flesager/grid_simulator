@@ -17,7 +17,15 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 30;
+pub const LEVELS: u32 = 40;
+
+/// How many of them are in one land.
+pub const LEVELS_A_CHAPTER: u32 = 10;
+
+/// The chapter a level is of, from 1: a land, with a rule of its own.
+pub fn chapter_of(level: u32) -> u32 {
+    (level.max(1) - 1) / LEVELS_A_CHAPTER + 1
+}
 
 /// The boss at the end of a level, if it has one. (Drawn in art/monsters:
 /// more to come.)
@@ -187,6 +195,17 @@ impl Adventure {
         true
     }
 
+    /// Breaks the parts of the boss of this name at once, to look at it later in its fight.
+    pub fn wear_the_boss(&mut self, name: &str) {
+        let boss = self.arena.boss().into_iter();
+        let parts = boss.flat_map(|b| b.parts.iter().filter(|p| p.name == name).map(|p| p.number));
+        for i in parts.collect::<Vec<_>>() {
+            if !self.arena.structures()[i].is_broken() {
+                self.arena.break_part(i);
+            }
+        }
+    }
+
     /// Puts the player in this room of the path at once, its doors as they are (to look
     /// at it without the way there): false if there is none.
     pub fn go_to_room(&mut self, room: usize) -> bool {
@@ -326,6 +345,15 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     if kind.has_lamps() {
         put_lamps(arena, room.bounds);
     }
+    if kind.waits_far() {
+        let ((cx, cy), (gx, gy)) = (room.center, crate::structure::middle(gate));
+        // Along the way the gate is the farther on.
+        let across = (gx - cx).abs() / (right - left) as f32 > (gy - cy).abs() / (bottom - top) as f32;
+        let far = if across { ((gx - cx).signum() * -1000.0, 0.0) } else { (0.0, (gy - cy).signum() * -1000.0) };
+        arena.wait_there((cx + far.0, cy + far.1));
+    }
+    pile_the_heaps(arena, room.center, kind.heaps());
+    arena.fill_the_pools(room.bounds, kind.waters());
     true
 }
 
@@ -362,6 +390,20 @@ fn plant_the_masts(arena: &mut Arena, (left, top, right, bottom): Rect, gate: Re
                 let shape = Footprint::from_cells(cells).expect("a mirror has cells").0;
                 arena.add_furniture(Structure::mirror_shaped((wall.0, wall.1), shape));
             }
+        }
+    }
+}
+
+/// Piles snow there, in blocks from the middle of the room.
+fn pile_the_heaps(arena: &mut Arena, (cx, cy): (f32, f32), heaps: &[(f32, f32)]) {
+    const DRAWN: &str = include_str!("../../../art/monsters/boss-snowman/shape-heap.txt");
+    let shape = crate::waves::drawn(DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty())).0;
+    let (w, h) = shape.size();
+    for &(x, y) in heaps {
+        let at = (cx + x * path_gen::BLOCK as f32, cy + y * path_gen::BLOCK as f32);
+        let corner = ((at.0 - w as f32 / 2.0) as usize, (at.1 - h as f32 / 2.0) as usize);
+        if arena.add_furniture(Structure::scenery_shaped(corner, shape.clone())) {
+            arena.pile_a_heap(at);
         }
     }
 }

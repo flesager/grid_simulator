@@ -1,0 +1,7 @@
+; from the banks, at whatever goes by
+fly 8 10
+hold b at 15 21 for 6
+hold r at 15 21 for 6
+fly 8 40
+hold g at 30 34 for 6
+on 1

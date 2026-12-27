@@ -13,9 +13,9 @@ use crate::footprint::Footprint;
 use crate::rng::Rng;
 use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
-    BEAST_SPEED, BEAST_STRENGTH, EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE, ENEMY_STRENGTH_PER_WAVE,
-    GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE,
-    WAVE_PAUSE, WEASEL_STRENGTH,
+    BEAST_SPEED, BEAST_STRENGTH, CHILD_STRENGTH, EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE,
+    ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING,
+    SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE, WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -46,6 +46,8 @@ pub enum EnemyKind {
     /// `arena::hands`).
     Beast,
     Hand,
+    /// A child of snow, that carries a part back to the Snowman (see `arena::bosses::porters`).
+    Child,
 }
 
 impl Waves {
@@ -157,6 +159,12 @@ fn beast_shape(hand: bool) -> (Footprint, Marks) {
     drawn(part.expect("a body, then a hand").lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
 }
 
+/// The child of snow: all of it, but for the ball in its arms, is drawn on it.
+fn child_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/boss-snowman/shape-child.txt");
+    drawn(DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+}
+
 /// A generator's shape: a square with notched corners, 24 cells across.
 fn generator_shape() -> Footprint {
     let cells = (0..24).flat_map(|y| (0..24).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
@@ -176,6 +184,7 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Egg(layer) => egg_shape(layer).0,
         EnemyKind::Beast => beast_shape(false).0,
         EnemyKind::Hand => beast_shape(true).0,
+        EnemyKind::Child => child_shape().0,
     }
 }
 
@@ -201,6 +210,7 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
             s.with_strength(BEAST_STRENGTH * strength).seeking(BEAST_SPEED).with_marks(marks)
         }
         EnemyKind::Hand => s.with_marks(beast_shape(true).1),
+        EnemyKind::Child => s.with_strength(CHILD_STRENGTH * strength).with_marks(child_shape().1),
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }

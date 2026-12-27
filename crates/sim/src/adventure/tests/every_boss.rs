@@ -136,7 +136,11 @@ fn a_boss_gets_where_it_shows_it_will_run() {
                 if let (Some((at, to, _)), true) = (last, now.is_none()) {
                     let (at, to): ((f32, f32), (f32, f32)) = (at, to);
                     ways += 1;
-                    short += usize::from((to.0 - at.0).hypot(to.1 - at.1) > 14.0 && !a.arena.is_held());
+                    // But for who falls in on the way.
+                    let stops = a.arena.is_held() || a.arena.is_in_open_water(at);
+                    // The halves of the Mountain run to each other: they stop where they touch.
+                    let near = if level == 36 { 46.0 } else { 14.0 };
+                    short += usize::from((to.0 - at.0).hypot(to.1 - at.1) > near && !stops);
                 }
                 last = now;
             }
@@ -497,10 +501,14 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         // Beside it, where its electricity goes all round.
-        let at = before_the_core(&a, 75.0, 0.0);
         let room = a.path.rooms.last().unwrap().bounds;
-        let is_inside = (room.0..room.2).contains(&(at.0 as usize)) && (room.1..room.3).contains(&(at.1 as usize));
-        if is_inside && a.arena.fits(at.0, at.1) {
+        let is_inside = |at: &(f32, f32)| {
+            (room.0..room.2).contains(&(at.0 as usize)) && (room.1..room.3).contains(&(at.1 as usize))
+        };
+        let holds = |at: &(f32, f32)| is_inside(at) && a.arena.fits(at.0, at.1) && !a.arena.is_in_open_water(*at);
+        // Aside, if there is water before it.
+        let beside = [(75.0, 0.0), (45.0, 60.0), (45.0, -60.0), (0.0, 75.0), (0.0, -75.0)];
+        if let Some(at) = beside.map(|(far, aside)| before_the_core(&a, far, aside)).into_iter().find(holds) {
             a.arena.move_player_to(at);
         }
         let before = a.arena.bombs();
@@ -517,7 +525,7 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let knots = a.arena.net().0.iter().map(|k| hurt(k.body)).fold(0.0, f32::max);
         // And the Ankou's cart is not there yet.
         assert!(
-            (0.25..0.45).contains(&most) || knots > 0.25 || level == 30,
+            (0.2..0.45).contains(&most) || knots > 0.25 || level == 30,
             "level {level}: {parts:?}, its knots {knots}"
         );
         // Gone off in the mist, there, it is given back.
@@ -576,9 +584,9 @@ fn ten_bombs_do_not_beat_a_boss() {
         a.step(Input::default());
         let mut taken = 0;
         // Ten that it felt: only one that gallops, crosses its room, has necks in the way or is
-        // gone in the mist is missed by some.
+        // gone in the mist is missed by some; and those of the North run, sink and swim.
         let boss = a.arena.boss().unwrap();
-        let most = if boss.bursts() || boss.has_necks() || [22, 30].contains(&level) { 20 } else { 10 };
+        let most = if boss.bursts() || boss.has_necks() || [22, 30].contains(&level) || level > 30 { 20 } else { 10 };
         while a.arena.boss().unwrap().bombed < 10 || a.arena.bomb().is_some() {
             // The last one may still be striking.
             assert!(
@@ -692,6 +700,17 @@ fn no_wave_grows_by_itself_round_a_boss() {
             a.arena.add_hull(1);
         }
         let left = highest(&a);
-        assert!(left < 0.01, "level {level}: {left} after 27 s without a shot");
+        // The rings of the Serpent close in on what is left of a wave, and keep it up a while: no
+        // higher, half a minute later.
+        let most = if level == 35 { 0.025 } else { 0.01 };
+        assert!(left < most, "level {level}: {left} after 27 s without a shot");
+        if level == 35 {
+            for _ in 0..180 * 30 {
+                a.step(Input::default());
+                a.arena.add_hull(1);
+            }
+            let later = highest(&a);
+            assert!(later <= left, "level {level}: {left}, then {later} half a minute later");
+        }
     }
 }

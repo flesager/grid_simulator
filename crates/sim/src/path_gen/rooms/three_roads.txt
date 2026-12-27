@@ -1,0 +1,48 @@
+; A hill in the middle of the water, and three roads of ice to it, each from a burrow of its own. Cut one, and see to the
+; others. One goes out by the one that is left.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%nnnn%%%%%%%%%%%%%%%%%%uuuu%%%%
+%......................................................%
+%......................................................%
+%......................................................%
+%......................................................%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........KKKKKKKKKK................KKKKKKKKKK.........%
+..........KKKKKKKKKK................KKKKKKKKKK.........d
+..........KKKKKKKKKK................KKKKKKKKKK.........d
+..........KKKKKKKKKK................KKKKKKKKKK.........d
+..........KKKKKKKKKK................KKKKKKKKKK.........d
+%.........KKKKKKKKKK................KKKKKKKKKK.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWW................WWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%.........WWWWWWWWWWWWWWWKKKKKKWWWWWWWWWWWWWWW.........%
+%......................................................%
+%......................................................%
+%......................................................%
+%......................................................%
+%%%%%%%%%%%%%%%%%%%%%%%%%%uuuu%%%%%%%%%%%%%%%%%%nnnn%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 55 20 1
+den 1

@@ -124,6 +124,10 @@ pub const STRUCTURE_SPEED: f32 = 0.225;
 /// What a trigger takes in before it goes on, in damage units (see
 /// `DAMAGE_PER_ENERGY`): a few good shots of its color.
 pub const TRIGGER_CHARGE: f32 = 0.4;
+/// The same for a thick trigger, always a red one: held on it from the bank of its pond, red
+/// stays at five sixths of that, half of what it took being lost in a second
+/// (`RECEIVER_MEMORY`); through the ice, it gets past it before the ice melts.
+pub const THICK_CHARGE: f32 = 1.0;
 /// The same for a door that any wave opens: a second or two of fire.
 pub const GONG_CHARGE: f32 = 0.4;
 /// What a gauge takes in to be full, in damage units; the shares of that its doors open
@@ -293,6 +297,19 @@ pub const CONCH_GAIN: f32 = 1.3;
 /// one, or the last shot, it sings again, in ticks (5 s).
 pub const SONG_NOTE: u64 = 108;
 pub const SONG_AGAIN: u64 = 900;
+/// Ice: how fast waves go in it, as a share of their speed; how much of what a block took is
+/// left after a tick; the blue that freezes a block and the red that melts one, as the square
+/// of a wave's height, tick after tick: a second of blue lays a bridge a ship or two wide.
+pub const ICE_SPEED: f32 = 0.6;
+pub const ICE_FADES: f32 = 0.99;
+pub const ICE_FREEZES: f32 = 1.0;
+pub const ICE_MELTS: f32 = 3.0;
+/// How much faster red melts it by the feet of an enemy, that weighs on it.
+pub const ICE_CRACKS: f32 = 8.0;
+/// So many blocks of ice at the foot of a machine hold it still.
+pub const ICE_HOLDS: usize = 4;
+/// An aurora changes color every so many ticks (4 s).
+pub const AURORA_EVERY: u64 = 720;
 /// How fast a current runs, in cells per tick: faster than one flies (`UNIT_SPEED`).
 pub const CURRENT_RUNS: f32 = 1.1;
 /// A yellow trigger, or a ring of a lock in rings, only takes in what is of its color at
@@ -715,6 +732,8 @@ pub const EGG_PACK: usize = 2;
 /// once they have no hand left (a weasel: 0.375), in cells per tick; how far from the ship they
 /// stand, in cells.
 pub const BEAST_PACK: usize = 2;
+/// How tough a child of snow is, next to a block of its size: a shot or two.
+pub const CHILD_STRENGTH: f32 = 0.35;
 pub const BEAST_STRENGTH: f32 = 15.0;
 pub const BEAST_SPEED: f32 = 0.4;
 pub const BEAST_RUNS: f32 = 0.6;

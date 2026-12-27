@@ -5,7 +5,7 @@
 use super::Adventure;
 use crate::arena::{EmberHeat, Flight, Moth};
 use crate::map::Keeper;
-use crate::path_gen::{BLOCK, FOR_A_DETOUR, LOCKS, TriggerPlace, WAY_OUT};
+use crate::path_gen::{BLOCK, FOR_A_DETOUR, LOCKS, RoomKind, TriggerPlace, WAY_OUT};
 use crate::tuning::{STUCK_AFTER, VIOLET};
 use std::collections::HashSet;
 
@@ -89,6 +89,12 @@ impl Adventure {
         let is_lit = |l: &usize| self.arena.structures()[*l].is_on();
         let sits = self.moths_of(room).filter(|(m, does)| *does != Flight::Gone && !m.lamps.iter().any(is_lit));
         shown.extend(sits.filter_map(|(m, _)| Some(self.arena.structures()[*m.lamps.first()?].center())));
+        // Water: in the way, or of use to what shuts the way out.
+        let bounds = self.path.rooms[room].bounds;
+        let cut_off = self.is_cut_off(room);
+        if shut || cut_off {
+            shown.extend(self.arena.water_to_freeze(bounds, cut_off));
+        }
         shown
     }
 
@@ -134,6 +140,21 @@ impl Adventure {
         let lit = self.arena.lanterns().filter(|(l, lit)| *lit && self.is_of(room, l.at)).map(|(l, _)| l.at);
         let lit = nearest(lit, t.at).filter(|_| wants != Some(t.color));
         std::iter::once(t.at).chain(lit).collect()
+    }
+
+    /// Whether the ship cannot get to the way out of a room as things are: water, or a door inside.
+    fn is_cut_off(&self, room: usize) -> bool {
+        if self.path.rooms[room].kind == RoomKind::End {
+            return false;
+        }
+        let Some(passage) = self.path.passages.iter().find(|p| p.from == room) else { return false };
+        let ((x0, y0), (x1, y1)) = {
+            let (left, top, right, bottom) = passage.gate;
+            (block((left as f32, top as f32)), block((right as f32, bottom as f32)))
+        };
+        // A door stands in it: right before it will do.
+        let near = |&(x, y): &Block| x >= x0 - 2 && x <= x1 + 1 && y >= y0 - 2 && y <= y1 + 1;
+        !self.within_reach(room).iter().any(near)
     }
 
     /// The blocks of a room the player can fly to as its doors are now.
@@ -237,7 +258,7 @@ mod tests {
                 a.go_to_room(room);
                 let keepers: Vec<Keeper> = a.asked(room).map(|(k, _)| k).collect();
                 let lives = a.path.map.dens.iter().any(|d| d.room == a.path.rooms[room].bounds);
-                let asks = !keepers.is_empty() || a.moths_of(room).next().is_some();
+                let asks = !keepers.is_empty() || a.moths_of(room).next().is_some() || a.is_cut_off(room);
                 let shown = a.next_to_use(room);
                 assert!(lives || asks != shown.is_empty(), "level {level}, room {room}");
                 // Some are set in the walls.
@@ -261,6 +282,6 @@ mod tests {
             }
         }
         assert!(spills >= 3, "{spills}");
-        assert_eq!(embers, 6, "a lamp or an iron that is not as it has to be");
+        assert_eq!(embers, 11, "a lamp or an iron that is not as it has to be");
     }
 }

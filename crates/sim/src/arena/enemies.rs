@@ -100,6 +100,7 @@ impl Arena {
             && y1 <= self.height
             && !self.structures.iter().any(|o| !o.is_broken() && o.overlaps(s))
             && !s.covers_any(self.player_cells())
+            && !self.is_over_water(s.bounds())
     }
 
     /// Whether no standing structure comes within `margin` cells of `s`
@@ -229,6 +230,9 @@ impl Arena {
         let blocks = |o: &Structure| s.overlaps_at(at, o) || hooks(o);
         if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && blocks(o) && !self.is_a_hand(j))
         {
+            return SeekStep::Blocked;
+        }
+        if self.wades_in((x, y, x1, y1), boxed(at)) {
             return SeekStep::Blocked;
         }
         if s.covers_any_at(at, self.player_cells()) {

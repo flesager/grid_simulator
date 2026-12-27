@@ -143,6 +143,7 @@ impl BossKind {
         match self {
             BossKind::Humbaba => 22.0,
             BossKind::Kit(recipe) if recipe.chain => 26.0,
+            BossKind::Kit(recipe) => recipe.back,
             _ => 0.0,
         }
     }
@@ -187,9 +188,12 @@ impl BossKind {
         matches!(self, BossKind::Kit(recipe) if recipe.room.net)
     }
 
-    /// Whether a light goes with it.
-    pub(crate) fn has_a_light(self) -> bool {
-        matches!(self, BossKind::Kit(recipe) if recipe.room.light)
+    /// The colors of the light that goes with it, one after the other.
+    pub(crate) fn lights(self) -> &'static [f32] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.light,
+            _ => &[],
+        }
     }
 
     /// The same boss as its other drawing shows it, if it has two.
@@ -201,6 +205,27 @@ impl BossKind {
     /// Whether masts stand in its room, and mirrors hang there.
     pub(crate) fn has_masts(self) -> bool {
         matches!(self, BossKind::Kit(recipe) if recipe.room.masts)
+    }
+
+    /// Whether its first body waits by the wall opposite to the way in.
+    pub(crate) fn waits_far(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.far_side)
+    }
+
+    /// The heaps of snow of its room, in blocks from its middle.
+    pub(crate) fn heaps(self) -> &'static [(f32, f32)] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.heaps,
+            _ => &[],
+        }
+    }
+
+    /// The water of its room that freezes.
+    pub(crate) fn waters(self) -> &'static [kit::Pool] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.waters,
+            _ => &[],
+        }
     }
 
     /// Whether it carries people off to the pools of its room.
@@ -345,6 +370,8 @@ pub enum Mood {
 
 /// What a boss that fights is doing: each has its own ways.
 #[derive(Clone, Copy, Debug, PartialEq)]
+// As above.
+#[allow(clippy::large_enum_variant)]
 pub enum Act {
     Carcinos(carcinos::Act),
     Bonnacon(bonnacon::Act),
@@ -410,6 +437,12 @@ impl Boss {
 
     pub fn mood(&self) -> Mood {
         self.mood
+    }
+
+    /// Whether this part, by number, is of a body that shows it, as one of several is about to act.
+    pub fn warns_with(&self, i: usize) -> bool {
+        let Mood::Fighting(Act::Kit(play)) = self.mood else { return true };
+        play.warns == 0 || self.parts.iter().any(|p| p.number == i && play.warns & (1 << p.body) != 0)
     }
 
     /// The part that shows it is about to strike or fire, if it is.
@@ -518,10 +551,10 @@ impl Boss {
         matches!(self.kind, BossKind::Kit(recipe) if recipe.necks)
     }
 
-    /// What tells how far the fight is: all it has to lose, but for necks that come and go.
+    /// What tells how far the fight is: all it has to lose, but for what comes and goes.
     pub fn that_count(&self) -> impl Iterator<Item = usize> + '_ {
-        let necks = self.has_necks();
-        self.to_break().filter(move |&i| !necks || self.parts(Role::Core).any(|c| c == i))
+        let cores = self.has_necks() || matches!(self.kind, BossKind::Kit(recipe) if recipe.only_cores);
+        self.to_break().filter(move |&i| !cores || self.parts(Role::Core).any(|c| c == i))
     }
 
     /// Whether what breaks of it sends out its color, as enemies do.

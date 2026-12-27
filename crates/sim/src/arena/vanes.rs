@@ -125,7 +125,11 @@ impl Arena {
         self.winds.retain(|w| tick < w.until);
         for k in 0..self.vanes.len() {
             let Turning { mut vane, mut does, until, .. } = self.vanes[k];
-            if self.structures[vane.tail].is_on() || !self.is_in(vane.room) {
+            let feet = super::ice::foot_of(vane.at);
+            if self.structures[vane.tail].is_on()
+                || !self.is_in(vane.room)
+                || self.is_held_by_ice(feet, super::ice::ROUND_A_MAST)
+            {
                 // Its gust falls, once: there may be another vane in the room.
                 if does == Gusts::Blows {
                     self.calm_the_winds_of(vane.room);

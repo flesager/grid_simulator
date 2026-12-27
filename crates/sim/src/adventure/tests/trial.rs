@@ -9,6 +9,7 @@ use super::*;
 use crate::rng::Rng;
 use crate::structure::Structure;
 use crate::tuning::PLAYER_HULL;
+use std::f32::consts::{FRAC_PI_2, PI};
 use std::time::Instant;
 
 /// How long a fighter takes to see something, in ticks: 0.45 s, or `REACTION` in
@@ -163,7 +164,11 @@ impl Fighter {
         let standing = |role: Role| boss.parts(role).filter(|&i| !st[i].is_broken()).collect::<Vec<_>>();
         let open = |all: Vec<usize>| all.into_iter().filter(|&i| !arena.is_sheltered(i)).collect::<Vec<_>>();
         // A bare stump first: it would grow back.
-        let bare = if boss.has_necks() { nearest(open(standing(Role::Core))) } else { None };
+        let bare = if boss.has_necks() || boss.kind().name() == "THE RAT KING" {
+            nearest(open(standing(Role::Core)))
+        } else {
+            None
+        };
         let target = bare
             .or_else(|| nearest(open(standing(Role::Limb))))
             .or_else(|| nearest(standing(Role::Limb)))
@@ -189,6 +194,121 @@ impl Fighter {
             if let Some(k) = first {
                 let out = ((k.at.0 - at.0).signum() * 0.8, (k.at.1 - at.1).signum() * 0.6);
                 return (k.at, [true, false], (k.at.0 + 40.0 * out.0, k.at.1 + 40.0 * out.1));
+            }
+        }
+        // Her road, at their feet: red cuts it.
+        if boss.kind().name() == "SKOLL AND HATI"
+            && let Some((from, ..)) = arena.runs()
+            && arena.boss_body(1).is_some_and(|b| b.0 == from)
+        {
+            return (from, [false, true], (p.x, p.y));
+        }
+        // Past the end of the rank that nobody covers, beside it.
+        if boss.kind().name() == "THE SNOW QUEEN"
+            && let (Some(end), Some(first)) = (
+                (1..9).rev().find(|&b| arena.rank(b..b + 1).len() == 1),
+                (1..9).find(|&b| arena.rank(b..b + 1).len() == 1),
+            )
+        {
+            let (at, angle) = arena.boss_body(end).expect("a flake");
+            // Drawn downward: its right is on the left of who looks at the drawing.
+            let (ux, uy) = (-angle.cos(), -angle.sin());
+            let along = if first == end {
+                (ux, uy)
+            } else {
+                let other = arena.boss_body(first).expect("a flake").0;
+                let far = (at.0 - other.0).hypot(at.1 - other.1).max(1.0);
+                ((at.0 - other.0) / far, (at.1 - other.1) / far)
+            };
+            let q = st[target].center();
+            let color = st[target].color();
+            let red = color == Some(SHOT_LEVELS[2]);
+            let blue = color == Some(SHOT_LEVELS[0]);
+            return (q, [!red, !blue], (q.0 + 42.0 * along.0, q.1 + 42.0 * along.1));
+        }
+        // The lake she sits behind: cold first, all of it; then red through it.
+        if boss.kind().name() == "THE SNOW QUEEN" && boss.named("heart").any(|i| i == target) {
+            let c = middle(room_of(a));
+            let near = |w: &(f32, f32)| (w.0 - c.0).hypot(w.1 - c.1) < 60.0;
+            let water = arena.ice().filter(|b| !b.frozen).map(|b| middle(b.bounds)).filter(near).collect::<Vec<_>>();
+            let far = away(c).max(1.0);
+            let from = (c.0 + 80.0 * (p.x - c.0) / far, c.1 + 80.0 * (p.y - c.1) / far);
+            if water.len() > 80 {
+                // Here and there, a while each.
+                return (water[(arena.tick() / 70) as usize * 37 % water.len()], [true, false], from);
+            }
+            return (st[target].center(), [false, true], from);
+        }
+        // Ice before her bow, where it will be, from the bank it goes to.
+        if boss.kind().name() == "NAGLFAR"
+            && boss.to_break().all(|i| st[i].is_broken() || arena.is_sheltered(i) || boss.named("oar").any(|o| o == i))
+            && let Some(((x, y), turned)) = arena.boss_body(0)
+        {
+            let angle = match boss.facing() {
+                Side::Bottom => FRAC_PI_2,
+                Side::Top => -FRAC_PI_2,
+                Side::Left => PI,
+                Side::Right => 0.0,
+            } + turned;
+            let bow = (x + 150.0 * angle.cos(), y + 150.0 * angle.sin());
+            let room = room_of(a);
+            let c = middle(room);
+            let out = ((bow.0 - c.0) / 170.0, (bow.1 - c.1) / 120.0);
+            let from = if out.0.abs() > out.1.abs() {
+                (if out.0 > 0.0 { room.2 as f32 - 12.0 } else { room.0 as f32 + 12.0 }, bow.1)
+            } else {
+                (bow.0, if out.1 > 0.0 { room.3 as f32 - 12.0 } else { room.1 as f32 + 12.0 })
+            };
+            return (bow, [true, false], from);
+        }
+        // To the isle, by a bridge of theirs; then before the mouth of the well.
+        if boss.kind().name() == "THE GIANT WITHOUT A HEART" {
+            let (q, c) = (st[target].center(), middle(room_of(a)));
+            let side = if q.0 < c.0 { 1.0 } else { -1.0 };
+            let mouth = (q.0 + side * 44.0, q.1);
+            if arena.dry_way((p.x, p.y), mouth) < away(mouth) - 6.0 {
+                // From the bank right above it, or below.
+                let bank = if p.y < c.1 { -1.0 } else { 1.0 };
+                return (mouth, [true, false], (mouth.0, c.1 + bank * 90.0));
+            }
+            let red = st[target].color() == Some(SHOT_LEVELS[2]);
+            let blue = st[target].color() == Some(SHOT_LEVELS[0]);
+            return (q, [!red, !blue], mouth);
+        }
+        // Between its halves, in the middle, until they stick.
+        if boss.kind().name() == "THE MAGNETIC MOUNTAIN" && arena.is_sheltered(target) {
+            return (c, [false; 2], middle(room_of(a)));
+        }
+        // The shell it is in, not those it left; its belly first, while it runs.
+        if boss.kind().name() == "THE HERMIT CRAB" {
+            let belly = boss.named("belly").find(|&i| !arena.is_sheltered(i));
+            let at = arena.boss_body(0).map_or(c, |b| b.0);
+            let apart = |i: &usize| (st[*i].center().0 - at.0).hypot(st[*i].center().1 - at.1);
+            let house = open(standing(Role::Limb)).into_iter().min_by(|i, j| apart(i).total_cmp(&apart(j)));
+            if let Some(i) = belly.or(house) {
+                let (q, color) = (st[i].center(), st[i].color());
+                let from = away(q).max(1.0);
+                let from = (q.0 + 60.0 * (p.x - q.0) / from, q.1 + 60.0 * (p.y - q.1) / from);
+                return (q, [color != Some(SHOT_LEVELS[2]), color != Some(SHOT_LEVELS[0])], from);
+            }
+        }
+        // His children, before they are there: each by its color.
+        if boss.kind().name() == "THE SNOWMAN" {
+            let children = arena.porters_at().filter(|&(q, _)| (q.0 - c.0).hypot(q.1 - c.1) < 110.0);
+            let near = |q: (f32, f32)| (q.0 - c.0).hypot(q.1 - c.1);
+            if let Some((q, color)) = children.min_by(|a, b| near(a.0).total_cmp(&near(b.0))) {
+                let far = away(q).max(1.0);
+                let from = (q.0 + 50.0 * (p.x - q.0) / far, q.1 + 50.0 * (p.y - q.1) / far);
+                return (q, [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]], from);
+            }
+        }
+        // Ice for her to slip on: the nearest water that is not, cold enough from there.
+        if boss.kind().name() == "THE FOX OF THE NORTHERN LIGHTS" && !arena.boss_has("tip") | !arena.boss_has("ring") {
+            let water = arena.ice().filter(|b| !b.frozen).map(|b| middle(b.bounds));
+            let shut = boss.named("flank").any(|i| arena.is_sheltered(i));
+            if let Some(w) = water.filter(|_| shut).min_by(|&a, &b| away(a).total_cmp(&away(b))) {
+                let far = away(w).max(1.0);
+                return (w, [true, false], (w.0 + 40.0 * (p.x - w.0) / far, w.1 + 40.0 * (p.y - w.1) / far));
             }
         }
         let (color, q) = (st[target].color(), st[target].center());
@@ -292,7 +412,9 @@ impl Fighter {
                     };
                     along(p.x, -uy * s, room.0, room.2).min(along(p.y, ux * s, room.1, room.3))
                 };
-                let side = if aside.abs() < 0.5 * half { left(1.0) > left(-1.0) } else { aside > 0.0 };
+                // From its line, not from where they are: else they would turn back halfway.
+                let more = (left(1.0) + aside) - (left(-1.0) - aside);
+                let side = if aside.abs() < 0.5 * half && more.abs() > 2.0 { more > 0.0 } else { aside > 0.0 };
                 let s = if side { 1.0 } else { -1.0 };
                 return Some((-uy * s, ux * s));
             }
@@ -513,10 +635,65 @@ fn trace() {
 }
 
 /// `WATCH=1 BOSS_LEVEL=22 cargo test --release one_fight -- --ignored --nocapture`: one fight,
-/// told second by second.
+/// told second by second; `BOSS_SEED=3` for another.
 #[test]
 #[ignore = "a tool: one fight, told"]
 fn one_fight() {
     let level = std::env::var("BOSS_LEVEL").ok().and_then(|l| l.parse().ok()).expect("BOSS_LEVEL=n");
-    println!("{:?}", fight(1, level, 90));
+    let seed = std::env::var("BOSS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    println!("{:?}", fight(seed, level, 90));
+}
+
+/// `BOSS_LEVEL=34 cargo test --release still_there -- --ignored --nocapture`: where its bodies go,
+/// second by second, for someone who does nothing.
+#[test]
+#[ignore = "a tool: what it does, told"]
+fn still_there() {
+    let level = std::env::var("BOSS_LEVEL").ok().and_then(|l| l.parse().ok()).expect("BOSS_LEVEL=n");
+    let (mut a, _) = facing_boss(1, level);
+    let room = room_of(&a);
+    let mut costs = std::collections::BTreeMap::new();
+    for t in 0..180 * 40u64 {
+        // `BREAK=blue ridge,...`: without these from the start.
+        if t == 200 {
+            for name in std::env::var("BREAK").unwrap_or_default().split(',') {
+                let parts: Vec<usize> =
+                    a.arena.boss().unwrap().parts.iter().filter(|p| p.name == name).map(|p| p.number).collect();
+                parts.into_iter().for_each(|i| a.arena.break_part(i));
+            }
+        }
+        let start = Instant::now();
+        let hit = a.step(Input::default()).0.hit;
+        let took = start.elapsed().as_secs_f64() * 1e3;
+        a.arena.add_hull(1);
+        if let crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) = a.arena.boss().unwrap().mood {
+            costs.entry((play.stage, play.step)).or_insert_with(Vec::new).push(took);
+        }
+        if t % 60 != 0 && !hit {
+            continue;
+        }
+        let there = |(x, y): (f32, f32)| ((x - room.0 as f32) as i32, (y - room.1 as f32) as i32);
+        let boss = a.arena.boss().unwrap();
+        let step = match boss.mood {
+            crate::boss::Mood::Fighting(crate::boss::Act::Kit(play)) => {
+                (play.stage as i32, play.step as i32, play.body)
+            }
+            _ => (-1, -1, 0),
+        };
+        let bodies = (0..boss.bodies.len()).filter_map(|b| a.arena.boss_body(b));
+        let bodies: Vec<_> = bodies.map(|(at, turned)| (there(at), (turned.to_degrees()) as i32)).collect();
+        let p = a.arena.player();
+        let ice = a.arena.ice().filter(|i| i.frozen).count();
+        println!(
+            "{:5.1} {}{step:?} me {:?} {bodies:?} ice {ice}",
+            t as f32 / 180.0,
+            if hit { "HIT " } else { "" },
+            there((p.x, p.y))
+        );
+    }
+    for (step, mut all) in costs {
+        all.sort_by(f64::total_cmp);
+        let at = |share: usize| all[(all.len() - 1) * share / 100];
+        println!("COST {step:?}: {:.2} ms, one in ten {:.2}, the slowest {:.2}", at(50), at(90), at(100));
+    }
 }

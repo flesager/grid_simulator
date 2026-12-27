@@ -1,0 +1,34 @@
+; The World Serpent
+; Boss, level 35. It swims downward.
+; A coil with its ridge. g: the ridge; its sign, three bars across.
+; #: the coil; o: scales, the sign.
+............##################............
+.........###o####oo####oo####o###.........
+.......#####o###o#oo##oo#o###o#####.......
+.gggg..o#o##oo#oo#oooooo#oo#oo##o#o..gggg.
+.gggggoooooooooooooggggoooooooooooooggggg.
+.gggggggggggggggggggggggggggggggggggggggg.
+.gggggggggggggggggggggggggggggggggggggggg.
+..googgggggggggggggggggggggggggggggggoog..
+..gooooooooggggggggggggggggggggoooooooog..
+.ggggggooooooooooooggggoooooooooooogggggg.
+gggggggggggggooooooooooooooooggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggg
+.goooggggggggggggggggggggggggggggggggooog.
+..gooooooooggggggggggggggggggggoooooooog..
+..gggggooooooooooooggggooooooooooooggggg..
+..gggggggggggooooooooooooooooggggggggggg..
+gggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggg
+ggoooggggggggggggggggggggggggggggggggooogg
+..gooooooooggggggggggggggggggggoooooooog..
+..gggggooooooooooooggggooooooooooooggggg..
+..gggggggggggooooooooooooooooggggggggggg..
+...gggggggggggggggggggggggggggggggggggg...
+....gggggggggggggggggggggggggggggggggg....
+......ggoooooggggggggggggggggooooogg......
+........#####oooooooooooooooo#####........
+........######o#####oo#####o######........
+..........##########oo##########..........
+...............############...............

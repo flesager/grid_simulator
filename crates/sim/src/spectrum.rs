@@ -124,6 +124,11 @@ impl Spectrum {
         self.channels().for_each(|c| c.set_wall_row(y, xs, wall));
     }
 
+    /// Mirrors `WaveField::slow_row`.
+    pub(crate) fn slow_row(&mut self, y: usize, xs: (usize, usize), speed: f32) {
+        self.channels().for_each(|f| f.slow_row(y, xs, speed));
+    }
+
     /// Mirrors `WaveField::calm_row`.
     pub(crate) fn calm_row(&mut self, y: usize, xs: (usize, usize), share: f32) {
         self.channels().for_each(|c| c.calm_row(y, xs, share));

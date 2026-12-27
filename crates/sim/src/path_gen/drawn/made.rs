@@ -6,7 +6,7 @@ use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
     Burrow, Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Pack, Post,
-    Rings, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Well, smooth,
+    Rings, Stone, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -80,6 +80,7 @@ impl Made {
         for c in drawing.things(&["current"]) {
             self.map.currents.push(Current { bounds: here.box_from(c.at), way: pose.side(c.way()) });
         }
+        self.put_water(&here);
         self.put_doors(&here, &set_by);
         self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
@@ -112,14 +113,31 @@ impl Made {
         }
     }
 
+    fn put_water(&mut self, here: &Here) {
+        let of = |letter, frozen| here.drawing.groups(letter).into_iter().flatten().map(move |at| (at, frozen));
+        let block = |(at, frozen)| {
+            let (x, y) = here.pose.block(at);
+            let (x0, y0, ..) = cells((x, y, x + 1, y + 1));
+            ((x0 / BLOCK, y0 / BLOCK), frozen)
+        };
+        let blocks: Vec<_> = of('W', false).chain(of('K', true)).map(block).collect();
+        if !blocks.is_empty() {
+            self.map.waters.push(Water { room: here.inside, blocks });
+        }
+    }
+
     /// Triggers, gauges and vanes, in the order of the `fire` lines: the lock each is
     /// for, as drawn, and its number.
     fn put_triggers(&mut self, here: &Here) -> Vec<(usize, usize)> {
         let mut set_by = Vec::new();
-        for t in here.drawing.things(&["trigger", "gauge"]) {
-            let make = if t.word == "gauge" { Structure::gauge } else { Structure::trigger };
+        for t in here.drawing.things(&["trigger", "gauge", "thick"]) {
             set_by.push((t.lock, self.map.structures.len()));
-            self.map.structures.push(make(here.box_from(t.at), t.color(), here.lock(t.lock)));
+            let (at, lock) = (here.box_from(t.at), here.lock(t.lock));
+            self.map.structures.push(match t.word {
+                "gauge" => Structure::gauge(at, t.color(), lock),
+                "thick" => Structure::thick_trigger(at, lock),
+                _ => Structure::trigger(at, t.color(), lock),
+            });
         }
         for v in here.drawing.things(&["vane"]) {
             set_by.push((v.lock, self.put_a_vane(here, v)));
@@ -306,10 +324,16 @@ impl Made {
 
     /// On floats: waves go over them, ships do not.
     fn put_lanterns(&mut self, here: &Here) {
-        for l in here.drawing.things(&["lantern"]) {
+        for l in here.drawing.things(&["lantern", "aurora"]) {
             let (float, lock) = (here.box_from(l.at), Some(l.lock).filter(|&l| l != NOTHING));
             let lock = lock.map(|l| here.lock(l));
-            self.map.lanterns.push(Lantern { room: here.inside, at: middle(float), color: l.color(), lock });
+            self.map.lanterns.push(Lantern {
+                room: here.inside,
+                at: middle(float),
+                color: l.color(),
+                lock,
+                turns: (l.word == "aurora").then(|| [l.colors[0], l.colors[1], l.colors[2]]),
+            });
             let shape = Footprint::rect(float.2 - float.0, float.3 - float.1);
             self.map.structures.push(Structure::ditch_shaped((float.0, float.1), shape));
         }

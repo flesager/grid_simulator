@@ -392,6 +392,126 @@ const ANKOU: &[Stop] = &[
     room!("buffer_round"),
 ];
 
+/// Level 31, the wolves: the water is one's third cannon.
+const WOLVES: &[Stop] = &[
+    room!("start_snow"),
+    room!("ice_bridge"),
+    room!("thin_ice", TRIO, BLUE, TRIO),
+    room!("isles"),
+    room!("nave", TRIO, EGGS),
+    room!("vigil"),
+    room!("wolf_pond", TRIO, RED),
+    room!("buffer_snow"),
+];
+
+/// Level 32, the Rat King: hold one thing still, and see to the other.
+const RAT_KING: &[Stop] = &[
+    room!("start"),
+    room!("still_scales"),
+    room!("two_streams", TRIO, EGGS),
+    room!("string"),
+    room!("trap_den", EGGS, TRIO),
+    room!("ice_thread"),
+    room!("scales_den", RED, TRIO, BLUE),
+    room!("buffer"),
+];
+
+/// Level 33, Naglfar: freeze it, then go round it.
+const NAGLFAR: &[Stop] = &[
+    room!("start_hall"),
+    room!("still_bird"),
+    room!("weir", EGGS, TRIO, EGGS),
+    room!("isles"),
+    room!("redoubt", TRIO, EGGS),
+    room!("signal"),
+    room!("maelstrom", TRIO, EGGS, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 34, the Fox of the Northern Lights: the light turns, and so does she, but on ice.
+const AURORA_FOX: &[Stop] = &[
+    room!("start_snow"),
+    room!("aurora"),
+    room!("copse", EGGS, TRIO, EGGS),
+    room!("two_voices"),
+    room!("rink", TRIO, EGGS, TRIO),
+    room!("glass_hall"),
+    room!("kite_den", TRIO, EGGS),
+    room!("buffer_snow"),
+];
+
+/// Level 35, the World Serpent: the ice is one's floor.
+const SERPENT: &[Stop] = &[
+    room!("start"),
+    room!("floes"),
+    room!("pools", TRIO, RED),
+    room!("whirl"),
+    room!("threads", EGGS, TRIO, EGGS),
+    room!("ice_thread"),
+    room!("serpent_den", TRIO, EGGS, TRIO),
+    room!("buffer"),
+];
+
+/// Level 36, the Magnetic Mountain: stand between, then leave.
+const MAGNETIC_MOUNTAIN: &[Stop] = &[
+    room!("start_round"),
+    room!("crane"),
+    room!("crossfire", TRIO, EGGS),
+    room!("wind_cell"),
+    room!("bellows_den", EGGS, TRIO),
+    room!("snow_train"),
+    room!("crane_den", EGGS, TRIO),
+    room!("buffer_round"),
+];
+
+/// Level 37, the Snowman: cut the road of who mends what one breaks.
+const SNOWMAN: &[Stop] = &[
+    room!("start_snow"),
+    room!("basalt"),
+    room!("buoys", TRIO, EGGS, TRIO),
+    room!("fork"),
+    room!("board", EGGS, TRIO),
+    room!("drawbar"),
+    room!("three_roads", TRIO, EGGS, TRIO),
+    room!("buffer_snow"),
+];
+
+/// Level 38, the Giant without a Heart: lay a bridge, then take it away.
+const GIANT: &[Stop] = &[
+    room!("start"),
+    room!("ice_bridge"),
+    room!("redoubt", EGGS, TRIO),
+    room!("wind_cell"),
+    room!("procession", TRIO, EGGS, TRIO),
+    room!("undertow"),
+    room!("last_bridge", TRIO, EGGS),
+    room!("buffer"),
+];
+
+/// Level 39, the Hermit Crab: shut the way before who runs gets there.
+const HERMIT_CRAB: &[Stop] = &[
+    room!("start_hall"),
+    room!("snow_train"),
+    room!("warren", EGGS, TRIO, EGGS),
+    room!("fork"),
+    room!("rink", TRIO, EGGS),
+    room!("twin_bars"),
+    room!("serpent_den", EGGS, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 40, the Snow Queen: the lake is a lens.
+const SNOW_QUEEN: &[Stop] = &[
+    room!("start_snow"),
+    room!("ice_glass"),
+    room!("thin_ice", EGGS, TRIO, EGGS),
+    room!("floes"),
+    room!("conch_den", EGGS, TRIO),
+    room!("last_winter"),
+    room!("queens_court", TRIO, EGGS, TRIO),
+    room!("buffer_snow"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -408,6 +528,15 @@ const NARROWER: Point = (40, 32);
 /// Those that fill their room with what they do: in one a third larger, they last twice as
 /// long and hit twice as often.
 const FULL: Point = (42, 31);
+
+/// One that has water all round what stands in its middle.
+const MOATED: Point = (54, 44);
+/// One that a ship sails round.
+const AT_SEA: Point = (64, 48);
+/// One with a lake, and isles in it: he goes round it, and he is large.
+const WITH_ISLES: Point = (62, 48);
+/// One for a guard in one rank, round a lake.
+const COURT: Point = (62, 50);
 
 /// What a level is made of.
 pub(super) fn plan(level: u32) -> Level {
@@ -442,6 +571,18 @@ pub(super) fn plan(level: u32) -> Level {
         28 => (HIDEBEHIND, LAIR),
         29 => (ARACHNE, LAIR),
         30 => (ANKOU, LAIR),
+        31 => (WOLVES, LAIR),
+        32 => (RAT_KING, LAIR),
+        // She is long, and wants water.
+        33 => (NAGLFAR, AT_SEA),
+        34 => (AURORA_FOX, LAIR),
+        35 => (SERPENT, LAIR),
+        36 => (MAGNETIC_MOUNTAIN, LAIR),
+        // Round a moat, and heaps beyond it.
+        37 => (SNOWMAN, MOATED),
+        38 => (GIANT, WITH_ISLES),
+        39 => (HERMIT_CRAB, LAIR),
+        40 => (SNOW_QUEEN, COURT),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

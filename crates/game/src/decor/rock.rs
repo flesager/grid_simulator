@@ -147,6 +147,10 @@ impl Rock {
                 rock.rivet_plates(&mut rng);
             }
             Theme::Sea => rock.catch_shells(&mut rng),
+            Theme::North => {
+                rock.lay_stones(&mut rng);
+                rock.plant_firs(&mut rng);
+            }
         }
         rock
     }
@@ -167,6 +171,7 @@ impl Rock {
                 Theme::Tale => self.stone(x, y, depth),
                 Theme::Works => self.plate(x, y),
                 Theme::Sea => self.layer(x, y, to_ground),
+                Theme::North => self.slab(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -314,6 +319,66 @@ impl Rock {
         let up = (near.at.0 - x) + 1.2 * (near.at.1 - y) > 0.45 * first.0;
         let lit = near.depth < 15.0 && up && (gap + 0.7..gap + 1.4).contains(&side);
         Some(if lit { shade(face, 1.22) } else { face })
+    }
+
+    /// The slab of ice a point is of: they fit each other, a crack between two, some lighter than
+    /// others, and snow on those along the wall.
+    fn slab(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        // Longer than wide, as ice breaks.
+        let far = |s: &Stone| (0.72 * (s.at.0 - x) + 0.3 * (s.at.1 - y)).abs() + (0.9 * (s.at.1 - y)).abs();
+        let (mut first, mut second) = ((f32::MAX, None), f32::MAX);
+        for s in self.stones_near(x, y) {
+            let d = far(s);
+            if d < first.0 {
+                (second, first) = (first.0, (d, Some(s)));
+            } else {
+                second = second.min(d);
+            }
+        }
+        let near = first.1?;
+        if first.0 > 15.0 || depth > 36.0 {
+            return None;
+        }
+        let deep = ((near.depth - 3.0) / 26.0).clamp(0.0, 1.0).powf(0.6);
+        let face = shade(mix(self.theme.face(), DEEP, deep), 2.4 * near.light - 1.35);
+        let side = second - first.0;
+        Some(match side {
+            s if s < 0.55 => shade(DEEP, 0.95),
+            // Its upper edge catches the light.
+            s if s < 1.5 && near.at.1 > y => shade(face, 1.2),
+            _ => face,
+        })
+    }
+
+    /// Firs far behind the wall, one here, three there, under the snow.
+    fn plant_firs(&mut self, rng: &mut Rng) {
+        let mut planted: Vec<(f32, f32)> = Vec::new();
+        for (x, y) in self.places(3, 16.0..34.0, rng) {
+            let is_near = |p: &(f32, f32)| (p.0 - x).abs() < 14.0 && (p.1 - y).abs() < 26.0;
+            if rng.unit() > 0.3 || planted.iter().any(is_near) {
+                continue;
+            }
+            planted.push((x, y));
+            let tall = 0.8 + 0.5 * rng.unit();
+            let far = 1.0 - 0.4 * ((self.at(x, y) - 16.0) / 18.0);
+            let (needles, snow) = ([30.0, 46.0, 56.0].map(|c| c * far), [104.0, 120.0, 138.0].map(|c| c * far));
+            self.lay(Thing::Line { from: (x, y), to: (x, y - 4.0 * tall), half: 0.8 }, shade(GAP, 1.2));
+            // Skirts, the lowest the widest, snow on the brim of each.
+            for k in 0..4 {
+                let (foot, wide) = (y - (2.5 + 4.2 * k as f32) * tall, (6.4 - 1.35 * k as f32) * tall);
+                for step in 0..7 {
+                    let up = step as f32 / 7.0;
+                    let half = wide * (1.0 - up);
+                    let at = foot - 6.0 * up * tall;
+                    self.lay(Thing::Line { from: (x - half, at), to: (x + half, at), half: 0.62 * tall }, needles);
+                }
+                for side in [-1.0, 1.0] {
+                    let from = (x + side * 0.92 * wide, foot - 0.5 * tall);
+                    let to = (x + side * 0.42 * wide, foot - 3.4 * tall);
+                    self.lay(Thing::Line { from, to, half: 0.55 }, snow);
+                }
+            }
+        }
     }
 
     fn grow_roots(&mut self, rng: &mut Rng) {

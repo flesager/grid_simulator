@@ -9,6 +9,7 @@ mod geyser;
 mod hidebehind;
 mod kelpie;
 mod kite;
+mod north;
 mod organ;
 
 use crate::shapes::{Part, Point, stroke};
@@ -23,6 +24,10 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE ANKOU") => ankou::scythe_and_lantern(arena),
         Some("THE GEYSER") => geyser::face_and_jets(arena),
         Some("THE ORGAN") => organ::fronts(arena),
+        Some("THE RAT KING") => north::yarn(arena),
+        Some("THE MAGNETIC MOUNTAIN") => north::filings(arena),
+        Some("THE HERMIT CRAB") => north::slabs(arena),
+        Some("THE SNOWMAN") => north::heaps(arena),
         _ => Vec::new(),
     }
 }
@@ -38,6 +43,9 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("ARACHNE") => arachne::net(arena),
         Some("CHARYBDIS") => charybdis::water(arena),
         Some("THE HIDEBEHIND") => hidebehind::ripples(arena).into_iter().chain(edges(arena)).collect(),
+        Some("SKOLL AND HATI") => north::hole(arena, 0..2, 27.0).into_iter().chain(edges(arena)).collect(),
+        Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
+        Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
         _ => edges(arena),
     }
 }

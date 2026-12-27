@@ -9,6 +9,7 @@ mod creatures;
 mod devices;
 mod embers;
 mod fittings;
+mod frost;
 mod glimmer;
 mod ground;
 mod hazards;
@@ -26,6 +27,7 @@ pub use embers::frost_and_embers;
 pub use ground::{charge, ground};
 pub use rock::Rock;
 pub use set_off::set_off;
+use sim::adventure::{LEVELS_A_CHAPTER, chapter_of};
 pub use things::things;
 
 /// What the rock of a chapter is made of.
@@ -37,15 +39,18 @@ pub enum Theme {
     Works,
     /// Layers worn by the tide, with shells in them.
     Sea,
+    /// Old ice in broken slabs, and firs under the snow.
+    North,
 }
 
 impl Theme {
     /// The one of a level: a chapter is ten of them.
     pub fn of_level(level: u32) -> Self {
-        match level {
-            0..=10 => Theme::Tale,
-            11..=20 => Theme::Works,
-            _ => Theme::Sea,
+        match chapter_of(level) {
+            1 => Theme::Tale,
+            2 => Theme::Works,
+            3 => Theme::Sea,
+            _ => Theme::North,
         }
     }
 
@@ -54,7 +59,7 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 3] = [Theme::Tale, Theme::Works, Theme::Sea];
+    pub const ALL: [Self; 4] = [Theme::Tale, Theme::Works, Theme::Sea, Theme::North];
 
     /// The face of its rock, at the wall.
     fn face(self) -> [f32; 3] {
@@ -62,6 +67,7 @@ impl Theme {
             Theme::Tale => [82.0, 82.0, 92.0],
             Theme::Works => [90.0, 84.0, 78.0],
             Theme::Sea => [72.0, 86.0, 92.0],
+            Theme::North => [84.0, 98.0, 118.0],
         }
     }
 
@@ -72,6 +78,7 @@ impl Theme {
             Theme::Tale => [131.0, 134.0, 154.0],
             Theme::Works => [145.0, 137.0, 127.0],
             Theme::Sea => [125.0, 150.0, 156.0],
+            Theme::North => [158.0, 174.0, 192.0],
         }
     }
 }
@@ -103,7 +110,7 @@ impl Bedrock {
         let set = arena.structures().iter().filter(|s| !s.is_bedrock()).map(|s| around(s.bounds(), 4.0));
         let medal = play.adventure().and_then(|a| buffer::medal_box(a.path()));
         let keep_off = irons.chain(set).chain(medal).collect();
-        let lights = ((level - 1) as f32 / 9.0).min(1.0);
+        let lights = ((level - 1) as f32 / (LEVELS_A_CHAPTER - 1) as f32).min(1.0);
         is_rock.contains(&true).then_some(Self { theme: Theme::of(play), lights, size, is_rock, keep_off })
     }
 
@@ -120,9 +127,9 @@ mod tests {
 
     #[test]
     fn a_chapter_is_ten_levels() {
-        assert_eq!([1, 10, 11, 20, 21].map(Theme::of_level), {
-            use Theme::{Sea, Tale, Works};
-            [Tale, Tale, Works, Works, Sea]
+        assert_eq!([1, 10, 11, 20, 21, 30, 31].map(Theme::of_level), {
+            use Theme::{North, Sea, Tale, Works};
+            [Tale, Tale, Works, Works, Sea, Sea, North]
         });
     }
 

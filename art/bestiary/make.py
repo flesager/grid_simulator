@@ -14,6 +14,8 @@ BOSSES = [
     "cracked-bell", "carcinos", "weathercock", "bonnacon", "night-train", "ammout", "moth", "filet-fantome", "hydra",
     "aigle-du-ciel", "claw-machine", "sampo", "nian", "grande-oreille", "talos", "bakunawa", "murmuration", "houmbaba",
     "hut-on-hens-legs", "ullikummi", "birdcage", "kelpie", "sea-urchin", "kite-and-reel", "organ", "geyser", "charybdis", "hidebehind", "arachne", "ankou",
+    "skoll-and-hati", "rat-king", "naglfar", "aurora-fox", "world-serpent", "magnetic-mountain", "snowman", "heartless-giant",
+    "hermit-crab", "snow-queen",
 ]
 
 for level, boss in enumerate(BOSSES, 1):

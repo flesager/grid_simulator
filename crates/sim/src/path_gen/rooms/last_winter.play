@@ -1,0 +1,18 @@
+fly 8 17
+hold r at 8 6 for 5
+hold b at 8 11 for 1.2
+fly 26 22
+hold b at 26 6 for 13 till 3
+on 3
+fly 7 27
+fly 7 36
+fly 12 39
+hold b at 25 40 for 1.4
+hold b at 25 36 for 1.4
+hold b at 25 44 for 1.4
+hold b at 25 33 for 1.4
+hold b at 25 47 for 1.4
+fly 11 39
+wait 0.5
+hold r at 37 39 for 5 till 1
+on 1

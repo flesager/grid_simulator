@@ -1,0 +1,5 @@
+fly 14 22
+hold b at 14 6 for 13
+fly 37 22
+hold b at 37 6 for 13 till 1
+on 1

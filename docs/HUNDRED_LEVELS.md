@@ -70,8 +70,9 @@ voices, a small high one from the ice of the North, a big low one from the fire 
 swallows songs, lamps and colors; the two found each other in the dark and became one, and it could not take what answers itself.
 Kept for level 100, the Silence: to be rid of Echo, it only has to part the two.
 
-The bosses planned below for 31 to 70 will change with their land: the Storm Cloud goes from 34 to the storm, and the Fox of the Northern Lights
-comes from 85 to 34.
+Levels 31 to 40 changed with their land, and are built: Skoll and Hati, the Rat King, Naglfar, the Fox of the Northern Lights (from 85), the World
+Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart, the Hermit Crab, the Snow Queen. The Cadejos, the Caleuche, the Storm Cloud, the
+Anthill, the Dullahan and the Sown Phalanx of the table below are spares, the Storm Cloud for the storm. Those of 41 to 70 will change with theirs.
 
 ### How it breathes
 
@@ -126,7 +127,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` is 20 today: let it become 30, 40 ... as each chapter is whole. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 40 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 

@@ -1,0 +1,12 @@
+fly 45 8
+hold r at 31 9 for 2.5
+hold r at 31 7 for 2.5
+fly 46 24
+fly 8 23
+fly 9 13
+hold b at 22 13 for 3 till 1
+on 1
+fly 8 24
+fly 19 27
+hold r at 19 36 for 2 till 9
+on 9

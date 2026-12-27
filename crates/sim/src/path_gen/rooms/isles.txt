@@ -1,0 +1,59 @@
+; A lake, and two isles in it: each button is only seen from its own. Blue lays the way there, and lays it again
+; for the way back, as red melts what is near. The one below opens a nook.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWWWWWWWWWWWWWWWWWWWWWWWW.............%
+%.............WWWWWWWWWWWWWWWWWWWWWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+..............WWWWWWWWWWW........WWWWWWWWW.............d
+..............WWWWWWWWWWW........WWWWWWWWW.............d
+..............WWWWWWWWWWWWWWWWWWWWWWWWWWWW.............d
+..............WWWWWWWWWWWWWWWWWWWWWWWWWWWW.............d
+%.............WWWWWWWWWWWWWWWWWWWWWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWWWWWWW........WWWWWWWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%WWWWWWWWWWWWWW%%WWWW.............%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%.............WWWWWW%%~~~~tttttt~~~~%%WWWW.............%
+%%%%%%dddd%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%dddd%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%..........%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%......h.....%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%............%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%..........%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 55 17 1
+door 6 39 9
+trigger 26 1 r 1
+trigger 26 36 b 9
+fire 29 15 at 29 2 r
+fire 29 25 at 29 37 b

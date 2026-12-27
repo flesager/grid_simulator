@@ -6,7 +6,13 @@ use super::Arena;
 use super::medium::Glow;
 use crate::path_gen::BLOCK;
 use crate::structure::{Rect, Structure};
+use crate::tuning::{AURORA_EVERY, GLOW_REACH};
 use std::collections::VecDeque;
+
+/// How long the light of a boss keeps a color, if it has several (8 s).
+const LIGHT_CHANGES: u64 = 1440;
+/// How far from its lantern one sees red, in cells.
+const LIGHTS: f32 = 84.0;
 
 /// A lantern of the map.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,6 +25,8 @@ pub struct Lantern {
     pub color: f32,
     /// The lock it is lit with: none for one that always is.
     pub lock: Option<usize>,
+    /// The colors of its light in turn, for an aurora.
+    pub turns: Option<[f32; 3]>,
 }
 
 /// A lantern in the arena, and what it lights.
@@ -45,7 +53,7 @@ impl Arena {
     }
 
     fn glows(&self) -> impl Iterator<Item = &Glow> + '_ {
-        self.shining().map(|l| &l.glow).chain(&self.his_light)
+        self.shining().map(|l| &l.glow).chain(&self.light_of_a_boss)
     }
 
     fn shining(&self) -> impl Iterator<Item = &Shining> + '_ {
@@ -101,8 +109,48 @@ impl Arena {
         Glow { at: lantern.at, color: lantern.color, from: (left, top), across, detours }
     }
 
+    /// The light that goes with a boss: with its first body, over everything; that of the Ankou
+    /// follows him off his cart. Its color changes from time to time, for one that has several.
+    fn carry_the_light(&mut self) {
+        let boss = self.boss.as_ref().filter(|b| b.is_awake());
+        let lights = boss.map_or(&[][..], |b| b.kind.lights());
+        let color = lights.get((self.tick / LIGHT_CHANGES) as usize % lights.len().max(1)).copied();
+        let place = color.and_then(|color| Some((color, self.where_his_light_is()?)));
+        let Some((color, at)) = place else {
+            self.light_of_a_boss = None;
+            return;
+        };
+        let room = self.lair_room().expect("a boss has a lair");
+        let light = self.light_of_a_boss.get_or_insert_with(|| {
+            let (across, down) = ((room.2 - room.0).div_ceil(BLOCK), (room.3 - room.1).div_ceil(BLOCK));
+            // No wall stops it, but it goes less far than those that float.
+            let detours = vec![GLOW_REACH - LIGHTS; across * down].into();
+            Glow { at, color, from: (room.0, room.1), across, detours }
+        });
+        (light.at, light.color) = (at, color);
+    }
+
+    /// The color of the light that goes with the boss now, if one does.
+    pub fn light_of_the_boss(&self) -> Option<f32> {
+        self.light_of_a_boss.as_ref().map(|light| light.color)
+    }
+
+    /// For an aurora, its next color, and how near it is, from 0 to 1, in the last second.
+    pub fn next_light(&self, lantern: &Lantern) -> Option<(f32, f32)> {
+        let turns = lantern.turns?;
+        let (now, since) = (self.tick / AURORA_EVERY, self.tick % AURORA_EVERY);
+        let share = 1.0 - ((AURORA_EVERY - since) as f32 / 180.0).min(1.0);
+        Some((turns[(now + 1) as usize % 3], share))
+    }
+
     pub(super) fn run_lanterns(&mut self) {
         self.carry_the_light();
+        let now = (self.tick / AURORA_EVERY % 3) as usize;
+        for l in &mut self.lanterns {
+            if let Some(turns) = l.lantern.turns {
+                (l.lantern.color, l.glow.color) = (turns[now], turns[now]);
+            }
+        }
         let glows = self.glows().cloned().collect();
         self.medium.shine(glows);
     }
@@ -123,7 +171,7 @@ mod tests {
         let all = vec![Structure::trigger((138, 60, 162, 84), trigger, 2), Structure::door((20, 20, 26, 44), 2)];
         let mut map = Map::one_screen((150.0, 170.0), all);
         map.structures.push(Structure::trigger((400, 250, 424, 274), SHOT_LEVELS[0], 3));
-        map.lanterns = vec![Lantern { room: ROOM, at: (216.0, 72.0), color: lantern, lock }];
+        map.lanterns = vec![Lantern { room: ROOM, at: (216.0, 72.0), color: lantern, lock, turns: None }];
         Arena::from_map(&map)
     }
 
@@ -168,7 +216,7 @@ mod tests {
             (0..180 * 20).for_each(|t| drop(a.step(if t < 1800 { Input::default() } else { down })));
             (a.structures()[0].damage(), a.structures()[1].charge())
         };
-        let by_it = harm(vec![Lantern { room: ROOM, at: (216.0, 72.0), color: red, lock: None }]);
+        let by_it = harm(vec![Lantern { room: ROOM, at: (216.0, 72.0), color: red, lock: None, turns: None }]);
         println!("in 20 s by a lantern of its color: {by_it:?}, without: {:?}", harm(Vec::new()));
         assert!(by_it.0 < 0.2 && by_it.1 < 0.2, "{by_it:?}");
     }
@@ -194,7 +242,7 @@ mod tests {
         all.push(Structure::scenery((276, 6, 282, 294)));
         all.push(Structure::scenery((6, 150, 276, 156)));
         let mut map = Map::one_screen((150.0, 130.0), all);
-        map.lanterns = vec![Lantern { room: ROOM, at: (216.0, 72.0), color: SHOT_LEVELS[2], lock: None }];
+        map.lanterns = vec![Lantern { room: ROOM, at: (216.0, 72.0), color: SHOT_LEVELS[2], lock: None, turns: None }];
         let a = Arena::from_map(&map);
         let lit = |x, y| a.light_at(x, y).any(|(_, h)| h > 0.0);
         assert!(lit(216, 130), "past the fence");

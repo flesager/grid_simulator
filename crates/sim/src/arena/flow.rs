@@ -58,14 +58,20 @@ impl FlowField {
     /// `MIN_INTERVAL` ticks), or the field is `REFRESH` ticks old.
     /// `obstacles` counts the changes to the obstacles' cells (see
     /// `is_obstacle`).
-    pub(super) fn update(&mut self, target: (f32, f32), tick: u64, structures: &[Structure], obstacles: u64) {
+    pub(super) fn update(
+        &mut self,
+        target: (f32, f32),
+        tick: u64,
+        (structures, water): (&[Structure], &[Rect]),
+        obstacles: u64,
+    ) {
         let block = self.block_of(target);
         let moved = self.obstacles_seen != Some(obstacles);
         let due = tick >= self.made_at + REFRESH || (self.from != Some(block) && tick >= self.made_at + MIN_INTERVAL);
         if !moved && !due && self.from.is_some() {
             return;
         }
-        self.find_blocked(block, structures);
+        self.find_blocked(block, structures, water);
         self.obstacles_seen = Some(obstacles);
         self.from = Some(block);
         self.made_at = tick;
@@ -134,8 +140,8 @@ impl FlowField {
 
     /// Works out which blocks enemies cannot pass, within `REACH` of the
     /// ship's block `around`: those with a cell of an obstacle, and those
-    /// next to them (an enemy is several cells wide).
-    fn find_blocked(&mut self, around: (usize, usize), structures: &[Structure]) {
+    /// next to them (an enemy is several cells wide). `water` is what else they cannot pass.
+    fn find_blocked(&mut self, around: (usize, usize), structures: &[Structure], water: &[Rect]) {
         let (cols, rows) = (self.cols, self.rows);
         let (x0, y0, x1, y1) = self.known;
         for y in y0..y1 {
@@ -148,17 +154,19 @@ impl FlowField {
         // In cells, a block more on each side: a wall just out of it blocks
         // the blocks next to it.
         let near = (x0.saturating_sub(1) * BLOCK, y0.saturating_sub(1) * BLOCK, (x1 + 1) * BLOCK, (y1 + 1) * BLOCK);
-        for s in structures.iter().filter(|s| is_obstacle(s)) {
-            for (y, from, to) in s.spans_in(near) {
-                let y = y / BLOCK;
-                let (a, b) = ((from / BLOCK).saturating_sub(1).max(x0), ((to - 1) / BLOCK + 2).min(x1));
-                for y in y.saturating_sub(1).max(y0)..(y + 2).min(y1) {
-                    if a < b {
-                        self.blocked[y * cols + a..y * cols + b].fill(true);
-                    }
+        let mut fill = |y: usize, from: usize, to: usize| {
+            let y = y / BLOCK;
+            let (a, b) = ((from / BLOCK).saturating_sub(1).max(x0), ((to - 1) / BLOCK + 2).min(x1));
+            for y in y.saturating_sub(1).max(y0)..(y + 2).min(y1) {
+                if a < b {
+                    self.blocked[y * cols + a..y * cols + b].fill(true);
                 }
             }
+        };
+        for s in structures.iter().filter(|s| is_obstacle(s)) {
+            s.spans_in(near).for_each(|(y, from, to)| fill(y, from, to));
         }
+        water.iter().for_each(|w| (w.1..w.3).step_by(BLOCK).for_each(|y| fill(y, w.0, w.2)));
     }
 }
 

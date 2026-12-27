@@ -1,0 +1,5 @@
+; red, or both, into the tunnel
+fly 18 6
+hold r at 30 6 for 6 till 1
+hold g at 30 6 for 6 till 1
+on 1

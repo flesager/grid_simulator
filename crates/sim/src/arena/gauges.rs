@@ -2,6 +2,7 @@
 //! Gauges, and the doors that are only open while they are full enough: one fills them,
 //! then runs. Once one is in the doorway, it stays open for good.
 
+use super::ice::ROUND_A_MACHINE;
 use super::{Arena, Events};
 use crate::structure::{Structure, rects_overlap};
 use crate::tuning::{GAUGE_FALLS, GAUGE_SHUTS};
@@ -11,6 +12,9 @@ impl Arena {
     pub(super) fn run_gauges(&mut self, tick: u64, events: &mut Events) {
         for g in 0..self.structures.len() {
             let Some(trigger) = self.structures[g].as_trigger().filter(|t| t.leaks) else { continue };
+            if self.is_held_by_ice(self.structures[g].bounds(), ROUND_A_MACHINE) {
+                self.structures[g].does_not_leak();
+            }
             self.structures[g].slip_off();
             if self.keep_the_doors(trigger.lock, events) {
                 self.structures[g].seal(tick);

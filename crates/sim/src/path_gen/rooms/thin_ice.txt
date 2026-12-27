@@ -1,0 +1,40 @@
+; A lake all of ice, and they come straight over it. On ice every one of them is heavy: red melts it at their feet,
+; whatever their color, and they go down with it.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%uuuu%%%%nnnn%%%%%%
+%%%%%..................................................%
+%%%%...................................................%
+%%%...............KKKKKKKKKKKKKKKKKKK..................%
+%%...............KKKKKKKKKKKKKKKKKKKKK.................%
+%...............KKKKKKKKKKKKKKKKKKKKKKK................%
+%..............KKKKKKKKKKKKKKKKKKKKKKKKK...............%
+%.............KKKKKKKKKKKKKKKKKKKKKKKKKKK..............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+.............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............d
+.............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............d
+.............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............d
+.............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............d
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%............KKKKKKKKKKKKKKKKKKKKKKKKKKKKK.............%
+%.............KKKKKKKKKKKKKKKKKKKKKKKKKKK..............%
+%..............KKKKKKKKKKKKKKKKKKKKKKKKK...............%
+%...............KKKKKKKKKKKKKKKKKKKKKKK................%
+%%...............KKKKKKKKKKKKKKKKKKKKK.................%
+%%%...............KKKKKKKKKKKKKKKKKKK..................%
+%%%%...................................................%
+%%%%%..................................................%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%uuuu%%%%nnnn%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 55 16 1
+den 1

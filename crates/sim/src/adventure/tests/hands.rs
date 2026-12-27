@@ -64,7 +64,10 @@ pub(super) fn empty_the_conches(a: &mut Adventure, room: usize) {
     let mut left = 180 * 60;
     loop {
         let here = |body: usize| is_in(bounds, a.arena.structures()[body].bounds());
-        let waits = |(c, pearls, s): &(Conch, &[f32], Shell)| here(c.body) && !(pearls.is_empty() && *s == Shell::Open);
+        // Nor with one that half formed, of what was fired at another.
+        let is_empty = |c: Conch, pearls: &[f32]| pearls.is_empty() && a.arena.forming_pearl(c).1 < 0.2;
+        let waits =
+            |(c, pearls, s): &(Conch, &[f32], Shell)| here(c.body) && !(is_empty(*c, pearls) && *s == Shell::Open);
         let Some((conch, shell)) = a.arena.conches().find(waits).map(|(c, _, s)| (c, s)) else {
             break;
         };

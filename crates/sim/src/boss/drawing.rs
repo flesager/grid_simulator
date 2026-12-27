@@ -38,6 +38,9 @@ pub(super) struct Blueprint {
     /// The point each body turns round, in the drawing, front downward; the middle of
     /// each if there are none.
     pub(super) pivots: Vec<(f32, f32)>,
+    /// Whether its parts come in the order of its pieces, for one that has another drawing: else
+    /// from the left to the right.
+    pub(super) in_order: bool,
 }
 
 impl Blueprint {
@@ -53,6 +56,7 @@ impl Blueprint {
             away: &[],
             spares: Vec::new(),
             pivots: Vec::new(),
+            in_order: false,
         }
     }
 }
@@ -139,15 +143,20 @@ impl BossKind {
     /// Its shape for a medal, front downward, or as one sees it: runs of cells (row, left, right) and
     /// whether waves can hurt what is there, once open.
     pub fn silhouette(self) -> Vec<(usize, usize, usize, bool)> {
-        let rows: Vec<Vec<char>> = self.rows().iter().map(|r| r.chars().collect()).collect();
+        let medal = match self {
+            BossKind::Kit(recipe) => recipe.medal,
+            _ => None,
+        };
+        let alone = medal.map(|drawn| rows(drawn).iter().map(|r| r.chars().collect()).collect());
+        let rows: Vec<Vec<char>> = alone.unwrap_or_else(|| self.rows().iter().map(|r| r.chars().collect()).collect());
         let (seen, size) = (self.drawn_facing(Side::Bottom), (rows[0].len(), rows.len()));
-        let (w, h) = self.size(seen);
+        let (w, h) = if matches!(seen, Side::Top | Side::Bottom) { size } else { (size.1, size.0) };
         let there = |x: usize, y: usize| {
             let (x, y) = drawn((x, y), size, seen);
             rows[y][x]
         };
         let rows: Vec<Vec<char>> = (0..h).map(|y| (0..w).map(|x| there(x, y)).collect()).collect();
-        let is_weak = |c: char| matches!(c, 'b' | 'g' | 'r' | 'v');
+        let is_weak = |c: char| color_of(c).is_some();
         let mut runs: Vec<(usize, usize, usize, bool)> = Vec::new();
         for (y, row) in rows.iter().enumerate() {
             for (x, &c) in row.iter().enumerate().filter(|&(_, &c)| c != '.' && c != PLATE) {
@@ -304,6 +313,9 @@ impl BossKind {
             let Piece { role, name, hangs_on, body, .. } = *piece;
             parts.push(Cut { role, name, hangs_on, beside: false, body, structure: structure.of_a_boss(marks) });
         }
+        if blueprint.in_order {
+            parts.sort_by_key(|part| blueprint.pieces.iter().position(|p| p.name == part.name));
+        }
         parts
     }
 }
@@ -319,6 +331,51 @@ pub(super) fn cut_from_cells(part: &Structure, cells: Vec<(usize, usize)>, dark:
 pub(crate) const POSES: u32 = 240;
 /// From this one on, the same steps again, mirrored left and right first.
 pub(crate) const MIRRORED: u32 = POSES;
+
+/// Several drawings put on one, for a boss of several bodies: each is laid by its point.
+pub(super) struct Canvas(Vec<Vec<u8>>);
+
+impl Canvas {
+    pub(super) fn new((wide, high): (usize, usize)) -> Self {
+        Self(vec![vec![b'.'; wide]; high])
+    }
+
+    /// Lays a drawing so that its point is there, turned as `turned` says, from that point.
+    pub(super) fn lay_turned<R: AsRef<str>>(
+        &mut self,
+        rows: &[R],
+        point: (usize, usize),
+        to: (usize, usize),
+        turned: fn((i32, i32)) -> (i32, i32),
+    ) {
+        for (j, line) in rows.iter().enumerate() {
+            for (i, c) in line.as_ref().bytes().enumerate().filter(|(_, c)| *c != b'.') {
+                let (dx, dy) = turned((i as i32 - point.0 as i32, j as i32 - point.1 as i32));
+                self.0[(to.1 as i32 + dy) as usize][(to.0 as i32 + dx) as usize] = c;
+            }
+        }
+    }
+
+    /// The same, as it is drawn.
+    pub(super) fn lay<R: AsRef<str>>(&mut self, rows: &[R], point: (usize, usize), to: (usize, usize)) {
+        self.lay_turned(rows, point, to, |way| way);
+    }
+
+    /// Fills a box with a letter: from there, so wide, so high.
+    pub(super) fn fill(&mut self, (x, y): (usize, usize), (wide, high): (usize, usize), letter: u8) {
+        self.0[y..y + high].iter_mut().for_each(|row| row[x..x + wide].fill(letter));
+    }
+
+    pub(super) fn rows(self) -> Vec<String> {
+        self.0.into_iter().map(|r| String::from_utf8(r).expect("a drawing in ASCII")).collect()
+    }
+}
+
+/// The step of the turn of what is drawn downward that has its front that way, in radians.
+pub(crate) fn pose_of(angle: f32) -> u32 {
+    let turned = (angle - std::f32::consts::FRAC_PI_2).rem_euclid(std::f32::consts::TAU);
+    (turned * POSES as f32 / std::f32::consts::TAU).round() as u32 % POSES
+}
 
 /// This step of a turn, so many further, clockwise: mirrored still, if it was.
 pub(crate) fn turned_further(pose: u32, by: i64) -> u32 {
@@ -437,9 +494,10 @@ pub(crate) fn drawn((x, y): (usize, usize), (w, h): (usize, usize), facing: Side
     }
 }
 
-/// The wavelength a color's letter stands for, in the drawings.
+/// The wavelength a color's letter stands for, in the drawings: a capital, that a recipe writes
+/// over some of it, is another part of the same color.
 pub(crate) fn color_of(letter: char) -> Option<f32> {
-    match letter {
+    match letter.to_ascii_lowercase() {
         'b' => Some(SHOT_LEVELS[0]),
         'g' => Some(SHOT_LEVELS[1]),
         'r' => Some(SHOT_LEVELS[2]),

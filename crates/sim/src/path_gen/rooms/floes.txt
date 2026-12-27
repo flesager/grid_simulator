@@ -1,0 +1,60 @@
+; A lake of ice up to the walls, and a red button in a rock, that only sees the middle of it. Red melts the ice round who
+; fires it: blue gives it back. The blue one below is that of a nook.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%%%%%%%%%%%%%%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%%%%%%%%%%%%%%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%%%%%%%%%%%%%%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%KKKKKKKKKKKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKKKKKKKKKKK%
+%.........KKKKKKKK%%%%~~~tttttt~~~%%%%KKKKKKKK.........%
+%.........KKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKK.........%
+%.........KKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKK.........%
+..........KKKKKKKK%%%%~~~~~~~~~~~~%%%%KKKKKKKK.........d
+..........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........d
+..........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........d
+..........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........d
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.........%
+%%%%%%%%%%%%%%%%%%%%%%%%%%dddd%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%dddd%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%..........%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%......h.....%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%............%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%..........%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+door 55 29 1
+door 26 40 9
+trigger 25 17 r 1
+trigger 25 24 b 9
+fire 28 6 at 28 19 r
+fire 28 36 at 28 25 b

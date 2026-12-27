@@ -9,9 +9,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// How wide a letter of the game's font is, for its height: what tests measure texts with.
 pub const LETTER: f32 = 0.4375;
 
-/// How many levels are in a land.
-const LEVELS_A_CHAPTER: u32 = 10;
-
 /// The languages, in the order the settings offer them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
@@ -116,24 +113,24 @@ pub fn text_with(key: &'static str, values: &[(&str, &dyn std::fmt::Display)]) -
 
 /// The name of the boss of a level, and who it is, in a few words.
 pub fn boss(level: u32) -> (&'static str, &'static str) {
-    (of_a_boss(level, "name"), of_a_boss(level, "epithet"))
+    (of_a_level(level, "name"), of_a_level(level, "epithet"))
 }
 
 /// Where a level is: the land of its chapter, and the place in it.
 pub fn place(level: u32) -> (&'static str, &'static str) {
-    let key = format!("chapter.{}", (level.max(1) - 1) / LEVELS_A_CHAPTER + 1);
+    let key = format!("chapter.{}", sim::adventure::chapter_of(level));
     let land = in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or("?");
-    (land, of_a_boss(level, "place"))
+    (land, of_a_level(level, "place"))
 }
 
 /// What the bestiary says of the boss of a level: where it comes from, how to fight it. The
 /// third color, in braces, has another name for who does not see red.
 pub fn boss_page(level: u32) -> (&'static str, String) {
     let [_, _, red] = crate::colors::level_names();
-    (of_a_boss(level, "tale"), of_a_boss(level, "fight").replace("{red}", red))
+    (of_a_level(level, "tale"), of_a_level(level, "fight").replace("{red}", red))
 }
 
-fn of_a_boss(level: u32, what: &str) -> &'static str {
+fn of_a_level(level: u32, what: &str) -> &'static str {
     let key = format!("boss.{level}.{what}");
     in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or("?")
 }

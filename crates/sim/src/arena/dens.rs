@@ -373,6 +373,13 @@ impl Arena {
         }
     }
 
+    /// Structure `i` went through the ice: all of it, whatever an egg still held.
+    pub(super) fn sinks(&mut self, i: usize) {
+        if let Some(one) = self.dens.iter_mut().flat_map(|d| &mut d.out).find(|o| o.i == i) {
+            one.layer = LAST_LAYER;
+        }
+    }
+
     /// Those the player did not kill go back in: the player fell, or came back.
     pub(super) fn go_back_to_the_dens(&mut self) {
         self.draw_the_hands_in();

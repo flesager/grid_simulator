@@ -21,6 +21,7 @@ mod geyser;
 mod ghost_net;
 mod great_ear;
 mod hands;
+mod hermit_crab;
 mod hidebehind;
 mod humbaba;
 mod hut;
@@ -32,14 +33,17 @@ mod moth;
 mod murmuration;
 mod nian;
 mod night_train;
+mod north;
 mod on_the_way;
 mod organ;
 mod sampo;
 mod sea_urchin;
+mod snow_queen;
 mod talos;
 mod trial;
 mod ullikummi;
 mod weathercock;
+mod wolves;
 
 /// Puts the player there, as if it had flown.
 fn go(a: &mut Adventure, at: (f32, f32)) -> Progress {

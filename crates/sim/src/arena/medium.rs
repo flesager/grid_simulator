@@ -289,6 +289,16 @@ impl Medium {
         }
     }
 
+    /// Has waves go at this share of their speed in these map cells, those that are kept.
+    pub(super) fn slow(&mut self, (x0, y0, x1, y1): Rect, speed: f32) {
+        for y in y0..y1 {
+            if let Some((y, xs)) = self.kept_run(y, (x0, x1)) {
+                self.field.slow_row(y, xs, speed);
+                self.spectrum.slow_row(y, xs, speed);
+            }
+        }
+    }
+
     /// Fires a burst whose source is at a map cell. The only way waves
     /// enter the game. Fired where no wave can be, it is lost.
     pub(super) fn emit(&mut self, burst: Burst) {

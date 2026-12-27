@@ -27,6 +27,7 @@ pub(super) mod flock;
 mod gallop;
 mod ghost_net;
 mod great_ear;
+mod halves;
 pub(super) mod holds;
 mod humbaba;
 pub(super) mod kit;
@@ -34,10 +35,16 @@ pub(super) mod kite;
 mod masts;
 pub(super) mod necks;
 pub(super) mod net;
+pub(super) mod porters;
 pub(super) mod rails;
+mod rank;
+pub(super) mod runs;
 mod sampo;
+mod shells;
 mod spines;
+mod swims;
 mod ullikummi;
+mod waters;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
 /// out of it what it fires can start.
@@ -59,6 +66,7 @@ pub(super) enum Moving {
     Necks(necks::Necks),
     /// Ruts, a point every cell, and how far along them it is.
     Cart(Vec<(f32, f32)>, f32),
+    Swim(swims::Swim),
 }
 
 /// A boss as it was put on the map, to put it back.
@@ -181,6 +189,11 @@ impl Arena {
         fits
     }
 
+    /// The room a boss keeps to, if there is one.
+    pub(super) fn lair_room(&self) -> Option<Rect> {
+        self.lair.as_ref().map(|lair| lair.room)
+    }
+
     /// The boss does not take its time to wake up, as if the player had met it.
     pub(crate) fn know_the_boss(&mut self) {
         self.knows_the_boss = true;
@@ -223,6 +236,8 @@ impl Arena {
         for lamp in self.lamps() {
             self.structures[lamp].switch_off();
         }
+        self.let_the_waters_be();
+        self.dismiss_the_porters();
     }
 
     /// Parts of the boss just broke, or none: what hangs on a limb falls with
@@ -253,6 +268,7 @@ impl Arena {
             self.strikes.retain(|s| s.is_a_look());
             self.calm_the_winds_of(self.lair.as_ref().expect("a boss has a lair").room);
             self.moving = None;
+            self.dismiss_the_porters();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
             events.boss_beaten = true;
             if self.boss_leaves_a_bomb {
@@ -777,6 +793,9 @@ impl Arena {
     /// Goes back where it was at first, facing the way in. Several bodies would block
     /// one another, as what stands in its room would: they are there at once.
     fn go_home(&mut self, events: &mut Events) {
+        self.take_its_first_shape();
+        self.dismiss_the_porters();
+        self.let_the_waters_be();
         if self.body_count() > 1 || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;

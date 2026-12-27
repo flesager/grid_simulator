@@ -1,0 +1,17 @@
+; quick, without ice: one, then the other
+fly 12 18
+hold r at 12 6 for 4
+fly 14 28
+fly 36 28
+fly 43 18
+hold r at 43 6 for 6 till 1
+on 1
+
+; the ice alone
+fly 12 18
+hold b at 12 10 for 3
+fly 14 28
+fly 36 28
+fly 43 18
+hold b at 43 10 for 3
+on 1

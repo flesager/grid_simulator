@@ -9,6 +9,7 @@ use crate::arena::{Arena, Events, Way};
 use crate::boss::Role;
 use crate::boss::drawing::{ALL, Blueprint, Piece, rows as rows_of};
 use crate::footprint::Side;
+use crate::tuning::SHOT_LEVELS;
 
 const LEADER: &str = "the one who leads";
 const LOADER: &str = "the one who loads";
@@ -60,7 +61,7 @@ pub(crate) static ANKOU: Recipe = Recipe {
     ],
     flees: true,
     drawn: Some(Side::Bottom),
-    room: RoomOf { larger: true, light: true, ..NO_SHELTER },
+    room: RoomOf { larger: true, light: &[SHOT_LEVELS[2]], ..NO_SHELTER },
     rule: Some(works),
     ..PLAIN
 };

@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::arena::{
     Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Rings, Stone,
-    Train, UNIT_RADIUS, Vane, Vat, Vine, Well,
+    Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -92,6 +92,8 @@ pub struct Map {
     pub conches: Vec<Conch>,
     /// Its lamps and its irons, that are among its structures too.
     pub embers: Vec<Ember>,
+    /// Its water that can freeze.
+    pub waters: Vec<Water>,
     /// Its currents.
     pub currents: Vec<Current>,
     /// Its locks in rings, that are among its structures.

@@ -51,7 +51,7 @@ impl Arena {
         }
         match step.moves {
             // What it does is its own rule's.
-            Move::Still | Move::Tune { .. } => {}
+            Move::Still | Move::Rule(_) | Move::Tune { .. } => {}
             Move::Swing { .. } => {
                 let done = (tick - play.from) as f32 / (play.until - play.from) as f32;
                 // As a pendulum: all the way, by the end of the step.
@@ -140,6 +140,43 @@ impl Arena {
                 let speed = speed * recipe.stages[play.stage].pace;
                 self.roll(&mut play, speed, tick);
             }
+            Move::Lope { speed } => {
+                let (body, way) = (play.body, play.way as f32);
+                if tick == play.from {
+                    self.takes_its_mark(&mut play, body);
+                }
+                let speed = speed * recipe.stages[play.stage].pace;
+                self.lap(&mut play, body, speed, way);
+            }
+            Move::Eye { ahead, .. } => {
+                let body = play.body;
+                if tick == play.from {
+                    self.settle_a_run(&mut play, body, ahead);
+                }
+                self.turn_to_its_way(&play, body, 4);
+            }
+            Move::Dash { speed, .. } => {
+                let (speed, body) = (speed * recipe.stages[play.stage].pace, play.body);
+                if self.run_on(&mut play, body, speed, 4) {
+                    play.until = tick + 1;
+                }
+                self.run_over(play.body, events);
+            }
+            Move::LineUp { speed, across } => {
+                if tick == play.from {
+                    self.choose_a_line(&mut play, across);
+                }
+                let speed = speed * recipe.stages[play.stage].pace;
+                self.line_up(&mut play, speed);
+            }
+            Move::Hum { .. } | Move::Own { .. } => {}
+            Move::Meet { speed, .. } => {
+                let speed = speed * recipe.stages[play.stage].pace;
+                if self.rush_together(&mut play, speed, events) {
+                    play.until = tick + 1;
+                }
+            }
+            Move::Part { speed } => self.part(&mut play, speed),
             Move::Crouch if tick == play.from => self.settle_a_mast(&mut play),
             Move::Crouch => {}
             Move::LeapToTheMast => self.leap_to_the_mast(&mut play, tick, events),
@@ -186,12 +223,9 @@ impl Arena {
         // Nothing left of that body: another takes its place.
         let body = if self.body_box(play.body).is_some() { play.body } else { self.first_body() };
         let play = Play { body, ..play };
-        let boss = self.boss.as_ref().expect("a boss");
-        let colored = boss.that_count();
-        let standing = colored.filter(|&i| !self.structures[i].is_destroyed()).count();
-        let stage = recipe.stages.iter().position(|s| standing >= s.standing).unwrap_or(recipe.stages.len() - 1);
+        let stage = self.stage_of(recipe);
         // Not in the air: it comes down first, but for what never does.
-        let aloft = self.is_body_aloft(play.body) && !recipe.line;
+        let aloft = self.is_body_aloft(play.body) && !recipe.line && !recipe.swims;
         let begins = |step: usize| {
             let stage = if aloft { play.stage } else { stage };
             let Stage { steps, pace, .. } = &recipe.stages[stage];
@@ -220,6 +254,14 @@ impl Arena {
                 next % recipe.stages[if aloft { play.stage } else { stage }].steps.len()
             })
         }
+    }
+
+    /// The stage it is in, by what is left of it: a rule that leads aside as something breaks says
+    /// so itself, or the next stage would begin at once.
+    pub(crate) fn stage_of(&self, recipe: &Recipe) -> usize {
+        let colored = self.boss.as_ref().expect("a boss").that_count();
+        let standing = colored.filter(|&i| !self.structures[i].is_destroyed()).count();
+        recipe.stages.iter().position(|s| standing >= s.standing).unwrap_or(recipe.stages.len() - 1)
     }
 
     /// The way to the farther end of its room, along the long way, and how far it
@@ -341,6 +383,20 @@ impl Arena {
         self.call_strike(Zone::Lane { from, to: (from.0 + far * cos, from.1 + far * sin), half }, after);
     }
 
+    /// The way from the point it turns round to that part of it, one cell long.
+    pub(crate) fn way_to_a_part(&self, name: &'static str) -> Option<(f32, f32)> {
+        let i = self.boss.as_ref()?.named(name).next()?;
+        let ((x, y), (cx, cy)) = (self.points(0).0, self.structures[i].center());
+        let long = (cx - x).hypot(cy - y).max(1.0);
+        Some(((cx - x) / long, (cy - y) / long))
+    }
+
+    /// How far that part of it is from a point.
+    pub(crate) fn far_from_a_part(&self, name: &str, (x, y): (f32, f32)) -> f32 {
+        let i = self.boss.as_ref().and_then(|b| b.parts.iter().find(|p| p.name == name)).map(|p| p.number);
+        i.map(|i| self.structures[i].center()).map_or(f32::MAX, |c| (c.0 - x).hypot(c.1 - y))
+    }
+
     /// The point so far past the middle of that part of it, seen from what it turns round.
     fn beyond(&self, name: &'static str, far: f32) -> Option<(f32, f32)> {
         let i = self.boss.as_ref()?.named(name).next()?;
@@ -402,6 +458,52 @@ impl Arena {
         }
     }
 
+    /// The middle of its room, in map cells.
+    pub(crate) fn middle_of_the_lair(&self) -> (f32, f32) {
+        super::middle(self.lair.as_ref().expect("a boss has a lair").room)
+    }
+
+    /// The nearest place to a point that is so far from the walls of its room, as far as it lets
+    /// one.
+    pub(crate) fn within_the_walls(&self, (x, y): (f32, f32), far: f32) -> (f32, f32) {
+        let room = self.lair.as_ref().expect("a boss has a lair").room;
+        let hold = |v: f32, low: usize, high: usize| {
+            let far = far.min((high - low) as f32 / 2.0);
+            v.clamp(low as f32 + far, high as f32 - far)
+        };
+        (hold(x, room.0, room.2), hold(y, room.1, room.3))
+    }
+
+    /// The point of the wall of its room, or of a niche of it, on the way from there through there.
+    pub(crate) fn on_to_the_wall(&self, from: (f32, f32), through: (f32, f32)) -> (f32, f32) {
+        let far = (through.0 - from.0).hypot(through.1 - from.1);
+        let way = if far > 1.0 { ((through.0 - from.0) / far, (through.1 - from.1) / far) } else { (0.0, 1.0) };
+        let long = to_the_wall(self.lair.as_ref().expect("a boss has a lair").room, from, way);
+        (from.0 + long * way.0, from.1 + long * way.1)
+    }
+
+    /// So many side by side from one of its bodies, from outside its box, at the player, or at
+    /// where they will be in so many ticks.
+    pub(crate) fn fan_from_a_body(&mut self, body: usize, (count, spread): (usize, f32), shot: Shot, ahead: u64) {
+        let (from, to) = (self.points(body).0, self.player_in(ahead));
+        let toward = (to.1 - from.1).atan2(to.0 - from.0);
+        for k in 0..count {
+            let angle = toward + (k as f32 - (count as f32 - 1.0) / 2.0) * spread;
+            if let Some(at) = self.way_out_of_its_box(body, from, angle, shot.radius) {
+                self.throw_from(at, angle, shot, 16.0);
+            }
+        }
+    }
+
+    /// One of its bodies turns to a point, at once.
+    pub(crate) fn look_at(&mut self, body: usize, (px, py): (f32, f32)) {
+        let ((x, y), angle) = self.points(body);
+        let off = ((py - y).atan2(px - x) - angle + PI).rem_euclid(TAU) - PI;
+        let pose = self.boss.as_ref().expect("a boss").bodies[body].pose;
+        let pose = turned_further(pose, (off * POSES as f32 / TAU).round() as i64);
+        self.place_bodies(&[(body, (x, y), pose)], [(4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)]);
+    }
+
     /// Strikes the ground there, on so wide a disc.
     pub(crate) fn strike_there(&mut self, at: (f32, f32), radius: f32, after: u64) {
         self.call_strike(Zone::Disc { at, radius }, after);
@@ -410,6 +512,15 @@ impl Arena {
     /// What it was about to strike, it does not.
     pub(crate) fn call_off_the_strikes(&mut self) {
         self.strikes.clear();
+    }
+
+    /// Its parts of this name fall off, at once.
+    pub(crate) fn tear_off(&mut self, name: &'static str, events: &mut Events) {
+        let parts: Vec<usize> = self.boss.as_ref().map_or(Vec::new(), |b| b.named(name).collect());
+        for i in parts.into_iter().filter(|&i| !self.structures[i].is_broken()).collect::<Vec<_>>() {
+            self.structures[i].fall();
+            self.break_structure(i, events);
+        }
     }
 
     /// How worn its part of this name is, from 0 to 1.
@@ -489,10 +600,21 @@ impl Arena {
         Some((self.points(body).0, turned))
     }
 
+    /// The point one of its bodies turns round, on the map.
+    pub(crate) fn point_of(&self, body: usize) -> (f32, f32) {
+        self.points(body).0
+    }
+
     /// Whether a part of the boss of this name still stands.
     pub fn boss_has(&self, name: &str) -> bool {
         let named = |p: &&Part| p.name == name && !self.structures[p.number].is_broken();
         self.boss.as_ref().is_some_and(|b| b.parts.iter().any(|p| named(&p)))
+    }
+
+    /// Whether waves can hurt that part of it now.
+    pub fn boss_part_is_bare(&self, name: &str) -> bool {
+        let part = self.boss.as_ref().and_then(|b| b.parts.iter().find(|p| p.name == name));
+        part.is_some_and(|p| !self.structures[p.number].is_broken() && !self.is_sheltered(p.number))
     }
 
     /// Whether the player is that near to the point a body turns round.

@@ -1,0 +1,10 @@
+fly 26 10
+wait 9
+fly 12 20
+hold b at 26 20 for 1.6
+fly 16 28
+fly 26 30
+fly 26 33
+hold r at 26 40 for 1.5
+wait 7
+on 1

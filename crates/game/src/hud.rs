@@ -120,7 +120,7 @@ pub struct ExchangerLook {
 /// Its strength bar spans its box's width, above it; a part of a boss, in the
 /// middle of a crowded drawing, has one once hurt.
 pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLook<'a>> {
-    if s.is_broken() || s.is_ditch() || s.is_moth() {
+    if s.is_broken() || s.is_ditch() || s.is_moth() || arena.is_under_dark_water(s) {
         return None;
     }
     let (x0, y0, x1, _) = s.bounds();
@@ -224,7 +224,9 @@ fn is_about_to_strike(arena: &Arena, s: &Structure) -> bool {
         Some(Warning::Part(part)) => is(part),
         Some(Warning::Outermost) if is_plate_up(arena, boss) => boss.parts(Role::Plate).any(is),
         Some(Warning::Outermost) => boss.parts(Role::Core).any(is),
-        Some(Warning::Everything) => s.is_of_a_boss() && boss.every_part().any(|i| is(i) && !boss.is_beside(i)),
+        Some(Warning::Everything) => {
+            s.is_of_a_boss() && boss.every_part().any(|i| is(i) && !boss.is_beside(i) && boss.warns_with(i))
+        }
         Some(Warning::Limbs) if boss.parts(Role::Limb).any(shows) => boss.parts(Role::Limb).any(|i| is(i) && shows(i)),
         Some(Warning::Limbs) => boss.parts(Role::Armor).any(|i| is(i) && !boss.is_beside(i)),
     }

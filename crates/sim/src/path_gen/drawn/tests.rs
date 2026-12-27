@@ -8,7 +8,7 @@ use crate::adventure::LEVELS;
 use crate::arena::{Arena, Gusts, Input};
 use crate::rng::Rng;
 use crate::structure::Structure;
-use crate::tuning::{SHOT_LEVELS, VIOLET};
+use crate::tuning::{AURORA_EVERY, SHOT_LEVELS, VIOLET};
 
 /// The rooms of each level drawn by hand.
 fn levels() -> Vec<&'static [Stop]> {
@@ -121,6 +121,12 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             for (k, (fire, &(trigger, over))) in fires.iter().zip(&triggers).enumerate() {
                 // What only a vat spills reaches has its own test.
                 let Some(fire) = fire else { continue };
+                // What comes before is told by its play, that has its own test.
+                if fire.is_after {
+                    let play = format!("{}/src/path_gen/rooms/{name}.play", env!("CARGO_MANIFEST_DIR"));
+                    assert!(std::path::Path::new(&play).exists(), "{name}: no play tells what comes before");
+                    continue;
+                }
                 let (from, at) = (pose.middle(fire.from), pose.middle(fire.at));
                 assert!(reached(&map)(from), "{name}, {heading:?}, {flipped}: {fire:?} is out of reach");
                 let mut a = Arena::from_map(&Map { start: from, dens: Vec::new(), ..with_open_doors(&map) });
@@ -153,7 +159,9 @@ fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
                 // One of those lit in turn may be the last of them.
                 // What moss hides is only lit once it is burnt.
                 let moss = path.map.structures.iter().filter(|s| s.is_moss()).count();
-                let patience = 1080 + 1080 * (path.map.chimes.len() + moss);
+                // The light of an aurora is only right one time out of three.
+                let turns = path.map.lanterns.iter().filter(|l| l.turns.is_some()).count();
+                let patience = 1080 + 1080 * (path.map.chimes.len() + moss) + 3 * AURORA_EVERY as usize * turns;
                 let goes_on = |a: &mut Arena| {
                     (0..patience).any(|_| {
                         // Back there, if a post shoved them.

@@ -1,0 +1,10 @@
+; The Snow Queen: a splinter of the troll's mirror.
+; m: all of it, a mirror; o: two glints.
+......mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm..
+.....mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.
+....mmmmmmmommmmmmmmmmmmmmmmmmmommmmmm
+...mmmmmmmommmmmmmmmmmmmmmmmmmommmmmmm
+..mmmmmmmommmmmmmmmmmmmmmmmmmommmmmmm.
+.mmmmmmmmmmmmmmmmmmmmmmmmmmmommmmmm...
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm....
+.mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.....

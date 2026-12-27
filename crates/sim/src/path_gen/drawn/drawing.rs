@@ -7,7 +7,7 @@
 //! - `%` the rock, `.` open ground, `#` plain wall, `m` a mirror, `~` a ditch (waves go
 //!   over it, ships do not), `k` moss, that red burns, `n` the mouth of a burrow, in the
 //!   rock, `u` one that every second pack comes out of;
-//! - `w` a well of violet; `t` a trigger, `a` a gauge, `V` the mast of a small vane, `d` a
+//! - `w` a well of violet; `t` a trigger, `a` a gauge, `B` a thick one, `V` the mast of a small vane, `d` a
 //!   door, `G` a door that any wave opens, `P` where the player starts or comes back, `h` a
 //!   hull point to take, `b` a bomb, `s` a small moth that sits in the way, `z` one that
 //!   sleeps there, `r` the iris of an eye, `f` a furnace, `+` the rails of a small train, a
@@ -17,7 +17,7 @@
 //!   hammer, `S` a stone that burns and hardens, `E` a listening post, `F` what a flock
 //!   turns round;
 //! - `v` water that runs, `O` a lock in rings;
-//! - `p` a lamp, `I` an iron;
+//! - `p` a lamp, `I` an iron; `W` water that blue freezes, `K` ice, that red melts;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -28,7 +28,8 @@
 //!   uncovers another one comes before it. Lock 1 is that of the way out, 9 that of a
 //!   detour, 2 to 6 those of doors that hide a trigger, 7 that of what only serves the detour, 8 that of what opens nothing (a
 //!   moth's lamps);
-//! - `gauge COL ROW COLOR LOCK`: a trigger that leaks;
+//! - `gauge COL ROW COLOR LOCK`: a trigger that leaks; `thick COL ROW LOCK`: a red one that
+//!   only goes on under waves gathered by ice;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
 //!   `up`, `down`), and the trigger on its tail;
 //! - `eye COL ROW WAY LOCK`: the way it looks, and the lock it keeps shut;
@@ -59,7 +60,8 @@
 //! - `fire COL ROW at COL ROW COLOR`: how to set each trigger off, in the same order, vanes
 //!   last: the tests try it, and it is where the glimmer shows who is stuck to fire; `v` is let
 //!   go after it was taken from the well; `fire spill` for one that only what a vat spills
-//!   reaches, `fire throw` for what a conch throws.
+//!   reaches, `fire throw` for what a conch throws. `after` at the end of the line: that alone
+//!   does nothing, something else comes first, that the play of the room tells.
 
 use super::{BLOCK, Box, LOCKS, NOTHING, Point, add};
 use crate::arena::{SWEEPS, UNIT_RADIUS};
@@ -90,6 +92,7 @@ const LINES: &[(&str, char, &[Field])] = {
     &[
         ("trigger", 't', &[Color, Lock]),
         ("gauge", 'a', &[Color, Lock]),
+        ("thick", 'B', &[Lock]),
         ("vane", 'V', &[Way, Color, Lock]),
         ("perch", 'Q', &[Way, Color, Lock]),
         ("shy", 'L', &[Way, Color, Lock]),
@@ -109,6 +112,7 @@ const LINES: &[(&str, char, &[Field])] = {
         ("ear", 'E', &[Lock]),
         ("flock", 'F', &[Color, Lock]),
         ("lantern", 'i', &[Color, Lock]),
+        ("aurora", 'A', &[Colors, Lock]),
         ("lamp", 'p', &[Color, Color, Lock]),
         ("iron", 'I', &[Lock]),
         ("current", 'v', &[Way]),
@@ -121,7 +125,7 @@ const LINES: &[(&str, char, &[Field])] = {
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNM";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWK";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -159,6 +163,9 @@ pub(super) struct Fire {
     pub(super) from: Point,
     pub(super) at: Point,
     pub(super) color: f32,
+    /// Something else has to be done before: the play of the room tells it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) is_after: bool,
 }
 
 /// The letters a line is about, and whether each is that of its second block.
@@ -275,7 +282,9 @@ impl Drawing {
                 "fire" => {
                     let from = words.place();
                     assert_eq!(words.next(), "at", "in: {line}");
-                    d.fires.push(Some(Fire { from, at: words.place(), color: words.color() }));
+                    let (at, color) = (words.place(), words.color());
+                    let is_after = line.ends_with(" after") && words.next() == "after";
+                    d.fires.push(Some(Fire { from, at, color, is_after }));
                 }
                 blocks => {
                     let known = |c| PLAIN.contains(c) || LINES.iter().any(|l| letters_of(l).any(|(k, _)| k == c));
@@ -329,17 +338,18 @@ impl Drawing {
         let opened = self.things(&["door"]).any(|d| d.at == (x - 1, top) && d.lock == 1);
         assert!(!shut || opened, "the way out has lock 1 in:\n{text}");
         let rings = self.things(&["rings"]).map(|r| r.colors.len()).sum::<usize>();
-        let shot = self.things(&["trigger", "gauge", "vane"]).count() + rings;
+        let shot = self.things(&["trigger", "gauge", "thick", "vane"]).count() + rings;
         assert_eq!(self.fires.len(), shot, "a shot for each trigger in:\n{text}");
         let in_turn = |lock| self.things(&["trigger"]).filter(|t| t.lock == lock).count();
         assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");
         let closed = self.things(&["train"]).all(|t| self.rails(t.at, t.way()).is_some());
         assert!(closed, "rails that do not close in:\n{text}");
         // What only watches a lock: nothing holds it, and it would be on from the start.
-        let lit = self.things(&["lantern"]).map(|l| l.lock).filter(|&l| l != NOTHING);
+        let lit = self.things(&["lantern", "aurora"]).map(|l| l.lock).filter(|&l| l != NOTHING);
         let watched =
             self.things(&["ear", "jaws"]).map(|t| t.lock).chain(lit).chain(self.things.iter().filter_map(|t| t.legs));
-        let watches = |t: &&Thing| ["ear", "jaws", "door", "furnace", "train", "vat", "lantern"].contains(&t.word);
+        let watches =
+            |t: &&Thing| ["ear", "jaws", "door", "furnace", "train", "vat", "lantern", "aurora"].contains(&t.word);
         let held = |lock: usize| self.den == Some(lock) || self.things.iter().any(|t| t.lock == lock && !watches(&t));
         assert!(watched.into_iter().all(held), "a lock that nothing holds in:\n{text}");
         // A vane sweeps the ground round its mast: one never comes back there.

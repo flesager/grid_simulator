@@ -90,7 +90,7 @@ the mist is given back. It does not hurt you.
 
 ### Adventure
 
-Thirty levels, each a path of seven or eight rooms through solid rock: open its
+Forty levels, each a path of seven or eight rooms through solid rock: open its
 doors by setting off their triggers (see "Structures"), and reach the last
 room. Rings on the ground are checkpoints: dying, or R, takes you back to the
 last one passed, the doors staying open. The menu resumes it at the level you
@@ -117,6 +117,14 @@ lit, and a wave runs from it to the door it opens:
 - an **iron** holds a door shut. Red softens it, and the door goes down for as long as it is
   soft, two seconds and a half after the last red. Blue while it glows: it hardens as it is,
   and the door stays down. Red again undoes it;
+- **water** stops you as a ditch does. Blue freezes it, block by block, and ice bears you; red
+  melts ice, but never under you. Enemies go round water and over ice, and are heavy: red at
+  their feet, and they go down, whatever their color. Waves go slower in ice: it carries them round
+  a corner, and gathers them behind a round pond. A machine with ice at its feet stands still: a
+  gauge no longer leaks, a bird no longer turns;
+- a red trigger in a **thick** frame loses what it takes in as fast as plain red gives it: it asks
+  for red gathered by a frozen pond;
+- an **aurora** is a lantern whose light goes from one color to the next, every four seconds;
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
 - a small **moth** sits in the way out, and nothing hurts it: it flies to wherever a shot
@@ -329,6 +337,33 @@ each part you have to break, in its color: edged in white while waves can hurt i
   then it comes. First the two who walk by it, blue and red, then its green wheels, then the man
   on foot, and the light behind his ribs. In the red light of his lantern, blue is green.
   Whoever falls here rides with him the next time.
+- **Skoll and Hati** (level 31), the wolves of the sun and the moon. She freezes a road over the
+  lake and runs along it: red cuts it at your feet. He is so hot that ice does not bear him for
+  long. Who falls in loses its pelt, its heart bare until it climbs out.
+- **The Rat King** (level 32): six rats tied by their tails, each pulls its way. Cut two or three
+  that are side by side: the others run it into a wall, and the ball of ice cracks over its red
+  heart. Two rats come back each time.
+- **Naglfar** (level 33), a ship made of nails, fires from her sides, and rams what is ahead. Ice
+  before her bow holds her for a while: her shields fall from her green planks, then from her hold.
+- **The Fox of the Northern Lights** (level 34) goes round, then cuts through you. On ice she
+  cannot turn: she slides to the wall and falls, her red flank bare. The light she drags along
+  changes your colors.
+- **The World Serpent** (level 35) swims under the ice you stand on. Through ice, one sees it swim
+  long before it comes up; through the holes it leaves, nothing but the circle: blue mends them. Its three ridges, then its
+  mouth, once it has struck.
+- **The Magnetic Mountain** (level 36): two halves that line up on both sides of you, and rush at
+  each other. Leave in time, and they stick, their veins bare; in the end, the seam itself.
+- **The Snowman** (level 37) stands on an isle, and children of snow bring back what you break, over
+  three bridges of ice: red cuts them, a shot of its color undoes a child, never that of the ball. Without his largest
+  ball he hops off, and is mended no more.
+- **The Giant without a Heart** (level 38): nothing hurts him. A bridge of ice leads to the isles,
+  where the duck, the egg, then the heart are, each in a well; he walks on it as well.
+- **The Hermit Crab** (level 39) drags the shell of another over you. Wear it out, and it runs
+  naked to the next one, its green belly bare: ice before a door shuts it, and it has to knock.
+- **The Snow Queen** (level 40), after Andersen: her guard, eight flakes in a rank, each covered by
+  the next but the last; then her clasp, between the splinters of the troll's mirror that go round
+  her; then her heart, across a lake that you freeze: it gathers red. Over open water, that
+  mends her, plain red does nothing.
 
 ### Survival: waves of enemies
 
@@ -503,7 +538,8 @@ whatever the number.
   - `path_gen.rs`: the maps of the levels, dug in solid rock; `path_gen/drawn.rs`: how they
     are put together from rooms drawn as text (`path_gen/rooms`), and what each level
     holds; `arena/dens.rs`: the enemies that live in a room; `arena/charge.rs`: wells, and
-    the charge one carries; `arena/embers.rs`: what red heats and blue cools.
+    the charge one carries; `arena/embers.rs`: what red heats and blue cools;
+    `arena/ice.rs`: water that freezes.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

@@ -23,8 +23,9 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
-//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 20) drawn from SEED
+//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 40) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
+//!   --worn NAME,...     with --boss: without these parts of it, a second after it wakes
 //!   --room N            with --path: start in the Nth room of the way, from 0
 //!   --color-blind       the color-blind palette
 //!   --bomb T            drop a bomb at tick T
@@ -54,7 +55,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss | --room N]] [--color-blind] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss [--worn NAME,...] | --room N]] [--color-blind] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -73,6 +74,7 @@ struct Options {
     generate: Option<u64>,
     path: Option<(u64, u32)>,
     boss: bool,
+    worn: Vec<String>,
     /// The room of the path to start in.
     room: Option<usize>,
     /// The tick a bomb is dropped at.
@@ -144,6 +146,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         generate: None,
         path: None,
         boss: false,
+        worn: Vec::new(),
         room: None,
         bomb: None,
         act: Vec::new(),
@@ -161,6 +164,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--view" => opts.view = true,
             "--map" => opts.map = Some(value("--map")?),
             "--boss" => opts.boss = true,
+            "--worn" => opts.worn = value("--worn")?.split(',').map(str::to_owned).collect(),
             "--room" => opts.room = Some(value("--room")?.parse().map_err(|_| bad("--room"))?),
             "--color-blind" => colors::set_palette(colors::Palette::ColorBlind),
             "--act" => {
@@ -521,6 +525,12 @@ fn main() -> ExitCode {
     let mut shots = [0; 2];
     let mut aim = opts.aim;
     for tick in 0..opts.ticks {
+        // A second into its fight, once it is up; one after the other: one may come out of another.
+        if let (Some(name), Play::Adventure(a)) =
+            (tick.checked_sub(800).and_then(|t| opts.worn.get(t as usize)), &mut play)
+        {
+            a.wear_the_boss(name);
+        }
         // Every press at this tick: their triggers add up, the last aim
         // given wins.
         let pressed: Vec<&Shot> = opts.fire_at.iter().filter(|s| s.tick == tick).collect();

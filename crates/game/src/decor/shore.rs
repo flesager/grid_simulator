@@ -2,6 +2,7 @@
 //! What the drowned shore is made of: lanterns on the water, water that runs, conches
 //! in the rock.
 
+use super::frost;
 use super::things::{DARK, wave, waves_of};
 use crate::colors::shot_color;
 use crate::hud::PLAYER;
@@ -79,6 +80,13 @@ pub(super) fn lanterns(arena: &Arena, view: View, parts: &mut Vec<Part>) {
             let (sin, cos) = (TAU * k as f32 / 6.0 + 0.004 * t).sin_cos();
             let on = |far: f32| (at.0 + far * cos, at.1 + far * sin);
             parts.push(stroke(on(6.1), on(7.9), 0.5, PLAYER));
+        }
+        // An aurora: its veil, that goes to its next color in the last second.
+        if let Some(next) = arena.next_light(lantern).filter(|_| lit) {
+            let ([r2, g2, b2, _], share) = (shot_color(next.0), next.1);
+            let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * share) as u8;
+            let on = |k: f32| (at.0 + k, at.1 + 0.12 * k * (0.02 * k + 0.01 * t).sin() + 2.0);
+            frost::veil(arena.tick(), on, 34.0, [mix(r, r2), mix(g, g2), mix(b, b2), 255], parts);
         }
         parts.push(disc(5.4, if lit { [r, g, b, 255] } else { DULL }));
         sign(at, lantern.color, if lit { DARK } else { [r, g, b, 200] }, parts);
@@ -269,7 +277,8 @@ mod tests {
         let shines = |lock| {
             let trigger = Structure::trigger((400, 250, 424, 274), SHOT_LEVELS[0], 3);
             let mut map = Map::one_screen((150.0, 150.0), vec![trigger]);
-            map.lanterns = vec![Lantern { room: (6, 6, 474, 294), at: (216.0, 72.0), color: SHOT_LEVELS[2], lock }];
+            map.lanterns =
+                vec![Lantern { room: (6, 6, 474, 294), at: (216.0, 72.0), color: SHOT_LEVELS[2], lock, turns: None }];
             let mut parts = Vec::new();
             lanterns(&Arena::from_map(&map), (0.0, 0.0, 480.0, 300.0), &mut parts);
             let halo = |p: &Part| matches!(p.shape, Shape::Disc(_, r) if r > 10.0);

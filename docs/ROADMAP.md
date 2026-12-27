@@ -664,7 +664,7 @@ The steps:
    - **The two first lands have a rule of their own** (user's decision, after a tester found
      that the first levels lacked coherence): in the village red lights a lamp and blue blows
      it out, in the forge red softens iron and blue quenches it (`arena/embers.rs`, one thing
-     with two tempers; the ice of the North may share the switch of the lamp). Three rooms each, in place of rooms
+     with two tempers). Three rooms each, in place of rooms
      that stay in another level: `first_lamp` (3), `vigil` (6), `gusts` (10), `drawbar` (11),
      `shutter_glass` (14), `twin_bars` (17). What said otherwise was mended: the lamps of small
      moths are red, those of the Moth that are not are night flowers, the blue balls of the
@@ -683,6 +683,17 @@ The steps:
      Charybdis; `arena/hands.rs`); then what one knows, harder, with the Hidebehind (28),
      Arachne (29) and the Ankou (30), whose cart brings its own light. All done. The Geyser replaces the Chess Machine at level 26. The ten drawings are
      chosen, the Ankou ends the chapter.
+   - **Levels 31 to 40, the Far North: done**, not played by anyone yet (theme chosen by the user, who
+     left the rest to be reviewed at once). Blue freezes water, red melts ice (`arena/ice.rs`). Ice is
+     a floor, and slow ground for waves: the solver has a speed for each cell (`WaveField::slow_row`),
+     solved as `div(c2 grad u)`: the simpler form swells without end when ice comes under a wave.
+     It costs nothing without ice, and 40 % more on one core with a third of the view frozen. Two
+     small new things in the rooms: machines held still by the ice at their feet, and the aurora, a
+     lantern that changes color. Bosses: Skoll and Hati, the Rat King, Naglfar, the Fox of the
+     Northern Lights, the World Serpent, the Magnetic Mountain, the Snowman, the Giant without a Heart,
+     the Hermit Crab, the Snow Queen. Four of the first plan moved on: the Cadejos, the Caleuche and
+     the Dullahan are from other lands, the Sown Phalanx became the Queen's guard. What they share is
+     in `arena/bosses/`: `runs.rs` (what runs front first), `waters.rs` (what they ask of the ice).
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

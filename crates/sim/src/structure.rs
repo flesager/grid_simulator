@@ -23,7 +23,7 @@ use crate::footprint::{Footprint, Side};
 use crate::tuning::{
     ABSORPTION_BAND, BEDROCK_ECHO, DAMAGE_PER_ENERGY, EXCHANGER_CHARGE, GAUGE_CHARGE, GAUGE_FALLS, GONG_CHARGE,
     LEVEL_STRENGTH, RECEIVER_MEMORY, SHOT_LEVELS, SKIN_ABSORPTION, SKIN_DEPTH_PER_WAVELENGTH, STRENGTH_AREA,
-    STRUCTURE_SPEED, STRUCTURE_STRENGTH, TRIGGER_CHARGE,
+    STRUCTURE_SPEED, STRUCTURE_STRENGTH, THICK_CHARGE, TRIGGER_CHARGE,
 };
 use crate::wave::{SurfaceCell, surface_factor};
 use crate::weapon::{LONGEST_WAVELENGTH, MIN_SHOT_WAVELENGTH};
@@ -764,7 +764,9 @@ impl Structure {
         let (color, full) = match self.kind {
             Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
             Kind::Trigger(t) if t.leaks => (Some(t.color), GAUGE_CHARGE),
-            Kind::Trigger(t) if self.on.is_none() && !self.broken && !self.deaf => (Some(t.color), TRIGGER_CHARGE),
+            Kind::Trigger(t) if self.on.is_none() && !self.broken && !self.deaf => {
+                (Some(t.color), if t.thick { THICK_CHARGE } else { TRIGGER_CHARGE })
+            }
             Kind::Gong if !self.broken => (None, GONG_CHARGE),
             Kind::Exchanger(_) | Kind::Trigger(_) | Kind::Gong => return None,
             Kind::Breakable { .. } | Kind::Door { .. } | Kind::Vat | Kind::Scenery => return None,

@@ -1,0 +1,8 @@
+fly 7 7
+hold b at 20 7 for 1.5
+wait 0.5
+fly 22 7
+hold b at 33 7 for 1.5
+wait 0.5
+fly 36 7
+fly 40 14

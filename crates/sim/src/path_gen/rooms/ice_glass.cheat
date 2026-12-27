@@ -1,0 +1,9 @@
+; red alone, held from the bank
+fly 12 10
+hold r at 37 10 for 8 till 1
+on 1
+
+; both cannons
+fly 12 10
+hold g at 37 10 for 8 till 1
+on 1
