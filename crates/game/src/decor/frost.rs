@@ -76,7 +76,7 @@ pub(super) fn ice(arena: &Arena, view: View, parts: &mut Vec<Part>) {
     }
 }
 
-/// A trigger that only goes on under red gathered by ice: a frame as thick as it is, that lights
+/// A trigger that only goes on under red carried or gathered by ice: a frame as thick as it is, that lights
 /// up from its corners as it takes it in.
 pub(super) fn thick(s: &Structure, parts: &mut Vec<Part>) {
     let (x0, y0, x1, y1) = s.bounds();

@@ -123,7 +123,7 @@ lit, and a wave runs from it to the door it opens:
   a corner, and gathers them behind a round pond. A machine with ice at its feet stands still: a
   gauge no longer leaks, a bird no longer turns;
 - a red trigger in a **thick** frame loses what it takes in as fast as plain red gives it: it asks
-  for red gathered by a frozen pond;
+  for red carried or gathered by ice;
 - a heap of **sand** stops you, and smothers waves. Red melts it to glass, that lets waves by and still
   stops you: a window. Blue breaks glass while it glows, for four seconds, and a crack runs through all
   that is hot: you go through, waves do not, until the wind has heaped it up again, twenty seconds

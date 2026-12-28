@@ -219,6 +219,38 @@ impl Script {
     }
 }
 
+/// Whoever freezes the way to a thick button two blocks beside where its play does has enough too:
+/// what is asked for is ice, not one shape of it. Where there is water to freeze: one is ice already.
+#[test]
+fn ice_made_roughly_sets_a_thick_button_off() {
+    let all: Vec<_> = positions().collect();
+    for (k, (name, text, orders)) in plays()
+        .into_iter()
+        .filter(|(_, text, _)| {
+            Drawing::read(text).things(&["thick"]).count() > 0 && Drawing::read(text).find('W').is_some()
+        })
+        .enumerate()
+    {
+        // The last part: after the locks that lead to it.
+        let last = orders.trim_end().rfind("\non ").and_then(|end| orders[..end].rfind("\non ")).map_or(0, |i| i + 1);
+        for by in [-2, 2] {
+            let shifted = |line: &str| {
+                let mut words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+                if line.starts_with("hold b") {
+                    words[4] = (words[4].parse::<i64>().expect("a row") + by).to_string();
+                }
+                words.join(" ")
+            };
+            let rough: Vec<String> = orders[last..].lines().map(shifted).collect();
+            for (heading, flipped) in [all[(3 * k) % 8], all[(3 * k + 1) % 8]] {
+                let took = play(&text, &format!("{}{}", &orders[..last], rough.join("\n")), heading, flipped);
+                println!("{name}, {by} beside, {heading:?} {flipped}: {took:?}");
+                assert!(took.is_ok(), "{name}, {by} beside, {heading:?}, {flipped}: {took:?}");
+            }
+        }
+    }
+}
+
 fn play_them(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
     for (k, (name, text, orders)) in plays().into_iter().enumerate() {
         for (heading, flipped) in of_room(k) {

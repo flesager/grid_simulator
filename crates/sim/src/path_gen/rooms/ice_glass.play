@@ -1,9 +1,6 @@
 fly 11 11
-hold b at 25 11 for 1.4
-hold b at 25 7 for 1.4
-hold b at 25 15 for 1.4
-hold b at 25 4 for 1.4
-hold b at 25 18 for 1.4
+hold b at 25 11 for 1
+hold b at 25 9 for 1
 fly 12 10
 wait 0.5
 hold r at 37 10 for 5 till 1

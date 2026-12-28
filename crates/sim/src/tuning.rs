@@ -124,7 +124,7 @@ pub const STRUCTURE_SPEED: f32 = 0.225;
 /// What a trigger takes in before it goes on, in damage units (see
 /// `DAMAGE_PER_ENERGY`): a few good shots of its color.
 pub const TRIGGER_CHARGE: f32 = 0.4;
-/// The same for a thick trigger, always a red one: held on it from the bank of its pond, red
+/// The same for a thick trigger, always a red one: held on it from the bank of its water, red
 /// stays at five sixths of that, half of what it took being lost in a second
 /// (`RECEIVER_MEMORY`); through the ice, it gets past it before the ice melts.
 pub const THICK_CHARGE: f32 = 1.0;

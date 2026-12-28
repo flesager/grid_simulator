@@ -41,13 +41,13 @@ impl Structure {
         Self::new(at, shape, Kind::Trigger(Trigger { color, lock, leaks: false, thick: false, pure: color == YELLOW }))
     }
 
-    /// A rectangular trigger that only goes on under red gathered by ice.
+    /// A rectangular trigger that only goes on under red carried or gathered by ice.
     pub fn thick_trigger(rect: Rect, lock: usize) -> Self {
         let (color, s) = (SHOT_LEVELS[2], Self::trigger(rect, SHOT_LEVELS[2], lock));
         Self { kind: Kind::Trigger(Trigger { color, lock, leaks: false, thick: true, pure: false }), ..s }
     }
 
-    /// Whether it is a trigger that only goes on under waves gathered by ice.
+    /// Whether it is a trigger that only goes on under waves carried or gathered by ice.
     pub fn is_thick(&self) -> bool {
         self.as_trigger().is_some_and(|t| t.thick)
     }

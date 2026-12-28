@@ -35,7 +35,7 @@
 //!   detour, 2 to 6 those of doors that hide a trigger, 7 that of what only serves the detour, 8 that of what opens nothing (a
 //!   moth's lamps);
 //! - `gauge COL ROW COLOR LOCK`: a trigger that leaks; `thick COL ROW LOCK`: a red one that
-//!   only goes on under waves gathered by ice;
+//!   only goes on under waves carried or gathered by ice;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
 //!   `up`, `down`), and the trigger on its tail;
 //! - `arrow COL ROW WAY`: a vane without a trigger, and `wagons COL ROW WAY COLORS` a train without
