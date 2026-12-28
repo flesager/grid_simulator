@@ -114,7 +114,13 @@ fn choke_the_furnaces(a: &mut Adventure, bounds: Rect) {
 
 /// From behind each wagon.
 fn stop_the_trains(a: &mut Adventure, bounds: Rect) {
-    for k in (0..a.path.map.trains.len()).filter(|&k| a.path.map.trains[k].room == bounds).collect::<Vec<_>>() {
+    // But those of iron, that nothing stops and that hold no door.
+    let structures = &a.path.map.structures;
+    let stops = |k: &usize| {
+        let train = &a.path.map.trains[*k];
+        train.room == bounds && train.wagons.iter().any(|w| !structures[w.trigger].is_broken())
+    };
+    for k in (0..a.path.map.trains.len()).filter(stops).collect::<Vec<_>>() {
         for _ in 0..180 * 60 {
             let look = a.arena.trains().nth(k).unwrap();
             let Some(&((x, y), way)) = look.wagons.first() else { break };

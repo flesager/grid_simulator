@@ -1,0 +1,6 @@
+fly 7 16
+wait 2
+fly 51 16
+wait 0.3
+on 1
+fly 54 16

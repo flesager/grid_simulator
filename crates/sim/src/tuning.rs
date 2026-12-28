@@ -806,3 +806,18 @@ pub const GENERATOR_EVERY: u64 = 900;
 pub const GENERATOR_MAX_ALIVE: usize = 3;
 /// Size of a random map, in screens (across, down).
 pub const RANDOM_MAP_SCREENS: (usize, usize) = (4, 4);
+
+/// By the lamps of the fair, somebody does again all that the player did, so many ticks later:
+/// sixty-six blue waves and fifteen red ones, whole numbers, so that both ships fire in step.
+pub const LATE_BY: usize = 660;
+/// Nearer to the ship than that, in cells, it is silent: two that fire the same thing from the
+/// same place would add up, or cancel out.
+pub const LATE_HUSHED: f32 = 30.0;
+/// How long a step stays down once nobody stands on it, in ticks.
+pub const STEP_RISES: u64 = 36;
+/// Half a mask goes off once it lost so much of what set it off, half being lost in a second
+/// (`RECEIVER_MEMORY`): 0.4 s after the last wave, a violet one, that a charge sets off once, 1.5 s.
+pub const HALF_FORGETS: f32 = 0.75;
+pub const HALF_FORGETS_VIOLET: f32 = 0.34;
+/// How long a blow puts the late one out for, and who bit it stands dazed, in ticks.
+pub const LATE_OUT: u64 = 180;

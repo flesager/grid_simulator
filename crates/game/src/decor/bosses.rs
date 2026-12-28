@@ -6,6 +6,7 @@ mod arachne;
 mod birdcage;
 mod charybdis;
 mod city;
+mod fair;
 mod geyser;
 mod hidebehind;
 mod kelpie;
@@ -35,7 +36,7 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE SIMOOM") => city::gust(arena),
         Some("THE GLASSBLOWER") => city::bells(arena),
         Some("THE DUNG BEETLE") => city::ball(arena),
-        _ => storm::over(arena),
+        _ => storm::over(arena).into_iter().chain(fair::over(arena)).collect(),
     }
 }
 
@@ -57,7 +58,7 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE GLASS TEAR") => edges(arena).into_iter().chain(city::glass_tails(arena)).collect(),
         Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
         Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
-        _ => edges(arena).into_iter().chain(storm::under(arena)).collect(),
+        _ => [edges(arena), storm::under(arena), fair::under(arena)].into_iter().flatten().collect(),
     }
 }
 
@@ -75,8 +76,7 @@ struct Way {
 }
 
 impl Way {
-    fn of(arena: &Arena) -> Option<Self> {
-        let ((x0, y0), (x1, y1), half) = arena.runs()?;
+    fn of(arena: &Arena, ((x0, y0), (x1, y1), half): (Point, Point, f32)) -> Option<Self> {
         let long = (x1 - x0).hypot(y1 - y0);
         let to = ((x1 - x0) / long, (y1 - y0) / long);
         (long > 4.0).then(|| Self { from: (x0, y0), to, long, half, ran: arena.tick() as f32 * 1.5 })
@@ -97,8 +97,12 @@ impl Way {
 
 /// The edges of the way of what is about to run, past its end by as much as it is wide.
 fn edges(arena: &Arena) -> Vec<Part> {
-    let Some(way) = Way::of(arena) else { return Vec::new() };
     let mut parts = Vec::new();
+    arena.all_runs().into_iter().filter_map(|run| Way::of(arena, run)).for_each(|way| edge(&way, &mut parts));
+    parts
+}
+
+fn edge(way: &Way, parts: &mut Vec<Part>) {
     for at in way.marks(20.0) {
         for side in [-way.half, way.half] {
             parts.push(stroke(way.on(at, side), way.on(at + 9.0, side), 0.6, WAY));
@@ -110,7 +114,6 @@ fn edges(arena: &Arena) -> Vec<Part> {
         way.on(way.long + way.half * cos, way.half * sin)
     };
     parts.extend((0..10).step_by(2).map(|k| stroke(around(k), around(k + 1), 0.6, WAY)));
-    parts
 }
 
 #[cfg(test)]

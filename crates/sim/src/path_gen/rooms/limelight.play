@@ -1,0 +1,10 @@
+fly 3 22
+hold r at 8 23 for 1.5
+fly 10 38
+fly 30 38
+hold r at 30 44 for 2.6
+fly 44 38
+fly 44 7
+fly 30 7
+hold b at 30 1 for 2.5 till 1
+on 1

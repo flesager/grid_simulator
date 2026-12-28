@@ -1,0 +1,4 @@
+; green alone
+fly 24 28
+hold g at 24 35 for 3.4 till 1
+on 1

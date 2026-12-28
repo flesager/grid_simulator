@@ -38,7 +38,7 @@ pub(super) fn pools(arena: &Arena) -> Vec<Part> {
 
 /// Along its way, as it rears: hoofprints, one after the other.
 pub(super) fn prints(arena: &Arena) -> Vec<Part> {
-    let Some(way) = Way::of(arena) else { return Vec::new() };
+    let Some(way) = arena.runs().and_then(|run| Way::of(arena, run)) else { return Vec::new() };
     let mut parts = Vec::new();
     for (k, along) in way.marks(24.0).enumerate() {
         for side in [-1.0, 1.0] {

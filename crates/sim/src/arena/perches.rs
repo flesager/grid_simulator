@@ -44,7 +44,7 @@ impl Arena {
         }
         let flees = tick < fright.flees_until;
         if tick.is_multiple_of(EVERY) {
-            let off = turn_to(vane, (self.player.x, self.player.y));
+            let off = turn_to(vane, self.nearer_of_two(vane.at));
             let off = if flees { off - PI * if off < 0.0 { -1.0 } else { 1.0 } } else { off };
             let limps = matches!(vane.kind, Kind::Hut { legs } if self.lock(legs).all(|(_, on)| on));
             let turn = if flees {

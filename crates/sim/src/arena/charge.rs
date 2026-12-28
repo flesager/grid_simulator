@@ -2,7 +2,7 @@
 //! Wells, that hold a wave no cannon makes, and the charge the player takes there: one
 //! at a time, let go where they aim. A well fills again a little after.
 
-use super::{Arena, Events};
+use super::{Arena, Events, Unit};
 use crate::Burst;
 use crate::tuning::{BURST_AMPLITUDE, BURST_CYCLES, CHARGE_LASTS, WELL_FILLS, WELL_RADIUS};
 use crate::weapon::beam_aperture;
@@ -61,12 +61,8 @@ impl Arena {
     /// carried, a wave as wide as red and as high as blue, whatever its color.
     pub(super) fn act(&mut self, tick: u64, events: &mut Events) {
         if let Some(charge) = self.carried {
-            let aim = self.player.aim;
-            let (x, y) = self.muzzle(0, aim);
-            let x = (x.max(0.0) as usize).min(self.width - 1);
-            let y = (y.max(0.0) as usize).min(self.height - 1);
-            let beam = Burst::beam(x, y, charge.color, aim, beam_aperture(charge.color));
-            self.medium.emit(Burst { amplitude: BURST_AMPLITUDE, cycles: BURST_CYCLES, ..beam });
+            self.let_go(self.player, charge.color);
+            self.late.keep(charge.color);
             self.put_out_the_charge();
             events.let_go = true;
         } else if let Some(well) = self.reach() {
@@ -74,6 +70,15 @@ impl Arena {
             self.carried = Some(Carried { well, color, until: tick + CHARGE_LASTS });
             events.taken = true;
         }
+    }
+
+    /// A charge of this color, let go by this ship.
+    pub(super) fn let_go(&mut self, ship: Unit, color: f32) {
+        let (x, y) = self.muzzle_of(&ship, 0);
+        let x = (x.max(0.0) as usize).min(self.width - 1);
+        let y = (y.max(0.0) as usize).min(self.height - 1);
+        let beam = Burst::beam(x, y, color, ship.aim, beam_aperture(color));
+        self.medium.emit(Burst { amplitude: BURST_AMPLITUDE, cycles: BURST_CYCLES, ..beam });
     }
 
     /// The charge goes out by itself after a while; the player hit, it goes off all

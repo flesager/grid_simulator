@@ -150,6 +150,13 @@ impl Arena {
         for k in 0..self.strikes.len() {
             let Strike { zone, lands, is_a_look, is_a_shove, .. } = self.strikes[k];
             let at = (self.player.x, self.player.y);
+            let late = self.late_at().filter(|&l| tick == lands && zone.depth(l) > -UNIT_RADIUS);
+            if late.is_some_and(|l| !(is_a_look && self.is_out_of_sight(zone, l))) {
+                self.put_out_the_late_one();
+            }
+            if self.image_at().is_some_and(|i| tick == lands && zone.depth(i) > -UNIT_RADIUS) {
+                self.put_out_the_image();
+            }
             let struck = tick == lands && zone.depth(at) > -UNIT_RADIUS;
             if struck && !(is_a_look && self.is_out_of_sight(zone, at)) {
                 let (ux, uy) = zone.way_out(at);

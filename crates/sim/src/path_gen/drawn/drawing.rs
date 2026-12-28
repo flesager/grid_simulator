@@ -24,6 +24,8 @@
 //! - `-` hollow ground, dry, that blue wets, `=` wet, that red dries; `:` a wire; `^` a rod, that calls the
 //!   lightning, two blocks across; `_` an earth, that drinks it; `C` a horn it sounds; `J` a jar it
 //!   fills with violet;
+//! - `q` a step, that holds its door open while somebody stands on it, `g` half a mask, that only
+//!   remembers for a moment;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -34,6 +36,10 @@
 //!   uncovers another one comes before it. Lock 1 is that of the way out, 9 that of a
 //!   detour, 2 to 6 those of doors that hide a trigger, 7 that of what only serves the detour, 8 that of what opens nothing (a
 //!   moth's lamps);
+//! - `step COL ROW LOCK`: with lock 8, the brake of the train; `half COL ROW COLOR LOCK`: half a mask, a trigger;
+//! - `lamps`: those of the fair burn there, and somebody does again what one did. With lamps on
+//!   the floor, only while one of them does;
+//! - `glass ROW`: the mirrors of that row are a great glass, and one's image is beyond it;
 //! - `gauge COL ROW COLOR LOCK`: a trigger that leaks; `thick COL ROW LOCK`: a red one that
 //!   only goes on under waves carried or gathered by ice;
 //! - `vane COL ROW WAY COLOR LOCK`: the way its arrow points at first (`left`, `right`,
@@ -102,6 +108,8 @@ const LINES: &[(&str, char, &[Field])] = {
         ("trigger", 't', &[Color, Lock]),
         ("gauge", 'a', &[Color, Lock]),
         ("thick", 'B', &[Lock]),
+        ("half", 'g', &[Color, Lock]),
+        ("step", 'q', &[Lock]),
         ("vane", 'V', &[Way, Color, Lock]),
         ("arrow", 'V', &[Way]),
         ("perch", 'Q', &[Way, Color, Lock]),
@@ -199,6 +207,10 @@ pub(super) struct Drawing {
     pub(super) den: Option<usize>,
     /// The lock whose triggers are lit in turn.
     pub(super) turns: Option<usize>,
+    /// Whether the lamps of the fair burn there.
+    pub(super) lamps: bool,
+    /// The row of the great glass, that lies across it.
+    pub(super) glass: Option<i64>,
     /// The lock in rings that sings its colors instead of showing them.
     pub(super) song: Option<usize>,
     /// How to set off each trigger, vanes last: none if a hand cannot.
@@ -291,6 +303,8 @@ impl Drawing {
             match word {
                 "den" => d.den = Some(words.lock()),
                 "turn" => d.turns = Some(words.lock()),
+                "lamps" => d.lamps = true,
+                "glass" => d.glass = Some(words.number()),
                 "song" => d.song = Some(words.lock()),
                 "fire" if ["fire spill", "fire throw", "fire bolt"].contains(&line) => {
                     words.next();
@@ -355,7 +369,7 @@ impl Drawing {
         let opened = self.things(&["door"]).any(|d| d.at == (x - 1, top) && d.lock == 1);
         assert!(!shut || opened, "the way out has lock 1 in:\n{text}");
         let rings = self.things(&["rings"]).map(|r| r.colors.len()).sum::<usize>();
-        let shot = self.things(&["trigger", "gauge", "thick", "vane"]).count() + rings;
+        let shot = self.things(&["trigger", "gauge", "thick", "half", "vane"]).count() + rings;
         assert_eq!(self.fires.len(), shot, "a shot for each trigger in:\n{text}");
         let in_turn = |lock| self.things(&["trigger"]).filter(|t| t.lock == lock).count();
         assert!(self.turns.is_none_or(|l| in_turn(l) > 1), "what is lit in turn is several in:\n{text}");

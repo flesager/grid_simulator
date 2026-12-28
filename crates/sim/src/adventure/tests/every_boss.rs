@@ -438,13 +438,13 @@ fn the_walls_are_those_of_what_stands() {
 #[test]
 fn a_boss_does_not_let_the_player_lean_on_it() {
     // Kept against its flank: shoved off within a few seconds.
-    // Not the Mirage, that is elsewhere a moment later, nor what the Simoom holds, that goes round.
-    for level in levels_with_a_boss().filter(|l| ![48, 49].contains(l)) {
+    // Not the Mirage, that is elsewhere a moment later, nor what the Simoom holds, that goes round;
+    // nor the Spirit Photographer: between the legs that stick out of it one is not against it yet.
+    for level in levels_with_a_boss().filter(|l| ![48, 49, 68].contains(l)) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
-        let (x, y) = a.arena.boss().unwrap().corner();
-        let (w, h) = a.arena.boss().unwrap().kind().size(a.arena.boss().unwrap().facing());
-        let sides = [(x as f32 - 4.0, y as f32 + h as f32 / 2.0), (x as f32 + w as f32 / 2.0, y as f32 - 4.0)];
+        let (x0, y0, x1, y1) = boss_box(&a);
+        let sides = [(x0 as f32 - 4.0, (y0 + y1) as f32 / 2.0), ((x0 + x1) as f32 / 2.0, y0 as f32 - 4.0)];
         let facing = a.arena.boss().unwrap().facing();
         let at = if matches!(facing, Side::Top | Side::Bottom) { sides[0] } else { sides[1] };
         if !a.arena.fits(at.0, at.1) {
@@ -598,9 +598,10 @@ fn ten_bombs_do_not_beat_a_boss() {
                 a.arena.boss().unwrap().bombed
             );
             a.arena.set_bombs(10);
-            let at = before_the_core(&a, 75.0, 0.0);
+            // Beside it, where a pool is before it.
+            let round = [(75.0, 0.0), (0.0, 75.0), (0.0, -75.0)].map(|(far, aside)| before_the_core(&a, far, aside));
             let was = (a.arena.player().x, a.arena.player().y);
-            if a.arena.fits(at.0, at.1) {
+            if let Some(at) = round.into_iter().find(|at| a.arena.fits(at.0, at.1)) {
                 a.arena.move_player_to(at);
                 // Some fly near the walls: not out of the room.
                 if !a.arena.in_the_lair() {

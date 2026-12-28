@@ -5,9 +5,9 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Lead, Moth,
-    Pack, Post, Rings, Sand, SandState, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well,
-    smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Glass, Hammers, Jaws, Lantern, Lead,
+    Moth, Pack, Post, Rings, Sand, SandState, Step, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon,
+    Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -98,6 +98,17 @@ impl Made {
         }
         self.map.wells.extend(here.boxes_of('w').map(|b| Well { at: middle(b), color: VIOLET }));
         self.put_a_storm(&here);
+        self.map.fairs.extend(drawing.lamps.then_some(here.inside));
+        if let Some(row) = drawing.glass {
+            // Its middle, whichever way the room is turned.
+            let (a, b) = (pose.middle((1, row)), pose.middle((w - 2, row)));
+            let lies = (a.1 - b.1).abs() < 1.0;
+            let line = if lies { a.1 } else { a.0 };
+            self.map.glasses.push(Glass { room: here.inside, line, lies });
+        }
+        for s in drawing.things(&["step"]) {
+            self.map.steps.push(Step { room: here.inside, at: here.box_from(s.at), lock: here.lock(s.lock) });
+        }
         if let (Some(nest), Some(medal)) = (drawing.find('N'), drawing.find('M')) {
             self.buffer = Some(Buffer { room: k, nest: middle_of(nest), medal: middle_of(medal) });
         }
@@ -185,12 +196,13 @@ impl Made {
     /// for, as drawn, and its number.
     fn put_triggers(&mut self, here: &Here) -> Vec<(usize, usize)> {
         let mut set_by = Vec::new();
-        for t in here.drawing.things(&["trigger", "gauge", "thick"]) {
+        for t in here.drawing.things(&["trigger", "gauge", "thick", "half"]) {
             set_by.push((t.lock, self.map.structures.len()));
             let (at, lock) = (here.box_from(t.at), here.lock(t.lock));
             self.map.structures.push(match t.word {
                 "gauge" => Structure::gauge(at, t.color(), lock),
                 "thick" => Structure::thick_trigger(at, lock),
+                "half" => Structure::half_mask(at, t.color(), lock),
                 _ => Structure::trigger(at, t.color(), lock),
             });
         }

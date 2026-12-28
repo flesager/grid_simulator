@@ -9,7 +9,7 @@ use crate::structure::rects_overlap;
 /// All that is told of the room of a boss is there, whichever way one comes in: nothing was in the way.
 #[test]
 fn rods_horns_and_posts_stand_in_their_rooms() {
-    for level in 51..=60 {
+    for level in 51..=70 {
         for seed in 1..5 {
             let (a, _) = facing_boss(seed, level);
             let told = a.arena.boss().expect("a boss").kind().storm();
@@ -19,6 +19,8 @@ fn rods_horns_and_posts_stand_in_their_rooms() {
             let rods = a.arena.rods().filter(|r| here(r.0)).count();
             let horns = a.arena.horns().filter(|h| here(h.0)).count();
             let is_rod = |l| l == Laid::Rod;
+            let posts = a.arena.structures().iter().filter(|s| s.is_plain_wall() && rects_overlap(s.bounds(), room));
+            assert_eq!(posts.count(), count(|l| l == Laid::Post), "level {level}, seed {seed}");
             assert_eq!(rods, count(is_rod), "level {level}, seed {seed}");
             assert_eq!(horns, count(|l| matches!(l, Laid::Horn(_))), "level {level}, seed {seed}");
         }

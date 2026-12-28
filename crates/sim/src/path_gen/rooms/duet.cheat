@@ -1,0 +1,14 @@
+; both keys, before the red window
+fly 28 5
+hold g at 43 5 for 3.4 till 1
+on 1
+
+; both keys, before the blue one
+fly 42 19
+hold g at 43 5 for 2.6 till 1
+on 1
+
+; both, from between
+fly 27 21
+hold g at 40 8 for 2.6 till 1
+on 1

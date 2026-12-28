@@ -48,12 +48,14 @@ mod eyes;
 mod flow;
 mod furnaces;
 mod gauges;
+mod glass;
 mod hammers;
 mod hands;
 mod ice;
 mod jaws;
 mod landing;
 mod lanterns;
+mod late;
 mod medium;
 mod moths;
 mod panes;
@@ -63,6 +65,7 @@ mod projectiles;
 mod rings;
 mod sand;
 mod sparrows;
+mod steps;
 mod stones;
 mod storm;
 mod strikes;
@@ -76,6 +79,7 @@ pub use bomb::{Bolt, Bomb};
 pub use bosses::bells::BellLook;
 pub(crate) use bosses::bells::{HIS as HIS_BELL, YOURS as YOUR_BELL, takes_cold};
 pub(crate) use bosses::cart::Way;
+pub use bosses::fair::FairSight;
 pub(crate) use bosses::flock::Shape;
 pub use bosses::holds::Whirl;
 pub use bosses::kit::InTurn;
@@ -101,11 +105,13 @@ pub use dens::{Burrow, Den, Pack};
 pub use embers::{Ember, EmberLook, Heat as EmberHeat, Temper, Tempered};
 pub use eyes::Eye;
 pub use furnaces::{Furnace, FurnaceLook};
+pub use glass::Glass;
 pub use hammers::Hammers;
 pub use hands::Hand;
 pub use ice::{IceLook, Water};
 pub use jaws::{Bite, Jaws};
 pub use lanterns::Lantern;
+pub use late::{Late, Moment};
 pub use moths::{Flight, Moth};
 pub use panes::Pane;
 pub use posts::{Hearing, Post};
@@ -113,6 +119,7 @@ pub use projectiles::Projectile;
 pub use rings::{Rings, Song};
 pub use sand::{Dust, Sand, SandLook, SandState};
 pub use sparrows::{Flock, SPARROWS};
+pub use steps::Step;
 pub use stones::{Heat, Stone};
 pub use storm::{Lead, LeadLook, Storm};
 pub use strikes::{Strike, Zone};
@@ -162,6 +169,10 @@ pub struct Input {
 pub struct Events {
     /// The shots fired this tick: none, one, or one per cannon.
     pub fired: Vec<Shot>,
+    /// Those the late one fired again.
+    pub fired_late: Vec<Shot>,
+    /// Those one's image fired, beyond a glass.
+    pub fired_beyond: Vec<Shot>,
     /// Structures that broke this tick, by index in `Arena::structures`.
     pub broken: Vec<usize>,
     /// Exchangers that sent out a burst this tick, by index too.
@@ -185,6 +196,8 @@ pub struct Events {
     pub thrown: Vec<f32>,
     /// The colors locks in rings sang this tick.
     pub sung: Vec<f32>,
+    /// Steps that went down this tick, or came up again (`false`), by number.
+    pub stepped: Vec<(usize, bool)>,
     /// Stones of cranes and hammers that landed this tick, by index too.
     pub landed: Vec<usize>,
     /// What lamps and irons did this tick, by index of their body.
@@ -239,6 +252,8 @@ pub enum Sign {
     Lamp { lit: bool },
     /// An iron to soften.
     Iron,
+    /// A step to stand on, by its number among those of its room: as many marks on both.
+    Step { marks: usize },
 }
 
 /// A shot, as fired.
@@ -456,6 +471,11 @@ pub struct Arena {
     /// The panes that go with the boss, for this tick.
     panes: Vec<Pane>,
     currents: Vec<Current>,
+    /// Who does again what the player did, where the lamps of the fair burn.
+    late: Late,
+    /// The great glasses, and one's image in them.
+    images: glass::Images,
+    steps: Vec<steps::Stepped>,
     rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
@@ -538,6 +558,9 @@ impl Arena {
             hammers: map.hammers.iter().map(|&h| hammers::Beating::new(h)).collect(),
             lanterns: Vec::new(),
             currents: map.currents.clone(),
+            late: Late::new(&map.fairs),
+            images: glass::Images::new(&map.glasses),
+            steps: map.steps.iter().map(|&s| steps::Stepped::new(s)).collect(),
             rings: map.rings.iter().cloned().map(rings::Peeling::new).collect(),
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
@@ -631,9 +654,14 @@ impl Arena {
     /// ship's nose, or closer to the ship when a wall is in the way (so a
     /// point-blank shot still fires). Map cells.
     pub fn muzzle(&self, cannon: usize, aim: (f32, f32)) -> (f32, f32) {
-        let (dx, dy) = unit(aim).unwrap_or(self.player.aim);
+        let aim = unit(aim).unwrap_or(self.player.aim);
+        self.muzzle_of(&Unit { aim, ..self.player }, cannon)
+    }
+
+    /// The same for any unit, where it aims.
+    fn muzzle_of(&self, ship: &Unit, cannon: usize) -> (f32, f32) {
+        let (dx, dy) = ship.aim;
         // The cannon, beside the axis, within the ship's body: always free.
-        let ship = Unit { aim: (dx, dy), ..self.player };
         let (x, y) = ship.along_cannon(cannon, 0.0);
         // The source's back line, one cell behind its center, then lies
         // within the ship's body too.
@@ -714,6 +742,8 @@ impl Arena {
         self.go_back_to_the_dens();
         self.let_the_vines_be();
         self.put_out_the_charge();
+        self.late.forget();
+        self.images.forget();
         self.still_the_vanes();
         self.call_the_moths_back();
         self.calm_the_furnaces();
@@ -805,6 +835,8 @@ impl Arena {
             if input.action {
                 self.act(tick, &mut events);
             }
+            self.run_late(tick, &mut events);
+            self.run_the_image(&mut events);
             for s in &mut self.structures {
                 s.update_shield();
             }
@@ -907,6 +939,8 @@ impl Arena {
                 }
             }
         }
+        self.run_the_half_masks(tick);
+        self.run_steps(tick, &mut events);
         self.run_ice(&mut events);
         self.run_sand(&mut events);
         self.run_embers(tick, &mut events);
@@ -952,6 +986,7 @@ impl Arena {
             Keeper::Ember(k) => self.embers[k].body(),
             Keeper::Flock(k) => return Some(self.flocks[k].flock.at),
             Keeper::Pad(k, pad) => return Some(structure::middle(self.cranes[k].crane.pads[pad].0)),
+            Keeper::Step(k) => return Some(self.place_of_step(k)),
             Keeper::Den(_) => return None,
         };
         Some(self.structures[body].center())
@@ -987,6 +1022,7 @@ impl Arena {
             }
             Keeper::Stone(i) => vec![(Sign::Wave(SHOT_LEVELS[2]), self.structures[i].is_broken())],
             Keeper::Pad(k, pad) => vec![(Sign::Plain, self.cranes[k].set[pad])],
+            Keeper::Step(k) => vec![(Sign::Step { marks: self.marks_of(k) }, self.holds_its_door(k))],
         }
     }
 
@@ -1019,6 +1055,7 @@ impl Arena {
         // For good.
         let tick = self.tick;
         self.structures.iter_mut().filter(|s| s.is_gauge()).for_each(|g| g.seal(tick));
+        self.let_all_steps_be();
         self.let_the_embers_be();
     }
 
@@ -1050,7 +1087,8 @@ impl Arena {
             let mut water = self.open_water();
             water.extend(self.heaps_of_sand());
             let obstacles = (&self.structures[..], &water[..]);
-            self.flow.update((self.player.x, self.player.y), tick, obstacles, self.obstacle_changes);
+            let hunted = (self.player.x, self.player.y);
+            self.flow.update((hunted, self.late_at()), tick, obstacles, self.obstacle_changes);
         }
         for i in 0..self.structures.len() {
             // Rammed to the end: nothing moves any more.
@@ -1201,22 +1239,28 @@ impl Arena {
     /// Fires `cannon` at `tick`. The burst stays where it was fired while
     /// the ship moves on (see the open questions in docs/ROADMAP.md).
     fn fire(&mut self, cannon: usize, tick: u64) -> Shot {
-        let aim = self.player.aim;
-        let wavelength = self.player.cannons[cannon].wavelength;
-        let muzzle = self.muzzle(cannon, aim);
-        let x = (muzzle.0.max(0.0) as usize).min(self.width - 1);
-        let y = (muzzle.1.max(0.0) as usize).min(self.height - 1);
-        let burst = Burst {
-            amplitude: BURST_AMPLITUDE * shot_strength(wavelength),
-            cycles: BURST_CYCLES,
-            ..Burst::beam(x, y, wavelength, aim, beam_aperture(wavelength))
-        };
+        let shot = self.shoot(self.player, cannon, false);
         // Ready again after its reload: whole periods of its wave, in solver
         // steps, rounded up to whole ticks.
         let c = &mut self.player.cannons[cannon];
-        let steps = ((wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
+        let steps = ((shot.wavelength / SPEED).max(MIN_PERIOD) * c.reload_periods as f32).ceil() as u64;
         c.reload = ticks_for(steps);
         c.ready_at = tick + c.reload;
+        shot
+    }
+
+    /// The shot of a cannon of this ship, from where it is: the wave alone, troughs for crests if
+    /// `upside_down`.
+    fn shoot(&mut self, ship: Unit, cannon: usize, upside_down: bool) -> Shot {
+        let (aim, wavelength) = (ship.aim, ship.cannons[cannon].wavelength);
+        let muzzle = self.muzzle_of(&ship, cannon);
+        let x = (muzzle.0.max(0.0) as usize).min(self.width - 1);
+        let y = (muzzle.1.max(0.0) as usize).min(self.height - 1);
+        let burst = Burst {
+            amplitude: BURST_AMPLITUDE * shot_strength(wavelength) * if upside_down { -1.0 } else { 1.0 },
+            cycles: BURST_CYCLES,
+            ..Burst::beam(x, y, wavelength, aim, beam_aperture(wavelength))
+        };
         self.medium.emit(burst);
         Shot { cannon, at: (x, y), wavelength, aim, duration: ticks_for(burst.duration()) }
     }

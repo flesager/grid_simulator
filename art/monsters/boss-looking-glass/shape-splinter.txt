@@ -1,0 +1,16 @@
+; The Looking Glass
+; A splinter of the glass, its point to the front.
+; Point: (3, 7).
+...m..
+..mmm.
+.mmmm.
+mmmmm.
+mmmmmm
+mmmmmm
+.mmmmm
+.mmmm.
+.mmmm.
+.mmmm.
+..mm..
+..mm..
+..mm..

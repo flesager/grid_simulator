@@ -1,0 +1,14 @@
+; in the dark
+fly 5 34
+wait 2
+fly 28 20
+wait 0.6
+on 2
+
+; red before the gate is open for good
+fly 5 17
+hold r at 9 10 for 1.5
+fly 28 5
+hold r at 43 5 for 2.5
+fly 28 20
+on 2

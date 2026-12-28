@@ -28,6 +28,7 @@ mod clouds;
 mod colossi;
 mod dunes;
 mod eagle;
+pub(super) mod fair;
 pub(super) mod flock;
 mod gallop;
 mod ghost_net;
@@ -299,6 +300,9 @@ impl Arena {
             self.moving = None;
             self.dismiss_the_porters();
             self.boss.as_mut().expect("a boss").mood = Mood::Beaten;
+            // Its rule no longer says so: the lamps burn, the glass is whole.
+            self.light_the_fair(true);
+            self.crack_the_glass(false);
             events.boss_beaten = true;
             if self.boss_leaves_a_bomb {
                 self.win_bombs(BOMBS_PER_BOSS, events);

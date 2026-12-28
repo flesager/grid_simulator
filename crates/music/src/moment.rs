@@ -125,6 +125,8 @@ impl Color {
 pub enum Accent {
     /// A shot of this color.
     Shot(Color),
+    /// The same shot, fired again by somebody else: softer, on the other side, and no part of the tune.
+    Echoed(Color),
     /// Something broke: how large it was, from 0 to 1.
     Broken { color: Color, size: f32 },
     /// An enemy was destroyed.

@@ -237,6 +237,35 @@ impl BossKind {
         }
     }
 
+    /// How wide the pool in its middle is, if it has one.
+    pub(crate) fn hole(self) -> Option<f32> {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.hole,
+            _ => None,
+        }
+    }
+
+    /// Where the great glass across it is, if it has one.
+    pub(crate) fn glass(self) -> Option<f32> {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.glass,
+            _ => None,
+        }
+    }
+
+    /// The brakes of what turns there.
+    pub(crate) fn brakes(self) -> &'static [(f32, f32)] {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.brakes,
+            _ => &[],
+        }
+    }
+
+    /// Whether the lamps of the fair burn there.
+    pub(crate) fn is_of_the_fair(self) -> bool {
+        matches!(self, BossKind::Kit(recipe) if recipe.room.fair)
+    }
+
     /// The water of its room that freezes.
     pub(crate) fn waters(self) -> &'static [kit::Pool] {
         match self {

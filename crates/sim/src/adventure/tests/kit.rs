@@ -85,7 +85,9 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             let parts = a.arena.boss().unwrap().every_part().map(|i| &a.arena.structures()[i]);
             parts.filter(|s| !s.is_broken()).map(|s| (s.bounds(), s.is_aloft())).collect::<Vec<_>>()
         };
-        let inside = (a.arena.player().x, a.arena.player().y);
+        // The Love Tester only holds a hand out to who is on its side.
+        let inside =
+            if level == 66 { before_the_core(&a, 75.0, 40.0) } else { (a.arena.player().x, a.arena.player().y) };
         let away = middle(a.path.rooms.iter().rev().find(|r| r.kind != RoomKind::End).unwrap().bounds);
         wait(&mut a, 400);
         // A limb gone, and the time for what may grow in its place.
@@ -111,8 +113,9 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             // where it is until it turns over; the Leyden Jar is shut until it is full, or emptied, and the
             // Storm Cloud never comes down;
             // and Arachne is safe until one breaks her knots, the Simoom until red heats its sand.
+            // The Spirit Photographer is shut to who only waits in its frame.
             assert!(
-                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60].contains(&level)),
+                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60, 68].contains(&level)),
                 "level {level}: moves {moved}, can be hurt {open}"
             );
         }

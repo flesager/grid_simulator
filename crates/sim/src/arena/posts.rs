@@ -52,7 +52,7 @@ impl Arena {
 
     /// They hear this tick's shots: the last one, whatever its color.
     pub(super) fn run_posts(&mut self, tick: u64, events: &Events) {
-        let Some(shot) = events.fired.last() else { return };
+        let Some(shot) = events.fired.iter().chain(&events.fired_late).last() else { return };
         let at = (shot.at.0 as f32 + 0.5, shot.at.1 as f32 + 0.5);
         for k in 0..self.posts.len() {
             let Listening { post, answers_at, .. } = self.posts[k];

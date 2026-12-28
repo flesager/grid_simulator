@@ -4,7 +4,7 @@
 
 use super::ground::BEAT;
 use super::{
-    Theme, buffer, creatures, devices, embers, frost, glimmer, hazards, machines, set_off, shore, storm, works,
+    Theme, buffer, creatures, devices, embers, fair, frost, glimmer, hazards, machines, set_off, shore, storm, works,
 };
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
@@ -37,6 +37,8 @@ pub fn things(play: &Play, view: View) -> Vec<Part> {
         buffer::medal(a, theme, view, &mut parts);
         glimmer::glimmers(a, view, &mut parts);
     }
+    fair::image(play.arena(), view, &mut parts);
+    fair::late_one(play.arena(), view, &mut parts);
     parts
 }
 
@@ -96,6 +98,10 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             devices::gauge(s, &mut parts);
         } else if let Some(trigger) = s.as_trigger().filter(|_| !s.is_broken()) {
             if embers::moth_lamp(arena, i, &mut parts) {
+                continue;
+            }
+            if s.is_half_a_mask() {
+                fair::mask(arena, i, &mut parts);
                 continue;
             }
             if s.is_thick() {
@@ -358,10 +364,11 @@ fn door(s: &Structure, theme: Theme, signs: &[(Sign, bool)], tick: u64, parts: &
         let strings = signs.iter().filter_map(|&(sign, set)| match sign {
             Sign::Wave(color) => Some((Some(color), set)),
             Sign::Plain => Some((None, set)),
-            Sign::Lamp { .. } | Sign::Iron => None,
+            Sign::Lamp { .. } | Sign::Iron | Sign::Step { .. } => None,
         });
         let strings: Vec<(Option<f32>, bool)> = strings.collect();
         embers::on_a_door(s.bounds(), signs, parts);
+        fair::on_a_door(s.bounds(), signs, parts);
         for (k, &(color, set)) in strings.iter().enumerate() {
             let (a, swing) = string(thick, k, strings.len());
             if set {

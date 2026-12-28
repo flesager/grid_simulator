@@ -82,6 +82,11 @@ impl Arena {
     }
 
     /// The front of a body that has it as drawn, in radians on the map.
+    pub fn boss_front(&self, body: usize) -> f32 {
+        self.front_of(body)
+    }
+
+    /// The same, for its rules.
     pub(crate) fn front_of(&self, body: usize) -> f32 {
         self.points(body).1
     }

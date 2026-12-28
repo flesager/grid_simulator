@@ -772,7 +772,7 @@ impl Structure {
         let (color, full) = match self.kind {
             Kind::Exchanger(e) if !self.broken => (Some(e.input), EXCHANGER_CHARGE),
             Kind::Trigger(t) if t.leaks => (Some(t.color), GAUGE_CHARGE),
-            Kind::Trigger(t) if self.on.is_none() && !self.broken && !self.deaf => {
+            Kind::Trigger(t) if (self.on.is_none() || (t.half && !t.kept)) && !self.broken && !self.deaf => {
                 (Some(t.color), if t.thick { THICK_CHARGE } else { TRIGGER_CHARGE })
             }
             Kind::Gong if !self.broken => (None, GONG_CHARGE),

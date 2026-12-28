@@ -151,7 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
-            Theme::City | Theme::Storm => {}
+            Theme::City | Theme::Storm | Theme::Fair => {}
         }
         rock
     }
@@ -175,6 +175,7 @@ impl Rock {
                 Theme::North => self.slab(x, y, depth),
                 Theme::City => self.brick(x, y, depth),
                 Theme::Storm => self.slate(x, y, depth),
+                Theme::Fair => self.canvas(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -390,6 +391,40 @@ impl Rock {
         // Water runs down the edge of some.
         let lit = v < JOINT + 0.9 && depth < 15.0 && toss(piece, 3) < 0.7;
         Some(if lit { shade(face, 1.3) } else { face })
+    }
+
+    /// The canvas of a tent: stripes that hang, two by two, in soft folds; it is stretched to a hem
+    /// with eyelets, along the ground, and tent follows tent, each a little farther.
+    fn canvas(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const STRIPE: f32 = 8.0;
+        const TENT: f32 = 12.0 * STRIPE;
+        const HEM: f32 = 5.6;
+        if depth > 34.0 {
+            return None;
+        }
+        let deep = ((depth - 3.0) / 28.0).clamp(0.0, 1.0).powf(0.6);
+        if depth < HEM {
+            // An eyelet here and there.
+            let far = ((x + y).rem_euclid(14.0) - 7.0).abs();
+            return Some(shade(self.theme.face(), if far < 0.8 && depth > 3.4 && depth < 4.8 { 0.4 } else { 1.12 }));
+        }
+        if depth < HEM + 0.6 {
+            return Some(shade(DEEP, 0.8));
+        }
+        // They spread from the top of each tent down.
+        let tent = (y / 90.0).floor();
+        let down = y / 90.0 - tent;
+        let across = x + 0.5 * TENT * (tent.rem_euclid(2.0));
+        let middle = (across / TENT).floor() * TENT + TENT / 2.0;
+        let spread = (across - middle) / (0.62 + 0.38 * down);
+        let stripe = (spread / STRIPE).floor();
+        let u = spread - stripe * STRIPE;
+        if u < 0.35 {
+            return Some(shade(DEEP, 0.8));
+        }
+        let face = if stripe.rem_euclid(2.0) < 1.0 { self.theme.face() } else { shade(self.theme.face(), 0.62) };
+        let fold = 1.0 + 0.10 * (0.39 * spread + 0.6 * (0.08 * y).sin()).sin();
+        Some(shade(mix(face, DEEP, deep), fold))
     }
 
     /// The slab of ice a point is of: they fit each other, a crack between two, some lighter than

@@ -84,6 +84,17 @@ impl Arena {
         Some((self.points(play.body).0, play.aimed, half))
     }
 
+    /// The same for all of its bodies that do.
+    pub fn all_runs(&self) -> Vec<(Spot, Spot, f32)> {
+        let play = self.boss.as_ref().and_then(|b| match (b.kind, b.mood) {
+            (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) => Some((recipe.step(play)?.moves, play)),
+            _ => None,
+        });
+        let Some((Move::Pack { half }, play)) = play else { return self.runs().into_iter().collect() };
+        let those = (0..play.runs.len()).filter(|b| play.warns & (1 << b) != 0);
+        those.map(|b| self.way_of_a_run(&play, b, half)).collect()
+    }
+
     fn goal(&self, (x, y): (f32, f32), to: Goal) -> (f32, f32) {
         let room = self.lair.as_ref().expect("a boss has a lair").room;
         let (low, high) = (room.0 as f32 + APART, room.2 as f32 - APART);

@@ -20,6 +20,8 @@ mod claw_machine;
 mod cracked_bell;
 mod eagle;
 mod every_boss;
+mod fair;
+mod fair_bots;
 mod geyser;
 mod ghost_net;
 mod great_ear;
@@ -129,7 +131,9 @@ fn stay(a: &mut Adventure, at: (f32, f32)) {
 /// The point so far before the core of the boss, and so far aside.
 fn before_the_core(a: &Adventure, far: f32, aside: f32) -> (f32, f32) {
     let boss = a.arena.boss().unwrap();
-    let (x, y) = a.arena.structures()[boss.parts(Role::Core).next().unwrap()].center();
+    let core = &a.arena.structures()[boss.parts(Role::Core).next().unwrap()];
+    // Of a body that is not there yet: before the first one.
+    let (x, y) = if core.is_away() { a.arena.boss_body(0).unwrap().0 } else { core.center() };
     let (ox, oy) = outward(boss.facing());
     (x + ox * far + oy * aside, y + oy * far + ox * aside)
 }

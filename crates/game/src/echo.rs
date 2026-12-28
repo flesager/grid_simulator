@@ -166,6 +166,30 @@ pub fn look(p: &Unit, tick: u64) -> Vec<Part> {
     parts
 }
 
+/// The late one: Echo hollow, its outline alone, that a blow makes faint. Whole is who one is,
+/// hollow is who is late.
+pub fn hollow(p: &Unit, is_out: bool) -> Vec<Part> {
+    let place = |(x, y): Point| p.along(-y * SCALE, -x * SCALE);
+    let disc = |at: Point, r: f32| Shape::Disc(place(at), r * SCALE);
+    let fan = |points: &[Point]| Shape::Fan(points.iter().copied().map(place).collect());
+    let body: Vec<Point> = BODY.into_iter().chain(BODY.into_iter().rev().map(mirrored)).collect();
+    let fins = [FIN, FIN.map(mirrored)];
+    let shapes = || fins.iter().map(|f| &f[..]).chain([&body[..]]).chain(HEADS.iter().map(|h| &h.outline[..]));
+    let [r, g, b, _] = PLAYER;
+    // The line of all of it, then what is inside, dark: one outline, not one for each part.
+    let mut parts = Vec::new();
+    for (more, color) in [(HOLLOW + 0.4, OUTLINE), (HOLLOW, [r, g, b, 255]), (0.0, INSIDE)] {
+        let color = if is_out && more == HOLLOW { [r / 3, g / 3, b / 3, 255] } else { color };
+        parts.extend(TAIL.iter().map(|&(back, r)| Part { shape: disc((0.0, back), r + more), color }));
+        parts.extend(shapes().map(|s| Part { shape: fan(&grown(s, more)), color }));
+    }
+    parts
+}
+
+/// How thick the line of the late one is, in cells of the drawing, and what is inside.
+const HOLLOW: f32 = 0.95;
+const INSIDE: [u8; 4] = [14, 14, 22, 255];
+
 /// The beads of the tail for this many hull points.
 fn beads(hull: u32) -> &'static [(f32, f32)] {
     &TAIL[..hull.min(PLAYER_HULL) as usize]

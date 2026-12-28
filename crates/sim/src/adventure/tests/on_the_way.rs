@@ -162,6 +162,11 @@ fn play_to_the_boss(seed: u64, level: u32) {
         }
         work_the_machines(&mut a, here);
         if !a.arena.structures()[lock.door].is_broken() {
+            // On a step, or those who live there stay behind the gate it holds.
+            if let Some(step) = a.path.map.steps.iter().find(|s| s.room == a.path.rooms[here].bounds) {
+                let at = middle(step.at);
+                a.arena.move_player_to(at);
+            }
             fight(&mut a, lock.door, |_, e| e.opened.contains(&lock.door));
         }
     }

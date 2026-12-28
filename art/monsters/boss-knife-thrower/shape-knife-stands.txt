@@ -1,0 +1,17 @@
+; The Knife Thrower
+; A knife that stands in the floor. It stops nobody, wounds nobody.
+; Point: (3, 8).
+..##..
+.####.
+.####.
+.####.
+.####.
+.####.
+##oo##
+######
+##oo#.
+..##..
+..##..
+..##..
+..##..
+.####.

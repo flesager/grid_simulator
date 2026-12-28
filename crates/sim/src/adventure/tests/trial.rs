@@ -156,7 +156,7 @@ impl Fighter {
 
     /// What they fire at, with which cannons, and from where.
     fn aims(&self, a: &Adventure) -> ((f32, f32), [bool; 2], (f32, f32)) {
-        if let Some(trick) = super::storm_bots::trick(a) {
+        if let Some(trick) = super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)) {
             return trick;
         }
         let (arena, boss) = (&a.arena, a.arena.boss().unwrap());
@@ -490,6 +490,9 @@ impl Fighter {
         let (arena, p) = (&a.arena, a.arena.player());
         let tick = arena.tick();
         let at = (p.x, p.y);
+        if let Some(way) = super::fair_bots::keeps_to(a) {
+            return Some(way);
+        }
         for s in arena.strikes().iter().filter(|s| s.progress(tick) < 1.0 && s.seen_for(tick) >= self.reacts) {
             if s.zone.depth(at) > -8.0 {
                 return Some(s.zone.way_out(at));
@@ -528,7 +531,7 @@ impl Fighter {
             return Some(aside);
         }
         // Out of the way of what runs through the room, on the side where there is more of it.
-        if let Some((from, to, half)) = arena.runs() {
+        for (from, to, half) in arena.all_runs() {
             let (dx, dy) = (to.0 - from.0, to.1 - from.1);
             let long = dx.hypot(dy).max(1.0);
             let (ux, uy) = (dx / long, dy / long);
@@ -584,7 +587,10 @@ impl Fighter {
         }
         // Nothing gives way for a while: they try red, then blue, for a second.
         let stuck = t - self.harm.1;
-        if stuck > 540 && stuck % 540 < 180 && super::storm_bots::trick(a).is_none() {
+        if stuck > 540
+            && stuck % 540 < 180
+            && super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)).is_none()
+        {
             fire = if (stuck / 540).is_multiple_of(3) { [true, false] } else { [false, true] };
         }
         let (p, room) = (*a.arena.player(), room_of(a));
@@ -683,6 +689,7 @@ pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Ou
                 }),
                 (
                     super::storm_bots::trick(&a)
+                        .or_else(|| super::fair_bots::trick(&a))
                         .map(|t| ((t.2.0 - middle(room_of(&a)).0) as i32, (t.2.1 - middle(room_of(&a)).1) as i32)),
                     input.move_dir,
                     input.fire

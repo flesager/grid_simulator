@@ -234,6 +234,12 @@ impl Arena {
                 events.missed.push(p);
                 continue;
             }
+            if self.late_at().is_some_and(|l| (l.0 - p.at.0).hypot(l.1 - p.at.1) < p.radius + UNIT_RADIUS) {
+                self.put_out_the_late_one();
+            }
+            if self.image_at().is_some_and(|i| (i.0 - p.at.0).hypot(i.1 - p.at.1) < p.radius + UNIT_RADIUS) {
+                self.put_out_the_image();
+            }
             let (dx, dy) = (self.player.x - p.at.0, self.player.y - p.at.1);
             if dx.hypot(dy) < p.radius + UNIT_RADIUS {
                 let speed = p.velocity.0.hypot(p.velocity.1).max(1e-3);

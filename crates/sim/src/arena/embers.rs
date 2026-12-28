@@ -185,6 +185,14 @@ impl Arena {
         self.embers.iter().filter(move |b| b.ember.room == room).map(|b| b.ember.body)
     }
 
+    /// Whether each lamp of a room burns.
+    pub(super) fn lamps_of(&self, room: Rect) -> impl Iterator<Item = bool> + '_ {
+        self.embers.iter().filter(move |b| b.ember.room == room).filter_map(|b| match b.state {
+            State::Lamp { lit, .. } => Some(lit),
+            State::Iron { .. } => None,
+        })
+    }
+
     /// Lights that lamp at once, or softens that iron: whether it is one.
     pub(super) fn light_the_lamp(&mut self, body: usize, tick: u64, events: &mut Events) -> bool {
         let Some(k) = self.embers.iter().position(|b| b.ember.body == body) else { return false };

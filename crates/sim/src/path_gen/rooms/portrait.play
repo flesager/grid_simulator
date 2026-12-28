@@ -1,0 +1,7 @@
+fly 19 34
+shuts
+fly 11 30
+wait 1.5
+fly 40 30
+wait 1.5
+on 1

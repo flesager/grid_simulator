@@ -1,0 +1,11 @@
+; The Carousel
+; The board before a brake: it stops waves.
+; Point: (31, 4).
+.############################################################.
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##oooooooo##
+.############################################################.

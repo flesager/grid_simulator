@@ -115,6 +115,7 @@ impl Gestures {
     pub(super) fn touch(&mut self, accent: Accent, now: &Now, held: bool, score: &mut Score) {
         let kind = match accent {
             Accent::Shot(color) => color as u16,
+            Accent::Echoed(color) => 8 + color as u16,
             Accent::Broken { .. } | Accent::Destroyed(_) | Accent::ShotDown(_) | Accent::Torn(_) => 4,
             Accent::Trigger | Accent::Opened | Accent::Checkpoint => 5,
             Accent::Hit => 6,
@@ -139,6 +140,7 @@ impl Gestures {
                 let velocity = if held { 0.22 } else { 0.8 };
                 strike(Drum::Snap, up(color), velocity, shots::PANS[color as usize]);
             }
+            Accent::Echoed(color) => strike(Drum::Snap, up(color) - 5, 0.3, -shots::PANS[color as usize]),
             Accent::Broken { color, size } => strike(Drum::Crack, up(color) - (6.0 * size) as i32, 0.8, 0.0),
             Accent::Destroyed(color) => strike(Drum::Crack, up(color), 0.9, 0.0),
             Accent::ShotDown(color) => strike(Drum::Crack, up(color) + 7, 0.6, 0.0),
@@ -208,7 +210,12 @@ impl Gestures {
                 self.swell = true;
                 figure(Instrument::Stab, 60, &[0, 1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 6], 4, 0.85, 4)
             }
-            Accent::Shot(_) | Accent::Moved { .. } | Accent::Chosen | Accent::Bomb { .. } | Accent::BombBurst => return,
+            Accent::Shot(_)
+            | Accent::Echoed(_)
+            | Accent::Moved { .. }
+            | Accent::Chosen
+            | Accent::Bomb { .. }
+            | Accent::BombBurst => return,
         };
         if self.next.is_none_or(|f| f.matters <= figure.matters) {
             self.next = Some(figure);

@@ -23,7 +23,7 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
-//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 50) drawn from SEED
+//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 70) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
 //!   --worn NAME,...     with --boss: without these parts of it, a second after it wakes
 //!   --room N            with --path: start in the Nth room of the way, from 0

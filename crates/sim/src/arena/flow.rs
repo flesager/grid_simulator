@@ -24,6 +24,9 @@ const REACH: u32 = 110;
 /// A block that cannot be reached.
 const FAR: u32 = u32::MAX;
 
+/// The cells it was grown from: the ship's, and the one of the late one if there is one.
+type FromTwo = ((usize, usize), Option<(usize, usize)>);
+
 /// Distances to the ship, in blocks, on a grid of `BLOCK`-cell blocks.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct FlowField {
@@ -40,7 +43,7 @@ pub(super) struct FlowField {
     /// The blocks the last growth reached, to reset before the next.
     reached: Vec<usize>,
     /// The ship's block when the field was grown, and the tick.
-    from: Option<(usize, usize)>,
+    from: Option<FromTwo>,
     made_at: u64,
 }
 
@@ -53,27 +56,29 @@ impl FlowField {
         Self { cols, rows, dist, blocked, known, obstacles_seen: None, reached, from: None, made_at: 0 }
     }
 
-    /// Grows the field again from the ship at `target` (map cells) when
+    /// Grows the field again from the ship at `target` (map cells), and from the late one, when
     /// the obstacles changed, or the ship changed blocks (at most every
     /// `MIN_INTERVAL` ticks), or the field is `REFRESH` ticks old.
     /// `obstacles` counts the changes to the obstacles' cells (see
     /// `is_obstacle`).
     pub(super) fn update(
         &mut self,
-        target: (f32, f32),
+        (target, other): ((f32, f32), Option<(f32, f32)>),
         tick: u64,
         (structures, water): (&[Structure], &[Rect]),
         obstacles: u64,
     ) {
         let block = self.block_of(target);
+        let other = other.map(|at| self.block_of(at));
         let moved = self.obstacles_seen != Some(obstacles);
-        let due = tick >= self.made_at + REFRESH || (self.from != Some(block) && tick >= self.made_at + MIN_INTERVAL);
+        let due = tick >= self.made_at + REFRESH
+            || (self.from != Some((block, other)) && tick >= self.made_at + MIN_INTERVAL);
         if !moved && !due && self.from.is_some() {
             return;
         }
         self.find_blocked(block, structures, water);
         self.obstacles_seen = Some(obstacles);
-        self.from = Some(block);
+        self.from = Some((block, other));
         self.made_at = tick;
         for k in self.reached.drain(..) {
             self.dist[k] = FAR;
@@ -83,6 +88,12 @@ impl FlowField {
         self.dist[start] = 0;
         self.reached.push(start);
         let mut queue = VecDeque::from([block]);
+        // The nearer of the two draws each enemy.
+        if let Some((x, y)) = other.filter(|&(x, y)| !blocked[y * size.0 + x] && (x, y) != block) {
+            self.dist[y * size.0 + x] = 0;
+            self.reached.push(y * size.0 + x);
+            queue.push_back((x, y));
+        }
         // In a nook, with nothing open beside it: from the nearest open block.
         if neighbors(size, block, blocked).next().is_none()
             && let Some((x, y)) = nearest(size, target, block, |k| !blocked[k])

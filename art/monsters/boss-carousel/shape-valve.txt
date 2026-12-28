@@ -1,0 +1,25 @@
+; The Carousel
+; The whistle on the boiler; it blows to the front, downward: turn it round its point.
+; Point: (5, 5).
+..######..
+.########.
+####oo####
+####oo####
+##oooooo##
+##oooooo##
+####oo####
+####oo####
+.########.
+..#oooo#..
+..######..
+..######..
+..######..
+..######..
+..######..
+..#oooo#..
+.#oooooo#.
+.########.
+.########.
+##########
+##########
+##########

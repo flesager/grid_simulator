@@ -16,10 +16,12 @@ mod aurora_fox;
 mod ball_lightning;
 mod birdcage;
 mod blasted_oak;
+mod carousel;
 mod charybdis;
 mod claw_machine;
 mod colossi;
 mod cracked_bell;
+mod dodgems;
 mod dung_beetle;
 mod gates_of_ys;
 pub(crate) mod geyser;
@@ -33,21 +35,29 @@ mod hut;
 pub(crate) mod hydra;
 mod kelpie;
 pub(crate) mod kite;
+mod knife_thrower;
 mod kraken;
 mod leyden_jar;
+mod looking_glass;
+mod love_tester;
 mod magic_lantern;
 mod magnetic_mountain;
 mod mirage;
 mod moth;
 pub(crate) mod murmuration;
 mod naglfar;
+mod narcissus;
 mod nian;
 mod night_train;
 pub(crate) mod organ;
+mod phonograph;
+mod photographer;
 mod raiju;
 mod rat_king;
 mod scorpion;
 mod sea_urchin;
+mod shadow_hands;
+mod shooting_gallery;
 mod simoom;
 mod snow_queen;
 mod snowman;
@@ -67,10 +77,12 @@ use aurora_fox::AURORA_FOX;
 use ball_lightning::BALL_LIGHTNING;
 use birdcage::BIRDCAGE;
 use blasted_oak::BLASTED_OAK;
+use carousel::CAROUSEL;
 use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
 use colossi::COLOSSI;
 use cracked_bell::CRACKED_BELL;
+use dodgems::DODGEMS;
 use dung_beetle::DUNG_BEETLE;
 use gates_of_ys::GATES_OF_YS;
 use geyser::GEYSER;
@@ -84,22 +96,31 @@ use hut::HUT;
 use hydra::HYDRA;
 use kelpie::KELPIE;
 use kite::KITE;
+use knife_thrower::KNIFE_THROWER;
 use kraken::KRAKEN;
 use leyden_jar::LEYDEN_JAR;
+use looking_glass::LOOKING_GLASS;
+use love_tester::LOVE_TESTER;
 use magic_lantern::MAGIC_LANTERN;
 use magnetic_mountain::MAGNETIC_MOUNTAIN;
 use mirage::MIRAGE;
 use moth::MOTH;
 use murmuration::MURMURATION;
 use naglfar::NAGLFAR;
+use narcissus::NARCISSUS;
 use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
 use organ::ORGAN;
+use phonograph::PHONOGRAPH;
+use photographer::PHOTOGRAPHER;
+pub(crate) use photographer::frame as frame_of_a_picture;
 use raiju::RAIJU;
 use rat_king::RAT_KING;
 use scorpion::SCORPION;
 use sea_urchin::SEA_URCHIN;
+use shadow_hands::SHADOW_HANDS;
+use shooting_gallery::SHOOTING_GALLERY;
 use simoom::SIMOOM;
 use snow_queen::SNOW_QUEEN;
 use snowman::SNOWMAN;
@@ -113,7 +134,7 @@ use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 50] = [
+pub(crate) const KIT: [(u32, &Recipe); 60] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -164,6 +185,16 @@ pub(crate) const KIT: [(u32, &Recipe); 50] = [
     (58, &LEYDEN_JAR),
     (59, &GATES_OF_YS),
     (60, &STORM_CLOUD),
+    (61, &SHOOTING_GALLERY),
+    (62, &DODGEMS),
+    (63, &PHONOGRAPH),
+    (64, &SHADOW_HANDS),
+    (65, &LOOKING_GLASS),
+    (66, &LOVE_TESTER),
+    (67, &KNIFE_THROWER),
+    (68, &PHOTOGRAPHER),
+    (69, &CAROUSEL),
+    (70, &NARCISSUS),
 ];
 
 /// A boss of the kit.
@@ -190,6 +221,9 @@ pub struct Recipe {
     /// Whether its steps aside go on to their end, whatever breaks meanwhile: what one opened stays
     /// open. Else a part that breaks brings the next stage at once.
     pub(crate) keeps_aside: bool,
+    /// Whether it goes on from where it was after a step aside, instead of from its first step: for
+    /// one that is led aside so often that it would never get to its last ones.
+    pub(crate) goes_on: bool,
     /// Whether it runs away in the end instead of breaking.
     pub(crate) flees: bool,
     /// Whether its bodies follow one another: only the last of them can be hurt.
@@ -258,6 +292,14 @@ pub(crate) struct RoomOf {
     pub(crate) sands: &'static [Bed],
     /// What lightning runs through in it.
     pub(crate) storm: &'static [Strip],
+    /// Whether the lamps of the fair burn in it: somebody does again what one did.
+    pub(crate) fair: bool,
+    /// A round pool in the middle, this wide from there: ships go round it, waves over it.
+    pub(crate) hole: Option<f32>,
+    /// A great glass across it, one's image beyond: so far from the middle, for a boss that faces down.
+    pub(crate) glass: Option<f32>,
+    /// Steps for no door, that stop what turns in it: their middles, in cells from that of the room.
+    pub(crate) brakes: &'static [(f32, f32)],
     /// Heaps of snow in it, in blocks from its middle.
     pub(crate) heaps: &'static [(f32, f32)],
     /// Whether the way in, once it fights, is no shelter: who stays there is drawn in.
@@ -349,6 +391,10 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     waters: &[],
     sands: &[],
     storm: &[],
+    fair: false,
+    brakes: &[],
+    glass: None,
+    hole: None,
     heaps: &[],
     clears_the_door: false,
 };
@@ -366,6 +412,7 @@ pub(crate) const PLAIN: Recipe = Recipe {
     stages: &[],
     aside: &[],
     keeps_aside: false,
+    goes_on: false,
     flees: false,
     chain: false,
     bursts: false,
@@ -468,6 +515,19 @@ pub(crate) enum Besides {
     /// The road one is safe on: from where to where it goes, from the middle of the room, and how
     /// near they are, from 0 to 1, or 2 once they come; how far along the first are then, and the last.
     Road(Option<RoadToBe>),
+    /// The knives that stand in the floor.
+    Knives([Option<(f32, f32)>; 7]),
+    /// Whether it follows the ship with its frame.
+    Frame(bool),
+    /// How far its floor turned, in radians.
+    Disc(f32),
+    /// Whether his tears are in his pool; whether his image is still there; and, once that got up,
+    /// whether it lowers its mirror.
+    Pool {
+        weeps: bool,
+        image: bool,
+        lowers: bool,
+    },
     /// The bell over it, wherever it is, and the one over the ship.
     Bells {
         his: Option<BellLook>,
@@ -585,6 +645,11 @@ pub(crate) enum Move {
     Rule(u8),
     /// The same, along a way that shows: that far on each side of it, one is hit.
     Own {
+        half: f32,
+    },
+    /// The same for several of its bodies, those that it shows are about to act (`Play::warns`): each
+    /// along its own.
+    Pack {
         half: f32,
     },
     /// Two halves: they line up on both sides of the player, this fast, along the line they are on
@@ -768,6 +833,8 @@ const _: () = assert!(HEADS == 6);
 pub struct Play {
     pub(crate) stage: usize,
     pub(crate) step: usize,
+    /// The step of its stage that comes after the last one it was in, whatever it did aside since.
+    pub(crate) then: usize,
     /// The ticks this step began and ends at.
     pub(crate) from: u64,
     pub(crate) until: u64,
@@ -813,6 +880,9 @@ impl Play {
 
     /// Goes to a step now, for so many ticks.
     pub(crate) fn begins(&mut self, step: usize, tick: u64, lasts: u64) {
+        if self.step != usize::MAX && self.aside().is_none() {
+            self.then = self.step + 1;
+        }
         (self.step, self.from, self.until) = (step, tick, tick + lasts);
     }
 
@@ -834,6 +904,7 @@ impl Recipe {
         Play {
             stage: 0,
             step: usize::MAX,
+            then: 0,
             from: tick,
             until: tick + 180,
             way: 1,

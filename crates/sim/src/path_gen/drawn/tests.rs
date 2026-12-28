@@ -252,8 +252,13 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             a.set_the_pads();
             a.scatter_the_flocks();
             path.map.stones.iter().for_each(|s| a.break_part(s.body));
+            // On a step, or they stay behind the gate it holds.
+            let on = path.map.steps.first().map(|s| middle(s.at));
             let (mut most, mut opened) = (0, None);
             for t in 0..180 * 60 {
+                if let Some(at) = on {
+                    a.move_player_to(at);
+                }
                 let p = a.player();
                 let (x, y) = (p.x, p.y);
                 let alive = || a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());

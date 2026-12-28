@@ -1,0 +1,15 @@
+; to run for it
+fly 5 6
+fly 23 38
+on 2
+
+; no step but the first
+fly 5 6
+wait 2
+fly 23 38
+wait 0.6
+on 2
+fly 30 38
+fly 50 22
+wait 2
+on 1

@@ -173,7 +173,7 @@ impl Arena {
                 let speed = speed * recipe.stages[play.stage].pace;
                 self.line_up(&mut play, speed);
             }
-            Move::Hum { .. } | Move::Own { .. } => {}
+            Move::Hum { .. } | Move::Own { .. } | Move::Pack { .. } => {}
             Move::Meet { speed, .. } => {
                 let speed = speed * recipe.stages[play.stage].pace;
                 if self.rush_together(&mut play, speed, events) {
@@ -250,13 +250,16 @@ impl Arena {
         } else if tick < play.until {
             play
         } else {
-            // After a step aside, from the first; it stays in its stage while it is
+            // After a step aside, from the first, or from where it was; it stays in its stage while it is
             // in the air.
             let next = play.step.wrapping_add(1);
-            begins(if next > ASIDE && play.step != usize::MAX {
-                0
+            let count = recipe.stages[if aloft { play.stage } else { stage }].steps.len();
+            begins(if next <= ASIDE || play.step == usize::MAX {
+                next % count
+            } else if recipe.goes_on {
+                play.then % count
             } else {
-                next % recipe.stages[if aloft { play.stage } else { stage }].steps.len()
+                0
             })
         }
     }
@@ -830,6 +833,12 @@ impl Arena {
     pub(crate) fn feels(&self, wavelength: std::ops::RangeInclusive<f32>) -> usize {
         let (x0, y0, x1, y1) = self.boss_box();
         self.stirred_in((x0.saturating_sub(8), y0.saturating_sub(8), x1 + 8, y1 + 8), wavelength)
+    }
+
+    /// Whether a wave of this color stirs the ground round a point, so far from it.
+    pub(crate) fn feels_there(&self, (x, y): (f32, f32), far: f32, wavelength: std::ops::RangeInclusive<f32>) -> bool {
+        let side = |v: f32| v.max(0.0) as usize;
+        self.stirred_in((side(x - far), side(y - far), side(x + far), side(y + far)), wavelength) > 1
     }
 
     /// In how many places of a box, 12 cells apart, waves of these colors are high.

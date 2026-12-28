@@ -287,6 +287,6 @@ mod tests {
             }
         }
         assert!(spills >= 3, "{spills}");
-        assert_eq!(embers, 17, "a lamp or an iron that is not as it has to be");
+        assert_eq!(embers, 18, "a lamp or an iron that is not as it has to be");
     }
 }

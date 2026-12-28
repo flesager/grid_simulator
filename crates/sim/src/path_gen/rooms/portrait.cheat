@@ -1,0 +1,7 @@
+; to and fro
+fly 19 34
+shuts
+fly 11 30
+wait 0.3
+fly 40 30
+on 1

@@ -1,0 +1,12 @@
+fly 5 6
+wait 2
+fly 23 38
+wait 0.6
+on 2
+fly 30 38
+fly 32 43
+wait 2
+fly 50 22
+wait 0.4
+on 1
+fly 54 22

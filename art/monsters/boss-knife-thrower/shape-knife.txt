@@ -1,0 +1,18 @@
+; The Knife Thrower
+; A knife that flies, its point to the front, downward.
+; Point: (3, 8).
+..###.
+.####.
+.#oo#.
+.#oo#.
+.####.
+.#oo#.
+######
+.#oo#.
+.####.
+.####.
+.####.
+.####.
+.####.
+..##..
+..##..

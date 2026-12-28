@@ -1,0 +1,6 @@
+; as close as the late one, all the way
+fly 18 20
+fly 24 13
+fly 32 20
+hold b at 25 20 for 1.5 till 1
+on 1

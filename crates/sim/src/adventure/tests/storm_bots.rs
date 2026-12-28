@@ -8,7 +8,7 @@ use crate::arena::Lead;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 /// A point of the map, in cells.
-type Spot = (f32, f32);
+pub(super) type Spot = (f32, f32);
 /// What to fire at, with which cannons, and from where.
 pub(super) type Aim = (Spot, [bool; 2], Spot);
 
@@ -16,7 +16,7 @@ const RAIN: [bool; 2] = [true, false];
 const CALL: [bool; 2] = [true, true];
 const HEAT: [bool; 2] = [false, true];
 
-fn far((ax, ay): Spot, (bx, by): Spot) -> f32 {
+pub(super) fn far((ax, ay): Spot, (bx, by): Spot) -> f32 {
     (ax - bx).hypot(ay - by)
 }
 
@@ -154,7 +154,7 @@ fn raiju(a: &Adventure, play: &crate::boss::kit::Play) -> Option<Aim> {
 }
 
 /// The nearest part that waves can hurt now, and the keys for it.
-fn bare(a: &Adventure) -> Option<(Spot, [bool; 2])> {
+pub(super) fn bare(a: &Adventure) -> Option<(Spot, [bool; 2])> {
     let (arena, p) = (&a.arena, (a.arena.player().x, a.arena.player().y));
     let open = arena.boss()?.to_break().filter(|&i| !arena.structures()[i].is_broken() && !arena.is_sheltered(i));
     let i = open

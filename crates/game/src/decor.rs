@@ -8,6 +8,7 @@ mod buffer;
 mod creatures;
 mod devices;
 mod embers;
+mod fair;
 mod fittings;
 mod frost;
 mod glimmer;
@@ -18,6 +19,7 @@ mod rock;
 mod sand;
 mod set_off;
 mod shore;
+mod sprite;
 mod storm;
 mod things;
 mod works;
@@ -47,6 +49,8 @@ pub enum Theme {
     City,
     /// Wet slate in leaves that all lean one way, with veins of what lightning melted.
     Storm,
+    /// The striped canvas of old tents, in folds, with a hem along the ground.
+    Fair,
 }
 
 impl Theme {
@@ -58,7 +62,8 @@ impl Theme {
             3 => Theme::Sea,
             4 => Theme::North,
             5 => Theme::City,
-            _ => Theme::Storm,
+            6 => Theme::Storm,
+            _ => Theme::Fair,
         }
     }
 
@@ -67,7 +72,8 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 6] = [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm];
+    pub const ALL: [Self; 7] =
+        [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm, Theme::Fair];
 
     /// The face of its rock, at the wall.
     fn face(self) -> [f32; 3] {
@@ -78,6 +84,7 @@ impl Theme {
             Theme::North => [84.0, 98.0, 118.0],
             Theme::City => [76.0, 66.0, 72.0],
             Theme::Storm => [70.0, 74.0, 84.0],
+            Theme::Fair => [88.0, 80.0, 84.0],
         }
     }
 
@@ -91,6 +98,7 @@ impl Theme {
             Theme::North => [158.0, 174.0, 192.0],
             Theme::City => [150.0, 134.0, 134.0],
             Theme::Storm => [140.0, 146.0, 158.0],
+            Theme::Fair => [158.0, 146.0, 142.0],
         }
     }
 }

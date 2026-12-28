@@ -371,6 +371,25 @@ impl Canvas {
     }
 }
 
+/// The rows of a drawing, with a speck of each of these letters it does not show.
+pub(super) fn with_specks(rows: &[&str], letters: &str) -> Vec<String> {
+    let mut all: Vec<String> = rows.iter().map(|r| r.to_string()).collect();
+    letters.chars().for_each(|letter| speck(&mut all, letter));
+    all
+}
+
+/// A speck of that letter somewhere solid, if there is none: large enough to be there however it turns.
+pub(super) fn speck(rows: &mut [String], letter: char) {
+    const WIDE: usize = 3;
+    if rows.iter().any(|r| r.contains(letter)) {
+        return;
+    }
+    let brass = |r: &String, x: usize| r.as_bytes()[x..x + WIDE].iter().all(|&c| c == b'#' || c == b'o');
+    let places = (0..rows.len() - WIDE).flat_map(|y| (0..rows[0].len() - WIDE).map(move |x| (x, y)));
+    let (x, y) = places.into_iter().find(|&(x, y)| rows[y..y + WIDE].iter().all(|r| brass(r, x))).expect("brass");
+    rows[y..y + WIDE].iter_mut().for_each(|r| r.replace_range(x..x + WIDE, &letter.to_string().repeat(WIDE)));
+}
+
 /// The step of the turn of what is drawn downward that has its front that way, in radians.
 pub(crate) fn pose_of(angle: f32) -> u32 {
     let turned = (angle - std::f32::consts::FRAC_PI_2).rem_euclid(std::f32::consts::TAU);

@@ -170,12 +170,12 @@ impl Arena {
     /// is blocked too). Reaching the ship, it rams it: the ship takes a hit
     /// and the seeker breaks.
     pub(super) fn seek(&mut self, i: usize, events: &mut Events) {
-        if self.stays_back(i) {
+        if self.stays_back(i) || self.is_dazed(i) {
             return;
         }
         let s = &self.structures[i];
         let (cx, cy) = s.center();
-        let (tx, ty) = self.flow.next_toward((cx, cy)).unwrap_or((self.player.x, self.player.y));
+        let (tx, ty) = self.flow.next_toward((cx, cy)).unwrap_or_else(|| self.nearer_of_two((cx, cy)));
         let (dx, dy) = (tx - cx, ty - cy);
         let (sx, sy) = (dx.signum() as i64, dy.signum() as i64);
         let (main, other) = if dx.abs() >= dy.abs() { ((sx, 0), (0, sy)) } else { ((0, sy), (sx, 0)) };
@@ -245,6 +245,7 @@ impl Arena {
         self.clear_cells(i);
         self.structures[i].move_to(at);
         self.fill_cells(i);
+        self.bites_the_late_one(i);
         SeekStep::Moved
     }
 

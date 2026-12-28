@@ -1,0 +1,7 @@
+fly 18 20
+wait 2.5
+fly 24 6
+fly 40 13
+fly 41 20
+hold b at 25 20 for 2.5 till 1
+on 1

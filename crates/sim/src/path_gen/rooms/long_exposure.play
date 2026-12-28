@@ -1,0 +1,8 @@
+fly 24 7
+shuts
+hold r at 24 1 for 2.4
+fly 42 8
+fly 42 27
+fly 24 28
+hold g at 24 35 for 2.6 till 1
+on 1

@@ -741,6 +741,115 @@ const STORM_CLOUD: &[Stop] = &[
     room!("buffer_storm"),
 ];
 
+/// Level 61, the Shooting Gallery: be waited for by oneself; say it twice.
+const SHOOTING_GALLERY: &[Stop] = &[
+    room!("start_fair"),
+    room!("turnstile"),
+    room!("midway", TRIO, BLUE, TRIO),
+    room!("half_masks"),
+    room!("stalls", TRIO, EGGS),
+    room!("two_steps"),
+    room!("buffer_fair"),
+];
+
+/// Level 62, the Dodgems: they go for the nearer of the two.
+const DODGEMS: &[Stop] = &[
+    room!("start_hall"),
+    room!("wrong_man"),
+    room!("dodgem_floor", TRIO, BLUE, TRIO),
+    room!("limelight"),
+    room!("menagerie", TRIO, EGGS),
+    room!("shy"),
+    room!("buffer_nave"),
+];
+
+/// Level 63, the Phonograph: call from over there, be quiet here.
+const PHONOGRAPH: &[Stop] = &[
+    room!("start_fair"),
+    room!("brakeman"),
+    room!("helter_skelter", TRIO, EGGS, TRIO),
+    room!("two_steps"),
+    room!("big_top", EGGS, TRIO),
+    room!("vane"),
+    room!("buffer_fair"),
+];
+
+/// Level 64, the Shadow Hands: one voice each; the light is a thing one fires at.
+const SHADOW_HANDS: &[Stop] = &[
+    room!("start_round"),
+    room!("duet"),
+    room!("backstage", TRIO, EGGS, TRIO),
+    room!("footlights"),
+    room!("midway", TRIO, RED),
+    room!("first_lamp"),
+    room!("buffer_round"),
+];
+
+/// Level 65, the Looking Glass: where one's image stands.
+const LOOKING_GLASS: &[Stop] = &[
+    room!("start_fair"),
+    room!("other_side"),
+    room!("two_halves", TRIO, BLUE, TRIO),
+    room!("limelight"),
+    room!("hall_of_mirrors", TRIO, EGGS),
+    room!("two_mirrors"),
+    room!("buffer_fair"),
+];
+
+/// Level 66, the Love Tester: two things at once. A short path.
+const LOVE_TESTER: &[Stop] = &[
+    room!("start"),
+    room!("half_masks"),
+    room!("love_tunnel", TRIO, RED, TRIO),
+    room!("footlights"),
+    room!("dodgem_floor", TRIO, EGGS, TRIO),
+    room!("buffer"),
+];
+
+/// Level 67, the Knife Thrower: one charge for two.
+const KNIFE_THROWER: &[Stop] = &[
+    room!("start_hall"),
+    room!("wrong_man"),
+    room!("wheel_yard", TRIO, EGGS, TRIO),
+    room!("one_for_two"),
+    room!("stalls", TRIO, RED),
+    room!("furnace"),
+    room!("buffer_nave"),
+];
+
+/// Level 68, the Spirit Photographer: be in two places.
+const PHOTOGRAPHER: &[Stop] = &[
+    room!("start_fair"),
+    room!("portrait"),
+    room!("two_gates", TRIO, EGGS, TRIO),
+    room!("long_exposure"),
+    room!("big_top", TRIO, EGGS),
+    room!("shutter"),
+    room!("buffer_fair"),
+];
+
+/// Level 69, the Carousel: never let go. The longest path.
+const CAROUSEL: &[Stop] = &[
+    room!("start"),
+    room!("brakeman"),
+    room!("rope_walk", TRIO, EGGS, TRIO),
+    room!("wheel_yard", TRIO, BLUE, TRIO),
+    room!("one_for_two"),
+    room!("love_tunnel", EGGS, TRIO),
+    room!("turnstile"),
+    room!("buffer"),
+];
+
+/// Level 70, Narcissus: all of it. A short path.
+const NARCISSUS: &[Stop] = &[
+    room!("start_fair"),
+    room!("portrait"),
+    room!("closing_time", TRIO, EGGS, TRIO),
+    room!("last_ride"),
+    room!("hall_of_mirrors", TRIO, EGGS, TRIO),
+    room!("buffer_fair"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -861,6 +970,19 @@ pub(super) fn plan(level: u32) -> Level {
         59 => (GATES_OF_YS, LAIR),
         // Four horns, and the way between them.
         60 => (STORM_CLOUD, OF_HORNS),
+        61 => (SHOOTING_GALLERY, LAIR),
+        62 => (DODGEMS, LAIR),
+        63 => (PHONOGRAPH, LAIR),
+        64 => (SHADOW_HANDS, LAIR),
+        // A glass across it, and room on both sides.
+        65 => (LOOKING_GLASS, WORKSHOP),
+        66 => (LOVE_TESTER, LAIR),
+        67 => (KNIFE_THROWER, LAIR),
+        68 => (PHOTOGRAPHER, LAIR),
+        // It is large, with a brake on each side.
+        69 => (CAROUSEL, OF_RODS),
+        // Round a pool.
+        70 => (NARCISSUS, WORKSHOP),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

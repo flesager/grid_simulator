@@ -1,0 +1,4 @@
+; straight at it, through the glass
+fly 22 22
+hold b at 35 9 for 3 till 1
+on 1

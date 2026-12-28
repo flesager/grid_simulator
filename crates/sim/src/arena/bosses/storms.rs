@@ -2,7 +2,7 @@
 //! What lightning runs through in the room of a boss: what a boss asks of it, and does to it.
 
 use crate::arena::storm::{Lead, Storm};
-use crate::arena::{Arena, Events, Wind, Zone};
+use crate::arena::{Arena, Events, Glass, Wind, Zone};
 use crate::boss::drawing::pose_of;
 use crate::boss::kit::{Besides, Laid, Shot, Strip};
 use crate::boss::{BossKind, Role};
@@ -117,6 +117,29 @@ impl Arena {
         self.pour_a_storm(&storm);
     }
 
+    /// Digs a round pool in the middle of its room.
+    pub(crate) fn dig_a_pool(&mut self, room: Rect, radius: f32) {
+        let (cx, cy) = middle(room);
+        let (r, side) = (radius as usize, |v: f32| v as usize);
+        let cells = (0..2 * r).flat_map(|y| (0..2 * r).map(move |x| (x, y)));
+        let inside = |&(x, y): &(usize, usize)| (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius) < radius;
+        let on_the_map = |(x, y): (usize, usize)| (x + side(cx - radius), y + side(cy - radius));
+        if let Some((shape, at)) = Footprint::from_cells(cells.filter(inside).map(on_the_map)) {
+            // Whoever bends over it is in nobody's way: waves go over it.
+            self.structures.push(Structure::ditch_shaped(at, shape));
+        }
+    }
+
+    /// Hangs a great glass across its room, that far from the middle, told for a boss that faces down.
+    pub(crate) fn lay_the_glass(&mut self, room: Rect, y: f32) {
+        let line = (self.in_its_frame((0.0, y)).1 / BLOCK as f32).round() * BLOCK as f32;
+        let half = BLOCK / 2;
+        let shape = Footprint::rect(room.2 - room.0, 2 * half);
+        if self.stands_under_the_boss(Structure::mirror_shaped((room.0, line as usize - half), shape)) {
+            self.hang_a_glass(Glass { room, line, lies: true });
+        }
+    }
+
     /// Puts something in its room, also where the boss is, if that is up in the air: whether it fits.
     fn stands_under_the_boss(&mut self, s: Structure) -> bool {
         let fits = !self.structures.iter().any(|o| !o.is_broken() && !o.is_aloft() && o.overlaps(&s));
@@ -166,6 +189,26 @@ impl Arena {
                 self.find_room_for_the_player();
             }
         }
+    }
+
+    /// Whether a point is inside its room.
+    pub(crate) fn is_in_the_room(&self, (x, y): Spot) -> bool {
+        let inside = |v: f32, low: usize, high: usize| (low as f32 + 2.0..high as f32 - 2.0).contains(&v);
+        self.lair_room().is_some_and(|r| inside(x, r.0, r.2) && inside(y, r.1, r.3))
+    }
+
+    /// Bodies go there at once, each with its front that way.
+    pub(crate) fn put_all(&mut self, places: &[(usize, Spot, f32)]) {
+        let places: Vec<_> = places.iter().map(|&(body, at, way)| (body, at, pose_of(way))).collect();
+        self.put_there(&places, false);
+        self.find_room_for_the_player();
+    }
+
+    /// Two bodies that turn as one, the second one so far before the point of the first: that way.
+    pub(crate) fn turn_together(&mut self, bodies: &[usize; 2], way: f32, at: Spot, before: f32) {
+        let (pose, (sin, cos)) = (pose_of(way), way.sin_cos());
+        self.put_there(&[(bodies[0], at, pose), (bodies[1], (at.0 + before * cos, at.1 + before * sin), pose)], false);
+        self.find_room_for_the_player();
     }
 
     /// Whether a part of that body is still to break, on the map or not.

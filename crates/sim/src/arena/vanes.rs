@@ -141,7 +141,7 @@ impl Arena {
                 self.vanes[k] = self.run_a_perch(self.vanes[k], tick);
                 continue;
             }
-            let (px, py) = (self.player.x, self.player.y);
+            let (px, py) = self.nearer_of_two(vane.at);
             let mut until = until.unwrap_or(tick + VANE_WAKES);
             if does == Gusts::Turns {
                 let off = turn_to(vane, (px, py));

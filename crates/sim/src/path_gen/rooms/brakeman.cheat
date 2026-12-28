@@ -1,0 +1,9 @@
+; two seconds on the brake
+fly 29 32
+passes 34 11
+fly 30 39
+wait 1
+fly 12 30
+fly 10 11
+hold b at 30 11 for 0.4 till 1
+on 1

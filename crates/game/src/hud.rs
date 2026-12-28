@@ -156,7 +156,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let ring = s.is_shielded().then_some((center, SHIELD_RADIUS * w.max(h) as f32));
     let exchanger = s.exchange().map(|e| exchanger_look(s, e, origin));
     let is_a_rod = || arena.rods().any(|r| std::ptr::eq(&arena.structures()[r.0], s));
-    let diamond = s.as_trigger().filter(|t| !t.leaks && !is_a_rod()).map(|_| {
+    let diamond = s.as_trigger().filter(|t| !t.leaks && !t.half && !is_a_rod()).map(|_| {
         let r = TRIGGER_DIAMOND * w.min(h) as f32;
         let (x, y) = center;
         ([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], lit(if s.is_on() { 1.0 } else { s.charge() }))

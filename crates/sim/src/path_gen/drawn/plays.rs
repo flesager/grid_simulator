@@ -7,7 +7,9 @@
 //! COLOR at COL ROW for SECONDS by COL ROW`: as near to there as the water lets one; `hold COLOR at COL ROW for SECONDS`, `tap COLOR at COL ROW`
 //! for a moment, `next N` waits for the Nth of those lit in turn to be about to, `... till LOCK` to stop as that lock is on; `call COL ROW`: both keys at that rod, then
 //! waits there until the lightning fell; `wait SECONDS`; `take`: what the well there holds, that has to be full,
-//! then `throw COL ROW`; `passes COL ROW`: waits for the engine of a train there; `on LOCK`: that lock must be on by now.
+//! after `fills` if it was just emptied, then `throw COL ROW`, or `let COL ROW` for who does not wait to see;
+//! `shuts` waits until an eye opened and shut again; `passes COL ROW`: waits for the engine of a train there;
+//! `on LOCK`: that lock must be on by now.
 
 use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
@@ -176,11 +178,29 @@ impl Script {
                     p.stage.step(Input { action: true, ..Input::default() });
                     p.stage.arena().charge().is_some()
                 }
-                "throw" => {
+                // Until the eye there shuts.
+                "shuts" => {
+                    let from = p.place();
+                    let opens = |a: &Arena| {
+                        a.eyes().any(|(iris, _, open)| {
+                            let (x, y) = iris.center();
+                            open && (x - from.0).hypot(y - from.1) < 500.0
+                        })
+                    };
+                    (0..180 * 6).any(|_| (p.act(from, [false; 2], None), opens(p.stage.arena())).1)
+                        && (0..180 * 6).any(|_| (p.act(from, [false; 2], None), !opens(p.stage.arena())).1)
+                }
+                // Until the well there is full.
+                "fills" => {
+                    let from = p.place();
+                    (0..180 * 6).any(|_| (p.act(from, [false; 2], None), p.stage.arena().well_in_reach().is_some()).1)
+                }
+                "throw" | "let" => {
                     let (from, at) = (p.place(), place(1));
                     let carries = p.stage.arena().charge().is_some();
                     p.stage.step(Input { action: true, aim: (at.0 - from.0, at.1 - from.1), ..Input::default() });
-                    (0..180 * 3).for_each(|_| p.act(from, [false; 2], None));
+                    let waits = if words[0] == "throw" { 180 * 3 } else { 0 };
+                    (0..waits).for_each(|_| p.act(from, [false; 2], None));
                     carries
                 }
                 // Until the engine of a train is there.
@@ -457,6 +477,9 @@ fn look() {
             });
             println!("{}", row.collect::<String>());
         }
+        arena.embers().for_each(|e| println!("  lamp or iron {}: {:?}", e.body, e.heat));
+        arena.steps().for_each(|(s, down)| println!("  step at {:?}, down {down}", s.at));
+        arena.late().iter().for_each(|(m, out)| println!("  the late one at {:?}, out {out}", m.at));
         for (i, s) in arena.structures().iter().enumerate().filter(|(_, s)| s.as_trigger().is_some()) {
             println!("  button {i} at {:?}: {:.3}, on {}", s.bounds(), s.charge(), s.is_on());
         }

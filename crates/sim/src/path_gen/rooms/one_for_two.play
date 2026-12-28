@@ -1,0 +1,14 @@
+fly 26 20
+take
+fly 19 18
+fly 12 10
+let 9 1
+fly 19 18
+fly 26 20
+fills
+take
+fly 34 18
+fly 41 10
+let 43 1
+wait 0.8
+on 1

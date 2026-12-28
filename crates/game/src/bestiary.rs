@@ -73,6 +73,16 @@ const PICTURES: [&[u8]; LEVELS as usize] = [
     include_bytes!("../../../art/bestiary/58.png"),
     include_bytes!("../../../art/bestiary/59.png"),
     include_bytes!("../../../art/bestiary/60.png"),
+    include_bytes!("../../../art/bestiary/61.png"),
+    include_bytes!("../../../art/bestiary/62.png"),
+    include_bytes!("../../../art/bestiary/63.png"),
+    include_bytes!("../../../art/bestiary/64.png"),
+    include_bytes!("../../../art/bestiary/65.png"),
+    include_bytes!("../../../art/bestiary/66.png"),
+    include_bytes!("../../../art/bestiary/67.png"),
+    include_bytes!("../../../art/bestiary/68.png"),
+    include_bytes!("../../../art/bestiary/69.png"),
+    include_bytes!("../../../art/bestiary/70.png"),
 ];
 
 /// How much of a picture shows on the page of a boss one has not met: a dim outline.

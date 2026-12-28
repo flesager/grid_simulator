@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Hammers, Jaws, Lantern, Moth, Post, Rings, Sand,
-    Stone, Storm, Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
+    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Glass, Hammers, Jaws, Lantern, Moth, Post, Rings,
+    Sand, Step, Stone, Storm, Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -100,6 +100,11 @@ pub struct Map {
     pub storms: Vec<Storm>,
     /// Its currents.
     pub currents: Vec<Current>,
+    /// Its rooms where the lamps of the fair burn, and its steps.
+    pub fairs: Vec<Rect>,
+    pub steps: Vec<Step>,
+    /// The great glasses that lie across some rooms.
+    pub glasses: Vec<Glass>,
     /// Its locks in rings, that are among its structures.
     pub rings: Vec<Rings>,
 }
@@ -119,6 +124,7 @@ pub(crate) enum Keeper {
     Flock(usize),
     /// A pad, by its place among those of its crane.
     Pad(usize, usize),
+    Step(usize),
 }
 
 /// What can be wrong with a map.
@@ -201,6 +207,7 @@ impl Map {
         let pads = cranes.flat_map(|(k, c)| c.pads.iter().enumerate().map(move |(p, pad)| (pad.1, Keeper::Pad(k, p))));
         let flocks = self.flocks.iter().enumerate().map(|(k, f)| (f.lock, Keeper::Flock(k)));
         let stones = self.stones.iter().map(|s| (s.lock, Keeper::Stone(s.body)));
+        let steps = self.steps.iter().enumerate().map(|(k, s)| (s.lock, Keeper::Step(k)));
         triggers
             .chain(dens)
             .chain(eyes)
@@ -210,6 +217,7 @@ impl Map {
             .chain(pads)
             .chain(stones)
             .chain(flocks)
+            .chain(steps)
             .collect()
     }
 

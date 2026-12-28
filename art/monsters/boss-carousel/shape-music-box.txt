@@ -1,0 +1,25 @@
+; The Carousel
+; The music box, beside the disc, its pipes to the front, downward: there each cloth lifts. Nothing to hit.
+; Point: (26, 10).
+..################################################..
+.##################################################.
+.##ooooooooooooooooooooooooooooooooooooooooooooooo#.
+.#ooooooooooooooooooooooo##ooooooooooooooooooooooo#.
+.#ooooooooooooooooooo##oo##oo##ooooooooooooooooooo#.
+.#oooooooooooooo##oo###oo##oo###oo##oooooooooooooo#.
+.#oooooooooooooo##oo###oo##oo###oo##oooooooooooooo#.
+.#oooooooooo##oo##oo###oo##oo###oo##oo##oooooooooo#.
+.#ooooo##ooo##oo##oo###oo##oo###oo##oo##ooo##ooooo#.
+.#ooooo###oo##oo##oo###oo##oo###oo##oo##oo###ooooo#.
+.#ooooooooooo#oo#oooooooooooooooooo#oo#ooooooooooo#.
+.#ooooooooooo#oo#oooooooooooooooooo#oo#ooooooooooo#.
+##oooooooooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooooooooo##
+.##oooooooooooooooooooooooooooooooooooooooooooooo##.
+..##oooooooooooooooooooooooooooooooooooooooooooo##..
+....##oooooo####oooooooooooooooooooo####oooooo##....
+.....#######...###oooooooooooooooo###...#######.....
+.......###.......###oooooooooooo###.......###.......
+...................###oooooooo###...................
+.....................##########.....................
+.........................##.........................

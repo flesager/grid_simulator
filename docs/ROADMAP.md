@@ -713,6 +713,16 @@ The steps:
      trick takes about half the time or less in most fights, a third less against the Weather House. The
      Ball Lightning cannot be compared so: shots alone do next to nothing to it, and firing blue wets its
      roads by accident.
+   - **Levels 61 to 70, the Fair: done**, not played by anyone yet. By its lamps somebody does again what
+     one did, 660 ticks later: places, aims, shots, charges let go (`arena/late.rs`). It is not hurt, hurts
+     nobody by touch, and is silent within 5 blocks of the ship, or one would stand still and fire double.
+     Puzzles ask for two at once: steps (`arena/steps.rs`), half masks, green out of a red shot and a blue
+     one from two places, a great glass with one's image beyond (`arena/glass.rs`). Measured: green from two
+     places sets a button off in about a second up to 110 degrees apart, one voice never does; two shots of
+     one color in the same place add up or cancel by chance, so one late shot in two is upside down, which
+     makes it about twice one shot everywhere; a fight with the late one takes as long as without, with
+     fewer hits. Each boss was fought by two simulated players (`tests/fair_bots.rs`), one who knows its
+     trick and one who only fires. 78, the Shadow, was this very idea: to replace.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

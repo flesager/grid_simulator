@@ -1,0 +1,23 @@
+; The Carousel
+; A brake, a step. Pressed, flat.
+; Point: (10, 10).
+..################..
+.##################.
+##oooooooooooooooo##
+##oo##oooooooo##oo##
+##ooo###oooo###ooo##
+##oooo###oo###oooo##
+##oooooo####oooooo##
+##ooooooo##ooooooo##
+##oo##oooooooo##oo##
+##ooo###oooo###ooo##
+##oooo###oo###oooo##
+##oooooo####oooooo##
+##ooooooo##ooooooo##
+##oo##oooooooo##oo##
+##ooo###oooo###ooo##
+##oooo###oo###oooo##
+##oooooo####oooooo##
+##ooooooo##ooooooo##
+.##################.
+..################..

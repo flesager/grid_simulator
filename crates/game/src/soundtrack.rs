@@ -127,6 +127,10 @@ impl Soundtrack {
             let color = if blend { Color::Green } else { color_of(shot.wavelength) };
             self.accents.push(Accent::Shot(color));
         }
+        // Those of who does again what one did, and of one's image.
+        for shot in events.fired_late.iter().chain(&events.fired_beyond) {
+            self.accents.push(Accent::Echoed(color_of(shot.wavelength)));
+        }
         for &i in &events.exchanged {
             if let Kind::Exchanger(e) = arena.structures()[i].kind() {
                 self.accents.push(Accent::Exchanged { from: color_of(e.input), to: color_of(e.output) });
@@ -167,11 +171,16 @@ impl Soundtrack {
                     || !events.choked.is_empty()
                     || !events.thrown.is_empty()
                     || !events.sung.is_empty()
-                    || !events.horns.is_empty(),
+                    || !events.horns.is_empty()
+                    || events.stepped.iter().any(|(_, down)| *down),
                 Accent::Trigger,
             ),
             (
-                !events.landed.is_empty() || !events.shut.is_empty() || events.spat || tempered(false),
+                !events.landed.is_empty()
+                    || !events.shut.is_empty()
+                    || events.spat
+                    || tempered(false)
+                    || events.stepped.iter().any(|(_, down)| !*down),
                 Accent::Moved { up: false },
             ),
             (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),

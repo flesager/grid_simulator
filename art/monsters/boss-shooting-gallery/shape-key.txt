@@ -1,0 +1,33 @@
+; The Shooting Gallery
+; The key that winds the rail, once no duck is left. Broad side: bare from the front.
+; r: the key; #: its stem; o: lines.
+; Point: (14, 17).
+...........######...........
+...........######...........
+...........######...........
+........###oooooo###........
+........############........
+........############........
+........############........
+..rrrrrr###oooooo###rrrrrr..
+.rrrrrrr#..######..#rrrrrrr.
+.rrrrrrrr..######..rrrrrrrr.
+rrrrrrrrrr########rrrrrrrrrr
+rrrrrrrrrro######orrrrrrrrrr
+rooooooooooo####ooooooooooor
+roooooooooooooooooooooooooor
+rrroooooooooooooooooooooorrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rrrrrrrrrrrrrrrrrrrrrrrrrrrr
+rooooorrrrrrrrrrrrrrrrooooor
+.rooooooooorrrrrrooooooooor.
+.roooooooo........oooooooor.
+.rrrrrrrrr........rrrrrrrrr.
+.rrrrrrrrr........rrrrrrrrr.
+..rrrrrrrr........rrrrrrrr..
+...rrrrrr..........rrrrrr...
+....rrr..............rrr....
+............................

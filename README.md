@@ -90,7 +90,7 @@ the mist is given back. It does not hurt you.
 
 ### Adventure
 
-Forty levels, each a path of seven or eight rooms through solid rock: open its
+Seventy levels, each a path of five to nine rooms through solid rock: open its
 doors by setting off their triggers (see "Structures"), and reach the last
 room. Rings on the ground are checkpoints: dying, or R, takes you back to the
 last one passed, the doors staying open. The menu resumes it at the level you
@@ -141,6 +141,17 @@ lit, and a wave runs from it to the door it opens:
 - a **horn** that lightning reaches sings one ring of its color: a blue one rains, a red one dries. A
   **jar** fills with violet, for you to take. The arrow of a vane, the wagons of a train are iron: they
   lead lightning too;
+- by the lamps of the fair, on their strings, **the late one** does again all you did, 3.7 seconds later: it goes
+  where you went, aims and fires as you did, and lets go what you let go. The dots on the ground are what
+  it is about to do. It is hollow, passes through all, and cannot be hurt, but a blow puts it out for a
+  second; it is silent while it is right by you. Enemies go for the nearer of you two. Where lamps stand
+  on the floor, there is nobody unless one of them burns;
+- a **step** holds its door open for as long as somebody stands on it, you or the late one; its chevrons
+  are on its door; one that has no door is a brake, and what turns or rolls there stops. Two steps of a door held at once: it stays open;
+- a **half mask** is a trigger that forgets in about a second. Both halves have to laugh at once: one
+  from you, one from the late one;
+- a **great glass** cuts a room in two. Beyond it your image does at once, the other way round, all that
+  you do, and its shots are real; but a charge you let go is not let go twice;
 - an **aurora** is a lantern whose light goes from one color to the next, every four seconds;
 - a small **vane** turns its arrow to you, creaks, and blows where it points. It hurts
   nobody; its trigger is on its tail;
@@ -423,6 +434,25 @@ each part you have to break, in its color: edged in white while waves can hurt i
   goes up the water, and welds the bar.
 - **The Storm Cloud** (level 60) swallows all you fire. Only a horn hurts it, struck while it is above.
   In the end it fills the room, but for a clear eye, and its heart is in it.
+- **The Shooting Gallery** (level 61): ducks on a chain, that lie down as soon as you fire. They do not mind
+  the late one: what it hits falls back into the chain, that jams.
+- **The Dodgems** (level 62) run at the nearer of you two. Stand still, then be far off: they crash into each
+  other where the late one is, their lids open. The red one is never fooled, until it is alone.
+- **The Phonograph** (level 63) turns its horn to the last sound, and fires back what it heard. Be
+  silent: while it listens to the late one, its crank is yours.
+- **The Shadow Hands** (level 64): the shadow bites, and the hand is bare as it plays. Blue blows the lamp out,
+  and both grope in the dark; red lights it again.
+- **The Looking Glass** (level 65) stands across a great glass, its back on the other side, where only your
+  image is. In the end the glass is cracked, and your image late.
+- **The Love Tester** (level 66) wants red in one palm and blue in the other at the same time: it
+  swoons. It only holds out a hand to who is on that side: you on one, the late one on the other.
+- **The Knife Thrower** (level 67), without lamps, so without anybody late, outlines who stands still, then
+  comes and pulls his knives out, bent over.
+- **The Spirit Photographer** (level 68): be two in the picture, you and the late one, and the plate cracks.
+- **The Carousel** (level 69) stops while somebody stands on a brake; from there one hits nothing. Leave it to
+  the late one.
+- **Narcissus** (level 70) turns to whoever called last, then wants an answer in both ears at once. In the end
+  his own late one gets up from the pool, with his heart.
 
 ### Survival: waves of enemies
 
@@ -600,7 +630,8 @@ whatever the number.
     the charge one carries; `arena/embers.rs`: what red heats and blue cools;
     `arena/ice.rs`: water that freezes; `arena/sand.rs`: sand, glass and panes, on the same blocks
     (`arena/blocks.rs`); `arena/panes.rs`: the glass that goes with a boss; `arena/storm.rs`: wet ground,
-    wires, rods, and what lightning goes through.
+    wires, rods, and what lightning goes through; `arena/late.rs`: who does again what the ship did;
+    `arena/steps.rs`: steps and half masks; `arena/glass.rs`: the great glass and one's image.
   - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:

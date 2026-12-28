@@ -1,0 +1,8 @@
+fly 8 6
+fly 30 6
+hold b at 30 1 for 2.5
+fly 45 6
+fly 45 27
+fly 30 27
+hold b at 30 32 for 3 till 1
+on 1

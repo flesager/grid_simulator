@@ -1,0 +1,29 @@
+; from in front of the lamp
+fly 28 13
+hold b at 28 4 for 2.8
+fly 36 13
+fly 45 11
+fly 45 27
+fly 26 29
+hold r at 24 37 for 3 till 1
+on 1
+
+; from one place, one after the other
+fly 5 20
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+hold r at 24 37 for 1
+hold b at 27 4 for 0.5
+on 1

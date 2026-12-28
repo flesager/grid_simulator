@@ -148,7 +148,7 @@ impl Arena {
                 let hull = &self.structures[h];
                 !hull.is_broken() && self.is_held_by_ice(hull.bounds(), ROUND_A_MACHINE)
             });
-            if held || !runs || !tick.is_multiple_of(EVERY) || !self.is_in(train.room) {
+            if held || self.is_braked(train.room) || !runs || !tick.is_multiple_of(EVERY) || !self.is_in(train.room) {
                 continue;
             }
             let at = (at + TRAIN_SPEED * EVERY as f32).rem_euclid(train.rails.len() as f32);

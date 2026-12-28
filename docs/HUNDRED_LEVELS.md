@@ -63,7 +63,7 @@ One rule all along: red is heat, blue is cold.
 | 31-40 | The Far North | blue freezes water, red melts ice; ice carries waves |
 | 41-50 | The City under the Sand | sand smothers, red melts it to glass, blue breaks hot glass; a pane parts green |
 | 51-60 | The Storm | blue wets hollow ground, red dries it, both on a rod call the lightning; wet ground conducts, an earth drinks it |
-| 61-70 | The fair | an echo does again what one did |
+| 61-70 | The Fair | by its lamps, somebody does again what one did, 3.7 s late: steps for two, half masks, great glasses |
 
 The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
 voices, a small high one from the ice of the North, a big low one from the fire of the forge, each the color of its land. The Silence
@@ -76,7 +76,9 @@ Anthill, the Dullahan and the Sown Phalanx of the table below are spares, the St
 Hourglass, the Mirage, the Simoom, the Glassblower. The Metronome, the Crystal Goblet, the Conductor, the Grootslang and the Tarasque are spares.
 Levels 51 to 60 changed as well: the Blasted Oak, the Raiju, the Telegraph, the Ball Lightning, the Kraken, the Weather House, the Wild Hunt, the Leyden Jar, the Gates of Ys, the Storm
 Cloud. The Sorting Floor, Namazu, the Tornado, the Mandrake, the Boulder of Sisyphus, Antero Vipunen, the Oil Slick and the Scrap Press are spares, and so is Galvani's frog.
-Those of 61 to 70 will change with theirs.
+Levels 61 to 70 changed too: the Shooting Gallery, the Dodgems, the Phonograph, the Shadow Hands, the Looking Glass, the Love Tester, the Knife Thrower, the Spirit Photographer, the
+Carousel, Narcissus. The Lyrebird, the Copier, the Ninki Nanka, the Tuning Forks, the Fencing Master, the Snail and the Rumor are spares; the Prism is dropped, too near the panes of the
+city. **78, the Shadow**, was the very idea of this chapter, and is used up: another boss is needed there. Those of 71 to 80 will change with their land.
 
 ### How it breathes
 
@@ -131,7 +133,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 60 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 70 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 
@@ -230,7 +232,7 @@ S: up to about 150 lines with tests. M: up to 400. L: more, or touches what othe
 | chapter 5 | **Push** | Waves move a heavy thing: stone, boulder, parcel. | A body that adds up what it feels, with the way it comes from (exchangers read it already). | M | 7: 43, 51, 52, 56, 58, 59, 90 |
 | chapter 5 | **Held** | A part that forgets: it breaks only if the note is held, or if two are hit at once. | What triggers do (`RECEIVER_MEMORY`), on a boss's part. | S | 7: 43, 46, 63, 73, 78, 97, 98 |
 | chapter 6 | **Tint** | A part changes color: with time, with the ground, with what hits it. | `turn_into` with another color, damage kept. | S | 7: 56, 64, 69, 76, 85, 89, 100 |
-| chapter 7 | **Replay** | What the player did is played again, by a body: moves, aim, shots. | `Input` is small and the game exact: keep 10 s of them, and drive a second player with them. | M | 5: 62, 65, 68, 78, 99 |
+| chapter 7 | **Replay** | What the player did is played again, by a body: moves, aim, shots. | Built (`arena/late.rs`): 660 ticks of places, aims and shots, not of `Input`, so that it passes through what was not there. | M | 5: 62, 65, 68, 78, 99 |
 | chapter 8 | **Dark** | Nothing shows but waves, what they touch, and lamps. | In the frontend only. A setting to keep a faint outline. | M | 6: 71, 75, 77, 80, 94, 100 |
 | chapter 8 | **Muffle** | One cannon falls silent for some seconds, or is taken away. | A tick on each `Cannon`; its muzzle shows it. | S | 5: 74, 86, 89, 92, 100 |
 
