@@ -15,7 +15,9 @@ use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
 use crate::arena::{Arena, Chime, Chimes, Input, Lead, SandState};
+use crate::structure::Structure;
 use crate::tuning::SHOT_LEVELS;
+use std::ops::Range;
 
 /// The rooms that have a play: their name, their drawing, their play.
 fn plays() -> Vec<(String, String, String)> {
@@ -106,12 +108,26 @@ pub(crate) fn scripts(path: &PathMap, seed: u64, level: u32, large: bool) -> Vec
 
 /// Plays a room in one position: how long it took, or the order that failed.
 fn play(text: &str, orders: &str, heading: Point, flipped: bool) -> Result<f32, String> {
+    play_with(text, orders, heading, flipped, 0..0)
+}
+
+/// The same, all the triggers of these locks on from the start, and their doors open.
+fn play_with(text: &str, orders: &str, heading: Point, flipped: bool, on: Range<usize>) -> Result<f32, String> {
     // Who lives there would only be in the way.
     let packs: &[Pack] = &[];
     let path = alone(text, heading, flipped, packs);
     let pose = pose_of(&path, text, heading, flipped);
-    let map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
-    Script { orders: orders.to_owned(), pose, room: 1 }.run(&path, &mut Arena::from_map(&map))
+    let mut map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
+    let doors = map.structures.iter_mut().filter(|s| s.door_lock().is_some_and(|l| on.contains(&l)));
+    doors.for_each(Structure::open);
+    let mut arena = Arena::from_map(&map);
+    for i in 0..map.structures.len() {
+        // Rods are for no lock: they go off again.
+        if map.structures[i].as_trigger().is_some_and(|t| on.contains(&t.lock)) && !arena.is_a_rod(i) {
+            arena.light(i);
+        }
+    }
+    Script { orders: orders.to_owned(), pose, room: 1 }.run(&path, &mut arena)
 }
 
 impl Script {
@@ -291,6 +307,51 @@ fn puzzles_are_solved_as_their_play_says() {
 #[ignore = "long: to run after a room or a wave changed"]
 fn puzzles_are_solved_in_every_position() {
     play_them(|_| positions().collect());
+}
+
+/// Whoever opened the detour first, or set off what opens nothing, can still go on: a tester could not,
+/// where the tail of a vane opened it and the vane then never blew again.
+#[test]
+fn a_detour_opened_first_shuts_nobody_in() {
+    let all: Vec<_> = positions().collect();
+    let mut wrong = Vec::new();
+    for (k, (name, text, orders)) in plays().into_iter().enumerate() {
+        let (heading, flipped) = all[(3 * k + 2) % 8];
+        let first = LOCKS + FOR_A_DETOUR..2 * LOCKS;
+        let map = alone(&text, heading, flipped, &[]).map;
+        let is_rod = |i: &usize| map.storms.iter().any(|s| s.rods.contains(i));
+        let sets = |i: usize| map.structures[i].as_trigger().is_some_and(|t| first.contains(&t.lock));
+        if !(0..map.structures.len()).any(|i| sets(i) && !is_rod(&i)) {
+            continue;
+        }
+        // The fin of its vane stays where it is, in the way of who stands where its play does.
+        let orders = if name == "gusts" {
+            "fly 8 27\nhold r at 3 19 for 1.5\nfly 28 22\nfly 27 10\nhold r at 25 3 for 1.5\nwait 4\non 1"
+        } else {
+            &orders
+        };
+        let took = play_with(&text, orders, heading, flipped, first);
+        println!("{name}, {heading:?} {flipped}: {took:?}");
+        if took.is_err() {
+            wrong.push((name, took));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// Whoever began by a mistake can still go on: `rooms/*.slip`, the mistake, then the way. Each shut a player
+/// in for good once.
+#[test]
+fn a_mistake_shuts_nobody_in() {
+    let all: Vec<_> = positions().collect();
+    for (k, (name, text, orders)) in with_a("slip").into_iter().enumerate() {
+        for (heading, flipped) in [all[(3 * k) % 8], all[(3 * k + 5) % 8]] {
+            let orders = orders.split_once('\n').expect("what it is, then its orders").1;
+            let took = play(&text, orders, heading, flipped);
+            println!("{name}, {heading:?} {flipped}: {took:?}");
+            assert!(took.is_ok(), "{name}, {heading:?}, {flipped}: {took:?}");
+        }
+    }
 }
 
 /// What a room is there to forbid, in `rooms/*.cheat`: several tries, a blank line between two, and

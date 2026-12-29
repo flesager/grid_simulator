@@ -193,6 +193,12 @@ impl Arena {
         })
     }
 
+    /// Whether a lamp of this room still burns that its door wants out.
+    pub(super) fn has_a_lamp_to_blow_out(&self, room: Rect) -> bool {
+        let burns = |b: &Burning| matches!(b.state, State::Lamp { lit: true, .. }) && !b.is_right();
+        self.embers.iter().any(|b| b.ember.room == room && burns(b))
+    }
+
     /// Lights that lamp at once, or softens that iron: whether it is one.
     pub(super) fn light_the_lamp(&mut self, body: usize, tick: u64, events: &mut Events) -> bool {
         let Some(k) = self.embers.iter().position(|b| b.ember.body == body) else { return false };

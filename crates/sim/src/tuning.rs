@@ -327,6 +327,9 @@ pub const CRACK_RUNS: u64 = 5;
 /// The share of the movement of the color it keeps back that a pane takes each step: less would leak
 /// through one block of it.
 pub const PANE_TAKES: f32 = 0.75;
+/// How much more red it takes to warm a cold pane that keeps red back than to melt sand: in a fight it is
+/// a shelter, that a few shots do not take away.
+pub const PANE_WARMS: f32 = 4.0;
 /// Hollow ground: how much of what a block took is left after a tick; the blue that wets one and the
 /// red that dries one, counted as for ice. Rain falls far and straight, heat works close.
 pub const RAIN_FADES: f32 = 0.99;

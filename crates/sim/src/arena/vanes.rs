@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Small weathervanes: one turns its arrow to the player, stops, creaks, and a gust goes
 //! where it points. It wounds nobody; the trigger is on its tail, behind its fin: one
-//! has to go round it while it is still. Those on a perch never rest: see `perches`.
+//! has to go round it while it is still. Hit there it rests, but not while a lamp of its room
+//! waits to be blown out: nobody else may reach it. Those on a perch never rest: see `perches`.
 
 use super::perches::Fright;
 use super::winds::to_the_wall;
@@ -120,16 +121,16 @@ impl Arena {
         self.vanes.iter().map(|t| (t.vane, t.does))
     }
 
-    /// They all act for one tick, but those whose trigger is on.
+    /// They all act for one tick, but those that rest: their trigger is on, or ice holds them.
     pub(super) fn run_vanes(&mut self, tick: u64) {
         self.winds.retain(|w| tick < w.until);
         for k in 0..self.vanes.len() {
             let Turning { mut vane, mut does, until, .. } = self.vanes[k];
             let feet = super::ice::foot_of(vane.at);
-            if self.structures[vane.tail].is_on()
-                || !self.is_in(vane.room)
-                || self.is_held_by_ice(feet, super::ice::ROUND_A_MAST)
-            {
+            // Its tail is hit: it rests, unless a lamp still waits for its wind.
+            let is_awaited = vane.kind == Kind::Arrow && self.has_a_lamp_to_blow_out(vane.room);
+            let is_done = self.structures[vane.tail].is_on() && !is_awaited;
+            if is_done || !self.is_in(vane.room) || self.is_held_by_ice(feet, super::ice::ROUND_A_MAST) {
                 // Its gust falls, once: there may be another vane in the room.
                 if does == Gusts::Blows {
                     self.calm_the_winds_of(vane.room);

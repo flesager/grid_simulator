@@ -131,7 +131,8 @@ lit, and a wave runs from it to the door it opens:
   in ice;
 - **colored glass** keeps a color back: red glass, with wide bars, lets the red by, blue glass, with
   thin lines, the blue. Green is both of them at once: a pane parts it. Dyed sand shows its bars or its
-  lines before it is melted; its color comes as the glass cools;
+  lines before it is melted; its color comes as the glass cools, and goes again for four seconds once
+  red is held on it, but for old windows;
 - **hollow ground** gets wet under blue, and dries under red; it stops neither you nor waves. Wet, it
   conducts, as **wires** do. Both keys at once on a **rod** call the lightning there, a second later; it
   also falls by itself every twelve seconds. It runs through all that conducts and touches, sets off

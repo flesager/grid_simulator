@@ -2,7 +2,7 @@
 //! Small trains: an engine runs round and round on its rails, its wagons behind it, and
 //! shoves whoever is before it. The trigger is on the tail, between two boards: one only
 //! gets it from right behind. Once it is on, that wagon is no more, and the next one shows
-//! its own; after the last, the engine stops.
+//! its own; after the last, the engine stops, unless something else in its room is still to be set off.
 
 use super::ice::ROUND_A_MACHINE;
 use super::{Arena, Events, UNIT_RADIUS};
@@ -135,7 +135,7 @@ impl Arena {
         self.trains.iter().map(|Running { train, at }| {
             let left = train.wagons.iter().enumerate().filter(|(_, w)| !self.structures[w.hull].is_broken());
             let wagons: Vec<_> = left.map(|(k, _)| place(&train.rails, at - behind(train.wagons.len(), k))).collect();
-            TrainLook { rails: &train.rails, engine: place(&train.rails, *at), runs: !wagons.is_empty(), wagons }
+            TrainLook { rails: &train.rails, engine: place(&train.rails, *at), runs: self.goes_on(train), wagons }
         })
     }
 
@@ -143,7 +143,7 @@ impl Arena {
         for k in 0..self.trains.len() {
             let Running { train, at } = self.trains[k].clone();
             self.uncouple(&train, events);
-            let runs = train.wagons.iter().any(|w| !self.structures[w.hull].is_broken());
+            let runs = self.goes_on(&train);
             let held = train.hulls().any(|h| {
                 let hull = &self.structures[h];
                 !hull.is_broken() && self.is_held_by_ice(hull.bounds(), ROUND_A_MACHINE)
@@ -156,6 +156,16 @@ impl Arena {
                 self.trains[k].at = at;
             }
         }
+    }
+
+    /// Whether a train still runs. Without a wagon left it stops, unless something else in its room is still
+    /// to be set off: it could stand for good in the way.
+    fn goes_on(&self, train: &Train) -> bool {
+        let own = |i: usize| train.wagons.iter().any(|w| w.trigger == i);
+        let waits = |s: &Structure| s.as_trigger().is_some() && !s.is_on() && !s.is_broken();
+        let here = |s: &Structure| crate::structure::rects_overlap(s.bounds(), train.room);
+        let mut others = self.structures.iter().enumerate().filter(|(i, s)| waits(s) && here(s) && !own(*i));
+        train.wagons.iter().any(|w| !self.structures[w.hull].is_broken()) || others.next().is_some()
     }
 
     /// The wagon whose trigger is on is no more; the next one shows its own.

@@ -1,0 +1,10 @@
+; the train stopped right between the moon and what waits for it
+fly 47 17
+passes 37 18
+hold b at 41 18 for 3 till 8
+on 8
+fly 47 21
+fly 14 21
+fly 13 23
+hold r at 25 3 for 20 till 1
+on 1

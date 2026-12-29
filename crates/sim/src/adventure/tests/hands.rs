@@ -132,7 +132,12 @@ fn stop_the_trains(a: &mut Adventure, bounds: Rect) {
             }
             a.step(Input { fire: fires(color), aim: toward(a, (x, y)), ..Input::default() });
         }
-        assert!(!a.arena.trains().nth(k).unwrap().runs, "seed {}, level {}: a train never stops", a.seed, a.level);
+        assert!(
+            a.arena.trains().nth(k).unwrap().wagons.is_empty(),
+            "seed {}, level {}: a train keeps its wagons",
+            a.seed,
+            a.level
+        );
     }
 }
 

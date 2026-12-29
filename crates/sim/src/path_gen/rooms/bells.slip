@@ -1,0 +1,30 @@
+; the red bell turned to glass from all sides, and left to get cold
+fly 16 22
+hold r at 16 10 for 2
+hold b at 16 10 for 2
+fly 25 14
+fly 37 11
+hold r at 37 24 for 0.8
+wait 5
+fly 48 13
+hold r at 37 24 for 0.8
+wait 5
+fly 49 24
+hold r at 37 24 for 0.8
+wait 5
+fly 47 33
+hold r at 37 24 for 0.8
+wait 5
+fly 37 34
+hold r at 37 24 for 0.8
+wait 5
+fly 27 33
+hold r at 37 24 for 0.8
+wait 5
+fly 25 24
+hold r at 37 24 for 0.8
+wait 5
+fly 25 14
+fly 37 11
+hold r at 37 24 for 10 till 1
+on 1

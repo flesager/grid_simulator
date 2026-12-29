@@ -11,7 +11,7 @@ use super::{Arena, Events, Medium, UNIT_RADIUS};
 use crate::path_gen::BLOCK;
 use crate::structure::{Rect, middle, rects_overlap};
 use crate::tuning::{
-    CRACK_RUNS, GLASS_BREAKS, GLASS_GLOWS, HALF_A_BREACH, LITTER_LASTS, PANE_TAKES, SAND_FADES, SAND_MELTS,
+    CRACK_RUNS, GLASS_BREAKS, GLASS_GLOWS, HALF_A_BREACH, LITTER_LASTS, PANE_TAKES, PANE_WARMS, SAND_FADES, SAND_MELTS,
     SAND_SMOTHERS,
 };
 
@@ -22,7 +22,7 @@ pub enum Dust {
     Plain,
     /// Red glass lets the red by, and keeps the blue back.
     Red,
-    /// Blue glass lets the blue by, and keeps all that is longer back.
+    /// Blue glass lets the blue by, and keeps all that is longer back, until red held on it warms it again.
     Blue,
 }
 
@@ -276,6 +276,15 @@ impl Arena {
         turned
     }
 
+    /// The heat of what comes up to a block with these bounds, from whichever side the most comes.
+    fn heat_beside(&self, (x0, y0, x1, y1): Rect) -> f32 {
+        let beside = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
+            let by = |v: usize, d: i32| v.saturating_add_signed((d * BLOCK as i32) as isize);
+            (by(x0, dx), by(y0, dy), by(x1, dx), by(y1, dy))
+        });
+        beside.map(|b| self.cold_and_heat_over(b).1).into_iter().fold(0.0, f32::max)
+    }
+
     /// The sand of a room as it was at first: nobody is there.
     pub(super) fn sand_as_at_first(&mut self, room: Rect) {
         for block in self.dunes.iter_mut().filter(|d| d.room == room).flat_map(|d| &mut d.blocks) {
@@ -296,7 +305,12 @@ impl Arena {
                 if matches!(block.state, SandState::Window | SandState::Bare | SandState::Mirage) {
                     continue;
                 }
-                let (cold, hot) = self.cold_and_heat_over(block.bounds());
+                let (cold, mut hot) = self.cold_and_heat_over(block.bounds());
+                if block.state == SandState::Glass && block.left == 0 && block.dust == Dust::Blue {
+                    // It keeps the red back, all of it: what comes up to it warms it, or a heap turned to
+                    // cold glass on all its sides would shut what is under it in for good.
+                    hot = self.heat_beside(block.bounds()) / PANE_WARMS;
+                }
                 let [was_cold, was_hot] = block.took.map(|v| v * SAND_FADES);
                 block.took = [was_cold + cold / GLASS_BREAKS, (was_hot + hot / SAND_MELTS).min(1.0)];
                 block.left = block.left.saturating_sub(1);
