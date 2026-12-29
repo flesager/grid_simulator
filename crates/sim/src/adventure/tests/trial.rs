@@ -136,7 +136,7 @@ fn hits_of(seed: u64, level: u32, idler: Idler, seconds: u64) -> (u32, f32) {
 
 /// Someone who aims at what can be hurt, and gets out of the way of what they
 /// have seen for long enough.
-struct Fighter {
+pub(super) struct Fighter {
     rng: Rng,
     /// How far off they aim, in radians.
     off: f32,
@@ -150,13 +150,13 @@ struct Fighter {
 }
 
 impl Fighter {
-    fn new(seed: u64, reacts: u64) -> Self {
+    pub(super) fn new(seed: u64, reacts: u64) -> Self {
         Self { rng: Rng::new(seed), off: 0.0, way: 1.0, was: (0.0, 0.0), reacts, harm: (0.0, 0) }
     }
 
     /// What they fire at, with which cannons, and from where.
     fn aims(&self, a: &Adventure) -> ((f32, f32), [bool; 2], (f32, f32)) {
-        if let Some(trick) = super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)) {
+        if let Some(trick) = knows(a) {
             return trick;
         }
         let (arena, boss) = (&a.arena, a.arena.boss().unwrap());
@@ -568,7 +568,7 @@ impl Fighter {
         Some((uy * side, -ux * side))
     }
 
-    fn input(&mut self, a: &Adventure, t: u64) -> Input {
+    pub(super) fn input(&mut self, a: &Adventure, t: u64) -> Input {
         if t.is_multiple_of(90) {
             self.off = (self.rng.unit() * 2.0 - 1.0) * 0.09;
         }
@@ -587,10 +587,7 @@ impl Fighter {
         }
         // Nothing gives way for a while: they try red, then blue, for a second.
         let stuck = t - self.harm.1;
-        if stuck > 540
-            && stuck % 540 < 180
-            && super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)).is_none()
-        {
+        if stuck > 540 && stuck % 540 < 180 && knows(a).is_none() {
             fire = if (stuck / 540).is_multiple_of(3) { [true, false] } else { [false, true] };
         }
         let (p, room) = (*a.arena.player(), room_of(a));
@@ -604,7 +601,9 @@ impl Fighter {
             let share = k as f32 / steps as f32;
             !a.arena.fits(p.x + dx * share, p.y + dy * share)
         });
-        let toward = if far < 4.0 {
+        let toward = if let Some(back) = back_in(a) {
+            back
+        } else if far < 4.0 {
             (0.0, 0.0)
         } else if blocked {
             if t.is_multiple_of(80) {
@@ -630,8 +629,23 @@ impl Fighter {
             let ways = [(dx, dy), (-dy, dx), (dy, -dx), (-dx, -dy)];
             ways.into_iter().find(stays).unwrap_or((dx, dy))
         });
-        Input { move_dir: dodge.unwrap_or(toward), fire, aim: (aim.cos(), aim.sin()), ..Input::default() }
+        let action = super::wood_bots::acts(a);
+        Input { move_dir: dodge.unwrap_or(toward), fire, aim: (aim.cos(), aim.sin()), action, ..Input::default() }
     }
+}
+
+/// Which way it is back through the door, for who strayed out of the boss's room.
+fn back_in(a: &Adventure) -> Option<(f32, f32)> {
+    let (p, room) = (a.arena.player(), room_of(a));
+    let within = |v: f32, from: usize, to: usize| v.clamp(from as f32 + 14.0, to as f32 - 14.0);
+    let is_in = (room.0 as f32..room.2 as f32).contains(&p.x) && (room.1 as f32..room.3 as f32).contains(&p.y);
+    let end = a.path.rooms.iter().position(|r| r.kind == RoomKind::End)?;
+    let gate = middle(a.path.passages.iter().find(|g| g.to == end)?.gate);
+    let inside = (within(gate.0, room.0, room.2), within(gate.1, room.1, room.3));
+    let long = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1).max(1.0);
+    let to = if long((p.x, p.y), inside) < long(gate, inside) + 2.0 { inside } else { gate };
+    let far = long((p.x, p.y), to);
+    (!is_in).then_some(((to.0 - p.x) / far, (to.1 - p.y) / far))
 }
 
 /// The first heap of sand on the way from the player to there.
@@ -688,9 +702,7 @@ pub(super) fn fight_with(seed: u64, level: u32, seconds: u64, reacts: u64) -> Ou
                     _ => -1,
                 }),
                 (
-                    super::storm_bots::trick(&a)
-                        .or_else(|| super::fair_bots::trick(&a))
-                        .map(|t| ((t.2.0 - middle(room_of(&a)).0) as i32, (t.2.1 - middle(room_of(&a)).1) as i32)),
+                    knows(&a).map(|t| ((t.2.0 - middle(room_of(&a)).0) as i32, (t.2.1 - middle(room_of(&a)).1) as i32)),
                     input.move_dir,
                     input.fire
                 ),
@@ -878,4 +890,9 @@ fn duels() {
             println!("  fight {seed}: {:?}", fight(seed, level, seconds));
         }
     }
+}
+
+/// What who knows the trick of this boss does now, if there is one.
+fn knows(a: &Adventure) -> Option<super::storm_bots::Aim> {
+    super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)).or_else(|| super::wood_bots::trick(a))
 }

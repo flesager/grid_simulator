@@ -486,7 +486,28 @@ fn the_gauge_then_the_lamp_and_not_the_other_way() {
 #[test]
 fn weasels_do_not_jam() {
     let (mut jams, mut runs) = (0, 0);
-    for name in ["rings", "shy_den", "vane_den", "wind_tunnel", "pinwheel", "comb", "cedars"] {
+    for name in [
+        "rings",
+        "shy_den",
+        "vane_den",
+        "wind_tunnel",
+        "pinwheel",
+        "comb",
+        "cedars",
+        "bracken",
+        "camp",
+        "deer_path",
+        "den",
+        "edge",
+        "glade",
+        "grove",
+        "log_jam",
+        "roosts",
+        "root_cellar",
+        "round_hill",
+        "two_banks",
+        "two_hedges",
+    ] {
         for (n, (heading, flipped)) in positions().enumerate() {
             let path = alone(drawn(name), heading, flipped, &[RED, Pack::Trio, BLUE]);
             let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });

@@ -722,7 +722,16 @@ The steps:
      one color in the same place add up or cancel by chance, so one late shot in two is upside down, which
      makes it about twice one shot everywhere; a fight with the late one takes as long as without, with
      fewer hits. Each boss was fought by two simulated players (`tests/fair_bots.rs`), one who knows its
-     trick and one who only fires. 78, the Shadow, was this very idea: to replace.
+     trick and one who only fires. 78, the Shadow, was this very idea: another boss took its place.
+   - **Levels 71 to 80, the Unseen Wood: done**, not played by anyone yet. A wood at night, where a thing is
+     only there while a wave higher than 0.10 touches it, and 360 ticks after (`arena/forgotten.rs`). Two hundred
+     and sixteen ticks after the last wave was sent nothing is called any more, or echoes between trunks would
+     keep a room there for six seconds: with that, all is gone 3.1 s at most after the last shot. Nothing one
+     cannot see can stop or hurt one, for it is not there: the night (`game/src/night.rs`) is a veil over the
+     rock and the ground alone, and the setting that shows outlines changes no puzzle. Found while drawing the
+     rooms: a lantern is never needed for a mere path, since a log bears who stands on it while a hedge at its
+     end goes; it is where one has no time to wait. Each boss was fought by two simulated players
+     (`tests/wood_bots.rs`).
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

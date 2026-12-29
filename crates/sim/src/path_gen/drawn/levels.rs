@@ -850,6 +850,115 @@ const NARCISSUS: &[Stop] = &[
     room!("buffer_fair"),
 ];
 
+/// Level 71, the Tree that Fell: let go; call, and cross.
+const FALLEN_TREE: &[Stop] = &[
+    room!("start_wood"),
+    room!("let_go"),
+    room!("edge", TRIO, BLUE),
+    room!("first_log"),
+    room!("bracken", TRIO, EGGS),
+    room!("relay"),
+    room!("buffer_wood"),
+];
+
+/// Level 72, the Huldra: let the tree call; stand in the shade.
+const HULDRA: &[Stop] = &[
+    room!("start_round"),
+    room!("hollow_tree"),
+    room!("two_hedges", TRIO, BLUE, TRIO),
+    room!("in_its_shade"),
+    room!("deer_path", TRIO, TRIO),
+    room!("fences"),
+    room!("buffer_round"),
+];
+
+/// Level 73, Diogenes: the lantern.
+const DIOGENES: &[Stop] = &[
+    room!("start_wood"),
+    room!("take_the_lamp"),
+    room!("edge", TRIO, EGGS, TRIO),
+    room!("first_log"),
+    room!("camp", TRIO, BLUE, TRIO),
+    room!("lighthouse"),
+    room!("buffer_wood"),
+];
+
+/// Level 74, the Bat: fire at what is not there.
+const BAT: &[Stop] = &[
+    room!("start"),
+    room!("lark_mirror"),
+    room!("bracken", TRIO, RED, TRIO),
+    room!("in_its_shade"),
+    room!("roosts", TRIO, EGGS, TRIO),
+    room!("radiances"),
+    room!("buffer"),
+];
+
+/// Level 75, the Leshy: where to leave the light.
+const LESHY: &[Stop] = &[
+    room!("start_wood"),
+    room!("leave_the_lamp"),
+    room!("two_hedges", TRIO, EGGS, TRIO),
+    room!("hush_on_the_log"),
+    room!("grove", TRIO, BLUE, TRIO),
+    room!("hut"),
+    room!("buffer_wood"),
+];
+
+/// Level 76, the Dahu: knock back. A short path.
+const DAHU: &[Stop] = &[
+    room!("start_hall"),
+    room!("knock_knock"),
+    room!("deer_path", TRIO, EGGS, TRIO),
+    room!("hollow_tree"),
+    room!("round_hill", TRIO, BLUE, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 77, the Star-nosed Mole: in its place.
+const STAR_NOSED_MOLE: &[Stop] = &[
+    room!("start_wood"),
+    room!("behind_the_first"),
+    room!("camp", TRIO, EGGS, TRIO),
+    room!("take_the_lamp"),
+    room!("root_cellar", TRIO, RED, TRIO),
+    room!("trap"),
+    room!("buffer_wood"),
+];
+
+/// Level 78, the Firefly: as many times.
+const FIREFLY: &[Stop] = &[
+    room!("start_round"),
+    room!("knock_knock"),
+    room!("grove", TRIO, EGGS, TRIO),
+    room!("leave_the_lamp"),
+    room!("glade", TRIO, BLUE, TRIO),
+    room!("scale"),
+    room!("buffer_round"),
+];
+
+/// Level 79, the Log Driver: what bears whom. The longest path.
+const LOG_DRIVER: &[Stop] = &[
+    room!("start_wood"),
+    room!("log_trunk_log"),
+    room!("roosts", TRIO, BLUE, TRIO),
+    room!("behind_the_first"),
+    room!("log_jam", TRIO, TRIO),
+    room!("hush_on_the_log"),
+    room!("two_banks", TRIO, EGGS, TRIO),
+    room!("buffer_wood"),
+];
+
+/// Level 80, the Boitata: all of it. A short path.
+const BOITATA: &[Stop] = &[
+    room!("start"),
+    room!("two_ways_over"),
+    room!("root_cellar", TRIO, EGGS, TRIO),
+    room!("last_call"),
+    room!("den", TRIO, EGGS, TRIO),
+    room!("buffer"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -983,6 +1092,16 @@ pub(super) fn plan(level: u32) -> Level {
         69 => (CAROUSEL, OF_RODS),
         // Round a pool.
         70 => (NARCISSUS, WORKSHOP),
+        71 => (FALLEN_TREE, LAIR),
+        72 => (HULDRA, LAIR),
+        73 => (DIOGENES, LAIR),
+        74 => (BAT, LAIR),
+        75 => (LESHY, AT_SEA),
+        76 => (DAHU, LAIR),
+        77 => (STAR_NOSED_MOLE, LAIR),
+        78 => (FIREFLY, LAIR),
+        79 => (LOG_DRIVER, AT_SEA),
+        80 => (BOITATA, AT_SEA),
         _ => panic!("no level {level}"),
     };
     Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }

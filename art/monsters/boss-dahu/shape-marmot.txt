@@ -1,0 +1,26 @@
+; The Dahu
+; A marmot in its hole, by a wall, its face to the front.
+; Point: (11, 11).
+......##########......
+....##############....
+...################...
+..####oooooooooo####..
+.####ooo######ooo####.
+######################
+###oo#oooooooooo#oo###
+###o#oooooooooooo#o###
+#####oooooooooooo#####
+####o####oooo####o####
+####o##o#oooo#o##o####
+.###o#oo#oooo#oo#o###.
+..##o####oooo####o##..
+..##oooooooooooooo##..
+..##oooooooooooooo##..
+..##oooo##oo##oooo##..
+...#oooo##oo##oooo#...
+...#ooo########ooo#...
+...#oooo##oo##oooo#...
+..####ooo#oo#ooo####..
+..####o.oooooo.o####..
+..#####.######.#####..
+...###..........###...

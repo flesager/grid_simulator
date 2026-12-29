@@ -1,0 +1,19 @@
+; without a word
+fly 17 15
+fly 35 15
+
+; called, then waited for
+fly 17 15
+hold b at 40 15 for 0.5
+wait 3.3
+fly 35 15
+
+; from this bank
+fly 17 5
+hold b at 40 2 for 6
+on 1
+
+; from this bank, all along the log
+fly 17 15
+hold g at 40 2 for 6
+on 1

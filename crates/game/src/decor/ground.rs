@@ -4,7 +4,7 @@
 //! for a wall.
 
 use super::things::DARK;
-use super::{bosses, buffer, fair, frost, machines, sand, shore, storm, works};
+use super::{bosses, buffer, fair, frost, machines, sand, shore, storm, wood, works};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -29,7 +29,7 @@ const CUT: [u8; 3] = [201, 204, 216];
 pub fn ground(play: &Play, view: View) -> Vec<Part> {
     let arena = play.arena();
     let mut parts = Vec::new();
-    for s in arena.structures().iter().filter(|s| s.is_ditch()) {
+    for s in arena.structures().iter().filter(|s| s.is_ditch() && !s.is_broken()) {
         ditch(s, view, &mut parts);
     }
     frost::ice(arena, view, &mut parts);
@@ -51,14 +51,20 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
     }
     storm::jars(arena, view, &mut parts);
     fair::floor(arena, view, &mut parts);
+    wood::floor(arena, view, &mut parts);
+    gifts(play, view, &mut parts);
+    parts
+}
+
+/// What waits to be taken; once more over the night, where there is one.
+pub(super) fn gifts(play: &Play, view: View, parts: &mut Vec<Part>) {
+    let tick = play.arena().tick();
     for gift in play.adventure().into_iter().flat_map(|a| a.gifts()).filter(|g| is_near(view, g.at)) {
-        let beat = (arena.tick() as f32 * 0.035).sin();
         match gift.kind {
-            GiftKind::Hull => hull_point(gift.at, beat, &mut parts),
-            GiftKind::Bomb => waiting_bomb(gift.at, arena.tick(), &mut parts),
+            GiftKind::Hull => hull_point(gift.at, (tick as f32 * 0.035).sin(), parts),
+            GiftKind::Bomb => waiting_bomb(gift.at, tick, parts),
         }
     }
-    parts
 }
 
 /// A well: a dark round hole with a wave of its color in it, that rises as it fills and

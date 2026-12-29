@@ -1,0 +1,34 @@
+; fire, and stay
+fly 12 10
+hold b at 32 9 for 6
+on 1
+
+; on the plate first, then fire
+fly 24 25
+wait 1
+fly 12 10
+tap b at 32 9
+wait 3
+on 1
+
+; from the plate, all keys
+fly 24 25
+hold r at 24 16 for 2
+hold g at 18 14 for 2
+hold b at 22 12 for 2
+wait 2
+on 1
+
+; straight at the button
+fly 12 10
+hold r at 39 9 for 6
+on 1
+
+; called, and too long on the way
+fly 12 10
+tap b at 32 9
+wait 2.4
+fly 17 16
+fly 24 25
+wait 2
+on 1

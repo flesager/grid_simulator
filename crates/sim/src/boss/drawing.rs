@@ -378,6 +378,26 @@ pub(super) fn with_specks(rows: &[&str], letters: &str) -> Vec<String> {
     all
 }
 
+/// The same, for parts of one letter each in its own box: a speck in it, if it shows nothing there.
+pub(super) fn with_specks_in(rows: &[&str], parts: &[(char, Rect)]) -> Vec<String> {
+    const WIDE: usize = 3;
+    let mut all: Vec<Vec<u8>> = rows.iter().map(|r| r.as_bytes().to_vec()).collect();
+    for &(letter, (x0, y0, x1, y1)) in parts {
+        let letter = letter as u8;
+        let (x1, y1) = (x1.min(all[0].len()), y1.min(all.len()));
+        if (y0..y1).any(|y| all[y][x0..x1].contains(&letter)) {
+            continue;
+        }
+        let solid = |&(x, y): &(usize, usize)| {
+            all[y..y + WIDE].iter().all(|row| row[x..x + WIDE].iter().all(|c| matches!(c, b'#' | b'o')))
+        };
+        let mut places = (y0..y1 - WIDE).flat_map(|y| (x0..x1 - WIDE).map(move |x| (x, y)));
+        let (x, y) = places.find(solid).expect("something solid in its box");
+        all[y..y + WIDE].iter_mut().for_each(|row| row[x..x + WIDE].fill(letter));
+    }
+    all.into_iter().map(|r| String::from_utf8(r).expect("a drawing in ASCII")).collect()
+}
+
 /// A speck of that letter somewhere solid, if there is none: large enough to be there however it turns.
 pub(super) fn speck(rows: &mut [String], letter: char) {
     const WIDE: usize = 3;

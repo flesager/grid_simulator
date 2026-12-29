@@ -1,0 +1,43 @@
+; from the way in
+fly 8 18
+hold b at 30 2 for 5 till 1
+on 1
+
+; from before the candle
+fly 20 24
+hold b at 30 2 for 5 till 1
+on 1
+
+; lit again, then blue once more
+fly 17 24
+hold b at 30 2 for 1
+hold r at 23 13 for 2
+hold b at 30 2 for 2 till 1
+hold r at 23 13 for 2
+hold b at 30 2 for 2 till 1
+on 1
+
+; by turns
+fly 20 28
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+hold b at 30 2 for .4
+hold r at 23 13 for .4
+on 1
+
+; where the trunk would be
+fly 24 16
+hold b at 30 2 for 5 till 1
+on 1

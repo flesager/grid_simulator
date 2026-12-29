@@ -1,0 +1,17 @@
+fly 17 15
+hold b at 40 15 for 0.5
+fly 35 15
+fly 41 13
+hold b at 40 2 for 2 till 1
+on 1
+fly 35 15
+hold b at 18 15 for 0.3
+fly 26 15
+hold g at 26 2 for 2.5 till 9
+on 9
+hold b at 26 27 for 0.3
+fly 26 34
+hold b at 26 20 for 0.3
+fly 26 16
+hold b at 40 15 for 0.3
+fly 40 15

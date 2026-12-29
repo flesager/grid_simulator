@@ -1,0 +1,161 @@
+; no lantern, called at each log
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 31 21
+hold b at 31 27 for .1
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+tap b at 38 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; no lantern, called while the gauge fills
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+tap b at 38 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; no lantern, called across, as softly as one can
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 31 21
+tap b at 38 22
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+fly 26 10
+tap b at 26 2
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; no lantern, the second log called from the islet
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 31 17
+tap b at 31 8
+tap r at 31 8
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; the lantern in hand
+fly 22 41
+lamp
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; the lantern on the near bank
+fly 22 41
+lamp
+fly 41 39
+fly 41 28
+fly 38 27
+lamp
+fly 36 27
+fly 31 25
+fly 31 18
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+tap b at 38 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; the lantern on the first log
+fly 22 41
+lamp
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 27
+lamp
+fly 31 18
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+tap b at 38 10
+fly 43 10
+ride b at 47 10 for 0 by 47 10
+on 1
+
+; from the islet over the brook
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+hold g at 31 8 for .3
+fly 31 10

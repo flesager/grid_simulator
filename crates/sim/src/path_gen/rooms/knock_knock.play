@@ -1,0 +1,9 @@
+fly 10 18
+asks
+knock b at 10 4 times 2
+on 2
+fly 27 18
+fly 37 22
+asks
+knock b at 37 31 times 3
+on 1

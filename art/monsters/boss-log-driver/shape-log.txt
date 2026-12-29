@@ -1,0 +1,23 @@
+; The Log Driver
+; The log he rolls, across, to the front: armor.
+; Point: (24, 10).
+......###############...........................
+....########################################....
+...#oooooooooooooooooooooooooo####oooooooooo#...
+..##oooooooooooooooooooooooooooooooooooooooo##..
+.####ooooooooooooooooooooooooooo#oooooooooo####.
+.####oooo##################ooooo#######oooo####.
+.##o##ooo##oooooooooooooo##ooooooooooooooo##o##.
+.#ooo#oooooooooooooooooooooooooooooooooooo#ooo#.
+##o#o#oooooooooooooooooooooooooooooooooooo#o#o##
+##o#o#ooooooooooooooooooooooooo###oooooooo#o#o##
+##o#o#ooooooooooooooo#################oooo#o#o##
+##o#o#oooooooooooooooooooooooooooooooooooo#o#o##
+.#ooo#oooooooooooooooooooooooooooooooooooo#ooo#.
+.##o##ooooo#######oooooooooooooooooooooooo##o##.
+.####oooo####ooo#########oooooooooooooooooo####.
+.####oooooooooooooooooooooooooooooooooooooo####.
+..##oooooooooooooooooooooooooooooooooooooooo##..
+...#oooooooooooooooooooooooooooooooooooooooo#...
+....########################################....
+............................#############.......

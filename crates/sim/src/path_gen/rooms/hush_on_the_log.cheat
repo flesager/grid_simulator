@@ -1,0 +1,32 @@
+; called, and a rush
+fly 21 17
+hold b at 38 17 for 0.4
+push b at 44 17 to 44 14 for 8
+push b at 45 4 to 44 14 for 1
+on 1
+
+; called, then waited for on the bank
+fly 21 17
+hold b at 38 17 for 0.4
+wait 3.3
+fly 44 17
+
+; on the log, the key held
+fly 21 17
+hold g at 38 17 for 0.4
+fly 34 17
+hold g at 44 17 for 10
+push g at 44 17 to 44 14 for 3
+push b at 45 4 to 44 14 for 1
+on 1
+
+; called across, as softly as one can
+fly 24 17
+tap b at 24 10
+push b at 44 14 to 44 14 for 1.5
+push b at 45 4 to 44 14 for .5
+on 1
+
+; without a word
+fly 21 17
+fly 44 17

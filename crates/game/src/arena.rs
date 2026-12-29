@@ -10,12 +10,13 @@ use game::echo;
 use game::hud::{self, OUTLINE_ALPHA};
 use game::keys::{Action, Keys};
 use game::lang::{self, text, text_with};
+use game::night::Night;
 use game::play::Play;
 use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
-use sim::adventure::LEVELS;
+use sim::adventure::{LEVELS, LEVELS_A_CHAPTER};
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
 use sim::path_gen::GiftKind;
@@ -23,7 +24,7 @@ use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
 use crate::backdrop::Backdrop;
 use crate::controls::{Aim, Commands, Controls};
-use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, fitting};
+use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, VeilImage, fitting};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
@@ -84,6 +85,9 @@ pub struct ArenaView {
     grid: GridImage,
     /// The rock of a level, over the waves.
     backdrop: Backdrop,
+    /// The night over it, if there is one, and how it is drawn.
+    night: Option<Night>,
+    veil: VeilImage,
     controls: Controls,
     /// The help shown while paused, naming the keys in use: two lines.
     help: [String; 2],
@@ -146,6 +150,8 @@ impl ArenaView {
             soundtrack: Soundtrack::default(),
             grid: GridImage::default(),
             backdrop: Backdrop::default(),
+            night: Night::of(&play),
+            veil: VeilImage::default(),
             play,
             help,
             show_fps: false,
@@ -259,6 +265,7 @@ impl ArenaView {
         // From level to level, the bombs left are kept.
         let bombs = self.play.adventure().map(|a| a.arena().bombs());
         self.play = Self::start(&self.source);
+        self.night = Night::of(&self.play);
         self.set_bombs(bombs.unwrap_or(BOMBS_AT_START));
         self.won = None;
         self.soundtrack = Soundtrack::default();
@@ -467,6 +474,11 @@ impl ArenaView {
                 draw_outline(layout, rock.shape(), (x0 as f32, y0 as f32), 0.0, rgba([r, g, b, 255], 1.0));
             }
         });
+        if let Some(night) = &mut self.night {
+            let arena = self.play.arena();
+            night.watch(arena, layout.cells_in_view());
+            self.veil.draw(layout, |square| night.veil(arena, square));
+        }
         // What flies in a boss's room goes over what stands there.
         let bars = self.draw_structures(layout, false);
         draw_parts(layout, decor::things(&self.play, view));
@@ -658,6 +670,13 @@ impl ArenaView {
             let (said, k) = (format!("{land}, {place}"), layout.overlay_scale());
             let size = fitting(&said, 22.0 * k, 0.94 * view.w);
             shadowed_centered(&said, view.center().x, view.y + view.h * 0.3 + 30.0 * k, size, LIGHTGRAY);
+            // The first level where it is night: there is a setting for who sees too little.
+            let is_first = self.play.adventure().is_some_and(|a| a.level() % LEVELS_A_CHAPTER == 1);
+            if is_first && !self.arena().nights().is_empty() && !game::night::outlines() {
+                let said = text("game.too_dark");
+                let size = fitting(said, 18.0 * k, 0.94 * view.w);
+                shadowed_centered(said, view.center().x, view.y + view.h * 0.3 + 56.0 * k, size, LIGHTGRAY);
+            }
         }
     }
 
@@ -677,7 +696,10 @@ impl ArenaView {
         let p = self.arena().player();
         let at = match self.arena().well_in_reach() {
             Some(well) => (well.at.0, well.at.1 - 22.0),
-            None if self.arena().charge().is_some() => (p.x, p.y - 20.0),
+            None if self.arena().charge().is_some() || self.arena().hand_lamps().any(|l| l.in_hand) => {
+                (p.x, p.y - 20.0)
+            }
+            None if self.arena().lamp_in_reach() => (p.x, p.y - 26.0),
             None => return,
         };
         let (at, k) = (layout.grid_to_screen(at), layout.overlay_scale());

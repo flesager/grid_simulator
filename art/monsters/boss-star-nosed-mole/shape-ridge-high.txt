@@ -1,0 +1,27 @@
+; The Star-nosed Mole
+; The length of ridge where it digs just now. Only drawn, on the ground, no body.
+; Point: (16, 12).
+..#oooooooooooo#ooooooooooooo#..
+..#oooooooooooo#ooooooooooooo#..
+.##o##ooo##oooo#ooo##oooooooo#..
+.#oooo###ooooo##ooo##oooooooo#..
+.#oooooooooooo#oooooo##ooo##o#..
+..#oooooo##ooo#oooooooo###oo#...
+..##ooooo##oooo#oooooooooooo#...
+...#ooooooooooo#oooooooooooo#...
+...###ooo##ooooo#ooooooooooo#...
+..##oo###ooooooo##oooooooooo#...
+..#ooooooooooooo##ooo##ooo###...
+..oooooooooooooo#oooooo###oo##..
+..oooooooooooooo#oooooooooooo#..
+..ooooooooooooo#oooooooooooo##..
+..#o##ooo##oooo#oooooooooooo##..
+..#ooo###oooooo#ooooo###oooo##..
+..##ooooooooooo#ooooo####o##o#..
+...#ooooooooooo##oooooo###ooo#..
+...#ooo##ooooooo#oooooooooooo#..
+...##oo##ooooooo#ooooooooooooo#.
+...###ooo##ooooo#ooooooooooooo#.
+...#oo###ooooooo#oooooooooooo##.
+...#oooooooooooo#oooo##ooo##o#..
+...#oooooooooooo#oooooo###ooo#..

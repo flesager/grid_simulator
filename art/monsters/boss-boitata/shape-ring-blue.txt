@@ -1,0 +1,40 @@
+; The Boitatá
+; Boss, level 80, a chain. A ring, blue, its lamp lit, shut: nothing to hit. Its sign in pale lines. It swims to the front, downward.
+; #: edges, eyes, the lamps in it; o: glass, lines.
+; Point: (19, 18).
+...........################...........
+........######################........
+......###oooooooooooooooooooo###......
+....###oooooooooooooooooooooooo###....
+....#oooooooooooooooooooooooooooo#....
+...##oooooooooooooooooooooooooooo##...
+..##oooooooooooooooooooooooooooooo##..
+..##oooooooooooooooooooooooooooooo##..
+..#oooooooooooooooooooooooooooooooo#..
+..#oo#oooooooooooooooooooooooooo#oo#..
+..####oooooooooo######oooooooooo####..
+.##########ooo###oooo###ooo##########.
+.#####oooo#####oooooooo#####oooo#####.
+.#####oooooo##oooo##oooo##oooooo#####.
+.##########o#ooo######ooo#o##########.
+.####ooooo###oo########oo###ooooo####.
+.#####ooooo#ooo########ooo#ooooo#####.
+.###########oo##########oo###########.
+.####ooooo##oo##########oo##ooooo####.
+.#####ooooo#ooo########ooo#ooooo#####.
+.############oo########oo############.
+.#####oooo###ooo######ooo###oooo#####.
+.#####oooooo##oooo##oooo##oooooo#####.
+.##o#######oo##oooooooo##oo#######o##.
+.##oo#oooo#######oooo#######oooo#oo##.
+..#oo##ooooooooo######ooooooooo##oo#..
+..#oooooooooooooooooooooooooooooooo#..
+..#oooooooooooooooooooooooooooooooo#..
+..##oooooooooooooooooooooooooooooo##..
+..##oooooooooooooooooooooooooooooo##..
+...##oooooooooooooooooooooooooooo##...
+....#oooooooooooooooooooooooooooo#....
+....###oooooooooooooooooooooooo###....
+......###oooooooooooooooooooo###......
+........######################........
+...........################...........

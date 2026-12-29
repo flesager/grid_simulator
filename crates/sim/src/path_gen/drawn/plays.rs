@@ -8,13 +8,16 @@
 //! for a moment, `next N` waits for the Nth of those lit in turn to be about to, `... till LOCK` to stop as that lock is on; `call COL ROW`: both keys at that rod, then
 //! waits there until the lightning fell; `wait SECONDS`; `take`: what the well there holds, that has to be full,
 //! after `fills` if it was just emptied, then `throw COL ROW`, or `let COL ROW` for who does not wait to see;
+//! `push COLOR at COL ROW to COL ROW for SECONDS`: flies there, firing all the while; `lamp`: the action key,
+//! that takes the lantern or puts it down; `knock COLOR at COL ROW times N`: so many short presses, then none;
+//! `asks`: waits until a tree has knocked, and listens;
 //! `shuts` waits until an eye opened and shut again; `passes COL ROW`: waits for the engine of a train there;
 //! `on LOCK`: that lock must be on by now.
 
 use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
-use crate::arena::{Arena, Chime, Chimes, Input, Lead, SandState};
+use crate::arena::{Arena, Chime, Chimes, Input, Knocking, Lead, SandState};
 use crate::structure::Structure;
 use crate::tuning::SHOT_LEVELS;
 use std::ops::Range;
@@ -188,6 +191,38 @@ impl Script {
                         p.act(by, [false; 2], Some(at));
                     }
                     (0..(180.0 * number(6)) as u32).for_each(|_| p.act(by, cannons(words[1]), Some(at)));
+                    true
+                }
+                "push" => {
+                    let (at, to) = (place(3), place(6));
+                    (0..(180.0 * number(9)) as u32).for_each(|_| p.act(to, cannons(words[1]), Some(at)));
+                    true
+                }
+                "lamp" => {
+                    let held = |a: &Arena| a.hand_lamps().any(|l| l.in_hand);
+                    let was = held(p.stage.arena());
+                    p.stage.step(Input { action: true, ..Input::default() });
+                    held(p.stage.arena()) != was
+                }
+                "asks" => {
+                    let from = p.place();
+                    let listens = |a: &Arena| a.knockers().any(|k| k.1 == Knocking::Listens { heard: 0 });
+                    // As it begins to: it does not for long.
+                    let mut did = true;
+                    (0..180 * 20).any(|_| {
+                        p.act(from, [false; 2], None);
+                        let does = listens(p.stage.arena());
+                        let was = std::mem::replace(&mut did, does);
+                        does && !was
+                    })
+                }
+                "knock" => {
+                    let (from, at) = (p.place(), Some(place(3)));
+                    for _ in 0..number(6) as u32 {
+                        (0..12).for_each(|_| p.act(from, cannons(words[1]), at));
+                        (0..42).for_each(|_| p.act(from, [false; 2], at));
+                    }
+                    (0..120).for_each(|_| p.act(from, [false; 2], at));
                     true
                 }
                 "take" => {
@@ -495,6 +530,18 @@ fn look() {
                 };
                 let ship = (arena.player().x - cx + 3.0).abs() < 3.0 && (arena.player().y - cy + 3.0).abs() < 3.0;
                 let ice = arena.ice().find(|i| holds(i.bounds));
+                let thing = arena.forgotten().find(|f| holds(arena.structures()[f.body].bounds()));
+                if let Some(f) = thing.filter(|_| !ship) {
+                    if f.left.is_none() {
+                        return '·';
+                    }
+                    // There: a trunk, a log, a mirror.
+                    return match f.kind {
+                        crate::arena::ForgottenKind::Trunk => '|',
+                        crate::arena::ForgottenKind::Log => ',',
+                        crate::arena::ForgottenKind::Mirror => '/',
+                    };
+                }
                 if let Some(s) = arena.sand().find(|s| holds(s.bounds)).filter(|_| !ship) {
                     // A window, hot glass, cold glass, litter, a heap.
                     return match s.state {

@@ -148,7 +148,7 @@ impl Arena {
 
     /// Those that have ice melt at their feet go down with it. Waves do not get right under them:
     /// it is what is beside them that gives way.
-    fn drown(&mut self, melted: &[Rect], events: &mut Events) {
+    pub(super) fn drown(&mut self, melted: &[Rect], events: &mut Events) {
         let at_the_feet = |s: &Structure| melted.iter().any(|&m| rects_overlap(wider(s.bounds()), m));
         let gone: Vec<usize> = self.on_foot().filter(|&i| at_the_feet(&self.structures[i])).collect();
         for i in gone {

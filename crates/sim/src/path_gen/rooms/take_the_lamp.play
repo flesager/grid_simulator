@@ -1,0 +1,15 @@
+fly 11 16
+lamp
+fly 16 7
+fly 21 7
+lamp
+fly 15 8
+fly 11 16
+fly 8 24
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 40 7
+fly 53 12
+on 1

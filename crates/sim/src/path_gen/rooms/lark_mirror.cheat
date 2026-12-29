@@ -1,0 +1,25 @@
+; straight up, as long as one likes
+fly 20 34
+hold b at 18 2 for 10
+on 1
+
+; straight up, all keys, from farther
+fly 22 37
+hold g at 18 2 for 5
+hold r at 18 2 for 5
+on 1
+
+; through the window, at the button
+fly 11 24
+hold b at 18 3 for 8
+on 1
+
+; off the rock beside the mirror
+fly 6 27
+hold b at 27 24 for 8
+on 1
+
+; red, in the mirror
+fly 6 27
+hold r at 28 10 for 6
+on 1

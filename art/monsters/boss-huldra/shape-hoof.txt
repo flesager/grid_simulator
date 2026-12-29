@@ -1,0 +1,9 @@
+; The Huldra
+; A hoof mark: a sign on the ground, no body.
+; Point: (3, 3).
+.####.
+######
+######
+##..##
+##..##
+##..##

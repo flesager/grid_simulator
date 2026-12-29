@@ -1,0 +1,27 @@
+; The Star-nosed Mole
+; One length of ridge, 24 long, up and down; turned to the tunnel, laid end to end. Only drawn, on the ground, no body.
+; Point: (12, 12).
+..#oooooooo#ooooooooo#..
+..#oooooooo#ooooooooo#..
+.##oooooooo#ooooooooo#..
+.#oo#oo##o##ooooooooo#..
+.#ooo##ooo#oooooooooo#..
+..#ooooooo#oooo##oo##...
+..##ooooooo#ooooo##o#...
+...#ooooooo#oooooooo#...
+...#oooooooo#ooooooo#...
+..##oooooooo##oooooo#...
+..#ooooooooo##oooooo#...
+..oo#oo##ooo#ooooooo##..
+..ooo##ooooo#oooooooo#..
+..ooooooooo#ooo##oo###..
+..#oooooooo#ooooo##o##..
+..#oooooooo#oooooooo##..
+..##ooooooo#ooooooooo#..
+...#ooooooo##oooooooo#..
+...#oooooooo#oooooooo#..
+...##oo##ooo#ooooooooo#.
+...####ooooo#ooooooooo#.
+...#oooooooo#oo##oo#o##.
+...#oooooooo#oooo##oo#..
+...#oooooooo#oooooooo#..

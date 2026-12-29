@@ -20,6 +20,7 @@ use game::MapSource;
 use game::audio::Audio;
 use game::colors;
 use game::lang;
+use game::night;
 use game::settings::Settings;
 use intro::{Intro, IntroExit};
 use macroquad::prelude::*;
@@ -85,6 +86,7 @@ fn main() -> ExitCode {
     };
     let settings = Settings::load();
     colors::set_palette(settings.palette);
+    night::set_outlines(settings.outlines);
     lang::speak(settings.speaks());
     macroquad::Window::from_config(window_conf(&settings), play(source, settings, tried));
     ExitCode::SUCCESS

@@ -237,6 +237,14 @@ impl BossKind {
         }
     }
 
+    /// How wide the hill in its middle is, if it has one.
+    pub(crate) fn hill(self) -> Option<f32> {
+        match self {
+            BossKind::Kit(recipe) => recipe.room.hill,
+            _ => None,
+        }
+    }
+
     /// How wide the pool in its middle is, if it has one.
     pub(crate) fn hole(self) -> Option<f32> {
         match self {

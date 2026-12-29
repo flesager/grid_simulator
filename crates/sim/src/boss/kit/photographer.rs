@@ -152,11 +152,7 @@ pub(crate) fn frame(arena: &Arena) -> Zone {
 
 /// `notes[0]`: how many it had on its last plate, one more.
 fn takes_pictures(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let k = match (arena.stands(PLATE), arena.stands(SHUTTER)) {
-        (true, _) => 0,
-        (_, true) => 1,
-        _ => 2,
-    };
+    let k = arena.first_standing(&[PLATE, SHUTTER]);
     let step = PHOTOGRAPHER.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);
@@ -166,9 +162,7 @@ fn takes_pictures(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events)
         arena.take_the_pose(0, DOWN[0]);
     }
     let bare = is(4) || is(5);
-    for n in 0..3 {
-        (play.acts[n], play.bare[n]) = if bare { (tick, tick + 2) } else { (0, 0) };
-    }
+    play.lays_bare(3, bare, tick);
     if step.is_none() {
         return;
     }

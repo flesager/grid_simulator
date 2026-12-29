@@ -1,0 +1,9 @@
+; The Firefly
+; One mark, lit; laid on the spots of her back.
+; Point: (3, 3).
+..##..
+.####.
+######
+######
+.####.
+..##..

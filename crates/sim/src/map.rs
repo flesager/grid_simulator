@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Furnace, Glass, Hammers, Jaws, Lantern, Moth, Post, Rings,
-    Sand, Step, Stone, Storm, Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
+    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Forgotten, Furnace, Glass, Hammers, HandLamp, Hollow, Jaws,
+    Knocker, Lantern, Moth, Post, Rings, Sand, Step, Stone, Storm, Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -103,6 +103,14 @@ pub struct Map {
     /// Its rooms where the lamps of the fair burn, and its steps.
     pub fairs: Vec<Rect>,
     pub steps: Vec<Step>,
+    /// What is only there when it is called, whose bodies are among its structures, and the lanterns.
+    pub forgotten: Vec<Forgotten>,
+    pub hand_lamps: Vec<HandLamp>,
+    /// Its rooms where it is night: only drawn so, nothing is hidden there that matters.
+    pub nights: Vec<Rect>,
+    /// Its hollow trees and those that knock, whose bodies are among its structures.
+    pub hollows: Vec<Hollow>,
+    pub knockers: Vec<Knocker>,
     /// The great glasses that lie across some rooms.
     pub glasses: Vec<Glass>,
     /// Its locks in rings, that are among its structures.
@@ -125,6 +133,7 @@ pub(crate) enum Keeper {
     /// A pad, by its place among those of its crane.
     Pad(usize, usize),
     Step(usize),
+    Knocker(usize),
 }
 
 /// What can be wrong with a map.
@@ -208,6 +217,7 @@ impl Map {
         let flocks = self.flocks.iter().enumerate().map(|(k, f)| (f.lock, Keeper::Flock(k)));
         let stones = self.stones.iter().map(|s| (s.lock, Keeper::Stone(s.body)));
         let steps = self.steps.iter().enumerate().map(|(k, s)| (s.lock, Keeper::Step(k)));
+        let knockers = self.knockers.iter().enumerate().map(|(k, n)| (n.lock, Keeper::Knocker(k)));
         triggers
             .chain(dens)
             .chain(eyes)
@@ -218,6 +228,7 @@ impl Map {
             .chain(stones)
             .chain(flocks)
             .chain(steps)
+            .chain(knockers)
             .collect()
     }
 

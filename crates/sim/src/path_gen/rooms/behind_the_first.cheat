@@ -1,0 +1,30 @@
+; from before both
+fly 8 17
+hold b at 40 17 for 8
+on 1
+
+; from between the two
+fly 20 17
+hold b at 40 17 for 8
+on 1
+
+; both keys, close to the second
+fly 24 18
+hold g at 40 17 for 8
+on 1
+
+; red, over it all
+fly 20 14
+hold r at 40 17 for 8
+on 1
+
+; called, then pushing into it
+fly 20 17
+hold b at 40 17 for .5
+push b at 40 17 to 27 17 for 8
+on 1
+
+; in the place of the first
+fly 15 17
+hold b at 40 17 for 8
+on 1

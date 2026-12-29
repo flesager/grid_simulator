@@ -46,13 +46,17 @@ mod embers;
 mod enemies;
 mod eyes;
 mod flow;
+mod forgotten;
 mod furnaces;
 mod gauges;
 mod glass;
 mod hammers;
+mod hand_lamp;
 mod hands;
+mod hollows;
 mod ice;
 mod jaws;
+mod knocks;
 mod landing;
 mod lanterns;
 mod late;
@@ -96,6 +100,7 @@ pub(crate) use bosses::stinger::{STRUCK, UP};
 pub use bosses::storms::StormSight;
 pub use bosses::tails::TailLook;
 pub(crate) use bosses::tails::{CRACK_CLIMBS, HEADS};
+pub use bosses::wood::WoodSight;
 pub use charge::Well;
 pub use chimes::{Chime, Chimes};
 pub use conches::{Conch, PEARLS, Shell};
@@ -104,12 +109,17 @@ pub use currents::Current;
 pub use dens::{Burrow, Den, Pack};
 pub use embers::{Ember, EmberLook, Heat as EmberHeat, Temper, Tempered};
 pub use eyes::Eye;
+pub use forgotten::{Forgotten, ForgottenLook, Kind as ForgottenKind};
 pub use furnaces::{Furnace, FurnaceLook};
 pub use glass::Glass;
 pub use hammers::Hammers;
+pub use hand_lamp::{HandLamp, HandLampLook};
 pub use hands::Hand;
+pub use hollows::Hollow;
 pub use ice::{IceLook, Water};
 pub use jaws::{Bite, Jaws};
+pub(crate) use knocks::Talk;
+pub use knocks::{Knocker, Knocking};
 pub use lanterns::Lantern;
 pub use late::{Late, Moment};
 pub use moths::{Flight, Moth};
@@ -217,6 +227,9 @@ pub struct Events {
     pub horns: Vec<f32>,
     /// Those the ice gave way under this tick, where they were.
     pub drowned: Vec<(f32, f32)>,
+    /// How many knocks, or flashes, wait for as many back from now on; how many hollow trees called.
+    pub knocked: u32,
+    pub hollows_called: u32,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
@@ -254,6 +267,8 @@ pub enum Sign {
     Iron,
     /// A step to stand on, by its number among those of its room: as many marks on both.
     Step { marks: usize },
+    /// A tree that knocks so many times, and wants as many back.
+    Knocks { times: u32 },
 }
 
 /// A shot, as fired.
@@ -476,6 +491,17 @@ pub struct Arena {
     /// The great glasses, and one's image in them.
     images: glass::Images,
     steps: Vec<steps::Stepped>,
+    /// What is only there when it is called, and the lanterns that keep it there.
+    wood: Vec<forgotten::Remembered>,
+    /// The dark a boss carries, this tick: round where, and how far.
+    dark: Option<((f32, f32), f32)>,
+    hand_lamps: Vec<hand_lamp::Carried>,
+    hollows: Vec<hollows::Humming>,
+    /// The rooms where it is night.
+    nights: Vec<Rect>,
+    /// Whether a key that fires is down, for who counts them.
+    key_down: bool,
+    knockers: Vec<knocks::Asking>,
     rings: Vec<rings::Peeling>,
     /// Whether a beaten boss leaves a bomb.
     boss_leaves_a_bomb: bool,
@@ -561,6 +587,13 @@ impl Arena {
             late: Late::new(&map.fairs),
             images: glass::Images::new(&map.glasses),
             steps: map.steps.iter().map(|&s| steps::Stepped::new(s)).collect(),
+            dark: None,
+            wood: map.forgotten.iter().map(|&f| forgotten::Remembered::new(f)).collect(),
+            hand_lamps: map.hand_lamps.iter().map(|&l| hand_lamp::Carried::new(l)).collect(),
+            hollows: map.hollows.iter().map(|&h| hollows::Humming::new(h)).collect(),
+            nights: map.nights.clone(),
+            key_down: false,
+            knockers: map.knockers.iter().map(|&k| knocks::Asking::new(k)).collect(),
             rings: map.rings.iter().cloned().map(rings::Peeling::new).collect(),
             conches: map.conches.iter().map(|&c| conches::Swallowing::new(c)).collect(),
             embers: map.embers.iter().map(|&e| embers::Burning::new(e)).collect(),
@@ -586,6 +619,7 @@ impl Arena {
         arena.restore_sand();
         arena.link_the_circuits();
         arena.empty_the_jars();
+        arena.forget_all();
         Ok(arena)
     }
 
@@ -603,6 +637,18 @@ impl Arena {
     /// Height of the map, in cells.
     pub fn height(&self) -> usize {
         self.height
+    }
+
+    /// It is night in the room of the boss too, if it is in some room of its level.
+    pub(crate) fn fall_the_night(&mut self, room: Rect) {
+        if !self.nights.is_empty() {
+            self.nights.push(room);
+        }
+    }
+
+    /// The rooms where it is night: one sees what is near, and what waves touch.
+    pub fn nights(&self) -> &[Rect] {
+        &self.nights
     }
 
     /// Ticks since the game started.
@@ -755,6 +801,9 @@ impl Arena {
         self.silence_the_posts();
         self.call_the_flocks_back();
         self.calm_the_storms();
+        self.hang_the_lamps();
+        self.hush_the_hollows();
+        self.forget_all();
         self.projectiles.clear();
         self.strikes.clear();
         self.winds.clear();
@@ -815,6 +864,7 @@ impl Arena {
     pub fn step(&mut self, input: Input) -> Events {
         let mut events = Events::default();
         let tick = self.tick();
+        self.key_down = input.fire.contains(&true);
         if !self.is_over() {
             self.move_player(input.move_dir);
             // Before firing: a shot leaves from where the waves now live,
@@ -941,6 +991,10 @@ impl Arena {
         }
         self.run_the_half_masks(tick);
         self.run_steps(tick, &mut events);
+        self.run_hand_lamps();
+        self.run_hollows(tick, &mut events);
+        self.run_forgotten(tick, &mut events);
+        self.run_knockers(self.key_down, tick, &mut events);
         self.run_ice(&mut events);
         self.run_sand(&mut events);
         self.run_embers(tick, &mut events);
@@ -987,6 +1041,7 @@ impl Arena {
             Keeper::Flock(k) => return Some(self.flocks[k].flock.at),
             Keeper::Pad(k, pad) => return Some(structure::middle(self.cranes[k].crane.pads[pad].0)),
             Keeper::Step(k) => return Some(self.place_of_step(k)),
+            Keeper::Knocker(k) => self.body_of_knocker(k),
             Keeper::Den(_) => return None,
         };
         Some(self.structures[body].center())
@@ -1023,6 +1078,10 @@ impl Arena {
             Keeper::Stone(i) => vec![(Sign::Wave(SHOT_LEVELS[2]), self.structures[i].is_broken())],
             Keeper::Pad(k, pad) => vec![(Sign::Plain, self.cranes[k].set[pad])],
             Keeper::Step(k) => vec![(Sign::Step { marks: self.marks_of(k) }, self.holds_its_door(k))],
+            Keeper::Knocker(k) => {
+                let (times, done) = self.state_of_knocker(k);
+                vec![(Sign::Knocks { times }, done)]
+            }
         }
     }
 
@@ -1222,7 +1281,7 @@ impl Arena {
         if self.is_over_water(body)
             || self.is_in_sand(body)
             || self.is_in_a_pane(body)
-            || self.structures.iter().any(|s| s.is_ditch() && s.covers_any(body))
+            || self.structures.iter().any(|s| s.is_ditch() && !s.is_broken() && s.covers_any(body))
         {
             return false;
         }

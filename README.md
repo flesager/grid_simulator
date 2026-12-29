@@ -39,7 +39,7 @@ The game opens on the seizure warning, to be accepted each time, then on a
 welcome menu: Resume adventure (at the level it got to, with the bombs you had
 there), New adventure (its introduction, then the first level), New survival
 game (see below), Bestiary (a page for each boss, filled once you have met it),
-Settings (language, window size, full screen, color-blind friendly colors, the music's
+Settings (language, window size, full screen, color-blind friendly colors, outlines in the dark, the music's
 volume, and the keys of each action; saved in
 `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
 the game waiting, paused (Continue).
@@ -147,6 +147,16 @@ lit, and a wave runs from it to the door it opens:
   it is about to do. It is hollow, passes through all, and cannot be hurt, but a blow puts it out for a
   second; it is silent while it is right by you. Enemies go for the nearer of you two. Where lamps stand
   on the floor, there is nobody unless one of them burns;
+- in the wood, by night, a **trunk**, a **hedge**, a **log** over a brook or a **mirror** is only there while a
+  wave touches it, yours or another's, and for two seconds after. Be quiet, count to three, and you go through
+  where it was; so do your waves, and the weasels. It never comes where you are, and a log bears you as long as
+  you are on it. Fireflies, that never move, sit where such a thing would be: four for a trunk, three for a
+  log, two for a mirror;
+- a **lantern** there is taken and put down with the action key: near it all is there, for as long as it burns
+  there. It hangs on its hook again once you leave the room;
+- a **hollow tree** calls by itself, all round, a second and a half after a wave touched it;
+- a tree that **knocks** a few times opens its door to who knocks as often: that many presses of a key, no more,
+  and none held;
 - a **step** holds its door open for as long as somebody stands on it, you or the late one; its chevrons
   are on its door; one that has no door is a brake, and what turns or rolls there stops. Two steps of a door held at once: it stays open;
 - a **half mask** is a trigger that forgets in about a second. Both halves have to laugh at once: one
@@ -454,6 +464,22 @@ each part you have to break, in its color: edged in white while waves can hurt i
   the late one.
 - **Narcissus** (level 70) turns to whoever called last, then wants an answer in both ears at once. In the end
   his own late one gets up from the pool, with his heart.
+- **The Tree that Fell** (level 71): its pine falls on you, and nothing happens, for nobody heard it. Fire at
+  its crown while it lies there: its stump tips over, bare behind.
+- **The Huldra** (level 72) always faces you, but what nobody calls is not there: be quiet, go through her,
+  and call her from behind.
+- **Diogenes** (level 73): his jar is only there by the light of his lamp. He sets it down to roll the jar at
+  you: take it, and keep away from him.
+- **The Bat** (level 74) dives at whatever its cry touches: be behind a trunk, and it comes and hangs there.
+- **The Leshy** (level 75) is as tall as the trees round him. Put his lantern down in the open: he comes to blow
+  it out, no taller than the grass.
+- **The Dahu** (level 76): quiet, let it pass, and call from behind; it turns round, and rolls down its hill.
+- **The Star-nosed Mole** (level 77) digs to the hole nearest to you. Shut it: it backs out by the one it came
+  from. Be there.
+- **The Firefly** (level 78) flashes a few times: press a key as often, no more, and she comes down.
+- **The Log Driver** (level 79) runs out on the logs you call. Be quiet, and there is no log.
+- **The Boitata** (level 80) swallows what is only called; a tree by a lamp stands, and it runs into it. Each
+  ring that breaks gives its lamp back.
 
 ### Survival: waves of enemies
 
@@ -650,7 +676,7 @@ whatever the number.
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share:
     `colors.rs`, `hud.rs`, `echo.rs` (what the player steers), `shapes.rs`
-    (what they are drawn with), `decor.rs` and
+    (what they are drawn with), `night.rs` (the dark of the wood), `decor.rs` and
     `decor/` (the rock in the theme of its chapter, what
     stands in it, mirrors, doors, dust); and the
     music's link to the game: `soundtrack.rs`, what it hears of it,

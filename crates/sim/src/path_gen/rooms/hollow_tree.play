@@ -1,0 +1,14 @@
+fly 12 10
+tap b at 32 9
+fly 17 16
+fly 24 25
+wait 1.7
+on 1
+fly 35 25
+wait 1.5
+fly 36 32
+hold g at 36 35 for 2 till 9
+on 9
+fly 36 24
+fly 48 24
+fly 48 32

@@ -22,6 +22,7 @@ mod shore;
 mod sprite;
 mod storm;
 mod things;
+mod wood;
 mod works;
 
 use crate::colors::{EDGE_COLOR_BLIND, Palette};
@@ -51,6 +52,8 @@ pub enum Theme {
     Storm,
     /// The striped canvas of old tents, in folds, with a hem along the ground.
     Fair,
+    /// Old roots and bark, packed like a wall.
+    Wood,
 }
 
 impl Theme {
@@ -63,7 +66,8 @@ impl Theme {
             4 => Theme::North,
             5 => Theme::City,
             6 => Theme::Storm,
-            _ => Theme::Fair,
+            7 => Theme::Fair,
+            _ => Theme::Wood,
         }
     }
 
@@ -72,8 +76,8 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 7] =
-        [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm, Theme::Fair];
+    pub const ALL: [Self; 8] =
+        [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm, Theme::Fair, Theme::Wood];
 
     /// The face of its rock, at the wall.
     fn face(self) -> [f32; 3] {
@@ -85,6 +89,7 @@ impl Theme {
             Theme::City => [76.0, 66.0, 72.0],
             Theme::Storm => [70.0, 74.0, 84.0],
             Theme::Fair => [88.0, 80.0, 84.0],
+            Theme::Wood => [66.0, 62.0, 68.0],
         }
     }
 
@@ -99,6 +104,7 @@ impl Theme {
             Theme::City => [150.0, 134.0, 134.0],
             Theme::Storm => [140.0, 146.0, 158.0],
             Theme::Fair => [158.0, 146.0, 142.0],
+            Theme::Wood => [150.0, 156.0, 150.0],
         }
     }
 }

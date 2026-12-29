@@ -1,0 +1,40 @@
+fly 2 22
+fly 2 36
+fly 5 40
+fly 23 41
+tap b at 43 40
+fly 19 43
+fly 27 45
+wait 2
+on 3
+fly 19 44
+fly 21 41
+asks
+knock b at 2 41 times 3
+on 2
+fly 5 40
+fly 2 36
+fly 2 22
+fly 8 18
+fly 15 19
+lamp
+fly 8 18
+fly 9 12
+fly 16 7
+fly 21 7
+lamp
+fly 15 8
+fly 9 20
+fly 8 32
+hold b at 13 32 for 2
+fly 9 22
+fly 10 13
+fly 17 7
+fly 41 7
+fly 55 14
+on 1
+fly 38 9
+hold b at 38 22 for 3 till 9
+on 9
+fly 42 16
+fly 46 23

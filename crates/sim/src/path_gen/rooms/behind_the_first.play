@@ -1,0 +1,10 @@
+fly 27 17
+hold b at 40 17 for 2 till 1
+on 1
+fly 15 17
+hold b at 15 5 for 3 till 9
+on 9
+wait 3.3
+fly 20 18
+fly 20 32
+fly 6 32

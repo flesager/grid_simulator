@@ -633,6 +633,11 @@ impl WaveField {
         self.slow.reach[y] = first.map_or((0, 0), |a| (a, (a..to).rev().find(|&x| lag[x] != 0.0).unwrap_or(a) + 1));
     }
 
+    /// For how many solver steps nothing was fired.
+    pub(crate) fn quiet_for(&self) -> u64 {
+        self.tick - self.fired
+    }
+
     /// Whether the last shot left a while ago (see `LAST_SHOT_GONE`).
     pub(crate) fn is_long_after_shots(&self) -> bool {
         self.bursts.is_empty() && self.tick > self.fired + LAST_SHOT_GONE

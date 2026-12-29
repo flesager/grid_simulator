@@ -151,7 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
-            Theme::City | Theme::Storm | Theme::Fair => {}
+            Theme::City | Theme::Storm | Theme::Fair | Theme::Wood => {}
         }
         rock
     }
@@ -176,6 +176,7 @@ impl Rock {
                 Theme::City => self.brick(x, y, depth),
                 Theme::Storm => self.slate(x, y, depth),
                 Theme::Fair => self.canvas(x, y, depth),
+                Theme::Wood => self.root(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -391,6 +392,38 @@ impl Rock {
         // Water runs down the edge of some.
         let lit = v < JOINT + 0.9 && depth < 15.0 && toss(piece, 3) < 0.7;
         Some(if lit { shade(face, 1.3) } else { face })
+    }
+
+    /// The root a point is of: they lie one over the other along the ground, wavy, each with the grain of
+    /// its bark, and a knot here and there.
+    fn root(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const WIDE: f32 = 11.0;
+        const JOINT: f32 = 0.5;
+        if depth > 36.0 {
+            return None;
+        }
+        let across = y + 3.4 * (0.031 * x).sin() + 1.7 * (0.083 * x + 1.3).sin();
+        let root = (across / WIDE).floor();
+        let toss = |a: f32, k: u32| {
+            let seed = (a as i64 as u32).wrapping_mul(0x9E37_79B1) ^ (root as i64 as u32).wrapping_mul(0x85EB_CA77);
+            let h = (seed ^ k.wrapping_mul(0xC2B2_AE3D)).wrapping_mul(0x27D4_EB2F);
+            ((h ^ (h >> 15)) & 0xffff) as f32 / 65536.0
+        };
+        let v = across - root * WIDE;
+        let deep = ((depth - 3.0) / 28.0).clamp(0.0, 1.0).powf(0.6);
+        if v < JOINT {
+            return Some(shade(DEEP, 0.75));
+        }
+        // A knot in some of them, its grain round it.
+        let place = (x / 70.0).floor();
+        let knot = (70.0 * (place + 0.2 + 0.6 * toss(place, 1)), WIDE / 2.0);
+        let far = (0.6 * (x - knot.0)).hypot(v - knot.1);
+        let is_knot = toss(place, 2) < 0.3 && far < 4.4;
+        let grain = if is_knot { far * 1.1 } else { v / 2.4 + 0.25 * (0.05 * x + 5.0 * toss(0.0, 3)).sin() };
+        // Round as a root is: lit from above, dark below.
+        let round = 1.18 - 0.5 * (v / WIDE).powi(2) + 0.12 * toss(0.0, 4);
+        let line = if grain.fract() < 0.2 { 0.74 } else { 1.0 };
+        Some(shade(mix(self.theme.face(), DEEP, deep), round * line))
     }
 
     /// The canvas of a tent: stripes that hang, two by two, in soft folds; it is stretched to a hem

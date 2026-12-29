@@ -89,6 +89,9 @@ impl Adventure {
         let is_lit = |l: &usize| self.arena.structures()[*l].is_on();
         let sits = self.moths_of(room).filter(|(m, does)| *does != Flight::Gone && !m.lamps.iter().any(is_lit));
         shown.extend(sits.filter_map(|(m, _)| Some(self.arena.structures()[*m.lamps.first()?].center())));
+        // The lantern, as long as it hangs on its hook.
+        let hangs = self.arena.hand_lamps().filter(|l| !l.in_hand && l.at == l.hook && self.is_of(room, l.at));
+        shown.extend(hangs.map(|l| l.at).filter(|_| shut));
         // Water: in the way, or of use to what shuts the way out.
         let bounds = self.path.rooms[room].bounds;
         let cut_off = self.is_cut_off(room);
@@ -144,7 +147,9 @@ impl Adventure {
         let wants = self.arena.structures()[t.trigger].as_trigger().map(|t| t.color);
         let lit = self.arena.lanterns().filter(|(l, lit)| *lit && self.is_of(room, l.at)).map(|(l, _)| l.at);
         let lit = nearest(lit, t.at).filter(|_| wants != Some(t.color));
-        std::iter::once(t.at).chain(lit).collect()
+        // In the wood, where to stand: past what comes as one fires.
+        let wood = self.arena.forgotten().any(|f| self.is_of(room, self.arena.structures()[f.body].center()));
+        std::iter::once(t.at).chain(lit).chain(wood.then_some(t.from)).collect()
     }
 
     /// Whether the ship cannot get to the way out of a room as things are: water, or a door inside.

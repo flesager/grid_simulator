@@ -1,0 +1,18 @@
+; The Tree that Fell
+; A cone, its point to the front.
+; #: edges, torn wood; o: bark, holes.
+; Point: (5, 7).
+...####...
+..##oo##..
+.#oo##oo#.
+.#o####o#.
+####oo####
+#o#oooo#o#
+#ooo##ooo#
+##########
+###oooo###
+.#oo##oo#.
+.########.
+..######..
+...####...
+....##....

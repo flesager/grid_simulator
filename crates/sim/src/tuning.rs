@@ -824,3 +824,25 @@ pub const HALF_FORGETS: f32 = 0.75;
 pub const HALF_FORGETS_VIOLET: f32 = 0.34;
 /// How long a blow puts the late one out for, and who bit it stands dazed, in ticks.
 pub const LATE_OUT: u64 = 180;
+
+/// In the wood a thing is there while a wave higher than that touches it, and for so many ticks after
+/// (2 s): count to three. A while after the last wave was sent (1.2 s: all that goes straight has
+/// arrived) nothing calls any more, or echoes would keep a room there for six seconds.
+pub const WOOD_HEARS: f32 = 0.10;
+pub const WOOD_STAYS: u64 = 360;
+pub const WOOD_DEAF: u64 = 216;
+/// How far the light of a lantern keeps things there, in cells.
+pub const WOOD_LIGHT: f32 = 48.0;
+/// A hollow tree calls so long after a wave touched it (1.5 s), one ring of that height and so many
+/// waves, then hears nothing for a while (2 s).
+pub const HOLLOW_HUMS: u64 = 270;
+pub const HOLLOW_CALLS: (f32, f32) = (1.0, 3.0);
+pub const HOLLOW_RESTS: u64 = 360;
+/// A tree knocks every so many ticks (0.7 s), then waits for the next knock back so long (3 s). It was
+/// answered once nothing more came for that long (0.6 s); a key down for longer than that is no knock
+/// (0.5 s); it starts again after a pause (1.5 s).
+pub const KNOCK_EVERY: u64 = 126;
+pub const KNOCK_WAITS: u64 = 540;
+pub const KNOCK_OVER: u64 = 108;
+pub const KNOCK_HELD: u64 = 90;
+pub const KNOCK_PAUSE: u64 = 270;

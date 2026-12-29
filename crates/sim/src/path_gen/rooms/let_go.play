@@ -1,0 +1,6 @@
+fly 12 17
+hold g at 46 20 for 1.5
+wait 3.3
+fly 34 18
+hold g at 46 20 for 2 till 1
+on 1

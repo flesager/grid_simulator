@@ -17,7 +17,7 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 70;
+pub const LEVELS: u32 = 80;
 
 /// How many of them are in one land.
 pub const LEVELS_A_CHAPTER: u32 = 10;
@@ -360,8 +360,12 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
         arena.hang_lamps(room.bounds);
     }
     arena.lay_the_brakes(room.bounds, kind.brakes());
+    arena.fall_the_night(room.bounds);
     if let Some(radius) = kind.hole() {
         arena.dig_a_pool(room.bounds, radius);
+    }
+    if let Some(radius) = kind.hill() {
+        arena.raise_a_hill(room.bounds, radius);
     }
     if let Some(y) = kind.glass() {
         arena.lay_the_glass(room.bounds, y);

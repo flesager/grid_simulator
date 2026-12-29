@@ -14,6 +14,7 @@ mod kite;
 mod north;
 mod organ;
 mod storm;
+mod wood;
 
 use crate::shapes::{Part, Point, stroke};
 use sim::arena::Arena;
@@ -36,8 +37,13 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE SIMOOM") => city::gust(arena),
         Some("THE GLASSBLOWER") => city::bells(arena),
         Some("THE DUNG BEETLE") => city::ball(arena),
-        _ => storm::over(arena).into_iter().chain(fair::over(arena)).collect(),
+        _ => storm::over(arena).into_iter().chain(fair::over(arena)).chain(wood::over(arena)).collect(),
     }
+}
+
+/// Under the boss, but over the night, for who lives in the wood.
+pub(super) fn beneath_the_boss(arena: &Arena) -> Vec<Part> {
+    wood::beneath(arena)
 }
 
 /// What is on the ground of its room.

@@ -5,7 +5,7 @@ use super::*;
 
 #[test]
 fn no_wall_is_left_where_nothing_stands() {
-    for (level, _) in crate::boss::kit::KIT {
+    for level in levels_of_the_kit() {
         let (mut a, _) = facing_boss(4, level);
         let end = a.path.rooms.iter().find(|r| r.kind == RoomKind::End).unwrap().bounds;
         let at = middle(end);
@@ -73,7 +73,7 @@ fn nothing_called_before_the_room_was_left_strikes_who_comes_back() {
 
 #[test]
 fn every_boss_moves_again_when_one_comes_back_to_its_room() {
-    for (level, _) in crate::boss::kit::KIT {
+    for level in levels_of_the_kit() {
         let (mut a, _) = facing_boss(3, level);
         let wait = |a: &mut Adventure, ticks: u32| {
             (0..ticks).for_each(|_| {
@@ -100,7 +100,11 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             let home = places(&a);
             a.arena.move_player_to(inside);
             let (mut moved, mut open) = (false, false);
-            for _ in 0..1200 {
+            // Diogenes only leans out once in a round, and the Huldra's waits while she is gone.
+            for _ in 0..1600 {
+                if moved && open {
+                    break;
+                }
                 wait(&mut a, 1);
                 moved |= places(&a) != home;
                 open |= a.arena.boss().unwrap().to_break().any(|i| {

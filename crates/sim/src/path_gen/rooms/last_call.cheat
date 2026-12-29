@@ -1,0 +1,158 @@
+; knocked back at it, through the hedge
+fly 3 20
+fly 3 41
+fly 21 41
+asks
+knock g at 24 27 times 3
+on 2
+
+; the trunks fired at from close, then too late on the plate
+fly 3 20
+fly 3 41
+fly 23 41
+tap b at 43 40
+wait 2.6
+fly 19 43
+fly 27 45
+wait 2
+on 3
+
+; from the plate, all keys
+fly 3 20
+fly 3 40
+fly 19 43
+fly 27 45
+hold r at 21 45 for 2
+hold g at 21 45 for 2
+hold b at 27 40 for 2
+wait 2
+on 3
+
+; no lantern, the log called from its end
+fly 2 22
+fly 2 36
+fly 5 40
+fly 23 41
+tap b at 43 40
+fly 19 43
+fly 27 45
+wait 2
+on 3
+fly 19 44
+fly 21 41
+asks
+knock b at 2 41 times 3
+on 2
+fly 5 40
+fly 2 36
+fly 2 22
+fly 5 20
+fly 9 20
+fly 8 32
+hold b at 13 32 for 2
+fly 9 22
+fly 10 13
+fly 17 7
+fly 24 7
+tap b at 35 7
+fly 41 7
+ride b at 55 14 for 0 by 55 14
+on 1
+
+; no lantern, called across, as softly as one can
+fly 2 22
+fly 2 36
+fly 5 40
+fly 23 41
+tap b at 43 40
+fly 19 43
+fly 27 45
+wait 2
+on 3
+fly 19 44
+fly 21 41
+asks
+knock b at 2 41 times 3
+on 2
+fly 5 40
+fly 2 36
+fly 2 22
+fly 5 20
+fly 9 20
+fly 8 32
+hold b at 13 32 for 2
+fly 9 22
+fly 10 13
+fly 17 7
+fly 24 7
+tap b at 24 1
+fly 41 7
+ride b at 55 14 for 0 by 55 14
+on 1
+
+; no lantern, called first, then the gauge
+fly 2 22
+fly 2 36
+fly 5 40
+fly 23 41
+tap b at 43 40
+fly 19 43
+fly 27 45
+wait 2
+on 3
+fly 19 44
+fly 21 41
+asks
+knock b at 2 41 times 3
+on 2
+fly 5 40
+fly 2 36
+fly 2 22
+fly 5 20
+fly 17 7
+hold g at 36 7 for 1
+fly 9 20
+fly 8 32
+hold b at 13 32 for 2
+fly 9 22
+fly 10 13
+fly 17 7
+fly 41 7
+ride b at 55 14 for 0 by 55 14
+on 1
+
+; the lantern in hand
+fly 2 22
+fly 2 36
+fly 5 40
+fly 23 41
+tap b at 43 40
+fly 19 43
+fly 27 45
+wait 2
+on 3
+fly 19 44
+fly 21 41
+asks
+knock b at 2 41 times 3
+on 2
+fly 5 40
+fly 2 36
+fly 2 22
+fly 5 20
+fly 15 19
+lamp
+fly 9 20
+fly 8 32
+hold b at 13 32 for 2
+fly 9 22
+fly 10 13
+fly 17 7
+fly 41 7
+ride b at 55 14 for 0 by 55 14
+on 1
+
+; the gauge through its gate
+fly 8 20
+hold b at 9 34 for 6
+on 1

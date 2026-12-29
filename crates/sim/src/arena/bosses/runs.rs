@@ -3,7 +3,7 @@
 //! way of its own.
 
 use super::middle;
-use crate::arena::{Arena, Events};
+use crate::arena::{Arena, Events, unit};
 use crate::boss::drawing::POSES;
 use crate::boss::kit::Play;
 use crate::structure::{Rect, Structure};
@@ -127,8 +127,7 @@ impl Arena {
 
     /// Where it gets to that way, its nose at the wall.
     pub(crate) fn end_of_a_run(&self, body: usize, from: Spot, (dx, dy): Spot) -> Spot {
-        let far = dx.hypot(dy);
-        let (ux, uy) = if far > 1.0 { (dx / far, dy / far) } else { (1.0, 0.0) };
+        let (ux, uy) = unit((dx, dy)).unwrap_or((1.0, 0.0));
         let (room, (ahead, _, aside)) = (self.lair.as_ref().expect("a boss has a lair").room, self.measures(body));
         // How far on each side of its point it goes, across the map and down, as it runs that way.
         let aside = NARROW * aside;

@@ -4,7 +4,8 @@
 
 use super::ground::BEAT;
 use super::{
-    Theme, buffer, creatures, devices, embers, fair, frost, glimmer, hazards, machines, set_off, shore, storm, works,
+    Theme, buffer, creatures, devices, embers, fair, frost, glimmer, ground, hazards, machines, set_off, shore, storm,
+    wood, works,
 };
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
@@ -32,7 +33,12 @@ const BOUNCES: (f32, f32) = (0.02, 0.08);
 /// Drawn over the structures: what they are becomes what one sees.
 pub fn things(play: &Play, view: View) -> Vec<Part> {
     let theme = Theme::of(play);
-    let mut parts = of_the_arena(play.arena(), theme, view);
+    let mut parts = Vec::new();
+    if !play.arena().nights().is_empty() {
+        ground::gifts(play, view, &mut parts);
+        fair::plates(play.arena(), view, &mut parts);
+    }
+    parts.extend(of_the_arena(play.arena(), theme, view));
     if let Some(a) = play.adventure() {
         buffer::medal(a, theme, view, &mut parts);
         glimmer::glimmers(a, view, &mut parts);
@@ -56,6 +62,9 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             && (x0 as f32) < view.2 + MORE
             && (y0 as f32) < view.3 + MORE;
         if !seen {
+            continue;
+        }
+        if wood::is_forgotten(arena, i) {
             continue;
         }
         if s.is_plain_wall() && on_a_path {
@@ -163,6 +172,8 @@ fn of_the_arena(arena: &Arena, theme: Theme, view: View) -> Vec<Part> {
             }
         }
     }
+    parts.extend(super::bosses::beneath_the_boss(arena));
+    wood::things(arena, view, &mut parts);
     creatures::moths(arena, view, &mut parts);
     // Aloft.
     works::cranes(arena, view, &mut parts);
@@ -364,11 +375,12 @@ fn door(s: &Structure, theme: Theme, signs: &[(Sign, bool)], tick: u64, parts: &
         let strings = signs.iter().filter_map(|&(sign, set)| match sign {
             Sign::Wave(color) => Some((Some(color), set)),
             Sign::Plain => Some((None, set)),
-            Sign::Lamp { .. } | Sign::Iron | Sign::Step { .. } => None,
+            Sign::Lamp { .. } | Sign::Iron | Sign::Step { .. } | Sign::Knocks { .. } => None,
         });
         let strings: Vec<(Option<f32>, bool)> = strings.collect();
         embers::on_a_door(s.bounds(), signs, parts);
         fair::on_a_door(s.bounds(), signs, parts);
+        wood::on_a_door(s.bounds(), signs, parts);
         for (k, &(color, set)) in strings.iter().enumerate() {
             let (a, swing) = string(thick, k, strings.len());
             if set {

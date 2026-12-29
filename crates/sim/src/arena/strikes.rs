@@ -74,7 +74,7 @@ impl Zone {
 }
 
 /// The way from a point to another, one cell long, and how far it is; downward if
-/// they are the same.
+/// they are one cell apart or less.
 fn way(from: (f32, f32), to: (f32, f32)) -> ((f32, f32), f32) {
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let far = dx.hypot(dy);
@@ -142,6 +142,14 @@ impl Arena {
         self.call_strike(zone, after);
         if let Some(look) = self.strikes.last_mut() {
             look.is_a_look = true;
+        }
+    }
+
+    /// The last one called is on another zone now, unless it landed: what stops it moved.
+    pub(crate) fn aim_the_last_strike(&mut self, zone: Zone) {
+        let tick = self.tick;
+        if let Some(last) = self.strikes.last_mut().filter(|s| tick < s.lands) {
+            last.zone = zone;
         }
     }
 

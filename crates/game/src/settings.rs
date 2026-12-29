@@ -32,6 +32,8 @@ pub struct Settings {
     pub language: Option<Language>,
     /// The colors waves and structures use.
     pub palette: Palette,
+    /// Whether the outline of the rock shows by night.
+    pub outlines: bool,
     /// The keys of each action.
     pub keys: Keys,
     /// How loud the music is, in percent (0: off), and whether it is muted.
@@ -54,6 +56,7 @@ impl Default for Settings {
             fullscreen: false,
             language: None,
             palette: Palette::Classic,
+            outlines: false,
             keys: Keys::default(),
             music_volume: 70,
             music_muted: false,
@@ -96,6 +99,7 @@ impl Settings {
                 ("language", v) => s.language = Language::from_code(v),
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
+                ("outlines", v) => s.outlines = v == "true",
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
                 ("music_muted", v) => s.music_muted = v == "true",
                 ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(BOMBS_MOST),
@@ -149,12 +153,13 @@ impl Settings {
             Palette::ColorBlind => "color-blind",
         };
         format!(
-            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\nmusic_volume = {}\nmusic_muted = {}\n\
+            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nmusic_volume = {}\nmusic_muted = {}\n\
              levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
             self.language.map_or("", Language::code),
+            self.outlines,
             self.music_volume,
             self.music_muted,
             self.reached_level,
@@ -236,6 +241,7 @@ mod tests {
             fullscreen: true,
             language: Some(Language::German),
             palette: Palette::ColorBlind,
+            outlines: true,
             music_volume: 30,
             music_muted: true,
             reached_level: 7,

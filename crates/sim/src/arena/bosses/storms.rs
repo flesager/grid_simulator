@@ -2,8 +2,8 @@
 //! What lightning runs through in the room of a boss: what a boss asks of it, and does to it.
 
 use crate::arena::storm::{Lead, Storm};
-use crate::arena::{Arena, Events, Glass, Wind, Zone};
-use crate::boss::drawing::pose_of;
+use crate::arena::{Arena, Events, ForgottenKind, Glass, Wind, Zone};
+use crate::boss::drawing::{MIRRORED, pose_of};
 use crate::boss::kit::{Besides, Laid, Shot, Strip};
 use crate::boss::{BossKind, Role};
 use crate::footprint::Footprint;
@@ -68,6 +68,16 @@ pub(crate) struct RodOfALair {
 /// The lock of the rods of a boss's room: it has no door.
 const RODS: usize = usize::MAX - 1;
 
+/// The cells of a disc in the middle of a room, and where its box starts.
+fn round_in_the_middle(room: Rect, radius: f32) -> Option<(Footprint, (usize, usize))> {
+    let (cx, cy) = middle(room);
+    let (r, side) = (radius as usize, |v: f32| v as usize);
+    let cells = (0..2 * r).flat_map(|y| (0..2 * r).map(move |x| (x, y)));
+    let inside = |&(x, y): &(usize, usize)| (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius) < radius;
+    let on_the_map = |(x, y): (usize, usize)| (x + side(cx - radius), y + side(cy - radius));
+    Footprint::from_cells(cells.filter(inside).map(on_the_map))
+}
+
 impl Arena {
     /// Lays it, once all else that stands in the room does: as told for one that faces down, turned
     /// about for one that faces up. They never face aside.
@@ -101,6 +111,21 @@ impl Arena {
                 Laid::Post => {
                     self.stands_under_the_boss(Structure::scenery(cells));
                 }
+                Laid::Trunk => {
+                    if self.stands_under_the_boss(Structure::scenery(cells)) {
+                        self.forget_the_last(room, ForgottenKind::Trunk);
+                    }
+                }
+                Laid::Log => {
+                    let shape = Footprint::rect(cells.2 - cells.0, cells.3 - cells.1);
+                    self.structures.push(Structure::ditch_shaped((cells.0, cells.1), shape));
+                    self.forget_the_last(room, ForgottenKind::Log);
+                }
+                Laid::Brook => {
+                    let shape = Footprint::rect(cells.2 - cells.0, cells.3 - cells.1);
+                    self.structures.push(Structure::ditch_shaped((cells.0, cells.1), shape));
+                }
+                Laid::Hook => self.hang_a_new_lamp(room, middle(cells)),
                 Laid::Rod => {
                     if self.stands_under_the_boss(Structure::trigger(cells, SHOT_LEVELS[1], RODS)) {
                         storm.rods.push(self.structures.len() - 1);
@@ -119,14 +144,18 @@ impl Arena {
 
     /// Digs a round pool in the middle of its room.
     pub(crate) fn dig_a_pool(&mut self, room: Rect, radius: f32) {
-        let (cx, cy) = middle(room);
-        let (r, side) = (radius as usize, |v: f32| v as usize);
-        let cells = (0..2 * r).flat_map(|y| (0..2 * r).map(move |x| (x, y)));
-        let inside = |&(x, y): &(usize, usize)| (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius) < radius;
-        let on_the_map = |(x, y): (usize, usize)| (x + side(cx - radius), y + side(cy - radius));
-        if let Some((shape, at)) = Footprint::from_cells(cells.filter(inside).map(on_the_map)) {
+        if let Some((shape, at)) = round_in_the_middle(room, radius) {
             // Whoever bends over it is in nobody's way: waves go over it.
             self.structures.push(Structure::ditch_shaped(at, shape));
+        }
+    }
+
+    /// Raises a round hill there: rock.
+    pub(crate) fn raise_a_hill(&mut self, room: Rect, radius: f32) {
+        if let Some((shape, at)) = round_in_the_middle(room, radius) {
+            // Even where a leg of the boss lies on it, asleep: it gets off as it wakes.
+            self.structures.push(Structure::scenery_shaped(at, shape));
+            self.fill_cells(self.structures.len() - 1);
         }
     }
 
@@ -189,6 +218,13 @@ impl Arena {
                 self.find_room_for_the_player();
             }
         }
+    }
+
+    /// The same, on the ground, drawn as in a mirror or not.
+    pub(crate) fn puts_a_body_as(&mut self, body: usize, at: Spot, way: f32, mirrored: bool) {
+        let pose = pose_of(way) + if mirrored { MIRRORED } else { 0 };
+        self.put_there(&[(body, at, pose)], true);
+        self.find_room_for_the_player();
     }
 
     /// Whether a point is inside its room.

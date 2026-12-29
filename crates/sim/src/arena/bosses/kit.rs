@@ -3,7 +3,7 @@
 
 use crate::arena::projectiles::Projectile;
 use crate::arena::winds::to_the_wall;
-use crate::arena::{Arena, Events, Wind, Zone};
+use crate::arena::{Arena, Events, Wind, Zone, unit};
 use crate::boss::drawing::{POSES, turned_further};
 use crate::boss::kit::{ASIDE, Do, GLOWS, Ground, Move, Play, Recipe, Shot, Stage};
 use crate::boss::{Act, Body, BossKind, Mood, Part, Role};
@@ -264,6 +264,12 @@ impl Arena {
         }
     }
 
+    /// The first of these parts that still stands, by its place among them; as many as they are if none
+    /// does: how far a fight is that goes from one to the next.
+    pub(crate) fn first_standing(&self, names: &[&'static str]) -> usize {
+        names.iter().position(|name| self.stands(name)).unwrap_or(names.len())
+    }
+
     /// The stage it is in, by what is left of it: a rule that leads aside as something breaks says
     /// so itself, or the next stage would begin at once.
     pub(crate) fn stage_of(&self, recipe: &Recipe) -> usize {
@@ -499,8 +505,7 @@ impl Arena {
 
     /// The point of the wall of its room, or of a niche of it, on the way from there through there.
     pub(crate) fn on_to_the_wall(&self, from: (f32, f32), through: (f32, f32)) -> (f32, f32) {
-        let far = (through.0 - from.0).hypot(through.1 - from.1);
-        let way = if far > 1.0 { ((through.0 - from.0) / far, (through.1 - from.1) / far) } else { (0.0, 1.0) };
+        let way = unit((through.0 - from.0, through.1 - from.1)).unwrap_or((0.0, 1.0));
         let long = to_the_wall(self.lair.as_ref().expect("a boss has a lair").room, from, way);
         (from.0 + long * way.0, from.1 + long * way.1)
     }

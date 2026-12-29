@@ -1,0 +1,30 @@
+; a rush, the key held
+fly 13 17
+hold b at 28 17 for .4
+push b at 46 14 to 50 14 for 8
+push b at 51 2 to 51 12 for 1.5
+on 1
+
+; from the log, over the islet
+fly 13 17
+hold b at 28 17 for .4
+fly 26 17
+hold g at 46 14 for 2
+push g at 50 14 to 50 14 for 2
+hold b at 51 2 for 1.5
+on 1
+
+; quiet all the way
+fly 13 17
+hold b at 28 17 for 0.4
+fly 26 17
+wait 3
+fly 33 14
+wait 1
+fly 50 14
+
+; quiet on the bank
+fly 13 17
+hold b at 28 17 for 0.4
+wait 3.3
+fly 33 14

@@ -1076,8 +1076,19 @@ pub fn middle((x0, y0, x1, y1): Rect) -> (f32, f32) {
     ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0)
 }
 
+/// Whether a point is in a rectangle.
+pub fn holds((x0, y0, x1, y1): Rect, (x, y): (f32, f32)) -> bool {
+    (x0 as f32..x1 as f32).contains(&x) && (y0 as f32..y1 as f32).contains(&y)
+}
+
+/// How far a point is from the nearest cell of a rectangle: 0 in it.
+pub fn far_from((x0, y0, x1, y1): Rect, (x, y): (f32, f32)) -> f32 {
+    let off = |v: f32, a: usize, b: usize| v - v.clamp(a as f32, b as f32);
+    off(x, x0, x1).hypot(off(y, y0, y1))
+}
+
 /// Whether two rectangles share a cell.
-pub(crate) fn rects_overlap((x0, y0, x1, y1): Rect, (a0, b0, a1, b1): Rect) -> bool {
+pub fn rects_overlap((x0, y0, x1, y1): Rect, (a0, b0, a1, b1): Rect) -> bool {
     x0 < a1 && a0 < x1 && y0 < b1 && b0 < y1
 }
 

@@ -7,6 +7,7 @@
 use game::colors::{self, Palette};
 use game::keys::{ALL_KEYS, Action, Keys, key_name};
 use game::lang::{self, Language, text, text_with};
+use game::night;
 use game::picture::Picture;
 use game::settings::Settings;
 use macroquad::miniquad;
@@ -202,16 +203,18 @@ enum SettingItem {
     WindowSize,
     FullScreen,
     Colors,
+    Outlines,
     Music,
     Keys,
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 7] = [
+const SETTING_ITEMS: [SettingItem; 8] = [
     SettingItem::Language,
     SettingItem::WindowSize,
     SettingItem::FullScreen,
     SettingItem::Colors,
+    SettingItem::Outlines,
     SettingItem::Music,
     SettingItem::Keys,
     SettingItem::Back,
@@ -261,6 +264,10 @@ impl SettingsScreen {
                         Palette::ColorBlind => text("settings.color_blind"),
                     };
                     (text_with("settings.colors", &[("colors", &colors)]), true)
+                }
+                SettingItem::Outlines => {
+                    let state = text(if settings.outlines { "settings.on" } else { "settings.off" });
+                    (text_with("settings.outlines", &[("state", &state)]), true)
                 }
                 SettingItem::Music => {
                     let volume = match (settings.music_volume, settings.music_muted) {
@@ -313,6 +320,10 @@ impl SettingsScreen {
                     Palette::ColorBlind => Palette::Classic,
                 };
                 colors::set_palette(settings.palette);
+            }
+            SettingItem::Outlines => {
+                settings.outlines = !settings.outlines;
+                night::set_outlines(settings.outlines);
             }
             SettingItem::Music => {
                 let (volume, step) = (settings.music_volume, VOLUME_STEP);

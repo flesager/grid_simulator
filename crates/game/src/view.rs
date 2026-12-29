@@ -2,6 +2,7 @@
 //! Window plumbing: where the map sits on screen (a view that follows the
 //! player), how it gets there, and the fixed-timestep clock.
 
+use game::night::{GRAIN, VEIL};
 use macroquad::prelude::*;
 
 pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
@@ -56,6 +57,12 @@ impl Layout {
     /// Screen position of a point in continuous map coordinates.
     pub fn grid_to_screen(&self, (x, y): (f32, f32)) -> Vec2 {
         self.origin + (vec2(x, y) - vec2(self.camera.0, self.camera.1)) * self.cell
+    }
+
+    /// The cells of the map in view.
+    pub fn cells_in_view(&self) -> (usize, usize, usize, usize) {
+        let (x, y) = (self.camera.0 as usize, self.camera.1 as usize);
+        (x, y, (x + self.view.0 + 1).min(self.map.0), (y + self.view.1 + 1).min(self.map.1))
     }
 
     /// The view on screen, in pixels.
@@ -128,6 +135,37 @@ impl GridImage {
             WHITE,
             DrawTextureParams { dest_size: Some(size), ..Default::default() },
         );
+    }
+}
+
+/// The night, a pixel for each of its squares, scaled up as one quad.
+#[derive(Default)]
+pub struct VeilImage {
+    canvas: Option<(Image, Texture2D)>,
+}
+
+impl VeilImage {
+    /// Draws it over the view: `dark` tells how dark each square of the map is.
+    pub fn draw(&mut self, layout: &Layout, dark: impl Fn((usize, usize)) -> f32) {
+        let (w, h) = (layout.view.0 / GRAIN + 2, layout.view.1 / GRAIN + 2);
+        let fits = self.canvas.as_ref().is_some_and(|(image, _)| (image.width(), image.height()) == (w, h));
+        if !fits {
+            let image = Image::gen_image_color(w as u16, h as u16, BLANK);
+            let texture = Texture2D::from_image(&image);
+            texture.set_filter(FilterMode::Linear);
+            self.canvas = Some((image, texture));
+        }
+        let (image, texture) = self.canvas.as_mut().expect("made above");
+        let (cx, cy) = (layout.camera.0 as usize / GRAIN, layout.camera.1 as usize / GRAIN);
+        let [r, g, b, _] = VEIL;
+        for (k, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
+            *pixel = [r, g, b, (255.0 * dark((cx + k % w, cy + k / w))) as u8];
+        }
+        texture.update(image);
+        let corner = layout.grid_to_screen(((cx * GRAIN) as f32, (cy * GRAIN) as f32));
+        let size = vec2(w as f32, h as f32) * GRAIN as f32 * layout.cell;
+        let whole = DrawTextureParams { dest_size: Some(size), ..Default::default() };
+        draw_texture_ex(texture, corner.x, corner.y, WHITE, whole);
     }
 }
 

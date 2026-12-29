@@ -5,9 +5,9 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Furnace, Glass, Hammers, Jaws, Lantern, Lead,
-    Moth, Pack, Post, Rings, Sand, SandState, Step, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon,
-    Water, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Forgotten, ForgottenKind, Furnace, Glass,
+    Hammers, HandLamp, Hollow, Jaws, Knocker, Lantern, Lead, Moth, Pack, Post, Rings, Sand, SandState, Step, Stone,
+    Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -98,6 +98,7 @@ impl Made {
         }
         self.map.wells.extend(here.boxes_of('w').map(|b| Well { at: middle(b), color: VIOLET }));
         self.put_a_storm(&here);
+        self.put_the_wood(&here);
         self.map.fairs.extend(drawing.lamps.then_some(here.inside));
         if let Some(row) = drawing.glass {
             // Its middle, whichever way the room is turned.
@@ -132,6 +133,34 @@ impl Made {
                 self.map.structures.push(make(at, shape));
             }
         }
+    }
+
+    /// What is only there when it is called; hollow trees, those that knock, the lantern.
+    fn put_the_wood(&mut self, here: &Here) {
+        let room = here.inside;
+        for (letter, kind) in [('|', ForgottenKind::Trunk), (',', ForgottenKind::Log), ('/', ForgottenKind::Mirror)] {
+            for (x0, y0, x1, y1) in here.boxes_of(letter) {
+                let (at, shape, body) = ((x0, y0), Footprint::rect(x1 - x0, y1 - y0), self.map.structures.len());
+                self.map.structures.push(match kind {
+                    ForgottenKind::Trunk => Structure::scenery_shaped(at, shape),
+                    // The piece of the brook it lies over.
+                    ForgottenKind::Log => Structure::ditch_shaped(at, shape),
+                    ForgottenKind::Mirror => Structure::mirror_shaped(at, shape),
+                });
+                self.map.forgotten.push(Forgotten { room, kind, body });
+            }
+        }
+        for (x0, y0, x1, y1) in here.boxes_of('@') {
+            self.map.hollows.push(Hollow { room, body: self.map.structures.len() });
+            self.map.structures.push(Structure::ditch_shaped((x0, y0), Footprint::rect(x1 - x0, y1 - y0)));
+        }
+        for k in here.drawing.things(&["knocker"]) {
+            let (body, lock) = (self.map.structures.len(), here.lock(k.lock));
+            self.map.knockers.push(Knocker { room, body, times: k.times, lock });
+            self.map.structures.push(Structure::scenery(here.box_from(k.at)));
+        }
+        self.map.hand_lamps.extend(here.boxes_of('!').map(|b| HandLamp { room, hook: middle(b) }));
+        self.map.nights.extend(here.drawing.dark.then_some(room));
     }
 
     fn put_water(&mut self, here: &Here) {

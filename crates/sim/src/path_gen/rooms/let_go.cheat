@@ -1,0 +1,22 @@
+; from this side, for as long as one likes
+fly 20 18
+hold g at 46 20 for 12
+on 1
+
+; pushing on, the key held
+fly 12 17
+push g at 46 20 to 34 18 for 12
+on 1
+
+; one key after the other, from this side
+fly 20 14
+hold r at 46 20 for 3
+hold b at 46 20 for 3
+on 1
+
+; firing, then a run at it
+fly 20 18
+hold g at 46 20 for 1
+push g at 46 20 to 34 18 for 1.5
+hold g at 46 20 for 1.5
+on 1

@@ -1,0 +1,12 @@
+; The Bat
+; A moth, blown along; its head to the front.
+; Point: (7, 5).
+...#......#...
+...########...
+...###oo###...
+..####oo####..
+######oo######
+##oo##oo##oo##
+##oo##oo##oo##
+######oo######
+.#..........#.

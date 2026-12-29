@@ -39,7 +39,7 @@ Level 1 gets a boss too, the simplest of all.
 | 41-50 | The beat | in time, or held | two | 0.85 s | The Conductor |
 | 51-60 | Ground and tide | the floor pulls, pushes, slopes, closes in | two | 0.8 s | The Gates of Ys |
 | 61-70 | Echoes | mirrors, images, repeats, answers | two | 0.8 s | Narcissus |
-| 71-80 | What cannot be seen | dark, fog, silence, eyes and ears | two | 0.8 s | The Blackout |
+| 71-80 | What cannot be seen | dark, silence, what is there and what is not | two | 0.9 s | The Boitata |
 | 81-90 | Colors that lie | hums, curtains, thefts, noise | two, three at times | 0.75 s | The White Noise |
 | 91-100 | Everything | all of it, with twists on the game itself | three | 0.7 s | The Silence |
 
@@ -64,6 +64,7 @@ One rule all along: red is heat, blue is cold.
 | 41-50 | The City under the Sand | sand smothers, red melts it to glass, blue breaks hot glass; a pane parts green |
 | 51-60 | The Storm | blue wets hollow ground, red dries it, both on a rod call the lightning; wet ground conducts, an earth drinks it |
 | 61-70 | The Fair | by its lamps, somebody does again what one did, 3.7 s late: steps for two, half masks, great glasses |
+| 71-80 | The Unseen Wood | by night a thing is only there while a wave touches it, and two seconds after: call, or be quiet |
 
 The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
 voices, a small high one from the ice of the North, a big low one from the fire of the forge, each the color of its land. The Silence
@@ -78,7 +79,10 @@ Levels 51 to 60 changed as well: the Blasted Oak, the Raiju, the Telegraph, the 
 Cloud. The Sorting Floor, Namazu, the Tornado, the Mandrake, the Boulder of Sisyphus, Antero Vipunen, the Oil Slick and the Scrap Press are spares, and so is Galvani's frog.
 Levels 61 to 70 changed too: the Shooting Gallery, the Dodgems, the Phonograph, the Shadow Hands, the Looking Glass, the Love Tester, the Knife Thrower, the Spirit Photographer, the
 Carousel, Narcissus. The Lyrebird, the Copier, the Ninki Nanka, the Tuning Forks, the Fencing Master, the Snail and the Rumor are spares; the Prism is dropped, too near the panes of the
-city. **78, the Shadow**, was the very idea of this chapter, and is used up: another boss is needed there. Those of 71 to 80 will change with their land.
+city. **78, the Shadow**, was the very idea of this chapter, and is used up. 
+Levels 71 to 80 changed as well: the Tree that Fell, the Huldra, Diogenes, the Bat, the Leshy, the Dahu, the Star-nosed Mole, the Firefly, the Log Driver, the
+Boitata. The Anglerfish, the Haar, Argus, the Librarian and the Lighthouse are spares, and so is a King under the Hill, bare as long as he sleeps; the Chameleon is
+one for 81 to 90, for it is about color. The Shadow and the Blackout are dropped: the Fair has the first one's idea, level 100 the second's.
 
 ### How it breathes
 
@@ -133,7 +137,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 70 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 80 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 
@@ -154,13 +158,13 @@ Each with what I recommend.
    today they would beat any boss without a fight. Other ways: 3 again at the start of each chapter;
    or no limit, and bosses that bombs do not hurt.
 5. **Paths stop growing**, on the pattern above. Yes.
-6. **Violet in few bosses**, 50, 66, 70, 80, 97, 98, 100. Yes: it costs the most to compute, and is the most down to luck.
+6. **Violet in few bosses**, 50, 97, 98, 100. Yes: it costs the most to compute, and is the most down to luck.
 7. **Does Echo get anything new in a hundred levels?** Not for now: what is new is before it, not in its hands.
    To ask again after chapter 4, when players have been through 40.
 8. **Chapters in the menu**, each one reached can be played again from its start. Yes: at a hundred levels,
    "resume" alone is not enough. Playing one again gives no bomb.
 9. **Bosses one does not destroy**: a candle to outlast (94), a tree to free (87), a boulder to push back (56). Yes, a few.
-10. **Dark rooms** (six bosses from level 71). Yes, with a setting that keeps a faint outline.
+10. **Dark rooms** (from level 71). Yes, with a setting that keeps a faint outline: done, the ten levels of the wood.
 11. **Rooms of two tiles for some chapter bosses.** Yes: 40, 60, 80, 82, 90, 100. The others fit in today's room.
 12. **Enemies on the way** (next on the roadmap): before or after? After the ten bosses of the odd levels, before chapter 3:
     paths that are walked a hundred times need them more than the bosses do.

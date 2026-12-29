@@ -1,0 +1,48 @@
+; the key held
+fly 10 18
+asks
+hold b at 10 4 for 3
+on 2
+
+; once too often
+fly 10 18
+asks
+knock b at 10 4 times 3
+on 2
+
+; once too few
+fly 10 18
+asks
+knock b at 10 4 times 1
+wait 3
+on 2
+
+; blue at it, through the hedge
+fly 10 18
+asks
+knock b at 10 4 times 2
+fly 27 18
+fly 37 22
+asks
+knock b at 37 2 times 3
+on 1
+
+; both keys at it
+fly 10 18
+asks
+knock b at 10 4 times 2
+fly 27 18
+fly 40 26
+asks
+knock g at 37 2 times 3
+on 1
+
+; red at it
+fly 10 18
+asks
+knock b at 10 4 times 2
+fly 27 18
+fly 30 20
+asks
+knock r at 37 2 times 3
+on 1

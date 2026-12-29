@@ -57,6 +57,7 @@ mod swims;
 pub(super) mod tails;
 mod ullikummi;
 mod waters;
+pub(super) mod wood;
 
 /// How far from a point of it a boss still is at most, in cells, and how far
 /// out of it what it fires can start.
@@ -834,7 +835,8 @@ impl Arena {
         self.let_the_waters_be();
         self.let_the_sand_be();
         self.let_the_storm_be();
-        if self.body_count() > 1 || !self.masts.is_empty() || !self.net().0.is_empty() {
+        // One that is not there now comes back at once too.
+        if self.body_count() > 1 || self.body_box(0).is_none() || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;
         }

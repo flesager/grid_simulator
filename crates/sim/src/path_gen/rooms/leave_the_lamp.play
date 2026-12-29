@@ -1,0 +1,27 @@
+fly 30 29
+hold b at 30 18 for .4
+fly 30 8
+fly 24 8
+hold g at 24 2 for 2 till 9
+on 9
+fly 16 6
+hold b at 6 6 for .3
+fly 7 6
+wait 3
+fly 2 6
+fly 4 6
+hold b at 11 6 for .3
+fly 18 6
+lamp
+fly 30 7
+fly 30 12
+lamp
+fly 30 8
+fly 43 7
+fly 43 12
+hold b at 48 12 for 2
+fly 42 8
+fly 31 9
+fly 30 31
+fly 55 37
+on 1

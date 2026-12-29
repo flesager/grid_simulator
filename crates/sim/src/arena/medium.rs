@@ -16,7 +16,7 @@ use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::path_gen::BLOCK;
 use crate::spectrum::Spectrum;
 use crate::structure::{Rect, Structure};
-use crate::tuning::{GLOW_FADES, GLOW_REACH, GLOW_SEEN, GLOWS, WAVE_REACH, WAVE_REACH_DAMPING};
+use crate::tuning::{GLOW_FADES, GLOW_REACH, GLOW_SEEN, GLOWS, WAVE_REACH, WAVE_REACH_DAMPING, WAVE_STEPS_PER_TICK};
 use crate::wave::{SurfaceCell, Window};
 use crate::weapon::{LONGEST_WAVELENGTH, MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
 use crate::{Burst, WaveField};
@@ -227,6 +227,11 @@ impl Medium {
     /// Whether the last shot left a while ago.
     pub(super) fn is_long_after_shots(&self) -> bool {
         self.field.is_long_after_shots()
+    }
+
+    /// For how many ticks nobody sent a wave.
+    pub(super) fn quiet_for(&self) -> u64 {
+        self.field.quiet_for() / WAVE_STEPS_PER_TICK
     }
 
     /// The highest wave in the map cells `x0..x1` of row `y`, those that are kept.

@@ -172,7 +172,8 @@ impl Soundtrack {
                     || !events.thrown.is_empty()
                     || !events.sung.is_empty()
                     || !events.horns.is_empty()
-                    || events.stepped.iter().any(|(_, down)| *down),
+                    || events.stepped.iter().any(|(_, down)| *down)
+                    || events.knocked > 0,
                 Accent::Trigger,
             ),
             (
@@ -188,6 +189,7 @@ impl Soundtrack {
             (progress.mended, Accent::Moved { up: true }),
             (ice, Accent::Moved { up: events.froze + events.melted_sand + events.rained > 0 }),
             (events.called > 0, Accent::Moved { up: true }),
+            (events.hollows_called > 0, Accent::Moved { up: false }),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),

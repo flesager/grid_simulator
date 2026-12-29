@@ -6,7 +6,9 @@
 //! here.
 
 use super::drawing::Blueprint;
-use crate::arena::{Arena, BellLook, Dust, Events, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, WhirlOfSand};
+use crate::arena::{
+    Arena, BellLook, Dust, Events, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, Talk, WhirlOfSand,
+};
 use crate::footprint::Side;
 
 mod ankou;
@@ -14,15 +16,21 @@ mod ant_lion;
 mod arachne;
 mod aurora_fox;
 mod ball_lightning;
+mod bat;
 mod birdcage;
 mod blasted_oak;
+mod boitata;
 mod carousel;
 mod charybdis;
 mod claw_machine;
 mod colossi;
 mod cracked_bell;
+mod dahu;
+mod diogenes;
 mod dodgems;
 mod dung_beetle;
+mod fallen_tree;
+mod firefly;
 mod gates_of_ys;
 pub(crate) mod geyser;
 mod giant;
@@ -31,13 +39,16 @@ mod glassblower;
 mod hermit_crab;
 mod hidebehind;
 mod hourglass;
+mod huldra;
 mod hut;
 pub(crate) mod hydra;
 mod kelpie;
 pub(crate) mod kite;
 mod knife_thrower;
 mod kraken;
+mod leshy;
 mod leyden_jar;
+mod log_driver;
 mod looking_glass;
 mod love_tester;
 mod magic_lantern;
@@ -61,6 +72,7 @@ mod shooting_gallery;
 mod simoom;
 mod snow_queen;
 mod snowman;
+mod star_nosed_mole;
 mod storm_cloud;
 mod talos;
 mod telegraph;
@@ -75,15 +87,22 @@ use ant_lion::ANT_LION;
 use arachne::ARACHNE;
 use aurora_fox::AURORA_FOX;
 use ball_lightning::BALL_LIGHTNING;
+use bat::BAT;
 use birdcage::BIRDCAGE;
 use blasted_oak::BLASTED_OAK;
+use boitata::BOITATA;
 use carousel::CAROUSEL;
 use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
 use colossi::COLOSSI;
 use cracked_bell::CRACKED_BELL;
+use dahu::DAHU;
+pub(crate) use dahu::HOLES as HOLES_OF_MARMOTS;
+use diogenes::DIOGENES;
 use dodgems::DODGEMS;
 use dung_beetle::DUNG_BEETLE;
+use fallen_tree::FALLEN_TREE;
+use firefly::FIREFLY;
 use gates_of_ys::GATES_OF_YS;
 use geyser::GEYSER;
 use giant::GIANT;
@@ -92,13 +111,16 @@ use glassblower::GLASSBLOWER;
 use hermit_crab::HERMIT_CRAB;
 use hidebehind::HIDEBEHIND;
 use hourglass::HOURGLASS;
+use huldra::HULDRA;
 use hut::HUT;
 use hydra::HYDRA;
 use kelpie::KELPIE;
 use kite::KITE;
 use knife_thrower::KNIFE_THROWER;
 use kraken::KRAKEN;
+use leshy::LESHY;
 use leyden_jar::LEYDEN_JAR;
+use log_driver::LOG_DRIVER;
 use looking_glass::LOOKING_GLASS;
 use love_tester::LOVE_TESTER;
 use magic_lantern::MAGIC_LANTERN;
@@ -124,6 +146,8 @@ use shooting_gallery::SHOOTING_GALLERY;
 use simoom::SIMOOM;
 use snow_queen::SNOW_QUEEN;
 use snowman::SNOWMAN;
+pub(crate) use star_nosed_mole::HOLES as HOLES_OF_THE_MOLE;
+use star_nosed_mole::STAR_NOSED_MOLE;
 use storm_cloud::STORM_CLOUD;
 use talos::TALOS;
 use telegraph::TELEGRAPH;
@@ -134,7 +158,7 @@ use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 60] = [
+pub(crate) const KIT: [(u32, &Recipe); 70] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -195,6 +219,16 @@ pub(crate) const KIT: [(u32, &Recipe); 60] = [
     (68, &PHOTOGRAPHER),
     (69, &CAROUSEL),
     (70, &NARCISSUS),
+    (71, &FALLEN_TREE),
+    (72, &HULDRA),
+    (73, &DIOGENES),
+    (74, &BAT),
+    (75, &LESHY),
+    (76, &DAHU),
+    (77, &STAR_NOSED_MOLE),
+    (78, &FIREFLY),
+    (79, &LOG_DRIVER),
+    (80, &BOITATA),
 ];
 
 /// A boss of the kit.
@@ -296,6 +330,8 @@ pub(crate) struct RoomOf {
     pub(crate) fair: bool,
     /// A round pool in the middle, this wide from there: ships go round it, waves over it.
     pub(crate) hole: Option<f32>,
+    /// A round hill in the middle, this wide from there: nothing goes through.
+    pub(crate) hill: Option<f32>,
     /// A great glass across it, one's image beyond: so far from the middle, for a boss that faces down.
     pub(crate) glass: Option<f32>,
     /// Steps for no door, that stop what turns in it: their middles, in cells from that of the room.
@@ -334,6 +370,13 @@ pub(crate) enum Laid {
     Post,
     /// A horn of this color.
     Horn(f32),
+    /// What is only there when it is called: a trunk, a log over the water.
+    Trunk,
+    Log,
+    /// Running water, that stops ships.
+    Brook,
+    /// The hook of a lantern, in the middle of it.
+    Hook,
 }
 
 pub(crate) const fn strip(laid: Laid, from: (i32, i32), to: (i32, i32)) -> Strip {
@@ -395,6 +438,7 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     brakes: &[],
     glass: None,
     hole: None,
+    hill: None,
     heaps: &[],
     clears_the_door: false,
 };
@@ -528,6 +572,38 @@ pub(crate) enum Besides {
         image: bool,
         lowers: bool,
     },
+    /// Whether nobody called it for long, and it is not there; where it would be, and the way its front is.
+    Hush {
+        gone: bool,
+        at: (f32, f32),
+        front: f32,
+    },
+    /// Its signal, while it asks: how many times, how many it made so far, how many came back, and whether
+    /// its lamp is lit now.
+    Signal(Option<(u32, u32, u32, bool)>),
+    /// The way its pine falls, how far down that is, from 0 to 1, none if it stands, and whether anybody
+    /// heard it.
+    Pine {
+        way: f32,
+        falls: Option<f32>,
+        heard: bool,
+    },
+    /// Its cries under way: where from, and how far each got.
+    Cries([Option<((f32, f32), f32)>; 2]),
+    /// Where it digs, if it is under the ground, and whether it just bumped into something.
+    Ridge {
+        at: Option<(f32, f32)>,
+        bumped: bool,
+    },
+    /// Where the last pine it threw lies, if it still does.
+    PineOnTheGround(Option<(f32, f32)>),
+    /// The dark it carries before it: where, and how far.
+    Dark {
+        at: (f32, f32),
+        far: f32,
+    },
+    /// How near those who live in the walls are to throw something, from 0 to 1, if they were called.
+    Marmots(Option<f32>),
     /// The bell over it, wherever it is, and the one over the ship.
     Bells {
         his: Option<BellLook>,
@@ -861,6 +937,8 @@ pub struct Play {
     pub(crate) bare: [u64; 8],
     /// What each of its bodies, or of what it sends out, does by itself, if they do not act together.
     pub(crate) each: [Does; 8],
+    /// Its knocks, or its signals, and what came back.
+    pub(crate) talk: Talk,
 }
 
 /// What one of several does by itself: its own rule knows what by a number, 0 for nothing.
@@ -892,6 +970,13 @@ impl Play {
         self.begins(step, tick + 1, lasts);
     }
 
+    /// Its first parts that act in turn are all bare for this tick, or none of them is.
+    pub(crate) fn lays_bare(&mut self, count: usize, bare: bool, tick: u64) {
+        for n in 0..count {
+            (self.acts[n], self.bare[n]) = if bare { (tick, tick + 2) } else { (0, 0) };
+        }
+    }
+
     /// Whether that one of its parts that act in turn does, this very tick.
     pub(crate) fn acts_now(&self, k: usize, tick: u64) -> bool {
         self.acts[k] > 0 && self.acts[k] == tick
@@ -919,6 +1004,7 @@ impl Recipe {
             acts: [0; 8],
             bare: [0; 8],
             each: [Does::default(); 8],
+            talk: Talk::default(),
         }
     }
 

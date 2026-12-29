@@ -1,0 +1,10 @@
+fly 6 27
+hold b at 28 10 for 4 till 1
+on 1
+fly 10 25
+hold g at 28 13 for 4 till 9
+on 9
+fly 10 34
+fly 40 34
+fly 40 24
+fly 41 13

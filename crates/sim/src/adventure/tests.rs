@@ -51,6 +51,8 @@ mod trial;
 mod ullikummi;
 mod weathercock;
 mod wolves;
+mod wood;
+mod wood_bots;
 
 /// Puts the player there, as if it had flown.
 fn go(a: &mut Adventure, at: (f32, f32)) -> Progress {
@@ -85,6 +87,11 @@ fn go_round(a: &mut Adventure, color: f32) {
 fn levels_with_a_boss() -> impl Iterator<Item = u32> {
     let only = std::env::var("BOSS_LEVEL").ok().map(|l| l.parse::<u32>().expect("BOSS_LEVEL is a level"));
     (1..=LEVELS).filter(move |&l| boss_of(l).is_some() && only.is_none_or(|o| o == l))
+}
+
+/// Those whose boss is told as data.
+fn levels_of_the_kit() -> impl Iterator<Item = u32> {
+    levels_with_a_boss().filter(|l| crate::boss::kit::KIT.iter().any(|(k, _)| k == l))
 }
 
 /// This level, the player in front of its boss.

@@ -1,0 +1,20 @@
+fly 22 41
+lamp
+fly 41 39
+fly 41 28
+fly 36 27
+hold b at 20 27 for .3
+fly 31 25
+fly 31 18
+lamp
+wait 2.5
+fly 35 18
+hold b at 40 18 for 2.4
+fly 32 19
+fly 30 26
+fly 18 26
+fly 18 12
+fly 24 10
+fly 43 10
+fly 47 10
+on 1

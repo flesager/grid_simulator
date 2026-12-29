@@ -439,8 +439,9 @@ fn the_walls_are_those_of_what_stands() {
 fn a_boss_does_not_let_the_player_lean_on_it() {
     // Kept against its flank: shoved off within a few seconds.
     // Not the Mirage, that is elsewhere a moment later, nor what the Simoom holds, that goes round;
-    // nor the Spirit Photographer: between the legs that stick out of it one is not against it yet.
-    for level in levels_with_a_boss().filter(|l| ![48, 49, 68].contains(l)) {
+    // nor the Spirit Photographer: between the legs that stick out of it one is not against it yet;
+    // nor the Bat, that is overhead.
+    for level in levels_with_a_boss().filter(|l| ![48, 49, 68, 74].contains(l)) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         let (x0, y0, x1, y1) = boss_box(&a);
@@ -524,15 +525,15 @@ fn a_bomb_takes_a_good_part_of_a_boss_and_a_boss_gives_one() {
         let most = parts.iter().copied().fold(0.0, f32::max);
         // On her net nothing hurts Arachne: it is her knots that a bomb wears.
         let knots = a.arena.net().0.iter().map(|k| hurt(k.body)).fold(0.0, f32::max);
-        // And the Ankou's cart is not there yet, nor the first tail of glass, nor the Hunt. It calls
-        // the lightning too, that goes through an arm of the Kraken.
+        // And the Ankou's cart is not there yet, nor the first tail of glass, nor the Mole, that
+        // is under the ground, nor the Hunt. It calls the lightning too, that goes through an arm of the Kraken.
         assert!(
-            (0.2..0.45).contains(&most) || knots > 0.25 || [30, 43, 55, 57].contains(&level),
+            (0.2..0.45).contains(&most) || knots > 0.25 || [30, 43, 55, 57, 77].contains(&level),
             "level {level}: {parts:?}, its knots {knots}"
         );
-        // Gone off in the mist, there, it is given back.
+        // Gone off in the mist, there, or over the Mole, it is given back.
         let left = a.arena.bombs();
-        assert_eq!(left, if [30, 57].contains(&level) { before } else { before - 1 }, "level {level}");
+        assert_eq!(left, if [30, 57, 77].contains(&level) { before } else { before - 1 }, "level {level}");
         // Beaten: one more, unless the way there held one.
         let cores: Vec<usize> = a.arena.boss().unwrap().parts(Role::Core).collect();
         for i in cores {

@@ -1,0 +1,13 @@
+; The Leshy
+; A leaf of his laughter.
+; Point: (4, 4).
+..####..
+.##oo##.
+###oo###
+###oo###
+###oo###
+###oo##.
+.##oo##.
+.##oo##.
+..####..
+...##...

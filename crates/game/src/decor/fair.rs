@@ -44,10 +44,15 @@ pub(super) fn floor(arena: &Arena, view: View, parts: &mut Vec<Part>) {
     for (room, lit) in arena.fairs().filter(|(r, _)| overlaps(*r, view)) {
         strings(arena, room, lit, parts);
     }
+    plates(arena, view, parts);
+    track(arena, parts);
+}
+
+/// The steps: once more over the night, where there is one.
+pub(super) fn plates(arena: &Arena, view: View, parts: &mut Vec<Part>) {
     for (k, (step, down)) in arena.steps().enumerate().filter(|(_, (s, _))| overlaps(s.at, view)) {
         plate(step.at, down, arena.marks_of(k), parts);
     }
-    track(arena, parts);
 }
 
 fn overlaps(r: Rect, view: View) -> bool {

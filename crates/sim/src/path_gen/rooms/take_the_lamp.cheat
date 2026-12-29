@@ -1,0 +1,88 @@
+; no lantern, the log called from its end
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 24 7
+tap b at 35 7
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; no lantern, called across, as softly as one can
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 24 7
+tap b at 24 1
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; no lantern, called from farther, as one comes
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 15 9
+tap b at 25 7
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; no lantern, red, all along
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+push r at 40 7 to 40 7 for 3
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; no lantern, called first, then the gauge
+fly 17 7
+hold g at 36 7 for 1
+fly 8 24
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; the lantern in hand
+fly 11 16
+lamp
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; the lantern by the hedge
+fly 11 16
+lamp
+fly 16 7
+fly 34 7
+lamp
+fly 17 7
+fly 8 24
+fly 6 34
+hold b at 12 34 for 2
+fly 8 24
+fly 17 7
+fly 40 7
+ride b at 53 12 for 0 by 53 12
+on 1
+
+; the gauge from the other bank
+fly 17 7
+fly 24 7
+tap b at 35 7
+fly 40 7
+hold b at 12 34 for 4
+on 1

@@ -26,6 +26,8 @@
 //!   fills with violet;
 //! - `q` a step, that holds its door open while somebody stands on it, `g` half a mask, that only
 //!   remembers for a moment;
+//! - `|` a trunk or a hedge, `,` a log over a brook, `/` a mirror, that are only there when called; `@` a
+//!   hollow tree, `!` the hook of a lantern one takes, `?` a tree that knocks;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -37,6 +39,8 @@
 //!   detour, 2 to 6 those of doors that hide a trigger, 7 that of what only serves the detour, 8 that of what opens nothing (a
 //!   moth's lamps);
 //! - `step COL ROW LOCK`: with lock 8, the brake of the train; `half COL ROW COLOR LOCK`: half a mask, a trigger;
+//! - `knocker COL ROW TIMES LOCK`: how many times it knocks, and wants to hear back;
+//! - `dark`: night in the wood, one only sees what is near and what waves touch;
 //! - `lamps`: those of the fair burn there, and somebody does again what one did. With lamps on
 //!   the floor, only while one of them does;
 //! - `glass ROW`: the mirrors of that row are a great glass, and one's image is beyond it;
@@ -96,6 +100,7 @@ enum Field {
     Colors,
     /// In tenths.
     Marks,
+    Times,
     Lock,
     /// A second lock, that changes how it is.
     Legs,
@@ -103,7 +108,7 @@ enum Field {
 
 /// The lines about a block: their word, its letter, what they say.
 const LINES: &[(&str, char, &[Field])] = {
-    use Field::{Color, Colors, Legs, Lock, Marks, To, Way};
+    use Field::{Color, Colors, Legs, Lock, Marks, Times, To, Way};
     &[
         ("trigger", 't', &[Color, Lock]),
         ("gauge", 'a', &[Color, Lock]),
@@ -140,12 +145,13 @@ const LINES: &[(&str, char, &[Field])] = {
         // The way it throws.
         ("conch", 'c', &[Way]),
         ("horn", 'C', &[Color]),
+        ("knocker", '?', &[Times, Lock]),
         ("door", 'd', &[Lock]),
     ]
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J|,/@!";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -156,6 +162,7 @@ pub(super) struct Thing {
     pub(super) lock: usize,
     pub(super) colors: Vec<f32>,
     pub(super) marks: Columns,
+    pub(super) times: u32,
     pub(super) legs: Option<usize>,
     to: Option<Point>,
     way: Option<Side>,
@@ -209,6 +216,8 @@ pub(super) struct Drawing {
     pub(super) turns: Option<usize>,
     /// Whether the lamps of the fair burn there.
     pub(super) lamps: bool,
+    /// Whether it is night there.
+    pub(super) dark: bool,
     /// The row of the great glass, that lies across it.
     pub(super) glass: Option<i64>,
     /// The lock in rings that sings its colors instead of showing them.
@@ -273,7 +282,7 @@ impl<'a> Words<'a> {
     fn thing(&mut self, word: &'static str, fields: &[Field]) -> Thing {
         let at = self.place();
         let mut thing =
-            Thing { word, at, lock: 0, colors: Vec::new(), marks: [0.0; 2], legs: None, to: None, way: None };
+            Thing { word, at, lock: 0, colors: Vec::new(), marks: [0.0; 2], times: 0, legs: None, to: None, way: None };
         for field in fields {
             match field {
                 Field::To(_) => thing.to = Some(self.place()),
@@ -281,6 +290,7 @@ impl<'a> Words<'a> {
                 Field::Color => thing.colors.push(self.color()),
                 Field::Colors => thing.colors = self.colors(),
                 Field::Marks => thing.marks = [self.number(), self.number()].map(|tenths| tenths as f32 / 10.0),
+                Field::Times => thing.times = self.number() as u32,
                 Field::Lock => thing.lock = self.lock(),
                 Field::Legs => thing.legs = Some(self.lock()),
             }
@@ -304,6 +314,7 @@ impl Drawing {
                 "den" => d.den = Some(words.lock()),
                 "turn" => d.turns = Some(words.lock()),
                 "lamps" => d.lamps = true,
+                "dark" => d.dark = true,
                 "glass" => d.glass = Some(words.number()),
                 "song" => d.song = Some(words.lock()),
                 "fire" if ["fire spill", "fire throw", "fire bolt"].contains(&line) => {
