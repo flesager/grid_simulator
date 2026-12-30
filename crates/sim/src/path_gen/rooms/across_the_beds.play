@@ -1,0 +1,11 @@
+fly 7 22
+fly 7 8
+teach b at 22 22 to y
+fly 6 22
+fly 7 29
+hold b at 32 17 for 3 till 1
+on 1
+fly 14 22
+fly 14 6
+hold b at 2 6 for 3 till 9
+on 9

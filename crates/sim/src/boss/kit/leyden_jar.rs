@@ -68,7 +68,7 @@ pub(crate) static LEYDEN_JAR: Recipe = Recipe {
     drawn: Some(Side::Bottom),
     room: RoomOf {
         // Two hollows, and a rod in a corner for each, out of its way.
-        storm: &[
+        laid: &[
             strip(Laid::Dry, (-23, -8), (-2, 8)),
             strip(Laid::Dry, (2, -8), (23, 8)),
             strip(Laid::Rod, (-28, 20), (-26, 22)),

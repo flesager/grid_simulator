@@ -1,0 +1,19 @@
+; The Bowerbird
+; A feather of his court: `o` a dull blue, a third as strong; never a target.
+; Point: (4, 8).
+...##...
+..#oo#..
+.##oo##.
+.#oooo#.
+#oo##oo#
+#oo##oo#
+#oo##oo#
+#oo##oo#
+#oo##oo#
+#oo##oo#
+##o##o##
+.######.
+..####..
+...##...
+...##...
+...##...

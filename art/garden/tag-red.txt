@@ -1,0 +1,12 @@
+; #: card; o: ink.
+; The tag of a red tree: 1 waves.
+; Point: (8, 4).
+.ooooooooooooooo.
+o###############o
+o##oooo#########o
+o#oo###o########o
+o#o#####o#####o#o
+o########o###oo#o
+o#########oooo##o
+o###############o
+.ooooooooooooooo.

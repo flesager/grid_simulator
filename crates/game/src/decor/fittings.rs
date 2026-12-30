@@ -120,7 +120,7 @@ impl Rock {
         match self.theme {
             Theme::Tale => self.build_the_village(lights, keep_off, &mut rng),
             Theme::Works => self.light_the_hearths(keep_off, &mut rng),
-            Theme::Sea | Theme::North | Theme::City | Theme::Storm | Theme::Fair | Theme::Wood => {}
+            Theme::Sea | Theme::North | Theme::City | Theme::Storm | Theme::Fair | Theme::Wood | Theme::Garden => {}
         }
     }
 

@@ -48,6 +48,20 @@ fn no_room_comes_back_too_often() {
     }
 }
 
+/// A wire leads somewhere at both its ends: a block was missing before the pool of the room where the levels of the
+/// storm start. Not where what is missing is the puzzle: a root broken off, the arrow of a vane, a wagon.
+#[test]
+fn no_wire_ends_on_nothing() {
+    for stop in levels().into_iter().flatten().filter(|s| !["roots", "signpost", "wagon"].contains(&s.name)) {
+        let drawing = Drawing::read(stop.drawn);
+        for ((x, y), _) in drawing.blocks().filter(|&(_, c)| c == ':') {
+            let around = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)];
+            let ends = around.into_iter().filter(|&at| !['.', '%'].contains(&drawing.at(at))).count();
+            assert!(ends >= 2, "{}: the wire at {x} {y} leads nowhere", stop.name);
+        }
+    }
+}
+
 /// One detour a level, with its hull point; and packs where there are burrows, no others.
 #[test]
 fn a_level_has_a_detour_and_its_packs_have_burrows() {
@@ -86,7 +100,9 @@ pub(super) fn alone(text: &str, heading: Point, flipped: bool, packs: &[Pack]) -
     let (x, y) = rooms[2].point(drawings[2].way_out());
     let ahead = (x + 23 * heading.0, y + 23 * heading.1);
     let lair = (ahead.0 - 23, ahead.1 - 23, ahead.0 + 23, ahead.1 + 23);
-    Layout { rooms, passages, lair }.dig(&drawings, &[&[], packs, &[]], 1.0)
+    let mut path = Layout { rooms, passages, lair, heading }.dig(&drawings, &[&[], packs, &[]], 1.0);
+    path.map.is_a_garden = !path.map.leaves.is_empty();
+    path
 }
 
 pub(super) fn positions() -> impl Iterator<Item = (Point, bool)> {
@@ -106,7 +122,12 @@ fn every_trigger_goes_on_in_every_position() {
 }
 
 fn set_the_triggers_off(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
+    // `ROOM=trellis,arbour` only tries those.
+    let only = std::env::var("ROOM").unwrap_or_default();
     for (k, (name, text)) in rooms().into_iter().enumerate() {
+        if !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
         let fires = Drawing::read(text).fires;
         for (heading, flipped) in of_room(k) {
             let path = alone(text, heading, flipped, &[BLUE]);
@@ -507,6 +528,19 @@ fn weasels_do_not_jam() {
         "round_hill",
         "two_banks",
         "two_hedges",
+        "avenue",
+        "beanpoles",
+        "drying_green",
+        "ha_ha",
+        "hedgerows",
+        "hives",
+        "lawn",
+        "nursery",
+        "orchard",
+        "palm_house",
+        "parterre",
+        "tea_garden",
+        "topiary",
     ] {
         for (n, (heading, flipped)) in positions().enumerate() {
             let path = alone(drawn(name), heading, flipped, &[RED, Pack::Trio, BLUE]);

@@ -108,7 +108,7 @@ pub(crate) static LESHY: Recipe = Recipe {
     in_turn: OPEN,
     room: RoomOf {
         larger: true,
-        storm: &[
+        laid: &[
             strip(Laid::Trunk, (-31, -23), (-27, -19)),
             strip(Laid::Trunk, (-20, -23), (-16, -19)),
             strip(Laid::Trunk, (-9, -23), (-5, -19)),

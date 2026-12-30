@@ -1,0 +1,34 @@
+; the tree of the cricket taught green, then blue; the orange tree left under the bars, then before the way out
+fly 6 20
+fly 6 14
+hold g at 15 6 for 5
+teach b at 15 6 to b
+fly 6 20
+fly 4 28
+tub
+fly 22 24
+fly 33 22
+fly 36 16
+tub
+fly 33 28
+fly 36 16
+tub
+fly 33 28
+fly 33 36
+fly 52 38
+tub
+fly 33 36
+fly 33 24
+fly 22 24
+fly 15 21
+teach b at 15 6 to y
+fly 22 24
+fly 33 24
+fly 33 36
+fly 52 38
+tub
+fly 33 36
+fly 33 22
+fly 33 19
+hold b at 44 19 for 5.5 till 1
+on 1

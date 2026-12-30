@@ -94,7 +94,7 @@ pub(crate) static STAR_NOSED_MOLE: Recipe = Recipe {
     drawn: Some(Side::Bottom),
     in_turn: OPEN,
     room: RoomOf {
-        storm: &[
+        laid: &[
             strip(Laid::Trunk, (-16, -12), (-8, -4)),
             strip(Laid::Trunk, (8, -12), (16, -4)),
             strip(Laid::Trunk, (8, 4), (16, 12)),

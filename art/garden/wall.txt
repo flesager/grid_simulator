@@ -1,0 +1,39 @@
+; =: coping (176, 160, 140); +, -: brick; o: joints.
+; The rock's edge: brick under a coping. Row 0 is on the side of the ground; repeats every 16 across and every 8 below row 4.
+; Point: (0, 0).
+o===============o===============o===============o===============o===============o===============
+o===============o===============o===============o===============o===============o===============
+o===============o===============o===============o===============o===============o===============
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++
+o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++
+o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+++++o-------o-------o-------o+++++++o+++++++o-------o+++++++o-------o+++++++o-------o-------o+++
+++++o-------o-------o-------o+++++++o+++++++o-------o+++++++o-------o+++++++o-------o-------o+++
+++++o-------o-------o-------o+++++++o+++++++o-------o+++++++o-------o+++++++o-------o-------o+++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++
+o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++
+o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+----o-------o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++
+----o-------o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++
+----o-------o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+o-------o+++++++o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o-------o-------
+o-------o+++++++o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o-------o-------
+o-------o+++++++o-------o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o-------o-------
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++
+++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++
+++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o-------o+++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o-------o-------o+++++++
+o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o-------o-------o+++++++
+o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o+++++++o-------o-------o-------o+++++++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+----o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++o-------o+++
+----o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++o-------o+++
+----o+++++++o+++++++o+++++++o-------o+++++++o+++++++o+++++++o+++++++o-------o+++++++o-------o+++
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo

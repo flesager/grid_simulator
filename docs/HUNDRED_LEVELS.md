@@ -40,7 +40,7 @@ Level 1 gets a boss too, the simplest of all.
 | 51-60 | Ground and tide | the floor pulls, pushes, slopes, closes in | two | 0.8 s | The Gates of Ys |
 | 61-70 | Echoes | mirrors, images, repeats, answers | two | 0.8 s | Narcissus |
 | 71-80 | What cannot be seen | dark, silence, what is there and what is not | two | 0.9 s | The Boitata |
-| 81-90 | Colors that lie | hums, curtains, thefts, noise | two, three at times | 0.75 s | The White Noise |
+| 81-90 | Colors that lie | leaves that give waves their color, trees that learn one | two | 0.9 s | Vertumnus |
 | 91-100 | Everything | all of it, with twists on the game itself | three | 0.7 s | The Silence |
 
 The warnings are for new bosses: the ten keep theirs (the shortest is the Eagle's peck, 0.72 s).
@@ -65,6 +65,7 @@ One rule all along: red is heat, blue is cold.
 | 51-60 | The Storm | blue wets hollow ground, red dries it, both on a rod call the lightning; wet ground conducts, an earth drinks it |
 | 61-70 | The Fair | by its lamps, somebody does again what one did, 3.7 s late: steps for two, half masks, great glasses |
 | 71-80 | The Unseen Wood | by night a thing is only there while a wave touches it, and two seconds after: call, or be quiet |
+| 81-90 | The Borrowed Garden | a wave takes the color of the leaves it goes through and keeps its own step; a loose tree learns the color sung to it |
 
 The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
 voices, a small high one from the ice of the North, a big low one from the fire of the forge, each the color of its land. The Silence
@@ -83,6 +84,8 @@ city. **78, the Shadow**, was the very idea of this chapter, and is used up.
 Levels 71 to 80 changed as well: the Tree that Fell, the Huldra, Diogenes, the Bat, the Leshy, the Dahu, the Star-nosed Mole, the Firefly, the Log Driver, the
 Boitata. The Anglerfish, the Haar, Argus, the Librarian and the Lighthouse are spares, and so is a King under the Hill, bare as long as he sleeps; the Chameleon is
 one for 81 to 90, for it is about color. The Shadow and the Blackout are dropped: the Fair has the first one's idea, level 100 the second's.
+Levels 81 to 90 changed too: the Chameleon, the Wolf in Sheep's Clothing, the Bowerbird, the Strangler Fig, the Two Dyers, the Teakettle, the Hive, the Pied
+Piper, the Magpie, Vertumnus. The Transformer, the White Noise and the others of that chapter below are spares.
 
 ### How it breathes
 
@@ -137,7 +140,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 80 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 90 today. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 

@@ -31,6 +31,7 @@ mod eagle;
 pub(super) mod fair;
 pub(super) mod flock;
 mod gallop;
+pub(super) mod garden;
 mod ghost_net;
 mod great_ear;
 mod halves;
@@ -38,6 +39,7 @@ pub(super) mod holds;
 mod humbaba;
 pub(super) mod kit;
 pub(super) mod kite;
+pub(super) mod laid;
 pub(super) mod lantern;
 mod masts;
 mod mirage;
@@ -363,6 +365,8 @@ impl Arena {
                 }
                 // Nothing comes down any more where it was called; eyes of other rooms go on.
                 self.strikes.retain(|s| s.is_a_look());
+                // What it took of the ship is the ship's again.
+                self.give_the_voices_back();
                 self.calm_the_winds_of(self.lair.as_ref().expect("a boss has a lair").room);
                 for lamp in self.lamps() {
                     self.structures[lamp].switch_off();
@@ -633,12 +637,22 @@ impl Arena {
         }
     }
 
+    /// How much more this part of the boss takes now, if its trick just worked (see `Recipe::helpless`).
+    fn how_helpless(&self, i: usize) -> f32 {
+        let boss = self.boss.as_ref().filter(|_| self.structures[i].is_of_a_boss());
+        boss.map_or(1.0, |b| match (b.kind, b.mood) {
+            (BossKind::Kit(recipe), Mood::Fighting(Act::Kit(play))) if play.aside() == Some(0) => recipe.helpless,
+            _ => 1.0,
+        })
+    }
+
     /// What a part of a boss of the kit takes in: both cannons at once make green,
     /// and little of the two colors it is made of. Else holding both would do for
     /// everything.
     pub(super) fn felt_by_the_boss(&self, i: usize, absorbed: Absorbed) -> Absorbed {
         let of_the_kit = self.boss.as_ref().is_some_and(|b| matches!(b.kind, BossKind::Kit(_)));
         let pure = self.structures[i].color().is_some_and(|c| c == SHOT_LEVELS[0] || c == SHOT_LEVELS[2]);
+        let absorbed = Absorbed { energy: absorbed.energy * self.how_helpless(i), ..absorbed };
         if !of_the_kit || !pure || !self.structures[i].is_of_a_boss() {
             return absorbed;
         }

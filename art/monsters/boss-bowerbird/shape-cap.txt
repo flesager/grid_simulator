@@ -1,0 +1,13 @@
+; The Bowerbird
+; A bottle cap of his court: `o` dull blue.
+; Point: (5, 5).
+...####...
+..######..
+.##oooo##.
+##o####o##
+##o#oo#o##
+##o#oo#o##
+##o####o##
+.##oooo##.
+..######..
+...####...

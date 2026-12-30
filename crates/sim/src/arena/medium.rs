@@ -12,6 +12,7 @@
 //! "Full" cells count from the margin's corner, as if the whole map were
 //! kept; the part kept starts at full cell `origin`.
 
+use super::leaves::Heard;
 use crate::map::{SCREEN_HEIGHT, SCREEN_WIDTH, view};
 use crate::path_gen::BLOCK;
 use crate::spectrum::Spectrum;
@@ -314,16 +315,44 @@ impl Medium {
         }
     }
 
+    /// The waves in these map cells take this color, by a share, and keep their step (see
+    /// `Spectrum::dress_row`).
+    pub(super) fn dress(&mut self, (x0, y0, x1, y1): Rect, color: f32, share: f32) {
+        for y in y0..y1 {
+            if let Some((y, xs)) = self.kept_run(y, (x0, x1)) {
+                self.spectrum.dress_row(&mut self.field, y, xs, color, share);
+            }
+        }
+    }
+
+    /// The waves in these map cells, a cell on average.
+    pub(super) fn heard(&self, (x0, y0, x1, y1): Rect) -> Heard {
+        let mut all = Heard::default();
+        for y in y0..y1 {
+            if let Some((y, xs)) = self.kept_run(y, (x0, x1)) {
+                let [height, color, speed] = self.spectrum.heard_in_row(&self.field, y, xs);
+                (all.height, all.color, all.speed) = (all.height + height, all.color + color, all.speed + speed);
+            }
+        }
+        let cells = ((x1 - x0) * (y1 - y0)) as f32;
+        Heard { height: all.height / cells, color: all.color / cells, speed: all.speed / cells }
+    }
+
     /// Fires a burst whose source is at a map cell. The only way waves
     /// enter the game. Fired where no wave can be, it is lost.
     pub(super) fn emit(&mut self, burst: Burst) {
+        self.emit_in(burst, burst.wavelength());
+    }
+
+    /// The same, in a borrowed coat (see `Spectrum::fire_in`).
+    pub(super) fn emit_in(&mut self, burst: Burst, color: f32) {
         let (x0, y0, x1, y1) = self.live();
         if !(x0..x1).contains(&burst.x) || !(y0..y1).contains(&burst.y) {
             return;
         }
         if let Some((x, y)) = self.cell(burst.x, burst.y) {
             self.field.fire(Burst { x, y, ..burst });
-            self.spectrum.fire(Burst { x, y, ..burst });
+            self.spectrum.fire_in(Burst { x, y, ..burst }, color);
         }
     }
 

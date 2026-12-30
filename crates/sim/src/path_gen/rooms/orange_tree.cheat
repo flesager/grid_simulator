@@ -1,0 +1,60 @@
+; blue, without the tree
+fly 18 15
+fly 33 14
+hold b at 34 23 for 8
+on 1
+
+; both keys, without the tree
+fly 18 15
+fly 33 14
+hold g at 34 23 for 8
+on 1
+
+; red, without the tree
+fly 18 15
+fly 33 14
+hold r at 34 23 for 8
+on 1
+
+; red, among its leaves
+fly 8 21
+tub
+fly 18 15
+fly 33 14
+hold r at 34 23 for 8
+on 1
+
+; the tree left behind
+fly 8 21
+tub
+fly 18 15
+tub
+fly 33 14
+hold b at 34 23 for 8
+on 1
+
+; the nook, without the tree
+fly 18 15
+fly 33 14
+hold b at 34 2 for 9
+on 9
+
+; the nook, both by oneself
+fly 8 21
+tub
+fly 12 28
+fly 12 39
+hold b at 19 39 for 1.5
+fly 12 28
+fly 18 15
+fly 33 14
+hold b at 34 2 for 3
+on 9
+
+; the nook, the tree in hand
+fly 8 21
+tub
+fly 18 15
+fly 33 14
+hold b at 34 2 for 9
+on 9

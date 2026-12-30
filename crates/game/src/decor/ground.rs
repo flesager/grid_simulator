@@ -4,7 +4,7 @@
 //! for a wall.
 
 use super::things::DARK;
-use super::{bosses, buffer, fair, frost, machines, sand, shore, storm, wood, works};
+use super::{bosses, buffer, fair, frost, garden, machines, sand, shore, storm, wood, works};
 use crate::bomb;
 use crate::colors::shot_color;
 use crate::play::Play;
@@ -50,6 +50,7 @@ pub fn ground(play: &Play, view: View) -> Vec<Part> {
         well(w, full, arena.tick(), &mut parts);
     }
     storm::jars(arena, view, &mut parts);
+    garden::leaves(arena, view, &mut parts);
     fair::floor(arena, view, &mut parts);
     wood::floor(arena, view, &mut parts);
     gifts(play, view, &mut parts);

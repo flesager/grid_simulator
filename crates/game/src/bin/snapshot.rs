@@ -468,7 +468,7 @@ fn render(play: &Play, night: Option<&Night>, s: usize, origin: (usize, usize), 
     paint(&mut canvas, game::decor::set_off(arena));
     paint(&mut canvas, bomb::look(arena));
     paint(&mut canvas, game::decor::charge(arena));
-    paint(&mut canvas, echo::look(arena.player(), arena.tick()));
+    paint(&mut canvas, echo::of(arena));
     // The boss's bar, without its name.
     for hud::StrengthBar { at: (x, y, w, h), filled, color, edged } in hud::boss_bar(arena).into_iter().flatten() {
         let (wide, high) = (size.0 as f32, size.1 as f32);

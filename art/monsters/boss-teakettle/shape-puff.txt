@@ -1,0 +1,13 @@
+; The Teakettle
+; A puff of steam.
+; Point: (6, 5).
+...######...
+..##oooo##..
+.##oooooo##.
+.#ooo##ooo#.
+##oo##o#oo##
+##oo#oo#oo##
+##oooo#ooo##
+.#oooooooo#.
+..##oooo##..
+...######...

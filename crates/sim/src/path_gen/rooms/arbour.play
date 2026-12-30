@@ -1,0 +1,8 @@
+fly 10 20
+teach b at 18 20 to b
+hold r at 40 20 for 2.4 till 1
+on 1
+fly 7 14
+fly 7 7
+hold r at 7 2 for 3 till 9
+on 9

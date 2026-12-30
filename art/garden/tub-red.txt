@@ -1,0 +1,15 @@
+; Borrowed Garden. *: the leaf; +: its other half; -: shade under the leaves. =: the tub; #: its corners.
+; The orange tree in its tub, 2 by 2 blocks, red.
+; Point: (6, 6).
+##========##
+##--------##
+=----**----=
+=-*--**--*-=
+=-********-=
+=--**++**--=
+=-********-=
+=-**-++-**-=
+=----++----=
+=----++----=
+##--------##
+##========##

@@ -125,7 +125,7 @@ pub(crate) static LOG_DRIVER: Recipe = Recipe {
     in_turn: OPEN,
     room: RoomOf {
         larger: true,
-        storm: &[
+        laid: &[
             strip(Laid::Brook, (-32, -10), (-12, 10)),
             strip(Laid::Brook, (-7, -10), (7, 10)),
             strip(Laid::Brook, (12, -10), (32, 10)),

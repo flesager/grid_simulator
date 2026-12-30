@@ -11,6 +11,7 @@ mod embers;
 mod fair;
 mod fittings;
 mod frost;
+mod garden;
 mod glimmer;
 mod ground;
 mod hazards;
@@ -54,6 +55,7 @@ pub enum Theme {
     Fair,
     /// Old roots and bark, packed like a wall.
     Wood,
+    Garden,
 }
 
 impl Theme {
@@ -67,7 +69,8 @@ impl Theme {
             5 => Theme::City,
             6 => Theme::Storm,
             7 => Theme::Fair,
-            _ => Theme::Wood,
+            8 => Theme::Wood,
+            _ => Theme::Garden,
         }
     }
 
@@ -76,8 +79,17 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 8] =
-        [Theme::Tale, Theme::Works, Theme::Sea, Theme::North, Theme::City, Theme::Storm, Theme::Fair, Theme::Wood];
+    pub const ALL: [Self; 9] = [
+        Theme::Tale,
+        Theme::Works,
+        Theme::Sea,
+        Theme::North,
+        Theme::City,
+        Theme::Storm,
+        Theme::Fair,
+        Theme::Wood,
+        Theme::Garden,
+    ];
 
     /// The face of its rock, at the wall.
     fn face(self) -> [f32; 3] {
@@ -90,6 +102,7 @@ impl Theme {
             Theme::Storm => [70.0, 74.0, 84.0],
             Theme::Fair => [88.0, 80.0, 84.0],
             Theme::Wood => [66.0, 62.0, 68.0],
+            Theme::Garden => [80.0, 56.0, 52.0],
         }
     }
 
@@ -105,6 +118,7 @@ impl Theme {
             Theme::Storm => [140.0, 146.0, 158.0],
             Theme::Fair => [158.0, 146.0, 142.0],
             Theme::Wood => [150.0, 156.0, 150.0],
+            Theme::Garden => [176.0, 160.0, 140.0],
         }
     }
 }

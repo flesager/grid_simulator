@@ -1,0 +1,12 @@
+; taught green, then blue, then green from below, and only then red
+fly 11 20
+teach g at 23 20 to g
+teach b at 23 20 to b
+fly 14 28
+fly 23 29
+teach g at 23 20 to g
+fly 14 28
+fly 11 20
+teach r at 23 20 to r
+hold b at 39 20 for 2 till 1
+on 1

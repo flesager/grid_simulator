@@ -78,6 +78,24 @@ impl Bank {
 }
 
 impl Arena {
+    /// Where one gets to in a tick that goes round the ship, that far from it, as fast as that.
+    pub(crate) fn round_the_ship(&self, body: usize, at: Spot, far: f32, way: f32, speed: f32) -> Spot {
+        let (dx, dy) = (self.player.x - at.0, self.player.y - at.1);
+        let away = dx.hypot(dy).max(1.0);
+        let back = ((away - far) * 0.04).clamp(-1.0, 1.0);
+        let (x, y) = (way * -dy / away + back * dx / away, way * dx / away + back * dy / away);
+        let long = x.hypot(y).max(1.0);
+        self.spot_for(body, (at.0 + speed * x / long, at.1 + speed * y / long))
+    }
+
+    /// Whether the ship fires at that point now: keys down, and nothing said of what is between.
+    pub(crate) fn is_fired_at(&self, (x, y): Spot, wide: f32) -> bool {
+        let (dx, dy) = (x - self.player.x, y - self.player.y);
+        let (ux, uy) = self.player.aim;
+        let along = dx * ux + dy * uy;
+        self.key_down && along > 0.0 && (dy * ux - dx * uy).abs() < wide
+    }
+
     /// It gets ready from where it is: where it goes is said later.
     pub(crate) fn takes_its_mark(&self, play: &mut Play, body: usize) {
         play.runs[body].at = self.points(body).0;

@@ -17,7 +17,7 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 80;
+pub const LEVELS: u32 = 90;
 
 /// How many of them are in one land.
 pub const LEVELS_A_CHAPTER: u32 = 10;
@@ -355,7 +355,7 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     pile_the_heaps(arena, room.center, kind.heaps());
     arena.fill_the_pools(room.bounds, kind.waters());
     arena.heap_the_sands(room.bounds, kind.sands());
-    arena.lay_the_storm(room.bounds, kind.storm());
+    arena.lay_the_strips(room.bounds, kind.laid());
     if kind.is_of_the_fair() {
         arena.hang_lamps(room.bounds);
     }

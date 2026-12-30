@@ -28,6 +28,8 @@
 //!   remembers for a moment;
 //! - `|` a trunk or a hedge, `,` a log over a brook, `/` a mirror, that are only there when called; `@` a
 //!   hollow tree, `!` the hook of a lantern one takes, `?` a tree that knocks;
+//! - the leaves of the garden, that stop nobody: `1` `2` `3` `4` a loose tree, blue, green, yellow, red, `5` `6`
+//!   `7` `8` a clipped one, a hedge; `&` an orange tree in its tub, that one takes along; `$` a cricket;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -40,6 +42,7 @@
 //!   moth's lamps);
 //! - `step COL ROW LOCK`: with lock 8, the brake of the train; `half COL ROW COLOR LOCK`: half a mask, a trigger;
 //! - `knocker COL ROW TIMES LOCK`: how many times it knocks, and wants to hear back;
+//! - `tub COL ROW COLOR`: its leaves, at first;
 //! - `dark`: night in the wood, one only sees what is near and what waves touch;
 //! - `lamps`: those of the fair burn there, and somebody does again what one did. With lamps on
 //!   the floor, only while one of them does;
@@ -82,6 +85,7 @@
 //!   reaches, `fire throw` for what a conch throws, `fire bolt` for lightning. `after` at the end of the line: that alone
 //!   does nothing, something else comes first, that the play of the room tells.
 
+use super::made::box_around;
 use super::{BLOCK, Box, LOCKS, NOTHING, Point, add};
 use crate::arena::{SWEEPS, UNIT_RADIUS};
 use crate::footprint::Side;
@@ -115,6 +119,7 @@ const LINES: &[(&str, char, &[Field])] = {
         ("thick", 'B', &[Lock]),
         ("half", 'g', &[Color, Lock]),
         ("step", 'q', &[Lock]),
+        ("tub", '&', &[Color]),
         ("vane", 'V', &[Way, Color, Lock]),
         ("arrow", 'V', &[Way]),
         ("perch", 'Q', &[Way, Color, Lock]),
@@ -151,7 +156,7 @@ const LINES: &[(&str, char, &[Field])] = {
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J|,/@!";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J|,/@!12345678$";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -370,6 +375,12 @@ impl Drawing {
                     g.len() as i64 == (x1 - x0) * (y1 - y0) && g.iter().all(inside)
                 });
                 assert!(whole, "`{letter}` at {at:?} is not a rectangle from its top left block in:\n{text}");
+            }
+        }
+        for letter in "12345678$".chars() {
+            for group in self.groups(letter) {
+                let (x0, y0, x1, y1) = box_around(&group);
+                assert!((x1 - x0) * (y1 - y0) == group.len() as i64, "`{letter}` is no rectangle in:\n{text}");
             }
         }
         let opens = self.den.is_none() || self.find('n').is_some();

@@ -1,0 +1,50 @@
+; blue, the tree as it is
+fly 6 22
+fly 7 29
+hold b at 32 17 for 8
+on 1
+
+; both keys, the tree as it is
+fly 6 22
+fly 7 29
+hold g at 32 17 for 8
+on 1
+
+; red, the tree as it is
+fly 6 22
+fly 7 29
+hold r at 32 17 for 8
+on 1
+
+; the tree taught green, then red, by the keys alone
+fly 6 22
+fly 14 22
+teach g at 22 22 to g
+fly 7 29
+hold b at 32 17 for 2
+fly 14 22
+hold r at 22 22 for 6
+fly 7 29
+hold b at 32 17 for 3
+hold r at 32 17 for 5
+on 1
+
+; through the hedge, straight at the button
+fly 7 22
+fly 7 11
+hold b at 32 17 for 8
+on 1
+
+; from among the leaves of the hedge
+fly 7 22
+fly 11 13
+hold b at 32 17 for 8
+on 1
+
+; every key straight at the button of the nook, before the hedge
+fly 7 20
+fly 7 6
+hold b at 2 6 for 5
+hold g at 2 6 for 5
+hold r at 2 6 for 5
+on 9

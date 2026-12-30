@@ -1,0 +1,15 @@
+; The Bowerbird
+; The cornflower of his court: `o` dull blue.
+; Point: (6, 6).
+....#..#....
+..###..###..
+..##o##o##..
+...#o##o#...
+####oooo####
+##ooo##ooo##
+##ooo##ooo##
+####oooo####
+...#o##o#...
+..##o##o##..
+..###..###..
+....#..#....

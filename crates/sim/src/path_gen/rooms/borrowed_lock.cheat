@@ -1,0 +1,56 @@
+; blue held
+fly 8 15
+hold b at 36 15 for 9
+on 1
+
+; both keys held
+fly 8 15
+hold g at 36 15 for 9
+on 1
+
+; red held
+fly 8 15
+hold r at 36 15 for 9
+on 1
+
+; every key in turn, no hedge
+fly 8 15
+teach g at 20 15 to g
+hold b at 36 15 for 5
+teach r at 20 15 to r
+hold b at 36 15 for 5
+hold g at 36 15 for 4
+on 1
+
+; both keys, right at the bars
+fly 8 15
+fly 8 10
+fly 26 10
+fly 26 15
+hold g at 36 15 for 8
+on 1
+
+; yellow first
+fly 10 24
+fly 12 30
+fly 20 30
+teach b at 20 16 to y
+fly 12 30
+fly 10 24
+fly 8 15
+hold b at 36 15 for 6
+teach g at 20 15 to g
+hold b at 36 15 for 5
+on 1
+
+; from below, past the hedge
+fly 8 15
+teach g at 20 15 to g
+hold b at 36 15 for 1.6
+fly 10 24
+fly 12 30
+fly 16 30
+hold b at 36 16 for 6
+fly 23 30
+hold b at 36 16 for 6
+on 1

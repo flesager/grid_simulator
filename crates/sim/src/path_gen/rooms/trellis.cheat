@@ -1,0 +1,52 @@
+; blue held at each, straight from the way in
+fly 5 15
+hold b at 40 6 for 6
+hold b at 40 25 for 6
+on 1
+
+; both keys held at each, straight from the way in
+fly 5 15
+hold g at 40 6 for 6
+hold g at 40 25 for 6
+on 1
+
+; red held at each, straight from the way in
+fly 5 15
+hold r at 40 6 for 6
+hold r at 40 25 for 6
+on 1
+
+; red, through each hedge
+fly 7 5
+hold r at 40 6 for 6
+fly 6 15
+fly 7 25
+hold r at 40 25 for 6
+on 1
+
+; red, from among the leaves
+fly 7 5
+fly 16 5
+hold r at 40 6 for 6
+fly 7 5
+fly 6 15
+fly 7 25
+fly 16 25
+hold r at 40 25 for 6
+on 1
+
+; each key, right at the bars
+fly 27 14
+fly 27 6
+hold b at 40 6 for 4
+fly 27 25
+hold b at 40 25 for 4
+fly 27 6
+hold g at 40 6 for 4
+fly 27 25
+hold g at 40 25 for 4
+fly 27 6
+hold r at 40 6 for 4
+fly 27 25
+hold r at 40 25 for 4
+on 1

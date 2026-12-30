@@ -1,0 +1,10 @@
+; The Teakettle
+; A drop, off the umbrella, its point to the front.
+; Point: (3, 3).
+.####.
+######
+######
+######
+######
+.####.
+.####.

@@ -1,0 +1,10 @@
+; the near one red, the far one with it, then all again
+fly 6 16
+teach r at 16 16 to r
+hold r at 29 19 for 5
+teach g at 16 16 to g
+teach g at 29 19 to g
+teach r at 16 16 to r
+fly 8 16
+hold b at 32 11 for 2.4 till 1
+on 1

@@ -10,7 +10,9 @@
 //! after `fills` if it was just emptied, then `throw COL ROW`, or `let COL ROW` for who does not wait to see;
 //! `push COLOR at COL ROW to COL ROW for SECONDS`: flies there, firing all the while; `lamp`: the action key,
 //! that takes the lantern or puts it down; `knock COLOR at COL ROW times N`: so many short presses, then none;
-//! `asks`: waits until a tree has knocked, and listens;
+//! `asks`: waits until a tree has knocked, and listens; `teach COLOR at COL ROW to COLOR`: fires there until the
+//! tree of that block has that color; `tub`: the action key, that takes the orange tree or puts it down; `sings`: waits until
+//! a cricket did;
 //! `shuts` waits until an eye opened and shut again; `passes COL ROW`: waits for the engine of a train there;
 //! `on LOCK`: that lock must be on by now.
 
@@ -18,8 +20,8 @@ use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
 use crate::arena::{Arena, Chime, Chimes, Input, Knocking, Lead, SandState};
-use crate::structure::Structure;
-use crate::tuning::SHOT_LEVELS;
+use crate::structure::{Structure, holds};
+use crate::tuning::{LEAVES_COLORS, SHOT_LEVELS, YELLOW};
 use std::ops::Range;
 
 /// The rooms that have a play: their name, their drawing, their play.
@@ -116,11 +118,23 @@ fn play(text: &str, orders: &str, heading: Point, flipped: bool) -> Result<f32, 
 
 /// The same, all the triggers of these locks on from the start, and their doors open.
 fn play_with(text: &str, orders: &str, heading: Point, flipped: bool, on: Range<usize>) -> Result<f32, String> {
+    play_there(text, orders, (heading, flipped), on, false)
+}
+
+/// The same as in a land where waves borrow coats, or not.
+fn play_there(
+    text: &str,
+    orders: &str,
+    (heading, flipped): (Point, bool),
+    on: Range<usize>,
+    coats: bool,
+) -> Result<f32, String> {
     // Who lives there would only be in the way.
     let packs: &[Pack] = &[];
     let path = alone(text, heading, flipped, packs);
     let pose = pose_of(&path, text, heading, flipped);
     let mut map = Map { start: path.rooms[1].center, dens: Vec::new(), ..path.map.clone() };
+    map.is_a_garden |= coats;
     let doors = map.structures.iter_mut().filter(|s| s.door_lock().is_some_and(|l| on.contains(&l)));
     doors.for_each(Structure::open);
     let mut arena = Arena::from_map(&map);
@@ -203,6 +217,40 @@ impl Script {
                     let was = held(p.stage.arena());
                     p.stage.step(Input { action: true, ..Input::default() });
                     held(p.stage.arena()) != was
+                }
+                "teach" => {
+                    let (from, at) = (p.place(), place(3));
+                    let wanted = match words[6] {
+                        "b" => SHOT_LEVELS[0],
+                        "g" => SHOT_LEVELS[1],
+                        "y" => YELLOW,
+                        "r" => SHOT_LEVELS[2],
+                        _ => panic!("a color in: {order}"),
+                    };
+                    let has = |a: &Arena| a.trees().any(|t| holds(t.at, at) && t.color == wanted);
+                    (0..180 * 12).any(|_| {
+                        let done = has(p.stage.arena());
+                        if !done {
+                            p.act(from, cannons(words[1]), Some(at));
+                        }
+                        done
+                    })
+                }
+                "tub" => {
+                    let held = |a: &Arena| a.trees().any(|t| t.in_hand);
+                    let was = held(p.stage.arena());
+                    p.stage.step(Input { action: true, ..Input::default() });
+                    held(p.stage.arena()) != was
+                }
+                "sings" => {
+                    let from = p.place();
+                    let near = |a: &Arena| a.crickets().map(|c| c.1).fold(0.0, f32::max);
+                    let mut was = 0.0;
+                    (0..180 * 6).any(|_| {
+                        p.act(from, [false; 2], None);
+                        let now = near(p.stage.arena());
+                        std::mem::replace(&mut was, now) > now
+                    })
                 }
                 "asks" => {
                     let from = p.place();
@@ -403,14 +451,22 @@ fn what_a_room_forbids_works_in_no_position() {
     try_to_cheat(|_| positions().collect());
 }
 
+/// Whether a level where waves borrow coats has that room.
+fn is_of_the_garden(name: &str) -> bool {
+    (1..=crate::adventure::LEVELS).map(plan).any(|l| l.coats && l.stops.iter().any(|s| s.name == name))
+}
+
 fn try_to_cheat(of_try: impl Fn(usize) -> Vec<(Point, bool)>) {
     for (k, (name, text, tries)) in with_a("cheat").into_iter().enumerate() {
         for (n, one) in tries.split("\n\n").enumerate() {
             let (what, orders) = one.split_once('\n').expect("what it is, then its orders");
             for (heading, flipped) in of_try(3 * k + n) {
-                let took = play(&text, orders, heading, flipped);
-                println!("{name}, {what}: {took:?}");
-                assert!(took.is_err(), "{name}, {heading:?}, {flipped}: {what}, in {took:?} s");
+                // An old room of the garden is tried as it is there, too: waves are counted by height.
+                for coats in [false, true].into_iter().take(1 + usize::from(is_of_the_garden(&name))) {
+                    let took = play_there(&text, orders, (heading, flipped), 0..0, coats);
+                    println!("{name}, {what}: {took:?}");
+                    assert!(took.is_err(), "{name}, {heading:?}, {flipped}, {coats}: {what}, in {took:?} s");
+                }
             }
         }
     }
@@ -542,6 +598,12 @@ fn look() {
                         crate::arena::ForgottenKind::Mirror => '/',
                     };
                 }
+                // A tree, by the color it has now, wherever it is.
+                if let Some(t) = arena.trees().find(|t| holds(t.at)).filter(|_| !ship) {
+                    let of = if t.kind == crate::arena::LeavesKind::Clipped { "5678" } else { "1234" };
+                    let k = LEAVES_COLORS.iter().position(|&c| c == t.color);
+                    return k.and_then(|k| of.chars().nth(k)).unwrap_or('?');
+                }
                 if let Some(s) = arena.sand().find(|s| holds(s.bounds)).filter(|_| !ship) {
                     // A window, hot glass, cold glass, litter, a heap.
                     return match s.state {
@@ -588,6 +650,7 @@ fn look() {
         arena.embers().for_each(|e| println!("  lamp or iron {}: {:?}", e.body, e.heat));
         arena.steps().for_each(|(s, down)| println!("  step at {:?}, down {down}", s.at));
         arena.late().iter().for_each(|(m, out)| println!("  the late one at {:?}, out {out}", m.at));
+        arena.trees().filter(|t| t.learns.is_some()).for_each(|t| println!("  tree {:?} learns {:?}", t.at, t.learns));
         for (i, s) in arena.structures().iter().enumerate().filter(|(_, s)| s.as_trigger().is_some()) {
             println!("  button {i} at {:?}: {:.3}, on {}", s.bounds(), s.charge(), s.is_on());
         }

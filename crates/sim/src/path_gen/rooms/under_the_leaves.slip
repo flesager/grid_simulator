@@ -1,0 +1,12 @@
+; taught green, then blue, then red
+fly 6 12
+teach g at 18 12 to g
+teach b at 18 12 to b
+teach g at 18 12 to g
+teach r at 18 12 to r
+fly 18 12
+hold b at 33 12 for 9
+on 1
+fly 18 21
+fly 21 32
+fly 52 32

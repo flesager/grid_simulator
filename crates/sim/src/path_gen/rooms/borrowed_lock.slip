@@ -1,0 +1,22 @@
+; taught red, yellow and blue first
+fly 8 15
+teach r at 20 15 to r
+fly 10 24
+fly 12 30
+fly 20 30
+teach b at 20 16 to y
+fly 12 30
+fly 10 24
+fly 8 15
+teach b at 20 15 to b
+teach g at 20 15 to g
+hold b at 36 15 for 1.6
+fly 10 24
+fly 12 30
+fly 20 30
+teach b at 20 16 to y
+fly 12 30
+fly 10 24
+fly 8 15
+hold b at 36 15 for 6 till 1
+on 1

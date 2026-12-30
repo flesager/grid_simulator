@@ -167,6 +167,40 @@ impl Spectrum {
         }
     }
 
+    /// What goes through the cells `x0..x1` of row `y` of the real field takes this color, by this share,
+    /// and goes on as it was: what each cell has too much or too little of in the high channel, for how
+    /// it just moved, is rubbed out there. Violet goes through as it is.
+    pub(crate) fn dress_row(&mut self, field: &mut WaveField, y: usize, xs: (usize, usize), color: f32, share: f32) {
+        let of_color = self.high_share(color);
+        // Where a channel is still water, it is not computed (see `tint_row`).
+        if !field.stirred().has(y) || !self.high.stirred().has(y) {
+            return;
+        }
+        let violets = self.beyond.as_mut().filter(|b| b.field.stirred().has(y));
+        let beyond = violets.map(|b| b.field.states_of_row(y, xs));
+        let ([real, real_was], [high, high_was]) = (field.states_of_row(y, xs), self.high.states_of_row(y, xs));
+        for k in 0..real.len() {
+            let violet = beyond.as_ref().map_or(0.0, |[now, was]| now[k] - was[k]);
+            let all = real[k] - real_was[k] - violet;
+            high[k] -= share * (high[k] - high_was[k] - of_color * all);
+        }
+    }
+
+    /// Over the cells `x0..x1` of row `y`: how high the waves are, squared; that times their color; how
+    /// fast they move, squared.
+    pub(crate) fn heard_in_row(&self, field: &WaveField, y: usize, xs: (usize, usize)) -> [f32; 3] {
+        if !field.stirred().has(y) || !self.high.stirred().has(y) {
+            return [0.0; 3];
+        }
+        let ([real, was], [high, _]) = (field.row(y, xs), self.high.row(y, xs));
+        let wide = self.longest - self.shortest;
+        (0..real.len()).fold([0.0; 3], |[height, by_color, speed], k| {
+            let moved = real[k] - was[k];
+            let colored = (self.longest * real[k] - wide * high[k]) * real[k];
+            [height + real[k] * real[k], by_color + colored, speed + moved * moved]
+        })
+    }
+
     /// Mirrors the real field's window: same damping, same cells computed.
     /// Where the window leaves, the envelopes are set to rest too.
     pub(crate) fn set_window(&mut self, window: Option<Window>) {
@@ -199,12 +233,18 @@ impl Spectrum {
     }
 
     /// Mirrors a burst fired into the real field.
+    #[cfg(test)]
     pub(crate) fn fire(&mut self, burst: Burst) {
-        let share = self.high_share(burst.wavelength());
+        self.fire_in(burst, burst.wavelength());
+    }
+
+    /// The same, in a borrowed coat: it reads as this color, whatever its step.
+    pub(crate) fn fire_in(&mut self, burst: Burst, color: f32) {
+        let share = self.high_share(color);
         self.high.fire(Burst { amplitude: burst.amplitude * share, ..burst });
         // A point source sets its cell: once the beyond channel exists, it
         // must do so there too, even with nothing to send.
-        let share = self.beyond_share(burst.wavelength());
+        let share = self.beyond_share(color);
         if share > 0.0 || self.beyond.is_some() {
             let high = &self.high;
             let still = || Beyond { field: high.at_rest(), envelope: vec![0.0; high.values().len()] };

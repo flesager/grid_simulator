@@ -1,0 +1,50 @@
+; blue from outside, the tree taught again each time it turns
+fly 8 12
+teach r at 18 12 to r
+hold b at 33 12 for 2.4
+teach r at 18 12 to r
+hold b at 33 12 for 2.4
+teach r at 18 12 to r
+hold b at 33 12 for 2.4
+teach r at 18 12 to r
+hold b at 33 12 for 2.4
+on 1
+
+; blue from outside
+fly 8 12
+teach r at 18 12 to r
+hold b at 33 12 for 8
+on 1
+
+; both keys from outside
+fly 8 12
+teach r at 18 12 to r
+hold g at 33 12 for 8
+on 1
+
+; red, from among the leaves
+fly 8 12
+teach r at 18 12 to r
+fly 18 12
+hold r at 33 12 for 8
+on 1
+
+; blue, from among leaves that are blue
+fly 8 12
+fly 18 12
+hold b at 33 12 for 8
+on 1
+
+; red, at the bars
+fly 8 12
+fly 25 12
+hold r at 33 12 for 8
+on 1
+
+; from among the leaves, and too slow to go
+fly 6 12
+teach r at 18 12 to r
+fly 18 12
+hold b at 33 12 for 8
+wait 4.6
+on 1

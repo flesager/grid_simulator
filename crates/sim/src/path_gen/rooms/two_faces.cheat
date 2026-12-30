@@ -1,0 +1,38 @@
+; the green one first, then every key straight at the red one
+fly 12 20
+hold b at 34 20 for 2
+fly 12 6
+hold b at 3 6 for 5
+hold r at 3 6 for 5
+hold g at 3 6 for 5
+on 1
+
+; red and both keys, right at the bars of the red one
+fly 12 20
+hold b at 34 20 for 2
+fly 9 6
+hold r at 3 6 for 8
+hold g at 3 6 for 5
+on 1
+
+; the green one first, then red by the mirror
+fly 12 20
+hold b at 34 20 for 2
+fly 12 12
+hold r at 33 9 for 8
+on 1
+
+; the red one first, then red at the green one
+fly 12 12
+hold b at 33 9 for 4
+fly 12 20
+hold r at 34 20 for 8
+on 1
+
+; blue off the rock beside the mirror
+fly 12 20
+hold b at 34 20 for 2
+fly 12 24
+hold b at 30 23 for 5
+hold b at 20 28 for 5
+on 1

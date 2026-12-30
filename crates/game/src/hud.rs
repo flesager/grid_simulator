@@ -136,7 +136,7 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let origin = (x0 as f32 + dx, y0 as f32 + dy);
     // Of what comes by eight, only those that are hurt.
     let only_hurt = s.is_of_a_boss() || s.is_sparrow();
-    let bar = (s.is_breakable() && !is_aloft && (!only_hurt || s.damage() > SHOWS_HURT)).then(|| {
+    let bar = (s.is_breakable() && !is_aloft && !is_a_speck(s) && (!only_hurt || s.damage() > SHOWS_HURT)).then(|| {
         let top = origin.1 - STRENGTH_BAR_GAP - STRENGTH_BAR_HEIGHT;
         // White would be lost on the white of a boss: in the color of its part.
         let color = if s.is_of_a_boss() { crate::colors::structure_color(s) } else { STRENGTH_BAR };
@@ -165,6 +165,8 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     let marks = marks.filter(|_| !is_aloft);
     let blinks = warns && (arena.tick() / WARNING_BLINK).is_multiple_of(2);
     let fill = match crate::colors::structure_color(s) {
+        // Not in this drawing: it would tell what it hides.
+        _ if is_a_speck(s) => BARREL,
         [r, g, b, a] if let Some(rest) = rest => rest.lit([r, g, b, a]),
         // Its shadow.
         _ if is_aloft => SHADOW,
@@ -179,6 +181,12 @@ pub fn structure_look<'a>(arena: &Arena, s: &'a Structure) -> Option<StructureLo
     };
     let fill = if s.is_of_a_boss() { faded(fill, arena.how_much_it_shows()) } else { fill };
     Some(StructureLook { shape: s.shape(), origin, fill, bar, marks, exchanger, diamond, core, ring })
+}
+
+/// Whether it is only the few cells that stand for a part a drawing does not show.
+fn is_a_speck(s: &Structure) -> bool {
+    const SPECK: usize = 12;
+    s.is_of_a_boss() && s.color().is_some() && s.shape().area() <= SPECK
 }
 
 /// A color that lets through what is behind, for as much of it as does not show.
@@ -437,7 +445,7 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
         // A neck cut is gone from the bar: another may come, or not.
         parts.retain(|s| !(boss.has_necks() && role == Role::Limb && s.is_broken()));
         // Those of one color side by side, but where there is an order to them.
-        if !boss.is_chain() {
+        if !boss.is_chain() && !boss.breaks_in_order() {
             parts.sort_by(|a, b| a.color().unwrap_or(0.0).total_cmp(&b.color().unwrap_or(0.0)));
         }
         parts
@@ -472,14 +480,22 @@ fn dull([r, g, b, a]: [u8; 4]) -> [u8; 4] {
 fn wind_lanes(arena: &Arena) -> Vec<Part> {
     let tick = arena.tick();
     let blowing = arena.winds().iter().filter(|w| (w.from..w.until).contains(&tick));
-    let lanes = blowing.filter_map(|w| match w.zone {
-        Zone::Lane { from, to, half } => Some((from, to, half)),
-        Zone::Disc { .. } | Zone::Ring { .. } => None,
+    // Out of a disc, a streak each way.
+    let ways = blowing.flat_map(|w| match w.zone {
+        Zone::Lane { from, to, half } => vec![(from, to, half, STREAKS)],
+        Zone::Disc { at, radius } => {
+            let end = |k: usize| {
+                let angle = std::f32::consts::TAU * k as f32 / STREAKS as f32;
+                (at.0 + radius * angle.cos(), at.1 + radius * angle.sin())
+            };
+            (0..STREAKS).map(|k| (at, end(k), 4.0, 1)).collect()
+        }
+        Zone::Ring { .. } => Vec::new(),
     });
-    lanes
-        .flat_map(|(from, to, half)| {
+    ways.enumerate()
+        .flat_map(|(n, (from, to, half, count))| {
             let long = (to.0 - from.0).hypot(to.1 - from.1);
-            (0..STREAKS).map(move |k| {
+            (n * count..(n + 1) * count).map(move |k| {
                 let across = (k as f32 * 0.618_034).fract() * 2.0 * half - half;
                 let start = (k as f32 * 0.381_966 * 3.7).fract() * long;
                 let head = (start + tick as f32 * STREAK_SPEED) % long.max(1.0);

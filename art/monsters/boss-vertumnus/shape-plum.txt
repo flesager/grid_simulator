@@ -1,0 +1,14 @@
+; Vertumnus
+; A plum.
+; Point: (6, 5).
+...######...
+..########..
+.#ooo#oooo#.
+##ooo#oooo##
+##oo#ooooo##
+##oo#ooooo##
+.#ooo#oooo#.
+.##oo#ooo##.
+..##oooo##..
+...######...
+.....##.....

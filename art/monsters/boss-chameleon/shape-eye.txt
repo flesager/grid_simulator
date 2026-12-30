@@ -1,0 +1,18 @@
+; The Chameleon
+; One eye in its turret, looking to the front: lay it over one of a pose and turn it as it should look.
+; #: rim, eye; o: skin.
+; Point: (7, 7).
+....######....
+..###o##o###..
+.##ooo##ooo##.
+.#oooooooooo#.
+##oooooooooo##
+#oooooooooooo#
+###oooooooo###
+###oo####oo###
+#ooo######ooo#
+##oo##oo##oo##
+.#oo#oooo#oo#.
+.#####oo#####.
+..###oooo###..
+....######....

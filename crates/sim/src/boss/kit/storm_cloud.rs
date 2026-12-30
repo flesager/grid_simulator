@@ -86,7 +86,7 @@ pub(crate) static STORM_CLOUD: Recipe = Recipe {
     ],
     drawn: Some(Side::Bottom),
     stays_aloft: true,
-    room: RoomOf { larger: true, storm: LINES, ..NO_SHELTER },
+    room: RoomOf { larger: true, laid: LINES, ..NO_SHELTER },
     besides: Some(|play, tick| Besides::Eye(eye(play, tick))),
     rule: Some(broods),
     ..PLAIN

@@ -96,7 +96,7 @@ pub(crate) static RAIJU: Recipe = Recipe {
     climbs: true,
     one_by_one: true,
     room: RoomOf {
-        storm: &[
+        laid: &[
             strip(Laid::Rod, (-10, -8), (-8, -6)),
             strip(Laid::Rod, (8, -8), (10, -6)),
             strip(Laid::Rod, (8, 6), (10, 8)),

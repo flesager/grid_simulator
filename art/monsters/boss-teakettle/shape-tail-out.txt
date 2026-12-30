@@ -1,0 +1,28 @@
+; The Teakettle
+; Stage 3: a tail out of a tree, its root at the point behind; drawn only.
+; Point: (6, 3).
+.....####...
+...####o##..
+...#ooooo#..
+...#ooooo##.
+...#oooooo#.
+..##oooooo##
+..###oo##oo#
+..###ooo#oo#
+..###ooo#oo#
+..###ooo#oo#
+.##ooooo#oo#
+.#ooooooooo#
+.#ooooooooo#
+.##oooooooo#
+.###oooooo##
+##o##ooo####
+.#oooooooo##
+.#oooooooo#.
+.#ooooooo##.
+.#ooooooo#..
+.#oooooo##..
+.#ooooo##...
+.##ooo##....
+..#oo##.....
+..###.......

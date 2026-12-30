@@ -1,0 +1,20 @@
+; The Two Dyers
+; An end of the cloth, over its bar; the cloth goes on to the front.
+; Point: (11, 4).
+######################
+######################
+######################
+######################
+######################
+..##################..
+..#ooooo#ooooo#ooo#...
+..##oooo#ooooo#ooo##..
+..###ooo#ooooo#oo###..
+..###ooo##oooo##oo##..
+...#oooo##oooo##ooo#..
+...#oooo##oooo##ooo#..
+...#oooo#ooooo#oooo#..
+...#oooo#ooooo#oooo#..
+...#oooo#ooooo#ooo##..
+..##################..
+...################...

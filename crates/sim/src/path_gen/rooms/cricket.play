@@ -1,0 +1,6 @@
+fly 18 20
+teach b at 18 7 to b
+fly 33 21
+teach g at 33 7 to g
+wait 4.6
+on 1

@@ -22,6 +22,8 @@ mod eagle;
 mod every_boss;
 mod fair;
 mod fair_bots;
+mod garden;
+mod garden_bots;
 mod geyser;
 mod ghost_net;
 mod great_ear;

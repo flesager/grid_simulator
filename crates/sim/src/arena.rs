@@ -40,6 +40,7 @@ mod charge;
 mod chimes;
 mod conches;
 mod cranes;
+mod crickets;
 mod currents;
 mod dens;
 mod embers;
@@ -60,6 +61,7 @@ mod knocks;
 mod landing;
 mod lanterns;
 mod late;
+mod leaves;
 mod medium;
 mod moths;
 mod panes;
@@ -77,6 +79,7 @@ mod trains;
 mod vanes;
 mod vats;
 mod vines;
+mod voices;
 mod winds;
 
 pub use bomb::{Bolt, Bomb};
@@ -85,6 +88,7 @@ pub(crate) use bosses::bells::{HIS as HIS_BELL, YOURS as YOUR_BELL, takes_cold};
 pub(crate) use bosses::cart::Way;
 pub use bosses::fair::FairSight;
 pub(crate) use bosses::flock::Shape;
+pub use bosses::garden::{Eyes, GardenSight};
 pub use bosses::holds::Whirl;
 pub use bosses::kit::InTurn;
 pub(crate) use bosses::kit::LAMPS;
@@ -105,6 +109,7 @@ pub use charge::Well;
 pub use chimes::{Chime, Chimes};
 pub use conches::{Conch, PEARLS, Shell};
 pub use cranes::{Crane, Load};
+pub use crickets::Cricket;
 pub use currents::Current;
 pub use dens::{Burrow, Den, Pack};
 pub use embers::{Ember, EmberLook, Heat as EmberHeat, Temper, Tempered};
@@ -122,6 +127,7 @@ pub(crate) use knocks::Talk;
 pub use knocks::{Knocker, Knocking};
 pub use lanterns::Lantern;
 pub use late::{Late, Moment};
+pub use leaves::{Kind as LeavesKind, Leaves, LeavesLook};
 pub use moths::{Flight, Moth};
 pub use panes::Pane;
 pub use posts::{Hearing, Post};
@@ -230,6 +236,9 @@ pub struct Events {
     /// How many knocks, or flashes, wait for as many back from now on; how many hollow trees called.
     pub knocked: u32,
     pub hollows_called: u32,
+    /// How many trees of the garden took another color this tick; how many crickets sang.
+    pub leaves_turned: u32,
+    pub crickets_sang: u32,
     /// Furnaces that choked this tick, by index of their body.
     pub choked: Vec<usize>,
     /// The boss woke this tick: the player came into its room.
@@ -497,6 +506,14 @@ pub struct Arena {
     dark: Option<((f32, f32), f32)>,
     hand_lamps: Vec<hand_lamp::Carried>,
     hollows: Vec<hollows::Humming>,
+    /// The leaves of the garden, and whether waves are counted as they are there; its crickets.
+    trees: Vec<leaves::Tree>,
+    is_a_garden: bool,
+    /// The last tick a key that fires was down.
+    sang_at: u64,
+    /// Until when each cannon is silent: somebody took its voice.
+    silent_until: [u64; 2],
+    crickets: Vec<crickets::Caged>,
     /// The rooms where it is night.
     nights: Vec<Rect>,
     /// Whether a key that fires is down, for who counts them.
@@ -591,6 +608,11 @@ impl Arena {
             wood: map.forgotten.iter().map(|&f| forgotten::Remembered::new(f)).collect(),
             hand_lamps: map.hand_lamps.iter().map(|&l| hand_lamp::Carried::new(l)).collect(),
             hollows: map.hollows.iter().map(|&h| hollows::Humming::new(h)).collect(),
+            trees: map.leaves.iter().map(|&l| leaves::Tree::new(l)).collect(),
+            is_a_garden: map.is_a_garden,
+            sang_at: 0,
+            silent_until: [0; 2],
+            crickets: map.crickets.iter().map(|&c| crickets::Caged::new(c)).collect(),
             nights: map.nights.clone(),
             key_down: false,
             knockers: map.knockers.iter().map(|&k| knocks::Asking::new(k)).collect(),
@@ -803,6 +825,9 @@ impl Arena {
         self.calm_the_storms();
         self.hang_the_lamps();
         self.hush_the_hollows();
+        self.restore_the_leaves();
+        self.give_the_voices_back();
+        self.hush_the_crickets();
         self.forget_all();
         self.projectiles.clear();
         self.strikes.clear();
@@ -848,6 +873,20 @@ impl Arena {
         self.structures[i].wound(share);
     }
 
+    /// Has the boss of the kit stay where it is in its fight, for a while; and a part of it as new.
+    #[cfg(test)]
+    pub(crate) fn hold_the_step(&mut self) {
+        if let Some(crate::boss::Mood::Fighting(crate::boss::Act::Kit(play))) = self.boss.as_mut().map(|b| &mut b.mood)
+        {
+            play.until = self.tick + 400;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn make_whole(&mut self, i: usize) {
+        self.structures[i].mend(1.0);
+    }
+
     /// Whether the player met the boss, awake or not since.
     pub fn knows_the_boss(&self) -> bool {
         self.knows_the_boss
@@ -864,7 +903,10 @@ impl Arena {
     pub fn step(&mut self, input: Input) -> Events {
         let mut events = Events::default();
         let tick = self.tick();
-        self.key_down = input.fire.contains(&true);
+        self.key_down = (0..2).any(|k| input.fire[k] && !self.is_silent(k));
+        if self.key_down {
+            self.sang_at = tick;
+        }
         if !self.is_over() {
             self.move_player(input.move_dir);
             // Before firing: a shot leaves from where the waves now live,
@@ -874,7 +916,7 @@ impl Arena {
                 self.player.aim = aim;
             }
             for cannon in 0..self.player.cannons.len() {
-                if input.fire[cannon] && self.player.cannons[cannon].ready(tick) {
+                if input.fire[cannon] && !self.is_silent(cannon) && self.player.cannons[cannon].ready(tick) {
                     events.fired.push(self.fire(cannon, tick));
                     self.fired_here[cannon] += u32::from(self.in_the_lair());
                 }
@@ -949,6 +991,7 @@ impl Arena {
             self.medium.step();
             self.tint_the_waves();
             self.tint_by_the_panes();
+            self.dress_the_waves();
         }
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
@@ -993,6 +1036,8 @@ impl Arena {
         self.run_steps(tick, &mut events);
         self.run_hand_lamps();
         self.run_hollows(tick, &mut events);
+        self.run_leaves(tick, &mut events);
+        self.run_crickets(&mut events);
         self.run_forgotten(tick, &mut events);
         self.run_knockers(self.key_down, tick, &mut events);
         self.run_ice(&mut events);
@@ -1204,7 +1249,7 @@ impl Arena {
             if !s.absorbs() || (s.is_of_a_boss() && self.is_sheltered(i)) {
                 continue;
             }
-            for (x, y, share) in s.skin(area) {
+            for (x, y, share) in s.skin(area, self.counts_by_height()) {
                 let Some(own) = self.medium.own_wavelength(x, y) else { continue };
                 // The light of a lantern adds to what a wave can do, and takes nothing from it.
                 let lit = self.medium.wavelength(x, y).filter(|_| is_lit && !s.is_pure()).unwrap_or(own);
@@ -1222,7 +1267,7 @@ impl Arena {
         cells.dedup_by_key(|c| c.0);
         let mut absorbed = vec![Absorbed::default(); self.structures.len()];
         for ((x, y), damping, i, (own, wavelength)) in cells {
-            let velocity = self.medium.velocity(x, y);
+            let velocity = self.motion_at((x, y), own);
             let taken = self.structures[i].split((velocity, own, damping), wavelength);
             absorbed[i].energy += taken.energy;
             absorbed[i].red += taken.red;

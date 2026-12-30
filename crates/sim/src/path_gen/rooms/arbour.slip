@@ -1,0 +1,8 @@
+; taught green, then blue, turned red again by singing too long, then blue
+fly 10 20
+teach g at 18 20 to g
+teach b at 18 20 to b
+teach r at 18 20 to r
+teach b at 18 20 to b
+hold r at 40 20 for 2.4 till 1
+on 1

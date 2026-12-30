@@ -493,7 +493,10 @@ impl Fighter {
         if let Some(way) = super::fair_bots::keeps_to(a) {
             return Some(way);
         }
-        for s in arena.strikes().iter().filter(|s| s.progress(tick) < 1.0 && s.seen_for(tick) >= self.reacts) {
+        // Who knows her lets the Magpie have what she comes for.
+        let lets_it = |s: &&crate::arena::Strike| !(s.is_a_shove() && super::garden_bots::is_robbed_on_purpose(a));
+        let seen = arena.strikes().iter().filter(|s| s.progress(tick) < 1.0 && s.seen_for(tick) >= self.reacts);
+        for s in seen.filter(lets_it) {
             if s.zone.depth(at) > -8.0 {
                 return Some(s.zone.way_out(at));
             }
@@ -822,7 +825,82 @@ fn trace() {
 fn one_fight() {
     let level = std::env::var("BOSS_LEVEL").ok().and_then(|l| l.parse().ok()).expect("BOSS_LEVEL=n");
     let seed = std::env::var("BOSS_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
-    println!("{:?}", fight(seed, level, 90));
+    let seconds = std::env::var("SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(90);
+    println!("{:?}", fight(seed, level, seconds));
+}
+
+/// `BOSS_LEVEL=88 cargo test --release from_where -- --ignored --nocapture`: how much of each part the shots
+/// that suit it take in a second, from all round, as the boss lies open: in tenths of all it has, by fifteen
+/// degrees from its front; from 48 cells, then 66, then 84.
+#[test]
+#[ignore = "a tool: from where a part is hurt"]
+fn from_where() {
+    let level = std::env::var("BOSS_LEVEL").ok().and_then(|l| l.parse().ok()).expect("BOSS_LEVEL=n");
+    let aside = std::env::var("ASIDE").ok().and_then(|l| l.parse().ok()).unwrap_or(0);
+    let (mut a, _) = facing_boss(1, level);
+    let parts: Vec<usize> = a.arena.boss().unwrap().to_break().collect();
+    for (k, &part) in parts.iter().enumerate() {
+        parts[..k]
+            .iter()
+            .filter(|&&i| !a.arena.structures()[i].is_broken())
+            .copied()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .for_each(|i| a.arena.break_part(i));
+        let mut fighter = Fighter::new(1, 60);
+        let is_open =
+            |a: &Adventure| play_of(a).is_some_and(|p| p.aside() == Some(aside)) && !a.arena.is_sheltered(part);
+        for t in 0..180 * 60 {
+            let input = fighter.input(&a, t);
+            a.step(input);
+            a.arena.add_hull(1);
+            if is_open(&a) {
+                break;
+            }
+        }
+        if !is_open(&a) {
+            println!("{part}: never open");
+            continue;
+        }
+        let color = a.arena.structures()[part].color().expect("a color");
+        let fire = [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]];
+        // What it takes at each place, while it stays as it is.
+        let took = |a: &mut Adventure, by: f32, far: f32| {
+            let mut all = 0.0;
+            for t in 0..200 {
+                a.arena.hold_the_step();
+                let at = a.arena.structures()[part].center();
+                let c = a.arena.boss_body(0).map_or(at, |b| b.0);
+                let way = a.arena.boss_front(0) + by;
+                let from = (c.0 + far * way.cos(), c.1 + far * way.sin());
+                if !a.arena.fits(from.0, from.1) || !a.arena.is_in_the_room(from) {
+                    return None;
+                }
+                if t == 0 {
+                    a.arena.move_player_to(from);
+                }
+                let input = Input {
+                    fire: if t < 150 { fire } else { [false; 2] },
+                    aim: (at.0 - from.0, at.1 - from.1),
+                    ..Input::default()
+                };
+                a.step(input);
+                a.arena.add_hull(1);
+                let now = a.arena.structures()[part].damage();
+                if (60..150).contains(&t) {
+                    all += now;
+                }
+                a.arena.make_whole(part);
+            }
+            Some(all * 2.0)
+        };
+        println!("part {part}, {color}:");
+        for far in [48.0, 66.0, 84.0] {
+            let all = (0..24).map(|n| took(&mut a, (n as f32 - 12.0) * std::f32::consts::PI / 12.0, far));
+            let all: Vec<String> = all.map(|t| t.map_or(" --".into(), |t| format!("{:3.0}", 10.0 * t))).collect();
+            println!("  {far:3}: {}", all.join(" "));
+        }
+    }
 }
 
 /// `BOSS_LEVEL=34 cargo test --release still_there -- --ignored --nocapture`: where its bodies go,
@@ -894,5 +972,8 @@ fn duels() {
 
 /// What who knows the trick of this boss does now, if there is one.
 fn knows(a: &Adventure) -> Option<super::storm_bots::Aim> {
-    super::storm_bots::trick(a).or_else(|| super::fair_bots::trick(a)).or_else(|| super::wood_bots::trick(a))
+    super::storm_bots::trick(a)
+        .or_else(|| super::fair_bots::trick(a))
+        .or_else(|| super::wood_bots::trick(a))
+        .or_else(|| super::garden_bots::trick(a))
 }

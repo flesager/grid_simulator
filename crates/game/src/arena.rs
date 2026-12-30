@@ -696,10 +696,8 @@ impl ArenaView {
         let p = self.arena().player();
         let at = match self.arena().well_in_reach() {
             Some(well) => (well.at.0, well.at.1 - 22.0),
-            None if self.arena().charge().is_some() || self.arena().hand_lamps().any(|l| l.in_hand) => {
-                (p.x, p.y - 20.0)
-            }
-            None if self.arena().lamp_in_reach() => (p.x, p.y - 26.0),
+            None if self.arena().carries_something() => (p.x, p.y - 20.0),
+            None if self.arena().lamp_in_reach() || self.arena().tub_in_reach() => (p.x, p.y - 26.0),
             None => return,
         };
         let (at, k) = (layout.grid_to_screen(at), layout.overlay_scale());
@@ -708,7 +706,7 @@ impl ArenaView {
 
     /// What the player steers (see `echo`).
     fn draw_player(&self, layout: &Layout) {
-        draw_parts(layout, echo::look(self.arena().player(), self.arena().tick()));
+        draw_parts(layout, echo::of(self.arena()));
     }
 
     /// Structures over the grid: their color, its strength bar showing damage, and a

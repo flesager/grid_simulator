@@ -117,9 +117,10 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             // where it is until it turns over; the Leyden Jar is shut until it is full, or emptied, and the
             // Storm Cloud never comes down;
             // and Arachne is safe until one breaks her knots, the Simoom until red heats its sand.
-            // The Spirit Photographer is shut to who only waits in its frame.
+            // The Spirit Photographer is shut to who only waits in its frame, and the Magpie as long as she
+            // struts about with a voice.
             assert!(
-                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60, 68].contains(&level)),
+                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60, 68, 89].contains(&level)),
                 "level {level}: moves {moved}, can be hurt {open}"
             );
         }

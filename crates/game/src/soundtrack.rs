@@ -190,6 +190,8 @@ impl Soundtrack {
             (ice, Accent::Moved { up: events.froze + events.melted_sand + events.rained > 0 }),
             (events.called > 0, Accent::Moved { up: true }),
             (events.hollows_called > 0, Accent::Moved { up: false }),
+            (events.leaves_turned > 0, Accent::Chosen),
+            (events.crickets_sang > 0, Accent::Echoed(Color::Blue)),
             (events.wave.is_some(), Accent::Wave),
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),

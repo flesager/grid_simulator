@@ -1,0 +1,12 @@
+; #: card; o: ink.
+; The tag of a green tree: 2 waves.
+; Point: (8, 4).
+.ooooooooooooooo.
+o###############o
+o#ooo####oo#####o
+o#o#o###oo#o####o
+o#o##o##o##o##o#o
+o####o#oo###o#o#o
+o#####oo####ooo#o
+o###############o
+.ooooooooooooooo.

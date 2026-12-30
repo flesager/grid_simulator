@@ -20,6 +20,7 @@ BOSSES = [
     "blasted-oak", "raiju", "telegraph", "ball-lightning", "kraken", "weather-house", "wild-hunt", "leyden-jar", "gates-of-ys", "storm-cloud",
     "shooting-gallery", "dodgems", "phonograph", "shadow-hands", "looking-glass", "love-tester", "knife-thrower", "spirit-photographer", "carousel", "narcissus",
     "fallen-tree", "huldra", "diogenes", "bat", "leshy", "dahu", "star-nosed-mole", "firefly", "log-driver", "boitata",
+    "chameleon", "wolf-in-sheeps-clothing", "bowerbird", "strangler-fig", "two-dyers", "teakettle", "hive", "pied-piper", "magpie", "vertumnus",
 ]
 
 for level, boss in enumerate(BOSSES, 1):

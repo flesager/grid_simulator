@@ -60,8 +60,8 @@ impl Arena {
     /// The action key: takes the charge of the well that is there, or lets go the one
     /// carried, a wave as wide as red and as high as blue, whatever its color.
     pub(super) fn act(&mut self, tick: u64, events: &mut Events) {
-        // One thing in hand, one key: no room has a well and a lantern.
-        if self.act_on_a_lamp(events) {
+        // One thing in hand, one key: no room has two of a well, a lantern and a tub.
+        if self.act_on_a_lamp(events) || self.act_on_a_tub(events) {
             return;
         }
         if let Some(charge) = self.carried {

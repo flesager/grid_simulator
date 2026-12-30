@@ -95,6 +95,12 @@ pub struct Strike {
 }
 
 impl Strike {
+    /// Whether it only shoves.
+    #[cfg(test)]
+    pub(crate) fn is_a_shove(&self) -> bool {
+        self.is_a_shove
+    }
+
     /// How long the player has seen it coming, in ticks.
     #[cfg(test)]
     pub(crate) fn seen_for(&self, tick: u64) -> u64 {
@@ -130,7 +136,7 @@ impl Arena {
     }
 
     /// The same, that throws whoever is there out of it and does not wound.
-    pub(super) fn call_a_shove(&mut self, zone: Zone, after: u64) {
+    pub(crate) fn call_a_shove(&mut self, zone: Zone, after: u64) {
         self.call_strike(zone, after);
         if let Some(shove) = self.strikes.last_mut() {
             shove.is_a_shove = true;

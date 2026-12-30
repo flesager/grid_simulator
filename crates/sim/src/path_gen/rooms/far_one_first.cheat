@@ -1,0 +1,27 @@
+; the near one red at once, then red and blue
+fly 6 16
+teach r at 16 16 to r
+hold r at 32 11 for 4
+hold b at 32 11 for 1.5
+on 1
+
+; blue held
+fly 6 16
+hold b at 32 14 for 8
+on 1
+
+; both keys held
+fly 6 16
+hold g at 32 14 for 8
+on 1
+
+; red held
+fly 6 16
+hold r at 32 14 for 8
+on 1
+
+; the near one green only
+fly 6 16
+teach g at 16 16 to g
+hold g at 32 14 for 8
+on 1

@@ -1,0 +1,27 @@
+; The Two Dyers
+; The cloth behind its end, 24 long: repeat it.
+; Point: (9, 12).
+##################
+##oooo#ooooo#ooo#.
+#ooooo#ooooo#ooo#.
+#ooooo#ooooo#ooo#.
+#ooooo#ooooo#ooo#.
+#ooooo#ooooo#oo##.
+#ooooo#ooooo#oo##.
+#ooooo#ooooo#oo##.
+#ooooo#ooooo#oo##.
+#ooooo##oooo##oo#.
+##oooo##oooo##oo#.
+.#oooo##oooo##oo#.
+.#oooo##oooo##oo#.
+.#oooo##oooo##oo##
+.##ooo##oooo##ooo#
+.##ooo#ooooo#oooo#
+.##ooo#ooooo#oooo#
+.##ooo#ooooo#oooo#
+.##ooo#ooooo#oooo#
+.#oooo#ooooo#oooo#
+.#oooo#ooooo#oooo#
+.#oooo#ooooo#oooo#
+.#oooo#ooooo#oooo#
+##################

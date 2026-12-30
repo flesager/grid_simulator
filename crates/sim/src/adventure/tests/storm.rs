@@ -12,7 +12,7 @@ fn rods_horns_and_posts_stand_in_their_rooms() {
     for level in 51..=70 {
         for seed in 1..5 {
             let (a, _) = facing_boss(seed, level);
-            let told = a.arena.boss().expect("a boss").kind().storm();
+            let told = a.arena.boss().expect("a boss").kind().laid();
             let count = |laid: fn(Laid) -> bool| told.iter().filter(|s| laid(s.laid)).count();
             let room = room_of(&a);
             let here = |i: usize| rects_overlap(a.arena.structures()[i].bounds(), room);

@@ -1,0 +1,69 @@
+; blue, from among the leaves of the first one
+fly 20 16
+fly 31 12
+hold b at 22 28 for 5
+hold b at 14 37 for 4
+on 1
+
+; both keys, from among the leaves of the first one
+fly 20 16
+fly 31 12
+hold g at 22 28 for 5
+hold g at 14 37 for 4
+on 1
+
+; red, from among the leaves of the first one
+fly 20 16
+fly 31 12
+hold r at 22 28 for 5
+hold r at 14 37 for 4
+on 1
+
+; straight from the hedge
+fly 5 14
+fly 9 10
+hold b at 24 24 for 6
+hold b at 22 28 for 6
+on 1
+
+; the second one sung to by every key, from near
+fly 5 14
+fly 5 19
+fly 20 19
+fly 28 22
+hold g at 22 28 for 4
+hold b at 14 37 for 2
+hold r at 22 28 for 4
+hold b at 14 37 for 3
+hold r at 14 37 for 3
+on 1
+
+; every key from beyond the second one
+fly 5 14
+fly 5 19
+fly 20 19
+fly 28 22
+fly 22 25
+fly 23 32
+hold b at 14 37 for 3
+hold g at 14 37 for 5
+hold r at 14 37 for 4
+on 1
+
+; the nook, every key from right before the first one
+fly 5 14
+fly 5 19
+fly 20 19
+fly 30 8
+hold b at 31 3 for 3
+hold g at 31 3 for 5
+hold r at 31 3 for 4
+on 9
+
+; the nook, every key from the first one
+fly 20 16
+fly 31 12
+hold b at 31 3 for 4
+hold g at 31 3 for 4
+hold r at 31 3 for 4
+on 9

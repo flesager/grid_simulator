@@ -1,0 +1,15 @@
+; #: cage and cricket; o: dark.
+; It sings, its wings up.
+; Point: (6, 6).
+.=#==##==#=.
+=o#oooooo#o=
+#oo#oooo#oo#
+=ooo#oo#ooo=
+=##oo##oo##=
+#o###oo###o#
+=oo##oo##oo=
+=ooo#oo#ooo=
+#o##o##o##o#
+=o#oo##oo#o=
+=oooo##oooo=
+.=#==##==#=.

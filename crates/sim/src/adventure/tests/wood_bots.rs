@@ -52,7 +52,7 @@ fn huldra(a: &Adventure, play: &Play) -> Option<Aim> {
 
 /// At the part that is bare, from a place told as its body is drawn, its front down: or from the nearest one
 /// round there where one holds.
-fn at_what_is_bare(a: &Adventure, from: impl Fn(usize) -> Spot, mirrored: bool) -> Option<Aim> {
+pub(super) fn at_what_is_bare(a: &Adventure, from: impl Fn(usize) -> Spot, mirrored: bool) -> Option<Aim> {
     let arena = &a.arena;
     let i = arena.boss()?.to_break().find(|&i| !arena.structures()[i].is_broken() && !arena.is_sheltered(i))?;
     let color = arena.structures()[i].color()?;
@@ -60,11 +60,24 @@ fn at_what_is_bare(a: &Adventure, from: impl Fn(usize) -> Spot, mirrored: bool) 
     let (c, turned) = (arena.point_of(0), arena.front_of(0) - PI / 2.0);
     let (x, y) = from(k);
     let x = if mirrored { -x } else { x };
-    let places = [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9].map(|by: f32| {
-        let (sin, cos) = (turned + by).sin_cos();
-        (c.0 + x * cos - y * sin, c.1 + x * sin + y * cos)
-    });
-    let to = places.into_iter().find(|q| arena.fits(q.0, q.1) && arena.is_in_the_room(*q))?;
+    // From there, or a little round; nearer, or farther, where leaves are in the way.
+    let round = [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];
+    let places: Vec<Spot> = [1.0, 0.72, 1.3]
+        .into_iter()
+        .flat_map(|share: f32| {
+            round.map(|by: f32| {
+                let (sin, cos) = (turned + by).sin_cos();
+                let (x, y) = (share * x, share * y);
+                (c.0 + x * cos - y * sin, c.1 + x * sin + y * cos)
+            })
+        })
+        .collect();
+    // Nor through leaves of another color.
+    let at = arena.structures()[i].center();
+    let clear = |q: &Spot| arena.coat_on_the_way(*q, at).is_none_or(|c| c == color);
+    let holds = |q: &Spot| arena.fits(q.0, q.1) && arena.is_in_the_room(*q);
+    let fits = || places.iter().copied();
+    let to = fits().find(|q| holds(q) && clear(q)).or_else(|| fits().find(holds))?;
     Some((arena.structures()[i].center(), [color != SHOT_LEVELS[2], color != SHOT_LEVELS[0]], to))
 }
 

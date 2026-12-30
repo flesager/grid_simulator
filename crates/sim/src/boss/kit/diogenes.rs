@@ -150,7 +150,7 @@ pub(crate) static DIOGENES: Recipe = Recipe {
     one_by_one: true,
     drawn: Some(Side::Bottom),
     in_turn: OPEN,
-    room: RoomOf { storm: &[strip(Laid::Hook, (0, -2), (1, -1))], ..NO_SHELTER },
+    room: RoomOf { laid: &[strip(Laid::Hook, (0, -2), (1, -1))], ..NO_SHELTER },
     rule: Some(looks_for_a_man),
     ..PLAIN
 };

@@ -146,7 +146,7 @@ pub(crate) static KRAKEN: Recipe = Recipe {
     ],
     drawn: Some(Side::Bottom),
     in_turn: &[EYE],
-    room: RoomOf { larger: true, storm: BASINS, ..NO_SHELTER },
+    room: RoomOf { larger: true, laid: BASINS, ..NO_SHELTER },
     rule: Some(reaches),
     ..PLAIN
 };

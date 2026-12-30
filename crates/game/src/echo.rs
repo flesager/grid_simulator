@@ -6,7 +6,7 @@
 //! art/player/echo as flat shapes, painted alike by the window and by the
 //! `snapshot` tool.
 
-use sim::arena::Unit;
+use sim::arena::{Arena, Unit};
 use sim::tuning::{PLAYER_HULL, UNIT_SPEED};
 
 use crate::colors::shot_color;
@@ -166,6 +166,30 @@ pub fn look(p: &Unit, tick: u64) -> Vec<Part> {
     parts
 }
 
+/// Echo as it is on the map: a mouth whose voice was taken is dark, its lips shut, its eyes too.
+pub fn of(arena: &Arena) -> Vec<Part> {
+    let p = arena.player();
+    let mut parts = look(p, arena.tick());
+    let place = |(x, y): Point| p.along(-y * SCALE, -x * SCALE);
+    let fan = |points: &[Point]| Shape::Fan(points.iter().copied().map(place).collect());
+    for (_, head) in HEADS.iter().enumerate().filter(|(k, _)| arena.is_silent(*k)) {
+        let muzzle = slice(&head.outline, head.mouth, MUZZLE_FROM, 1.0);
+        parts.push(Part { shape: fan(&muzzle), color: BARREL });
+        for (at, r, color) in [(head.mouth, 0.7, OUTLINE), (head.mouth, 0.35, LIPS_AT_REST)] {
+            parts.push(Part { shape: Shape::Disc(place(at), (0.6 * head.mouth_size + r) * SCALE), color });
+        }
+        for (x, y) in head.eyes {
+            let (w, h) = (head.eye_size * 1.2, head.eye_size * 0.4);
+            parts.push(Part { shape: Shape::Disc(place((x, y)), head.eye_size * SCALE), color: PLAYER });
+            parts.push(Part {
+                shape: fan(&[(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)]),
+                color: BARREL,
+            });
+        }
+    }
+    parts
+}
+
 /// The late one: Echo hollow, its outline alone, that a blow makes faint. Whole is who one is,
 /// hollow is who is late.
 pub fn hollow(p: &Unit, is_out: bool) -> Vec<Part> {
@@ -249,7 +273,7 @@ fn cut(shape: &[Point], side: impl Fn(Point) -> f32) -> Vec<Point> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sim::arena::{Arena, Input};
+    use sim::arena::Input;
     use sim::map::Map;
 
     fn arena() -> Arena {

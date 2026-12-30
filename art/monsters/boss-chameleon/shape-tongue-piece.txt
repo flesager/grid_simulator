@@ -1,0 +1,16 @@
+; The Chameleon
+; The tongue behind its end: repeat it every 12 cells.
+; #: tongue.
+; Point: (3, 6).
+######
+######
+######
+######
+######
+#oooo#
+######
+######
+######
+######
+######
+######

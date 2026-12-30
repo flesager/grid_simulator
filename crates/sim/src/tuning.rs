@@ -846,3 +846,27 @@ pub const KNOCK_WAITS: u64 = 540;
 pub const KNOCK_OVER: u64 = 108;
 pub const KNOCK_HELD: u64 = 90;
 pub const KNOCK_PAUSE: u64 = 270;
+
+/// The colors leaves can have, in the order of their letters in a drawing.
+pub const LEAVES_COLORS: [f32; 4] = [SHOT_LEVELS[0], SHOT_LEVELS[1], YELLOW, SHOT_LEVELS[2]];
+/// The leaves of the garden give their color to what goes through them, by such a share a solver step; a
+/// tree at least so many cells thick by less at its edge, ring by ring of two cells: without it a long
+/// wave would leave an echo of its old color before it.
+pub const LEAVES_DRESS: f32 = 0.75;
+pub const LEAVES_THIN: usize = 16;
+pub const LEAVES_EDGE: [f32; 4] = [0.04, 0.09, 0.18, 0.3];
+/// A loose tree turns once it heard so much of a color, blue, green, yellow or red: how high its waves
+/// are, squared, summed over ticks. It forgets so much a tick (1.1 a second).
+pub const LEAVES_FULL: [f32; 4] = [5.4, 8.5, 6.0, 7.4];
+pub const LEAVES_FORGET: f32 = 1.1 / 180.0;
+/// However loud it is, a tree does not turn in fewer ticks than that; and it only listens for so long after
+/// the ship last sang (2 s): what others send teaches it nothing.
+pub const LEAVES_SOONEST: f32 = 240.0;
+pub const LEAVES_LISTEN: u64 = 360;
+/// How much of a big voice comes back from among the leaves, in their color.
+pub const LEAVES_HOLD_BACK: f32 = 0.2;
+/// How wide an orange tree in its tub is, in cells.
+pub const TUB_WIDE: usize = 24;
+/// A cricket sings every so many ticks (4 s), one blue ring of that height and so many waves.
+pub const CRICKET_EVERY: u64 = 720;
+pub const CRICKET_SINGS: (f32, f32) = (5.0, 10.0);

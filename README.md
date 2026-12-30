@@ -157,6 +157,14 @@ lit, and a wave runs from it to the door it opens:
 - a **hollow tree** calls by itself, all round, a second and a half after a wave touched it;
 - a tree that **knocks** a few times opens its door to who knocks as often: that many presses of a key, no more,
   and none held;
+- **leaves** are no wall: ships, shots and weasels go through them. But a wave that goes through leaves comes out
+  in their color, and hurts and opens as that color does. It keeps its own step: the small voice in red leaves
+  still goes through a hole that stops the big one;
+- a **loose tree**, round, its leaves every way, takes the color one sings to it for two or three seconds, and
+  keeps it until you leave the room; a **clipped** one, in rows behind a hard line, never does. Needles are
+  blue, ovals green, fans yellow, hands red, and a tag says it once more;
+- an **orange tree** in its tub is carried with the action key, and dresses what you fire as you hold it;
+- a **cricket** in its cage sings a blue ring every four seconds;
 - a **step** holds its door open for as long as somebody stands on it, you or the late one; its chevrons
   are on its door; one that has no door is a brake, and what turns or rolls there stops. Two steps of a door held at once: it stays open;
 - a **half mask** is a trigger that forgets in about a second. Both halves have to laugh at once: one
@@ -480,6 +488,18 @@ each part you have to break, in its color: edged in white while waves can hurt i
 - **The Log Driver** (level 79) runs out on the logs you call. Be quiet, and there is no log.
 - **The Boitata** (level 80) swallows what is only called; a tree by a lamp stands, and it runs into it. Each
   ring that breaks gives its lamp back.
+- **The Chameleon** (level 81): up in its tree nothing reaches it. Sing another color at the leaves: it tries to
+  follow, and falls out.
+- **The Wolf in Sheep's Clothing** (level 82): all bleat in blue, but one of them with a broad step. Fire at him.
+- **The Bowerbird** (level 83): turn any tree blue, and he goes and dances for it, his back to you.
+- **The Strangler Fig** (level 84): blue at its three knots in one breath, with the big voice through the leaves.
+- **The Two Dyers** (level 85): dye one's tree in the other's color, and they quarrel.
+- **The Teakettle** (level 86) becomes what its next leaf makes it: turn that tree red.
+- **The Hive** (level 87): its hole lets the small voice in alone, and what is at the end wants another color. The
+  one who dances at the door says where the others will fly.
+- **The Pied Piper** (level 88): his rats go where the tune goes. Have a tree of another color between you and him.
+- **The Magpie** (level 89) takes the voice you used last. Sing its color with the other one, through leaves.
+- **Vertumnus** (level 90) wears the season that two trees of three wear: turn two of them without him.
 
 ### Survival: waves of enemies
 

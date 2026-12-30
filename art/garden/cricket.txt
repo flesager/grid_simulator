@@ -1,0 +1,15 @@
+; #: cage and cricket; o: dark.
+; The cricket in its cage, 2 by 2 blocks.
+; Point: (6, 6).
+.=#==##==#=.
+=o#oooooo#o=
+#oo#oooo#oo#
+=ooo#oo#ooo=
+=oooo##oooo=
+#o#oo##oo#o#
+=oo##oo##oo=
+=oo#o##o#oo=
+#o#oo##oo#o#
+=o#oo##oo#o=
+=oooo##oooo=
+.=#==##==#=.

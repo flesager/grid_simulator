@@ -1,0 +1,143 @@
+; blue held
+fly 10 20
+hold b at 40 20 for 8
+on 1
+
+; both keys held
+fly 10 20
+hold g at 40 20 for 8
+on 1
+
+; red held
+fly 10 20
+hold r at 40 20 for 8
+on 1
+
+; blue from one to the next, as fast as it fires
+fly 10 20
+teach b at 18 20 to b
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+hold b at 27 8 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 32 for 0.17
+on 1
+
+; the same, from the far side of the hall
+fly 4 20
+teach b at 18 20 to b
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+hold b at 27 16 for 0.17
+hold b at 34 20 for 0.17
+hold b at 27 24 for 0.17
+on 1
+
+; blue, from place to place
+fly 10 20
+teach b at 18 20 to b
+fly 10 13
+hold b at 26 29 for 0.5
+fly 10 20
+hold b at 34 20 for 0.5
+fly 10 27
+hold b at 26 11 for 0.5
+fly 10 13
+hold b at 26 29 for 0.5
+fly 10 20
+hold b at 34 20 for 0.5
+fly 10 27
+hold b at 26 11 for 0.5
+fly 10 13
+hold b at 26 29 for 0.5
+fly 10 20
+hold b at 34 20 for 0.5
+fly 10 27
+hold b at 26 11 for 0.5
+on 1
+
+; the red one from under the leaves
+fly 10 20
+fly 7 15
+hold r at 7 2 for 6
+on 9
+
+; both keys, from under the leaves
+fly 10 20
+fly 7 15
+hold g at 7 2 for 6
+on 9

@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::path_gen::GiftKind;
+use crate::structure::holds;
 
 #[test]
 fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
@@ -28,6 +29,41 @@ fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
             assert!(front >= enough, "seed {seed}, level {level}: {front} cells in front");
         }
     }
+}
+
+/// From the way in one gets to most of the room: a brook lay before that of the Log Driver, and the Dahu slept in
+/// its own; whoever is put in the room by hand never sees it.
+#[test]
+fn nothing_shuts_the_way_in_to_a_boss() {
+    const STEP: usize = 4;
+    let mut shut: Vec<(u32, u64, usize, usize)> = Vec::new();
+    for level in levels_with_a_boss() {
+        for seed in 0..16 {
+            let mut a = Adventure::new(seed, level);
+            assert!(a.go_to_boss());
+            let number = a.path.rooms.iter().position(|r| r.kind == RoomKind::End).unwrap();
+            let gate = a.path.passages.iter().find(|p| p.to == number).unwrap().gate;
+            let (room, from) = (a.path.rooms[number].bounds, middle(gate));
+            // A short way between the two; the door is not there for who comes in.
+            let far = |at: (f32, f32)| (at.0 - from.0).abs().max((at.1 - from.1).abs());
+            let is_free = |at: (f32, f32)| holds(gate, at) || a.arena.fits(at.0, at.1);
+            let (mut todo, mut seen) = (vec![(0i64, 0i64)], std::collections::BTreeSet::new());
+            let mut inside = 0;
+            while let Some((i, j)) = todo.pop() {
+                let at = (from.0 + (i * STEP as i64) as f32, from.1 + (j * STEP as i64) as f32);
+                if !(far(at) < 60.0 || holds(room, at)) || !is_free(at) || !seen.insert((i, j)) {
+                    continue;
+                }
+                inside += holds(room, at) as usize;
+                todo.extend([(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]);
+            }
+            let all = (room.2 - room.0) * (room.3 - room.1) / (STEP * STEP);
+            if inside * 6 <= all {
+                shut.push((level, seed, inside, all));
+            }
+        }
+    }
+    assert!(shut.is_empty(), "level, seed, places reached of all: {shut:?}");
 }
 
 #[test]
@@ -590,7 +626,9 @@ fn ten_bombs_do_not_beat_a_boss() {
         // Ten that it felt: only one that gallops, crosses its room, has necks in the way or is
         // gone in the mist is missed by some; and those of the North run, sink and swim.
         let boss = a.arena.boss().unwrap();
-        let most = if boss.bursts() || boss.has_necks() || [22, 30].contains(&level) || level > 30 { 20 } else { 10 };
+        let many = boss.bursts() || boss.has_necks() || [22, 30].contains(&level) || level > 30;
+        // Up in its tree the Chameleon feels none.
+        let most = if level == 81 { 40 } else { 10 + 10 * u32::from(many) };
         while a.arena.boss().unwrap().bombed < 10 || a.arena.bomb().is_some() {
             // The last one may still be striking.
             assert!(

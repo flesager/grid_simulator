@@ -164,7 +164,7 @@ pub(crate) static BOITATA: Recipe = Recipe {
     in_turn: OPEN,
     room: RoomOf {
         larger: true,
-        storm: &[
+        laid: &[
             strip(Laid::Trunk, (-19, -13), (-15, -9)),
             strip(Laid::Trunk, (15, -13), (19, -9)),
             strip(Laid::Trunk, (-19, 9), (-15, 13)),

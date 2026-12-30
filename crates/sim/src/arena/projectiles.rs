@@ -255,7 +255,7 @@ impl Arena {
             for (x, y) in around(p.at, p.radius) {
                 let (x, y) = (x as usize, y as usize);
                 if let Some(wavelength) = self.medium.wavelength(x, y) {
-                    p.taken += exposure(self.medium.velocity(x, y), wavelength, p.color);
+                    p.taken += exposure(self.motion_at((x, y), wavelength), wavelength, p.color);
                 }
             }
             if !p.bone && p.taken >= PROJECTILE_STRENGTH * p.tough {

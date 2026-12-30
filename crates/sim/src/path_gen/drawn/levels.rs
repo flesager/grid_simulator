@@ -959,6 +959,115 @@ const BOITATA: &[Stop] = &[
     room!("buffer"),
 ];
 
+/// Level 81, the Chameleon: a borrowed coat; teach a tree.
+const CHAMELEON: &[Stop] = &[
+    room!("start_garden"),
+    room!("trellis"),
+    room!("lawn", TRIO, BLUE),
+    room!("say_it_red"),
+    room!("orchard", TRIO, EGGS),
+    room!("windmill"),
+    room!("buffer_garden"),
+];
+
+/// Level 82, the Wolf in Sheep's Clothing: a coat is not a step.
+const WOLF_IN_SHEEPS_CLOTHING: &[Stop] = &[
+    room!("start_round"),
+    room!("arbour"),
+    room!("hedgerows", TRIO, BLUE, TRIO),
+    room!("last_leaf"),
+    room!("topiary", TRIO, TRIO),
+    room!("scales"),
+    room!("buffer_round"),
+];
+
+/// Level 83, the Bowerbird: make it blue, over there.
+const BOWERBIRD: &[Stop] = &[
+    room!("start_garden"),
+    room!("two_faces"),
+    room!("lawn", TRIO, EGGS, TRIO),
+    room!("say_it_red"),
+    room!("beanpoles", TRIO, RED, TRIO),
+    room!("aurora"),
+    room!("buffer_garden"),
+];
+
+/// Level 84, the Strangler Fig: somebody else sings.
+const STRANGLER_FIG: &[Stop] = &[
+    room!("start"),
+    room!("cricket"),
+    room!("orchard", TRIO, BLUE, TRIO),
+    room!("arbour"),
+    room!("nursery", TRIO, EGGS, TRIO),
+    room!("old_windows"),
+    room!("buffer"),
+];
+
+/// Level 85, the Two Dyers: teach from afar.
+const TWO_DYERS: &[Stop] = &[
+    room!("start_garden"),
+    room!("last_leaf"),
+    room!("hedgerows", TRIO, EGGS, TRIO),
+    room!("across_the_beds"),
+    room!("drying_green", TRIO, BLUE, TRIO),
+    room!("last_lamp"),
+    room!("buffer_garden"),
+];
+
+/// Level 86, the Teakettle: take a tree along. A short path.
+const TEAKETTLE: &[Stop] = &[
+    room!("start_hall"),
+    room!("two_faces"),
+    room!("topiary", TRIO, EGGS, TRIO),
+    room!("orange_tree"),
+    room!("tea_garden", TRIO, RED, TRIO),
+    room!("buffer_nave"),
+];
+
+/// Level 87, the Hive: the right step in the right coat.
+const HIVE: &[Stop] = &[
+    room!("start_garden"),
+    room!("across_the_beds"),
+    room!("beanpoles", TRIO, EGGS, TRIO),
+    room!("under_the_leaves"),
+    room!("palm_house", TRIO, BLUE, TRIO),
+    room!("signpost"),
+    room!("buffer_garden"),
+];
+
+/// Level 88, the Pied Piper: one's own voice, or another's.
+const PIED_PIPER: &[Stop] = &[
+    room!("start_round"),
+    room!("orange_tree"),
+    room!("nursery", TRIO, RED, TRIO),
+    room!("cricket"),
+    room!("hives", TRIO, EGGS, TRIO),
+    room!("weather"),
+    room!("buffer_round"),
+];
+
+/// Level 89, the Magpie: every color with one voice. The longest path.
+const MAGPIE: &[Stop] = &[
+    room!("start_garden"),
+    room!("far_one_first"),
+    room!("drying_green", TRIO, EGGS, TRIO),
+    room!("hand_it_on"),
+    room!("avenue", TRIO, TRIO),
+    room!("under_the_leaves"),
+    room!("ha_ha", TRIO, EGGS, TRIO),
+    room!("buffer_garden"),
+];
+
+/// Level 90, Vertumnus: the whole garden. A short path.
+const VERTUMNUS: &[Stop] = &[
+    room!("start"),
+    room!("borrowed_lock"),
+    room!("palm_house", TRIO, EGGS, TRIO),
+    room!("last_leaves"),
+    room!("parterre", TRIO, EGGS, TRIO),
+    room!("buffer"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -966,7 +1075,16 @@ pub(super) struct Level {
     pub(super) stops: &'static [Stop],
     pub(super) lair: Point,
     pub(super) pace: f32,
+    /// Whether waves borrow coats there, in its old rooms and before its boss too: one land, one way for waves
+    /// to act.
+    pub(super) coats: bool,
+    /// The ways one never goes as one comes in to its boss: what stands or lies there would shut the way in.
+    pub(super) shuns: &'static [Point],
 }
+
+const DOWN: Point = (0, 1);
+const LEFT: Point = (-1, 0);
+const RIGHT: Point = (1, 0);
 
 /// The only one that a boss who wants room has made longer.
 pub(super) const LAIR: Point = (46, 36);
@@ -1102,7 +1220,29 @@ pub(super) fn plan(level: u32) -> Level {
         78 => (FIREFLY, LAIR),
         79 => (LOG_DRIVER, AT_SEA),
         80 => (BOITATA, AT_SEA),
+        81 => (CHAMELEON, LAIR),
+        82 => (WOLF_IN_SHEEPS_CLOTHING, LAIR),
+        83 => (BOWERBIRD, LAIR),
+        // It takes a whole wall, with an arbour far before it.
+        84 => (STRANGLER_FIG, AT_SEA),
+        // Two men, two tubs, four trees.
+        85 => (TWO_DYERS, AT_SEA),
+        86 => (TEAKETTLE, LAIR),
+        // Room to fly to the walls.
+        87 => (HIVE, AT_SEA),
+        88 => (PIED_PIPER, LAIR),
+        89 => (MAGPIE, LAIR),
+        // Three great trees before him.
+        90 => (VERTUMNUS, AT_SEA),
         _ => panic!("no level {level}"),
     };
-    Level { stops, lair, pace: if level > 10 { WEASELS_HURRY } else { 1.0 } }
+    let shuns: &[Point] = match level {
+        // The Dahu on its side of the hill, and the scarves of the Boitata.
+        76 | 80 => &[DOWN],
+        // A brook from wall to wall.
+        79 => &[DOWN, LEFT, RIGHT],
+        _ => &[],
+    };
+    let pace = if level > 10 { WEASELS_HURRY } else { 1.0 };
+    Level { stops, lair, pace, coats: (81..=90).contains(&level), shuns }
 }

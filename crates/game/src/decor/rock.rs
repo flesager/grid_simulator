@@ -151,7 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
-            Theme::City | Theme::Storm | Theme::Fair | Theme::Wood => {}
+            Theme::City | Theme::Storm | Theme::Fair | Theme::Wood | Theme::Garden => {}
         }
         rock
     }
@@ -177,6 +177,7 @@ impl Rock {
                 Theme::Storm => self.slate(x, y, depth),
                 Theme::Fair => self.canvas(x, y, depth),
                 Theme::Wood => self.root(x, y, depth),
+                Theme::Garden => self.garden_wall(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -392,6 +393,41 @@ impl Rock {
         // Water runs down the edge of some.
         let lit = v < JOINT + 0.9 && depth < 15.0 && toss(piece, 3) < 0.7;
         Some(if lit { shade(face, 1.3) } else { face })
+    }
+
+    /// The old wall of a garden: a coping of pale stone along the ground, then small bricks, that lie flat
+    /// whichever way the wall goes.
+    fn garden_wall(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const HIGH: f32 = 4.0;
+        const LONG: f32 = 9.0;
+        const JOINT: f32 = 0.35;
+        const COPING: f32 = 4.4;
+        const STONE: [f32; 3] = [118.0, 106.0, 93.0];
+        if depth > 36.0 {
+            return None;
+        }
+        let deep = ((depth - 5.0) / 28.0).clamp(0.0, 1.0).powf(0.6);
+        if depth < COPING {
+            // A joint now and then, across it whichever way it goes.
+            let along = (x + y) / 17.0;
+            return Some(if (along - along.floor()) * 17.0 < 0.6 { shade(STONE, 0.55) } else { STONE });
+        }
+        if depth < COPING + 0.9 {
+            return Some(shade(DEEP, 0.7));
+        }
+        let row = (y / HIGH).floor();
+        let along = x / LONG + if row.rem_euclid(2.0) < 1.0 { 0.0 } else { 0.5 };
+        let column = along.floor();
+        let (u, v) = ((along - column) * LONG, y - row * HIGH);
+        let toss = {
+            let seed = (column as i64 as u32).wrapping_mul(0x9E37_79B1) ^ (row as i64 as u32).wrapping_mul(0x85EB_CA77);
+            let h = (seed ^ 0x51ED_270B).wrapping_mul(0x27D4_EB2F);
+            ((h ^ (h >> 15)) & 0xffff) as f32 / 65536.0
+        };
+        if u < JOINT || v < JOINT {
+            return Some(shade(DEEP, 0.75));
+        }
+        Some(shade(mix(self.theme.face(), DEEP, deep), 0.78 + 0.34 * toss))
     }
 
     /// The root a point is of: they lie one over the other along the ground, wavy, each with the grain of

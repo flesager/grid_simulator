@@ -1,0 +1,28 @@
+; the tree left at the end of the lane, then before the way out, then right under the bars
+fly 8 21
+tub
+fly 12 28
+fly 12 42
+tub
+fly 12 28
+fly 12 42
+tub
+fly 12 28
+fly 40 31
+fly 51 31
+tub
+fly 40 31
+fly 51 31
+tub
+fly 40 31
+fly 14 28
+fly 18 15
+fly 33 14
+fly 34 16
+tub
+fly 30 8
+fly 34 16
+tub
+fly 34 12
+hold b at 34 23 for 3 till 1
+on 1

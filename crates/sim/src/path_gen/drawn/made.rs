@@ -5,15 +5,15 @@ use super::drawing::{Drawing, Fire, Thing};
 use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
-    Burrow, Chimes, Conch, Crane, Current, Den, Dust, Ember, Eye, Flock, Forgotten, ForgottenKind, Furnace, Glass,
-    Hammers, HandLamp, Hollow, Jaws, Knocker, Lantern, Lead, Moth, Pack, Post, Rings, Sand, SandState, Step, Stone,
-    Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
+    Burrow, Chimes, Conch, Crane, Cricket, Current, Den, Dust, Ember, Eye, Flock, Forgotten, ForgottenKind, Furnace,
+    Glass, Hammers, HandLamp, Hollow, Jaws, Knocker, Lantern, Lead, Leaves, LeavesKind, Moth, Pack, Post, Rings, Sand,
+    SandState, Step, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
 use crate::path_gen::{BLOCK, Lock, Passage, Point, Room, RoomKind, TriggerPlace, add};
 use crate::structure::{Rect, Structure, middle, outward};
-use crate::tuning::{SHOT_LEVELS, VIOLET};
+use crate::tuning::{LEAVES_COLORS, SHOT_LEVELS, VIOLET};
 
 /// What is in the rooms, as they are dug one after the other.
 #[derive(Default)]
@@ -99,6 +99,7 @@ impl Made {
         self.map.wells.extend(here.boxes_of('w').map(|b| Well { at: middle(b), color: VIOLET }));
         self.put_a_storm(&here);
         self.put_the_wood(&here);
+        self.put_the_garden(&here);
         self.map.fairs.extend(drawing.lamps.then_some(here.inside));
         if let Some(row) = drawing.glass {
             // Its middle, whichever way the room is turned.
@@ -161,6 +162,21 @@ impl Made {
         }
         self.map.hand_lamps.extend(here.boxes_of('!').map(|b| HandLamp { room, hook: middle(b) }));
         self.map.nights.extend(here.drawing.dark.then_some(room));
+    }
+
+    /// Trees and hedges, tubs, crickets: nobody bumps into them.
+    fn put_the_garden(&mut self, here: &Here) {
+        let room = here.inside;
+        for (letters, kind) in [("1234", LeavesKind::Loose), ("5678", LeavesKind::Clipped)] {
+            for (letter, color) in letters.chars().zip(LEAVES_COLORS) {
+                self.map.leaves.extend(here.boxes_of(letter).map(|at| Leaves { room, at, color, kind }));
+            }
+        }
+        for t in here.drawing.things(&["tub"]) {
+            let (at, color) = (here.box_from(t.at), t.color());
+            self.map.leaves.push(Leaves { room, at, color, kind: LeavesKind::Tub });
+        }
+        self.map.crickets.extend(here.boxes_of('$').map(|b| Cricket { room, at: middle(b) }));
     }
 
     fn put_water(&mut self, here: &Here) {

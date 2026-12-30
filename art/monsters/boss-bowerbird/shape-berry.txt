@@ -1,0 +1,11 @@
+; The Bowerbird
+; A berry of his court: `o` dull blue.
+; Point: (4, 4).
+...##...
+.##oo##.
+.#oooo#.
+#oo##oo#
+#oo##oo#
+.#oooo#.
+.##oo##.
+...##...

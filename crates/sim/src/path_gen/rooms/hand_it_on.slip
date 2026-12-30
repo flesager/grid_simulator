@@ -1,0 +1,19 @@
+; both trees taught green and red first
+fly 5 14
+fly 5 19
+fly 20 14
+teach g at 31 13 to g
+fly 31 12
+teach b at 22 28 to g
+fly 20 14
+hold r at 31 13 for 4
+fly 5 19
+fly 5 14
+teach b at 31 13 to y
+fly 5 19
+fly 20 19
+fly 32 12
+teach b at 22 28 to y
+fly 28 22
+hold b at 14 37 for 2.4 till 1
+on 1

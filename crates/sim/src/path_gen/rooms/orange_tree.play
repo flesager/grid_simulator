@@ -1,0 +1,17 @@
+fly 8 21
+tub
+fly 18 15
+fly 33 14
+fly 34 12
+hold b at 34 23 for 3 till 1
+on 1
+fly 30 15
+fly 18 15
+fly 12 28
+fly 12 39
+tub
+fly 12 28
+fly 18 15
+fly 33 14
+hold b at 34 2 for 5 till 9
+on 9

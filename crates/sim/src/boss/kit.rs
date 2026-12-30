@@ -7,7 +7,7 @@
 
 use super::drawing::Blueprint;
 use crate::arena::{
-    Arena, BellLook, Dust, Events, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, Talk, WhirlOfSand,
+    Arena, BellLook, Dust, Events, GardenSight, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, Talk, WhirlOfSand,
 };
 use crate::footprint::Side;
 
@@ -20,7 +20,9 @@ mod bat;
 mod birdcage;
 mod blasted_oak;
 mod boitata;
+mod bowerbird;
 mod carousel;
+mod chameleon;
 mod charybdis;
 mod claw_machine;
 mod colossi;
@@ -38,6 +40,7 @@ mod glass_tear;
 mod glassblower;
 mod hermit_crab;
 mod hidebehind;
+mod hive;
 mod hourglass;
 mod huldra;
 mod hut;
@@ -53,6 +56,7 @@ mod looking_glass;
 mod love_tester;
 mod magic_lantern;
 mod magnetic_mountain;
+mod magpie;
 mod mirage;
 mod moth;
 pub(crate) mod murmuration;
@@ -63,6 +67,7 @@ mod night_train;
 pub(crate) mod organ;
 mod phonograph;
 mod photographer;
+mod pied_piper;
 mod raiju;
 mod rat_king;
 mod scorpion;
@@ -74,11 +79,16 @@ mod snow_queen;
 mod snowman;
 mod star_nosed_mole;
 mod storm_cloud;
+mod strangler_fig;
 mod talos;
+mod teakettle;
 mod telegraph;
+mod two_dyers;
+mod vertumnus;
 mod weather_house;
 mod weathercock;
 mod wild_hunt;
+mod wolf_in_sheeps_clothing;
 mod wolves;
 mod world_serpent;
 
@@ -91,7 +101,9 @@ use bat::BAT;
 use birdcage::BIRDCAGE;
 use blasted_oak::BLASTED_OAK;
 use boitata::BOITATA;
+use bowerbird::BOWERBIRD;
 use carousel::CAROUSEL;
+use chameleon::CHAMELEON;
 use charybdis::CHARYBDIS;
 use claw_machine::CLAW_MACHINE;
 use colossi::COLOSSI;
@@ -110,6 +122,7 @@ use glass_tear::GLASS_TEAR;
 use glassblower::GLASSBLOWER;
 use hermit_crab::HERMIT_CRAB;
 use hidebehind::HIDEBEHIND;
+use hive::HIVE;
 use hourglass::HOURGLASS;
 use huldra::HULDRA;
 use hut::HUT;
@@ -125,6 +138,7 @@ use looking_glass::LOOKING_GLASS;
 use love_tester::LOVE_TESTER;
 use magic_lantern::MAGIC_LANTERN;
 use magnetic_mountain::MAGNETIC_MOUNTAIN;
+use magpie::MAGPIE;
 use mirage::MIRAGE;
 use moth::MOTH;
 use murmuration::MURMURATION;
@@ -137,6 +151,7 @@ use organ::ORGAN;
 use phonograph::PHONOGRAPH;
 use photographer::PHOTOGRAPHER;
 pub(crate) use photographer::frame as frame_of_a_picture;
+use pied_piper::PIED_PIPER;
 use raiju::RAIJU;
 use rat_king::RAT_KING;
 use scorpion::SCORPION;
@@ -149,16 +164,21 @@ use snowman::SNOWMAN;
 pub(crate) use star_nosed_mole::HOLES as HOLES_OF_THE_MOLE;
 use star_nosed_mole::STAR_NOSED_MOLE;
 use storm_cloud::STORM_CLOUD;
+use strangler_fig::STRANGLER_FIG;
 use talos::TALOS;
+use teakettle::TEAKETTLE;
 use telegraph::TELEGRAPH;
+use two_dyers::TWO_DYERS;
+use vertumnus::VERTUMNUS;
 use weather_house::WEATHER_HOUSE;
 use weathercock::WEATHERCOCK;
 use wild_hunt::WILD_HUNT;
+use wolf_in_sheeps_clothing::WOLF_IN_SHEEPS_CLOTHING;
 use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 70] = [
+pub(crate) const KIT: [(u32, &Recipe); 80] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -229,6 +249,16 @@ pub(crate) const KIT: [(u32, &Recipe); 70] = [
     (78, &FIREFLY),
     (79, &LOG_DRIVER),
     (80, &BOITATA),
+    (81, &CHAMELEON),
+    (82, &WOLF_IN_SHEEPS_CLOTHING),
+    (83, &BOWERBIRD),
+    (84, &STRANGLER_FIG),
+    (85, &TWO_DYERS),
+    (86, &TEAKETTLE),
+    (87, &HIVE),
+    (88, &PIED_PIPER),
+    (89, &MAGPIE),
+    (90, &VERTUMNUS),
 ];
 
 /// A boss of the kit.
@@ -255,6 +285,8 @@ pub struct Recipe {
     /// Whether its steps aside go on to their end, whatever breaks meanwhile: what one opened stays
     /// open. Else a part that breaks brings the next stage at once.
     pub(crate) keeps_aside: bool,
+    /// How much more its parts take in its first step aside, where its trick leads: it is helpless there.
+    pub(crate) helpless: f32,
     /// Whether it goes on from where it was after a step aside, instead of from its first step: for
     /// one that is led aside so often that it would never get to its last ones.
     pub(crate) goes_on: bool,
@@ -324,8 +356,8 @@ pub(crate) struct RoomOf {
     pub(crate) waters: &'static [Pool],
     /// Its sand.
     pub(crate) sands: &'static [Bed],
-    /// What lightning runs through in it.
-    pub(crate) storm: &'static [Strip],
+    /// What is laid in it: gutters, posts, trunks, a brook.
+    pub(crate) laid: &'static [Strip],
     /// Whether the lamps of the fair burn in it: somebody does again what one did.
     pub(crate) fair: bool,
     /// A round pool in the middle, this wide from there: ships go round it, waves over it.
@@ -350,7 +382,7 @@ pub(crate) struct Bed {
     pub(crate) state: SandState,
 }
 
-/// Some blocks of what lightning runs through in the room of a boss, or something that stands there:
+/// Some blocks of what is laid in the room of a boss, or something that stands there:
 /// from this corner to that one, in blocks from the middle of the room.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Strip {
@@ -377,6 +409,10 @@ pub(crate) enum Laid {
     Brook,
     /// The hook of a lantern, in the middle of it.
     Hook,
+    /// Leaves of the garden of this color, that learn or not; a tub.
+    Loose(f32),
+    Clipped(f32),
+    Tub(f32),
 }
 
 pub(crate) const fn strip(laid: Laid, from: (i32, i32), to: (i32, i32)) -> Strip {
@@ -433,7 +469,7 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     pools: false,
     waters: &[],
     sands: &[],
-    storm: &[],
+    laid: &[],
     fair: false,
     brakes: &[],
     glass: None,
@@ -456,6 +492,7 @@ pub(crate) const PLAIN: Recipe = Recipe {
     stages: &[],
     aside: &[],
     keeps_aside: false,
+    helpless: 1.0,
     goes_on: false,
     flees: false,
     chain: false,
@@ -604,6 +641,8 @@ pub(crate) enum Besides {
     },
     /// How near those who live in the walls are to throw something, from 0 to 1, if they were called.
     Marmots(Option<f32>),
+    /// What one sees of a boss of the garden besides its bodies, on the map, if there is something.
+    Garden(Option<GardenSight>),
     /// The bell over it, wherever it is, and the one over the ship.
     Bells {
         his: Option<BellLook>,

@@ -732,6 +732,13 @@ The steps:
      rooms: a lantern is never needed for a mere path, since a log bears who stands on it while a hedge at its
      end goes; it is where one has no time to wait. Each boss was fought by two simulated players
      (`tests/wood_bots.rs`).
+   - **Levels 81 to 90, the Borrowed Garden: done**, not played by anyone yet. Leaves are drawn on the medium
+     (`arena/leaves.rs`, `medium.rs`): a wave in them goes on in the wavelength they wear, but with the step it
+     came with, so that it still goes through the holes it went through. In this land waves are counted by
+     height and what stands is felt 8 cells deep, or a long wave in a short coat would do nothing. A loose tree
+     learns by a quarter of it at a time, from the ship alone; two or three seconds with the key held, more
+     from afar. Never needed: to teach red or green from behind yellow leaves, that takes ten seconds. Each
+     boss was fought by two simulated players (`tests/garden_bots.rs`).
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

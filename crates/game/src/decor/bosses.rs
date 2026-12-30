@@ -7,6 +7,7 @@ mod birdcage;
 mod charybdis;
 mod city;
 mod fair;
+mod garden;
 mod geyser;
 mod hidebehind;
 mod kelpie;
@@ -37,7 +38,12 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE SIMOOM") => city::gust(arena),
         Some("THE GLASSBLOWER") => city::bells(arena),
         Some("THE DUNG BEETLE") => city::ball(arena),
-        _ => storm::over(arena).into_iter().chain(fair::over(arena)).chain(wood::over(arena)).collect(),
+        _ => storm::over(arena)
+            .into_iter()
+            .chain(fair::over(arena))
+            .chain(wood::over(arena))
+            .chain(garden::over(arena))
+            .collect(),
     }
 }
 
@@ -64,7 +70,10 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE GLASS TEAR") => edges(arena).into_iter().chain(city::glass_tails(arena)).collect(),
         Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
         Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
-        _ => [edges(arena), storm::under(arena), fair::under(arena)].into_iter().flatten().collect(),
+        _ => [edges(arena), storm::under(arena), fair::under(arena), garden::under(arena)]
+            .into_iter()
+            .flatten()
+            .collect(),
     }
 }
 

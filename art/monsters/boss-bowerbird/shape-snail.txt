@@ -1,0 +1,13 @@
+; The Bowerbird
+; A snail shell, that he throws.
+; Point: (4, 5).
+...###...
+.######..
+########.
+##oooo###
+##o##o###
+#oo#oo###
+##o###oo#
+##oooo##.
+.###o###.
+..######.

@@ -55,16 +55,22 @@ pub struct Gift {
 pub fn generate(seed: u64, level: u32, large: bool) -> PathMap {
     let (stops, drawings, layout) = laid(seed, level, large);
     let packs: Vec<&[Pack]> = stops.iter().map(|s| s.packs).collect();
-    layout.dig(&drawings, &packs, plan(level).pace)
+    let plan = plan(level);
+    let mut path = layout.dig(&drawings, &packs, plan.pace);
+    assert!(plan.coats || path.map.leaves.is_empty(), "level {level} has leaves, and waves borrow no coats there");
+    path.map.is_a_garden = plan.coats;
+    path
 }
 
 /// The rooms of a level, their drawings, and where they go.
 fn laid(seed: u64, level: u32, large: bool) -> (&'static [Stop], Vec<Drawing>, Layout) {
-    let Level { stops, lair, .. } = plan(level);
+    let Level { stops, lair, shuns, .. } = plan(level);
     let drawings: Vec<Drawing> = stops.iter().map(|s| Drawing::read(s.drawn)).collect();
     let large = large && lair == LAIR;
     let mut rng = Rng::new(seed);
-    let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large)).flatten().next();
+    let layout = std::iter::repeat_with(|| Layout::lay(&mut rng, &drawings, lair, large))
+        .flatten()
+        .find(|l| !shuns.contains(&l.heading));
     (stops, drawings, layout.expect("it tries until one holds"))
 }
 
@@ -80,6 +86,8 @@ struct Layout {
     rooms: Vec<Pose>,
     passages: Vec<Box>,
     lair: Box,
+    /// The way one goes as one comes in there.
+    heading: Point,
 }
 
 impl Layout {
@@ -142,7 +150,7 @@ impl Layout {
         };
         let free =
             !rooms[..k].iter().any(|r| touch(r.all(), lair, APART)) && !passages.iter().any(|&p| touch(p, lair, APART));
-        free.then_some(Self { rooms, passages, lair })
+        free.then_some(Self { rooms, passages, lair, heading })
     }
 
     /// Digs it all, with the enemies of each room, by packs, and how fast they are.

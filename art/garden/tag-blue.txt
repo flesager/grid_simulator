@@ -1,0 +1,12 @@
+; #: card; o: ink.
+; The tag of a blue tree: 3 waves.
+; Point: (8, 4).
+.ooooooooooooooo.
+o###############o
+o#oo##oo###oo###o
+o#oo##o#o#ooo###o
+o#o#o#o#o#o#o#o#o
+o###ooo#o#o##oo#o
+o###oo###oo##oo#o
+o###############o
+.ooooooooooooooo.

@@ -1,0 +1,76 @@
+; blue, without the orange tree
+fly 6 20
+fly 15 21
+teach b at 15 6 to y
+fly 22 22
+fly 33 22
+fly 33 19
+hold b at 44 19 for 9
+on 1
+
+; both keys, without the orange tree
+fly 6 20
+fly 15 21
+teach b at 15 6 to y
+fly 22 22
+fly 33 22
+fly 33 19
+hold g at 44 19 for 9
+on 1
+
+; red, without the orange tree
+fly 6 20
+fly 15 21
+teach b at 15 6 to y
+fly 22 22
+fly 33 22
+fly 33 19
+hold r at 44 19 for 9
+on 1
+
+; the tree of the cricket as it was
+fly 4 28
+tub
+fly 22 24
+fly 33 22
+fly 33 19
+hold b at 44 19 for 9
+on 1
+
+; the tree of the cricket taught green
+fly 6 20
+fly 6 14
+hold g at 15 6 for 5
+fly 6 20
+fly 4 28
+tub
+fly 22 24
+fly 33 22
+fly 33 19
+hold b at 44 19 for 9
+on 1
+
+; a second of song, then none
+fly 15 21
+teach b at 15 6 to y
+fly 6 20
+fly 4 28
+tub
+fly 22 24
+fly 33 22
+fly 33 19
+sings
+wait 1.8
+hold b at 44 19 for 1
+wait 3
+on 1
+
+; the button of the nook from below the hedge
+fly 15 21
+fly 15 25
+hold g at 15 34 for 4
+fly 15 21
+hold b at 15 34 for 4
+hold g at 15 34 for 4
+hold r at 15 34 for 4
+on 9

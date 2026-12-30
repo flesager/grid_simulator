@@ -105,7 +105,7 @@ pub(crate) static GATES_OF_YS: Recipe = Recipe {
     in_turn: BARS,
     room: RoomOf {
         // The floor before them, and a rod before each, where it ends.
-        storm: &[
+        laid: &[
             strip(Laid::Dry, (-23, -9), (23, 5)),
             strip(Laid::Rod, (-14, 5), (-12, 7)),
             strip(Laid::Rod, (-1, 5), (1, 7)),

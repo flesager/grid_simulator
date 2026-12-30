@@ -1,0 +1,6 @@
+fly 7 5
+hold b at 40 6 for 2
+fly 6 15
+fly 7 25
+hold b at 40 25 for 3 till 1
+on 1

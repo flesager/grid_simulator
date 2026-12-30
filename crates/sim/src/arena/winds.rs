@@ -8,7 +8,7 @@ use crate::structure::Rect;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wind {
     pub zone: Zone,
-    /// In cells per tick.
+    /// In cells per tick; over a disc, how hard it blows from its middle out, all round.
     pub push: (f32, f32),
     /// It blows from one tick to another.
     pub from: u64,
@@ -17,13 +17,23 @@ pub struct Wind {
     pub room: Rect,
 }
 
+impl Wind {
+    /// Which way it pushes there, and how hard.
+    pub fn push_at(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        let Zone::Disc { at, .. } = self.zone else { return self.push };
+        let (dx, dy) = (x - at.0, y - at.1);
+        let (far, strong) = (dx.hypot(dy).max(1.0), self.push.0.hypot(self.push.1));
+        (strong * dx / far, strong * dy / far)
+    }
+}
+
 /// How far behind glass one is out of the wind, in cells.
 const LEE: f32 = 54.0;
 
 impl Arena {
     /// Whether glass stands between a point and where a wind comes from: a heap does not shelter.
     pub(super) fn is_out_of_the_wind(&self, wind: &Wind, (x, y): (f32, f32)) -> bool {
-        let (px, py) = wind.push;
+        let (px, py) = wind.push_at((x, y));
         let strong = px.hypot(py);
         let back = |by: f32| (x - by * px / strong, y - by * py / strong);
         strong > 0.0 && (1..=(LEE / 3.0) as u32).any(|k| self.is_glass_at(back(3.0 * k as f32)))
@@ -52,7 +62,10 @@ impl Arena {
             return whirl.push((x, y));
         }
         let all = self.winds.iter().filter(blows);
-        let (px, py) = all.clone().fold((0.0, 0.0), |sum, w| (sum.0 + w.push.0, sum.1 + w.push.1));
+        let (px, py) = all.clone().fold((0.0, 0.0), |sum, w| {
+            let (px, py) = w.push_at((x, y));
+            (sum.0 + px, sum.1 + py)
+        });
         let keeps = |w: &Wind| is_in_or_its_niches(w.room, (x + 10.0 * px, y + 10.0 * py));
         if all.into_iter().all(keeps) { (px, py) } else { (0.0, 0.0) }
     }
@@ -77,4 +90,24 @@ pub(super) fn to_the_wall(room: Rect, (x, y): (f32, f32), (ux, uy): (f32, f32)) 
     // Along an axis, the other one never ends it.
     let far = |v: f32| if v.is_finite() { v.max(0.0) } else { f32::MAX };
     far(across).min(far(along))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arena::Input;
+    use crate::map::Map;
+
+    #[test]
+    fn a_wind_out_of_a_disc_blows_away_from_its_middle() {
+        for from in [(200.0, 150.0), (280.0, 150.0), (240.0, 110.0)] {
+            let mut a = Arena::from_map(&Map::one_screen(from, Vec::new()));
+            let zone = Zone::Disc { at: (240.0, 150.0), radius: 90.0 };
+            a.winds.push(Wind { zone, push: (0.4, 0.0), from: 0, until: 200, room: (0, 0, 480, 300) });
+            (0..100).for_each(|_| drop(a.step(Input::default())));
+            let far = |p: (f32, f32)| (p.0 - 240.0).hypot(p.1 - 150.0);
+            let now = (a.player().x, a.player().y);
+            assert!(far(now) > far(from) + 25.0, "from {from:?} to {now:?}");
+        }
+    }
 }

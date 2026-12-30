@@ -1,0 +1,19 @@
+; The Hive
+; The board before the hole. Drawn only: waves pass over it.
+; Point: (21, 8).
+..######################################..
+.########################################.
+##oooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oo########ooooooooooooo##############o##
+##oooooo#######################ooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oo###################################o##
+##oooooooooo#############ooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooo##
+.########################################.
+..######################################..

@@ -1,0 +1,52 @@
+; blue at both trees
+fly 18 20
+hold b at 18 7 for 5
+fly 33 21
+hold b at 33 7 for 5
+wait 5
+on 1
+
+; both keys at both trees
+fly 18 20
+hold g at 18 7 for 5
+fly 33 21
+hold g at 33 7 for 5
+wait 5
+on 1
+
+; red at both trees
+fly 18 20
+hold r at 18 7 for 5
+fly 33 21
+hold r at 33 7 for 5
+wait 5
+on 1
+
+; nothing but waiting
+wait 13
+on 1
+
+; the wrong way round
+fly 18 20
+teach g at 18 7 to g
+fly 33 21
+teach b at 33 7 to b
+wait 5
+on 1
+
+; blue and red through the windows, straight at the buttons
+fly 19 16
+hold b at 7 7 for 5
+fly 19 22
+fly 32 22
+fly 32 16
+hold b at 44 7 for 5
+hold r at 44 7 for 5
+on 1
+
+; blue through the far window at the green one, the tree still red
+fly 15 16
+hold b at 44 7 for 5
+fly 30 22
+hold r at 44 7 for 6
+on 1

@@ -1,0 +1,39 @@
+; blue held
+fly 11 20
+hold b at 39 20 for 9
+on 1
+
+; red held
+fly 11 20
+hold r at 39 20 for 9
+on 1
+
+; both held
+fly 11 20
+hold g at 39 20 for 9
+on 1
+
+; red, at the bars
+fly 30 20
+hold r at 39 20 for 8
+on 1
+
+; red, from the tree
+fly 23 20
+hold r at 39 20 for 8
+on 1
+
+; blue at the green one
+fly 23 29
+hold b at 23 3 for 8
+on 9
+
+; red at the green one
+fly 23 29
+hold r at 23 3 for 8
+on 9
+
+; both keys at the green one, past the tree
+fly 23 14
+hold g at 23 3 for 8
+on 9

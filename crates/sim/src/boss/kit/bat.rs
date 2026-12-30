@@ -111,7 +111,7 @@ pub(crate) static BAT: Recipe = Recipe {
     drawn: Some(Side::Bottom),
     in_turn: OPEN,
     room: RoomOf {
-        storm: &[
+        laid: &[
             strip(Laid::Trunk, (-15, -12), (-11, -8)),
             strip(Laid::Trunk, (11, -12), (15, -8)),
             strip(Laid::Trunk, (-15, 8), (-11, 12)),

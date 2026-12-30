@@ -3,9 +3,10 @@
 //! use next: it glimmers. Not what to do with it.
 
 use super::Adventure;
-use crate::arena::{EmberHeat, Flight, Moth};
+use crate::arena::{EmberHeat, Flight, LeavesKind, LeavesLook, Moth};
 use crate::map::Keeper;
 use crate::path_gen::{BLOCK, FOR_A_DETOUR, LOCKS, RoomKind, TriggerPlace, WAY_OUT};
+use crate::structure::middle;
 use crate::tuning::{STUCK_AFTER, VIOLET};
 use std::collections::HashSet;
 
@@ -149,7 +150,12 @@ impl Adventure {
         let lit = nearest(lit, t.at).filter(|_| wants != Some(t.color));
         // In the wood, where to stand: past what comes as one fires.
         let wood = self.arena.forgotten().any(|f| self.is_of(room, self.arena.structures()[f.body].center()));
-        std::iter::once(t.at).chain(lit).chain(wood.then_some(t.from)).collect()
+        // In the garden, the leaves that give what is fired from there its color: those that can learn first.
+        let leaves = self.arena.trees().filter(|l| self.is_of(room, middle(l.at)));
+        let (loose, clipped): (Vec<_>, Vec<_>) = leaves.partition(|l| l.kind != LeavesKind::Clipped);
+        let of = |all: Vec<LeavesLook>| nearest(all.into_iter().map(|l| middle(l.at)), t.at);
+        let leaves = of(loose).or_else(|| of(clipped));
+        std::iter::once(t.at).chain(lit).chain(leaves).chain(wood.then_some(t.from)).collect()
     }
 
     /// Whether the ship cannot get to the way out of a room as things are: water, or a door inside.

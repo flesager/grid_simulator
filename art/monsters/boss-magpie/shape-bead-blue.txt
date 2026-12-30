@@ -1,0 +1,20 @@
+; The Magpie
+; The blue voice, a bead that rolls back to you.
+; Point: (8, 9).
+......bbbb......
+....bbbbbbbb....
+..bbobbbbbbobb..
+.bbboooooooobbb.
+.bbbbbbbbbbbbbb.
+booobbbbbbbbooob
+bbboooooooooobbb
+bbbbbbbbbbbbbbbb
+boobbbbbbbbbboob
+bboooooooooooobb
+bbbbbbbbbbbbbbbb
+bobbbbbbbbbbbbob
+.oooooooooooooo.
+.bbbbbboobbbbbb.
+.bbbbbbbbbbbbbb.
+..bbbbbbbboobb..
+.....bbbbbb.....

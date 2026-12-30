@@ -87,7 +87,7 @@ pub(crate) static WEATHER_HOUSE: Recipe = Recipe {
     ],
     along_a_wall: true,
     in_turn: FIGURES,
-    room: RoomOf { storm: &[strip(Laid::Dry, (-12, -3), (12, 5))], ..NO_SHELTER },
+    room: RoomOf { laid: &[strip(Laid::Dry, (-12, -3), (12, 5))], ..NO_SHELTER },
     besides: Some(|play, _| {
         // The side the bird flies on, while it does.
         let side = if play.notes[2].abs() == 1 { -1.0 } else { 1.0 };

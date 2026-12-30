@@ -105,7 +105,7 @@ pub(crate) static BALL_LIGHTNING: Recipe = Recipe {
     drawn: Some(Side::Bottom),
     in_turn: CORES,
     room: RoomOf {
-        storm: &[
+        laid: &[
             strip(Laid::Dry, (-15, -1), (-5, 1)),
             strip(Laid::Earth, (-17, -1), (-15, 1)),
             strip(Laid::Dry, (5, -1), (15, 1)),

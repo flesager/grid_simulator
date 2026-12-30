@@ -6,8 +6,9 @@
 use std::fmt;
 
 use crate::arena::{
-    Chimes, Conch, Crane, Current, Den, Ember, Eye, Flock, Forgotten, Furnace, Glass, Hammers, HandLamp, Hollow, Jaws,
-    Knocker, Lantern, Moth, Post, Rings, Sand, Step, Stone, Storm, Train, UNIT_RADIUS, Vane, Vat, Vine, Water, Well,
+    Chimes, Conch, Crane, Cricket, Current, Den, Ember, Eye, Flock, Forgotten, Furnace, Glass, Hammers, HandLamp,
+    Hollow, Jaws, Knocker, Lantern, Leaves, Moth, Post, Rings, Sand, Step, Stone, Storm, Train, UNIT_RADIUS, Vane, Vat,
+    Vine, Water, Well,
 };
 use crate::structure::{Motion, Rect, Structure};
 
@@ -110,6 +111,11 @@ pub struct Map {
     pub nights: Vec<Rect>,
     /// Its hollow trees and those that knock, whose bodies are among its structures.
     pub hollows: Vec<Hollow>,
+    /// The leaves of the garden and its crickets; whether it is that land: waves borrow coats there, and
+    /// what they do is counted by how high they are.
+    pub leaves: Vec<Leaves>,
+    pub crickets: Vec<Cricket>,
+    pub is_a_garden: bool,
     pub knockers: Vec<Knocker>,
     /// The great glasses that lie across some rooms.
     pub glasses: Vec<Glass>,

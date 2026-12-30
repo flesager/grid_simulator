@@ -194,7 +194,7 @@ pub(crate) static LOVE_TESTER: Recipe = Recipe {
     room: RoomOf {
         fair: true,
         // A screen before each hand.
-        storm: &[strip(Laid::Post, (-8, -7), (-7, 2)), strip(Laid::Post, (7, -7), (8, 2))],
+        laid: &[strip(Laid::Post, (-8, -7), (-7, 2)), strip(Laid::Post, (7, -7), (8, 2))],
         ..NO_SHELTER
     },
     rule: Some(tells),

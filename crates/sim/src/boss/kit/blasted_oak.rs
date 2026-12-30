@@ -47,7 +47,7 @@ pub(crate) static BLASTED_OAK: Recipe = Recipe {
     aside: &[STRUCK],
     keeps_aside: true,
     drawn: Some(Side::Bottom),
-    room: RoomOf { storm: ROOM, ..NO_SHELTER },
+    room: RoomOf { laid: ROOM, ..NO_SHELTER },
     besides: Some(|play, tick| Besides::Roots(roots(play, tick))),
     rule: Some(rooted),
     ..PLAIN

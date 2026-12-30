@@ -1,0 +1,12 @@
+; #: card; o: ink.
+; The tag of a yellow tree: 1.5 waves.
+; Point: (8, 4).
+.ooooooooooooooo.
+o###############o
+o##ooo#####ooo##o
+o#o##o#####o##o#o
+o#o###o###o###o#o
+o#####oo#oo#####o
+o######ooo######o
+o###############o
+.ooooooooooooooo.

@@ -17,7 +17,7 @@
 //! simplest. Positions in map cells. The structure only keeps its own
 //! state; the arena applies it to the wave field (see `Arena::step`).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::footprint::{Footprint, Side};
 use crate::tuning::{
@@ -232,6 +232,9 @@ pub struct Structure {
     /// Its skin's cells relative to its shape's box, with their share of
     /// the skin's absorption (see `skin`): worked out once.
     skin: Arc<[(i64, i64, f32)]>,
+    /// The same, as deep as red needs whatever its color, for where waves borrow coats: worked out when
+    /// it is first asked for.
+    deep: Arc<OnceLock<Vec<(i64, i64, f32)>>>,
     /// Where its shape's box starts, at first.
     home: (usize, usize),
     /// Where it is now.
@@ -326,7 +329,7 @@ impl Structure {
         let (damage, recent, travel, heading) = (0.0, 0.0, 0.0, 1.0);
         let (pending, blocked_for) = (None, 0);
         let depth = skin_depth(kind);
-        let skin = shape.rings(depth).into_iter().map(|(x, y, ring)| (x, y, (depth + 1 - ring) as f32 / depth as f32));
+        let skin = skin_around(&shape, depth);
         // An exchanger only takes waves in through one side.
         let (w, h) = (shape.size().0 as i64, shape.size().1 as i64);
         let takes_in = |x: i64, y: i64| match kind {
@@ -345,6 +348,7 @@ impl Structure {
         Self {
             shape,
             skin,
+            deep: Arc::default(),
             home: at,
             at,
             kind,
@@ -456,7 +460,7 @@ impl Structure {
     /// boss facing another way, or moved within it. Its damage stays.
     pub(crate) fn turn_into(&mut self, other: Structure) {
         self.at = other.at;
-        (self.shape, self.skin, self.marks) = (other.shape, other.skin, other.marks);
+        (self.shape, self.skin, self.deep, self.marks) = (other.shape, other.skin, other.deep, other.marks);
     }
 
     /// The same kind of structure, whole, of another shape and there.
@@ -933,17 +937,24 @@ impl Structure {
     /// Cells of its skin within `area` (left, top, right, bottom,
     /// exclusive; map cells): the rings around it, each with its share of
     /// the skin's absorption: 1 against the structure, fading outward.
-    pub(crate) fn skin(&self, area: (usize, usize, usize, usize)) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
+    /// Where waves borrow coats it is `deep`: a long one is nothing so near a wall as a short one's skin.
+    pub(crate) fn skin(&self, area: Rect, deep: bool) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
         let (left, top, right, bottom) = area;
         let (x0, y0) = (self.at.0 as i64, self.at.1 as i64);
         let (w, h) = self.shape.size();
-        let d = self.skin_depth();
+        let red = skin_depth(Kind::Vat);
+        let deep = deep && matches!(self.kind, Kind::Breakable { .. } | Kind::Trigger(_)) && self.skin_depth() < red;
+        let d = if deep { red } else { self.skin_depth() };
         // Nothing to walk when the skin's box misses the area.
         let near = rects_overlap(
             (self.at.0.saturating_sub(d), self.at.1.saturating_sub(d), self.at.0 + w + d, self.at.1 + h + d),
             area,
         );
-        let skin: &[_] = if near { &self.skin } else { &[] };
+        let skin: &[_] = match near {
+            true if deep => self.deep.get_or_init(|| skin_around(&self.shape, red).collect()),
+            true => &self.skin,
+            false => &[],
+        };
         skin.iter().filter_map(move |&(dx, dy, share)| {
             let (x, y) = (x0 + dx, y0 + dy);
             let inside = x >= left as i64 && y >= top as i64 && x < right as i64 && y < bottom as i64;
@@ -1056,6 +1067,12 @@ impl Structure {
             self.blocked_for = 0;
         }
     }
+}
+
+/// The cells around a shape that far, with their share of what its skin takes.
+fn skin_around(shape: &Footprint, depth: usize) -> impl Iterator<Item = (i64, i64, f32)> + use<> {
+    let share = move |ring: usize| (depth + 1 - ring) as f32 / depth as f32;
+    shape.rings(depth).into_iter().map(move |(x, y, ring)| (x, y, share(ring)))
 }
 
 /// Thickness of a structure's skin, in cells (see `Structure::skin_depth`).
@@ -1177,11 +1194,23 @@ mod tests {
         assert!(absorbed(0.5, 16.0, 0.6) > absorbed(0.5, 16.0, 0.3));
     }
 
+    /// A part that changes its shape is hit where it is now, not where it was.
+    #[test]
+    fn both_skins_follow_the_shape() {
+        let mut s = Structure::breakable((10, 10, 13, 12), 15.0);
+        let around = |s: &Structure, deep: bool| s.skin((0, 0, 100, 100), deep).collect::<Vec<_>>();
+        assert!(around(&s, true).len() > around(&s, false).len());
+        let other = Structure::breakable((40, 40, 60, 45), 15.0);
+        let wanted = [around(&other, false), around(&other, true)];
+        s.turn_into(other);
+        assert_eq!([around(&s, false), around(&s, true)], wanted);
+    }
+
     #[test]
     fn skin_is_rings_around_it_as_deep_as_its_color_asks() {
         let s = Structure::breakable((10, 10, 13, 12), 26.0);
         let d = s.skin_depth();
-        let skin: Vec<_> = s.skin((0, 0, 100, 100)).collect();
+        let skin: Vec<_> = s.skin((0, 0, 100, 100), false).collect();
         assert_eq!(skin.len(), (3 + 2 * d) * (2 + 2 * d) - 3 * 2);
         // Full share against the structure, fading outward.
         let at = |x, y| skin.iter().find(|c| (c.0, c.1) == (x, y)).unwrap().2;
@@ -1194,7 +1223,7 @@ mod tests {
         );
         // In a corner, the rings are cut by the map's edges.
         let corner = Structure::breakable((0, 0, 2, 2), 26.0);
-        assert_eq!(corner.skin((0, 0, 100, 100)).count(), (2 + d) * (2 + d) - 4);
+        assert_eq!(corner.skin((0, 0, 100, 100), false).count(), (2 + d) * (2 + d) - 4);
     }
 
     #[test]

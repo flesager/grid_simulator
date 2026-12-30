@@ -666,6 +666,12 @@ impl WaveField {
         [&mut self.u[cells.clone()], &mut self.prev[cells]]
     }
 
+    /// The same, to look at.
+    pub(crate) fn row(&self, y: usize, (x0, x1): (usize, usize)) -> [&[f32]; 2] {
+        let cells = y * self.width + x0..y * self.width + x1;
+        [&self.u[cells.clone()], &self.prev[cells]]
+    }
+
     /// `set_wall` for the cells `x0..x1` of row `y`.
     pub(crate) fn set_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
         self.mark_wall_row(y, (x0, x1), wall);

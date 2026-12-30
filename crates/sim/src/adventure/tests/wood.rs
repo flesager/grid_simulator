@@ -14,7 +14,7 @@ fn trunks_logs_and_lanterns_are_in_their_rooms() {
     for level in levels_with_a_boss().filter(|&l| l > 70) {
         for seed in 1..5 {
             let (a, _) = facing_boss(seed, level);
-            let told = a.arena.boss().expect("a boss").kind().storm();
+            let told = a.arena.boss().expect("a boss").kind().laid();
             let count = |laid: Laid| told.iter().filter(|s| s.laid == laid).count();
             let room = room_of(&a);
             let there = |kind: ForgottenKind| {

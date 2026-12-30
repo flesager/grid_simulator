@@ -1,0 +1,10 @@
+; both trees taught the wrong color, then the right one
+fly 18 20
+teach g at 18 7 to g
+fly 33 21
+teach b at 33 7 to b
+teach g at 33 7 to g
+fly 18 20
+teach b at 18 7 to b
+wait 5
+on 1

@@ -1,0 +1,25 @@
+; The Two Dyers
+; The bucket, thrown.
+; Point: (10, 11).
+.......######.......
+....############....
+...##############...
+..####oooooooo####..
+..################..
+.#######oooo#######.
+.#####oooooooo#####.
+.###ooo######ooo###.
+.###oo##oooo##oo###.
+###oo#oooooooo#oo###
+###o##oooooooo##o###
+##oo#oooooooooo#oo##
+.#oo#oo###oo##o#oo#.
+.#oo#o##oo###oo#oo#.
+.#oo#oooooo#ooo#oo#.
+.##o##oooooooo##o##.
+.##oo#oooooooo#oo##.
+..##oo##oooo##oo##..
+...#ooo######ooo#...
+...###oooooooo###...
+.....###oooo###.....
+......########......

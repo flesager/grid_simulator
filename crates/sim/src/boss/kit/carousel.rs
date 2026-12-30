@@ -215,7 +215,7 @@ pub(crate) static CAROUSEL: Recipe = Recipe {
         fair: true,
         larger: true,
         // A board before each brake.
-        storm: &[strip(Laid::Post, (-15, -5), (-14, 5)), strip(Laid::Post, (14, -5), (15, 5))],
+        laid: &[strip(Laid::Post, (-15, -5), (-14, 5)), strip(Laid::Post, (14, -5), (15, 5))],
         brakes: &[(-104.0, 0.0), (104.0, 0.0)],
         ..NO_SHELTER
     },

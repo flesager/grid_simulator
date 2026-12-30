@@ -229,10 +229,10 @@ impl BossKind {
         }
     }
 
-    /// What lightning runs through there.
-    pub(crate) fn storm(self) -> &'static [kit::Strip] {
+    /// What is laid there.
+    pub(crate) fn laid(self) -> &'static [kit::Strip] {
         match self {
-            BossKind::Kit(recipe) => recipe.room.storm,
+            BossKind::Kit(recipe) => recipe.room.laid,
             _ => &[],
         }
     }
@@ -627,6 +627,11 @@ impl Boss {
     /// Whether its bodies follow one another, the last one the first to break.
     pub fn is_chain(&self) -> bool {
         matches!(self.kind, BossKind::Kit(recipe) if recipe.chain)
+    }
+
+    /// Whether its parts only break in their order.
+    pub fn breaks_in_order(&self) -> bool {
+        matches!(self.kind, BossKind::Kit(recipe) if recipe.one_by_one)
     }
 
     /// Whether it has necks that grow back: only what they grow from counts.

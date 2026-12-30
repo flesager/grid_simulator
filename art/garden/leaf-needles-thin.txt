@@ -1,0 +1,9 @@
+; Borrowed Garden. *: the leaf; +: its other half; -: shade under the leaves.
+; blue: needles. For a hedge 1 block thick: 12 along, 6 across.
+; Point: (6, 3).
+*..*..*..*..
+.*..*..*..*.
+************
+.*..*..*..*.
+*..*..*..*..
+............

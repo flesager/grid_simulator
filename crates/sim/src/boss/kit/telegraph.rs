@@ -60,7 +60,7 @@ pub(crate) static TELEGRAPH: Recipe = Recipe {
     ],
     along_a_wall: true,
     in_turn: DRUMS,
-    room: RoomOf { storm: ROOM, ..NO_SHELTER },
+    room: RoomOf { laid: ROOM, ..NO_SHELTER },
     besides: Some(sends),
     rule: Some(writes),
     ..PLAIN
