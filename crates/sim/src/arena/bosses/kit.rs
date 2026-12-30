@@ -264,10 +264,13 @@ impl Arena {
         }
     }
 
-    /// The first of these parts that still stands, by its place among them; as many as they are if none
-    /// does: how far a fight is that goes from one to the next.
-    pub(crate) fn first_standing(&self, names: &[&'static str]) -> usize {
-        names.iter().position(|name| self.stands(name)).unwrap_or(names.len())
+    /// The first of these parts that is left, by its place among them; as many as they are if none is: how
+    /// far a fight is that goes from one to the next. What is only away counts as left.
+    pub(crate) fn first_left(&self, names: &[&'static str]) -> usize {
+        let left = |name: &&'static str| {
+            self.boss.as_ref().is_some_and(|b| b.named(name).any(|i| !self.structures[i].is_destroyed()))
+        };
+        names.iter().position(left).unwrap_or(names.len())
     }
 
     /// The stage it is in, by what is left of it: a rule that leads aside as something breaks says

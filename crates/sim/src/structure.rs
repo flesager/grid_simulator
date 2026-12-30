@@ -464,9 +464,9 @@ impl Structure {
         Self::new(at, shape, self.kind)
     }
 
-    /// Gets back this share of its strength, if it stands.
+    /// Gets back this share of its strength, if it stands, or is only away.
     pub(crate) fn mend(&mut self, share: f32) {
-        if let (Some(strength), false) = (self.strength(), self.broken) {
+        if let (Some(strength), false) = (self.strength(), self.is_destroyed()) {
             self.damage = (self.damage - share * strength).max(0.0);
         }
     }

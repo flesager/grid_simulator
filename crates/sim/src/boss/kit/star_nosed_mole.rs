@@ -16,9 +16,9 @@ const OPEN: &[&str] = &[LEFT, RIGHT, STAR];
 
 fn strength(letter: char) -> f32 {
     match letter {
-        'b' => 14.0,
-        'g' => 11.0,
-        _ => 6.0,
+        'b' => 70.0,
+        'g' => 56.0,
+        _ => 9.0,
     }
 }
 
@@ -134,7 +134,7 @@ const LUMP: Shot = Shot { color: 0, speed: 0.8, radius: 5.0, waits: 0, bounces: 
 /// `runs[0]`: where it is, and the hole it digs to; `notes`: the hole it comes from, the one it is at or goes to
 /// next, whether it already feinted.
 fn digs_to_the_ship(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let k = arena.first_standing(&[LEFT, RIGHT]);
+    let k = arena.first_left(&[LEFT, RIGHT]);
     let step = STAR_NOSED_MOLE.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

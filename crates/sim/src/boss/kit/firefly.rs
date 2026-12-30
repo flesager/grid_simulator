@@ -140,7 +140,7 @@ const SPARK: Shot = Shot { color: 1, speed: 0.7, radius: 4.0, waits: 72, bounces
 /// `notes[0]`: how many times she flashes; `notes[1]`: whether she already changed her mind. `talk`: her
 /// signal, and what she heard back. `runs[0]`: where she is, and dives to; `aimed`: where she lands.
 fn asks_and_counts(arena: &mut Arena, play: &mut Play, tick: u64, events: &mut Events) {
-    let k = arena.first_standing(&[LEFT, RIGHT]);
+    let k = arena.first_left(&[LEFT, RIGHT]);
     let step = FIREFLY.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

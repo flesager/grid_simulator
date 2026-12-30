@@ -152,7 +152,7 @@ pub(crate) fn frame(arena: &Arena) -> Zone {
 
 /// `notes[0]`: how many it had on its last plate, one more.
 fn takes_pictures(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let k = arena.first_standing(&[PLATE, SHUTTER]);
+    let k = arena.first_left(&[PLATE, SHUTTER]);
     let step = PHOTOGRAPHER.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

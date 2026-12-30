@@ -258,3 +258,50 @@ fn a_bomb_hurts_the_mole_that_is_out() {
     assert!(most > 0.05, "{most}");
     assert_eq!(a.arena.bombs(), 0);
 }
+
+/// Under the ground, or gone while nobody calls, it lost nothing but what one broke; and it gets better
+/// too while nobody fights it.
+#[test]
+fn what_is_away_is_not_lost() {
+    for (level, parts) in [(72, ["rim of her hollow", "pith"]), (77, ["left hand", "right hand"])] {
+        let (mut a, _) = facing_boss(1, level);
+        let limb = |a: &Adventure| a.arena.boss().unwrap().parts(Role::Limb).next().unwrap();
+        let is_away = |a: &Adventure| {
+            let boss = a.arena.boss().unwrap();
+            boss.to_break()
+                .filter(|&i| !a.arena.structures()[i].is_destroyed())
+                .all(|i| a.arena.structures()[i].is_away())
+        };
+        let goes =
+            |a: &mut Adventure| (0..180 * 20).any(|_| (a.step(Input::default()), a.arena.add_hull(1), is_away(a)).2);
+        assert!(goes(&mut a), "level {level}: it never goes");
+        assert_eq!(a.arena.first_left(&parts), 0, "level {level}, whole");
+        assert!(
+            (0..180 * 20).any(|_| (a.step(Input::default()), a.arena.add_hull(1), !is_away(&a)).2),
+            "{level}: gone"
+        );
+        let first = limb(&a);
+        a.arena.break_part(first);
+        assert!(goes(&mut a), "level {level}: it does not go again");
+        assert_eq!(a.arena.first_left(&parts), 1, "level {level}, its first part gone");
+    }
+}
+
+/// Once her first hand is gone she feints, for who stays there: on to the next hole; then she comes up all
+/// the same, and shows it as long as ever.
+#[test]
+fn the_mole_feints_and_then_warns_again() {
+    let (mut a, _) = facing_boss(1, 77);
+    a.step(Input::default());
+    let hand = a.arena.boss().unwrap().parts(Role::Limb).next().unwrap();
+    a.arena.break_part(hand);
+    let wait = |a: &mut Adventure, until: &dyn Fn(&Adventure) -> bool| {
+        (0..180 * 40).any(|_| (a.step(Input::default()), a.arena.add_hull(1), until(a)).2)
+    };
+    assert!(wait(&mut a, &|a| play_of(a).is_some_and(|p| p.notes[2] == 1)), "she never feints");
+    assert!(a.arena.strikes().is_empty(), "what she showed there is called off");
+    assert!(wait(&mut a, &|a| !a.arena.strikes().is_empty()), "she shows nothing any more");
+    let shown = a.arena.tick();
+    assert!(wait(&mut a, &|a| play_of(a).is_some_and(|p| p.aside() == Some(1))), "she does not come out");
+    assert!(a.arena.tick() - shown >= 170, "after {}", a.arena.tick() - shown);
+}

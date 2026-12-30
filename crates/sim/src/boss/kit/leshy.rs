@@ -159,7 +159,7 @@ const LEAF: Shot = Shot { color: 1, speed: 0.7, radius: 4.0, waits: 0, bounces: 
 /// `runs[0]`: where he is, and goes; `prey`: where his last pine lies, `each[0]` since when and until when.
 /// `notes[0]`: whether the ship took the lantern of his antler, in the last stage.
 fn is_master_of_the_wood(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let k = arena.first_standing(&[LICHEN, BEARD]);
+    let k = arena.first_left(&[LICHEN, BEARD]);
     let step = LESHY.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

@@ -139,7 +139,7 @@ const TWIG: Shot = Shot { color: 0, speed: 0.9, radius: 3.5, waits: 0, bounces: 
 /// `runs[0]`: where she is, there or not; `swings`: the way her front is. `each[0]`: `from`, the tick she
 /// stopped being there, `until`, that she cannot before.
 fn is_there_if_called(arena: &mut Arena, play: &mut Play, tick: u64, events: &mut Events) {
-    let k = arena.first_standing(&[RIM, PITH]);
+    let k = arena.first_left(&[RIM, PITH]);
     let step = HULDRA.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

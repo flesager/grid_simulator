@@ -463,7 +463,7 @@ impl Arena {
         (kept, gust.unwrap_or((wind.0 + water.0, wind.1 + water.1)))
     }
 
-    /// Whether any part of this name still stands.
+    /// Whether any part of this name stands there, on the map: not one that is only away either.
     pub(crate) fn stands(&self, name: &'static str) -> bool {
         self.boss.as_ref().is_some_and(|b| b.named(name).any(|i| !self.structures[i].is_broken()))
     }
@@ -835,7 +835,7 @@ impl Arena {
         self.let_the_waters_be();
         self.let_the_sand_be();
         self.let_the_storm_be();
-        // One that is not there now comes back at once too.
+        // Nor one that is not there now: its rule brings it back.
         if self.body_count() > 1 || self.body_box(0).is_none() || !self.masts.is_empty() || !self.net().0.is_empty() {
             self.put_home();
             return;

@@ -169,7 +169,7 @@ pub(crate) const HOLES: [(f32, f32); 4] = [(-0.9, -0.55), (0.9, -0.55), (0.9, 0.
 /// `swings`: where it is round its hill, in radians; `runs[0]`: where that is, and where it runs or rolls
 /// to; `way`: the way it goes round, -1 against the clock. `notes[0]`: whether its ears are down.
 fn goes_round_its_hill(arena: &mut Arena, play: &mut Play, tick: u64, events: &mut Events) {
-    let k = arena.first_standing(&[HORNS, FLANK]);
+    let k = arena.first_left(&[HORNS, FLANK]);
     let step = DAHU.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

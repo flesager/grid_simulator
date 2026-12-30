@@ -55,10 +55,10 @@ impl Arena {
         let (boss, lair) = (self.boss.as_ref().expect("a boss"), self.lair.as_ref().expect("a boss has a lair"));
         let home = &lair.boss.bodies[body];
         let (cx, cy) = (home.corner.0 as f32 + home.pivot.0, home.corner.1 as f32 + home.pivot.1);
-        // Those that are gone too, while what they hang on stands: they come back.
+        // Those that are gone too, while what they hang on stands: they come back. So does what is only away.
         let comes_back = |p: &Part| p.hangs_on.is_some_and(|limb| self.stands(limb));
         let parts = boss.parts.iter().zip(&lair.structures).filter(|(p, _)| p.body == body);
-        let of_it = parts.filter(|(p, _)| !self.structures[p.number].is_broken() || comes_back(p));
+        let of_it = parts.filter(|(p, _)| !self.structures[p.number].is_destroyed() || comes_back(p));
         let corners = |(x, y): (usize, usize)| [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
         let far = |(x, y): (usize, usize)| (x as f32 - cx).hypot(y as f32 - cy);
         of_it.flat_map(|(_, s)| s.cells().flat_map(corners).map(far).collect::<Vec<_>>()).fold(8.0, f32::max)

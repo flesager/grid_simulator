@@ -181,7 +181,7 @@ const RUNS_AFTER: Shot = Shot { color: 1, speed: 0.5, radius: 9.0, waits: 40, bo
 /// `runs[0]`: where he is; `runs[1]`: his jar as it rolls; `swings`: the way his front is. `aimed`: where his
 /// lamp stands. `notes[0]`: whether it is his.
 fn looks_for_a_man(arena: &mut Arena, play: &mut Play, tick: u64, _: &mut Events) {
-    let k = arena.first_standing(&[SATCHEL, BLANKET]);
+    let k = arena.first_left(&[SATCHEL, BLANKET]);
     let step = DIOGENES.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);

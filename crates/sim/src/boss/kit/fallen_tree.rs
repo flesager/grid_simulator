@@ -141,7 +141,7 @@ fn pine_of(play: &Play, tick: u64) -> Option<f32> {
 
 /// `swings`: the way the pine falls, in radians.
 fn falls_unheard(arena: &mut Arena, play: &mut Play, tick: u64, events: &mut Events) {
-    let k = arena.first_standing(&[FIRST, SECOND]);
+    let k = arena.first_left(&[FIRST, SECOND]);
     let step = FALLEN_TREE.step(*play).filter(|_| play.from <= tick);
     let is = |n: u8| step.is_some_and(|s| s.moves == Move::Rule(n));
     let since = tick.saturating_sub(play.from);
