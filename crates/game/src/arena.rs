@@ -22,10 +22,12 @@ use sim::adventure::{LEVELS, LEVELS_A_CHAPTER};
 use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
 use sim::path_gen::GiftKind;
+use sim::survival::Survival;
 use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
 
 use crate::backdrop::Backdrop;
 use crate::controls::{Aim, Commands, Controls};
+use crate::lands::spaced;
 use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, VeilImage, fitting};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
@@ -63,7 +65,11 @@ pub struct ArenaView {
     /// plays the same file again.
     source: MapSource,
     play: Play,
-    /// The highest wave reached since the game window opened.
+    /// The best score on this land before this game, in the survival mode, and the wave it was made
+    /// at; what was already told of this one (see `record`).
+    best: Option<(u32, u32)>,
+    told: u32,
+    /// The highest wave reached on this map from a file, a game after the other.
     best_wave: u32,
     /// The ticks the last checkpoint was passed at, the boss woke, and the
     /// adventure's level was completed.
@@ -82,6 +88,8 @@ pub struct ArenaView {
     hit_at: Option<u64>,
     /// The wave that came last and when, for its banner.
     wave_came: Option<(u32, u64)>,
+    /// What the survival mode has to say, in large then smaller, and since when.
+    news: Option<([String; 2], u64)>,
     /// When the Konami code was typed this game, for its banner (once per
     /// game).
     konami_at: Option<u64>,
@@ -156,12 +164,14 @@ const DEBRIS_SPREAD: f32 = 6.0;
 impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
     /// `Map::check`).
-    pub fn new(source: MapSource, best_wave: u32, settings: &Settings) -> Self {
+    pub fn new(source: MapSource, settings: &Settings) -> Self {
         let play = Self::start(&source);
         let hints = Hints::new(settings, matches!(source, MapSource::Adventure { .. }), None);
         Self {
+            best: if let MapSource::Survival { land, .. } = source { settings.record(land) } else { None },
+            told: 0,
             source,
-            best_wave,
+            best_wave: 0,
             hit_at: None,
             checkpoint_at: None,
             boss_at: None,
@@ -171,6 +181,7 @@ impl ArenaView {
             most_hull: PLAYER_HULL,
             jumped: false,
             wave_came: None,
+            news: None,
             konami_at: None,
             soundtrack: Soundtrack::of(&play),
             grid: GridImage::default(),
@@ -199,9 +210,22 @@ impl ArenaView {
         }
     }
 
-    /// The highest wave reached so far.
-    pub fn best_wave(&self) -> u32 {
-        self.best_wave
+    /// In the survival mode, the land, the score and the wave one is at, to be kept if they are the
+    /// best: now and then, at each wave and at the end, or `at_once`.
+    pub fn record(&mut self, at_once: bool) -> Option<(u32, (u32, u32))> {
+        let s = self.play.survival()?;
+        let told = 2 * s.wave() + u32::from(s.is_over());
+        if !at_once && told == std::mem::replace(&mut self.told, told) {
+            return None;
+        }
+        // That of the game before, if one started over since.
+        let now = (s.score(), s.wave());
+        Some((s.land(), self.best.filter(|b| b.0 > now.0).unwrap_or(now)))
+    }
+
+    /// The land of this game, if it is one of the survival mode that is lost.
+    pub fn lost_on(&self) -> Option<u32> {
+        self.play.survival().filter(|s| s.is_over()).map(|s| s.land())
     }
 
     /// Whether it waits, paused.
@@ -240,11 +264,6 @@ impl ArenaView {
     /// whole adventure completed.
     pub fn is_over(&self) -> bool {
         self.finished || self.play.is_over()
-    }
-
-    /// Where the next game's map comes from (see `MapSource::next`).
-    pub fn next_source(&self) -> MapSource {
-        self.source.next()
     }
 
     /// Runs one frame: input, simulation, drawing. The view is placed once,
@@ -286,6 +305,7 @@ impl ArenaView {
         // --path).
         match source {
             MapSource::Adventure { seed, level } => eprintln!("game: adventure, seed {seed}, level {level}"),
+            MapSource::Survival { seed, land, .. } => eprintln!("game: survival, seed {seed}, land {land}"),
             _ => eprintln!("game: seed {}", source.seed()),
         }
         source.start()
@@ -296,9 +316,13 @@ impl ArenaView {
     }
 
     /// Plays the next game: nothing of the last one carries over, but the
-    /// best wave.
+    /// best.
     fn play_next(&mut self) {
         self.source = self.source.next();
+        if let Some(s) = self.play.survival().filter(|s| s.score() > self.best.map_or(0, |b| b.0)) {
+            self.best = Some((s.score(), s.wave()));
+        }
+        (self.told, self.news) = (0, None);
         // From level to level, the bombs left are kept.
         let bombs = self.play.adventure().map(|a| a.arena().bombs());
         self.play = Self::start(&self.source);
@@ -385,11 +409,8 @@ impl ArenaView {
         if commands.toggle_fps {
             self.show_fps = !self.show_fps;
         }
-        if commands.konami && self.konami_at.is_none() && !self.arena().is_over() {
-            self.play.add_hull(KONAMI_HULL);
-            self.most_hull += KONAMI_HULL;
-            self.play.set_bombs(self.arena().bombs() + KONAMI_BOMBS);
-            self.konami_at = Some(self.arena().tick());
+        if commands.konami {
+            self.give_what_the_code_does();
         }
         if !self.paused {
             self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
@@ -399,70 +420,115 @@ impl ArenaView {
         }
     }
 
+    /// The Konami code, once a game, and in the adventure only (user's decision).
+    fn give_what_the_code_does(&mut self) {
+        let Play::Adventure(a) = &mut self.play else { return };
+        if self.konami_at.is_none() && !a.arena().is_over() {
+            a.add_hull(KONAMI_HULL);
+            a.set_bombs(a.arena().bombs() + KONAMI_BOMBS);
+            self.most_hull += KONAMI_HULL;
+            self.konami_at = Some(self.play.tick());
+        }
+    }
+
     fn update(&mut self, move_dir: (f32, f32), aim: (f32, f32), held: [bool; 2]) {
         for _ in 0..self.clock.ticks(self.paused, TICKS_PER_SECOND) {
             let fire = [0, 1].map(|k| held[k] || self.pressed[k]);
             self.pressed = [false; 2];
             let bomb = std::mem::take(&mut self.bomb_pressed);
             let action = std::mem::take(&mut self.action_pressed);
-            let (events, progress) = self.play.step(Input { move_dir, fire, aim, bomb, action });
-            self.soundtrack.tick(&self.play, &events, &progress);
-            let now = self.arena().tick();
-            // Its name was in its introduction, if there was one.
-            self.boss_met |= events.boss_met;
-            if events.boss_woke && !std::mem::take(&mut self.boss_met) {
-                self.boss_at = Some(now);
-            }
-            if progress.checkpoint.is_some() {
-                self.checkpoint_at = Some(now);
-            }
-            if progress.came_back {
-                self.came_back();
-            }
-            if progress.completed {
-                self.completed_at = Some(now);
-            }
-            if self.completed_at.is_some_and(|at| now >= at + COMPLETED_TICKS) {
-                // After the last level, back to the menu.
-                self.finished = self.play.adventure().is_some_and(|a| a.level() == LEVELS);
-                if !self.finished {
-                    self.play_next();
-                }
+            if !self.play_a_tick(Input { move_dir, fire, aim, bomb, action }) {
                 return;
             }
-            if let Some(n) = events.wave {
-                self.best_wave = self.best_wave.max(n);
-                self.wave_came = Some((n, now));
+        }
+    }
+
+    /// Plays a tick and shows what happened: false if another game began, or the last one ended.
+    fn play_a_tick(&mut self, input: Input) -> bool {
+        let (events, progress) = self.play.step(input);
+        self.soundtrack.tick(&self.play, &events, &progress);
+        let now = self.play.tick();
+        self.hear_the_tally(now);
+        // Its name was in its introduction, if there was one.
+        self.boss_met |= events.boss_met;
+        if events.boss_woke && !std::mem::take(&mut self.boss_met) {
+            self.boss_at = Some(now);
+        }
+        if progress.checkpoint.is_some() {
+            self.checkpoint_at = Some(now);
+        }
+        if progress.came_back {
+            self.came_back();
+        }
+        if progress.completed {
+            self.completed_at = Some(now);
+        }
+        if self.completed_at.is_some_and(|at| now >= at + COMPLETED_TICKS) {
+            // After the last level, back to the menu.
+            self.finished = self.play.adventure().is_some_and(|a| a.level() == LEVELS);
+            if !self.finished {
+                self.play_next();
             }
-            if events.hit {
-                self.hit_at = Some(now);
+            return false;
+        }
+        if let Some(n) = events.wave {
+            self.best_wave = self.best_wave.max(n);
+            self.wave_came = Some((n, now));
+        }
+        if events.hit {
+            self.hit_at = Some(now);
+        }
+        if events.bomb_won {
+            self.won = Some((text("game.won_bomb"), now));
+        }
+        match progress.gift {
+            Some(GiftKind::Bomb) => self.won = Some((text("game.won_bomb"), now)),
+            Some(GiftKind::Hull) => {
+                self.won = Some((text("game.won_hull"), now));
+                self.most_hull += 1;
             }
-            if events.bomb_won {
-                self.won = Some((text("game.won_bomb"), now));
-            }
-            match progress.gift {
-                Some(GiftKind::Bomb) => self.won = Some((text("game.won_bomb"), now)),
-                Some(GiftKind::Hull) => {
-                    self.won = Some((text("game.won_hull"), now));
-                    self.most_hull += 1;
-                }
-                None => {}
-            }
-            self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
-            for p in events.shot_down {
-                let side = 2.0 * p.radius();
-                let corner = |v: f32| (v - p.radius()).max(0.0) as usize;
-                let shape = Footprint::rect(side as usize, side as usize);
-                let color = colors::shot_color(p.color);
-                self.debris.push(Debris { shape, at_cell: (corner(p.at.0), corner(p.at.1)), color, at: now });
-            }
-            // A door that only a gauge holds does not fall to pieces: it may shut again.
-            let opened = events.opened.into_iter().filter(|&d| self.play.arena().held_open(d).is_none());
-            for i in events.broken.into_iter().chain(opened) {
-                let s = &self.play.arena().structures()[i];
-                let (shape, at_cell) = (s.shape().clone(), s.position());
-                self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at: now });
-            }
+            None => {}
+        }
+        self.debris.retain(|d| now.saturating_sub(d.at) < DEBRIS_TICKS);
+        for p in events.shot_down {
+            let side = 2.0 * p.radius();
+            let corner = |v: f32| (v - p.radius()).max(0.0) as usize;
+            let shape = Footprint::rect(side as usize, side as usize);
+            let color = colors::shot_color(p.color);
+            self.debris.push(Debris { shape, at_cell: (corner(p.at.0), corner(p.at.1)), color, at: now });
+        }
+        // A door that only a gauge holds does not fall to pieces: it may shut again.
+        let opened = events.opened.into_iter().filter(|&d| self.play.arena().held_open(d).is_none());
+        for i in events.broken.into_iter().chain(opened) {
+            let s = &self.play.arena().structures()[i];
+            let (shape, at_cell) = (s.shape().clone(), s.position());
+            self.debris.push(Debris { shape, at_cell, color: colors::structure_color(s), at: now });
+        }
+        true
+    }
+
+    /// What the survival mode counted this tick.
+    fn hear_the_tally(&mut self, now: u64) {
+        let Some(s) = self.play.survival() else { return };
+        let tally = *s.tally();
+        if tally.moved {
+            self.boss_at = None;
+            // Elsewhere: nothing of the other arena shows here.
+            self.debris.clear();
+            self.night = Night::of(&self.play);
+            self.jumped = true;
+        }
+        let small = String::new;
+        if let Some(level) = tally.beaten {
+            let said = text_with("survival.beaten", &[("boss", &lang::boss(level).0), ("points", &tally.points)]);
+            self.news = Some(([said, small()], now));
+        } else if tally.cleared == Some(true) {
+            self.news = Some(([small(), text("survival.clean").to_owned()], now));
+        } else if tally.no_boss {
+            self.news = Some(([small(), text("survival.no_boss").to_owned()], now));
+        }
+        if tally.mended {
+            self.won = Some((text("game.won_hull"), now));
         }
     }
 
@@ -498,7 +564,8 @@ impl ArenaView {
         let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
         draw_parts(layout, decor::ground(&self.play, view));
         self.draw_checkpoints(layout);
-        let level = self.play.adventure().map_or(0, |a| a.level());
+        // The pit of the last boss of a land has its level, but another rock.
+        let level = 2 * self.play.level().unwrap_or(0) + u32::from(self.arena().is_a_field());
         let arena = self.play.arena();
         let theme = decor::Theme::of(&self.play);
         self.backdrop.draw(layout, (&self.play, self.soundtrack.returns()), (self.source.seed(), level), |boxes| {
@@ -561,11 +628,22 @@ impl ArenaView {
         self.draw_overlay(layout);
         self.draw_boss_bar(layout);
         self.draw_introduction(layout);
+        self.draw_shutter(layout);
+    }
+
+    /// From the field to the pit and back: two bars that meet, then part.
+    fn draw_shutter(&self, layout: &Layout) {
+        let shut = self.play.survival().map_or(0.0, |s| s.shutter());
+        if shut > 0.0 {
+            let (v, high) = (layout.view_rect(), 0.5 * layout.view_rect().h * shut);
+            draw_rectangle(v.x, v.y, v.w, high, BLACK);
+            draw_rectangle(v.x, v.bottom() - high, v.w, high, BLACK);
+        }
     }
 
     /// The name of the boss of the level, and who it is.
     fn boss_said(&self) -> (&'static str, &'static str) {
-        lang::boss(self.play.adventure().map_or(0, |a| a.level()))
+        lang::boss(self.play.level().unwrap_or(0))
     }
 
     /// A boss wakes up: two bars, its name, and who it is.
@@ -620,12 +698,15 @@ impl ArenaView {
                 draw_circle(x, y, share * r, rgba(color, 1.0));
             }
         }
-        if let Some((what, _)) = self.won.filter(|w| self.arena().tick() < w.1 + WON_TICKS) {
+        if let Some((what, _)) = self.won.filter(|w| self.play.tick() < w.1 + WON_TICKS) {
             let y = top + 3.1 * icon;
             shadowed(what, left, y, 22.0 * k, WHITE);
         }
         // The wave (once the first has come), and under it the best wave
         // and the enemies left.
+        if let Some(s) = self.play.survival() {
+            self.draw_score(s, layout);
+        }
         let wave = self.arena().waves().map_or(0, |w| w.number());
         if wave > 0 {
             shadowed_right(&text_with("game.wave", &[("n", &wave)]), right, top + 28.0 * k, 36.0 * k, WHITE);
@@ -638,6 +719,8 @@ impl ArenaView {
             let (open, doors) = a.doors();
             below += 24.0;
             text_with("game.doors", &[("open", &open), ("doors", &doors)])
+        } else if self.play.survival().is_some() {
+            String::new()
         } else {
             text_with("game.best", &[("best", &self.best_wave), ("enemies", &self.arena().enemies_left())])
         };
@@ -656,10 +739,90 @@ impl ArenaView {
         }
     }
 
+    /// The score of the survival mode, the wave under it and the best before this game; how many times
+    /// what breaks now counts, for as long as that lasts.
+    fn draw_score(&self, s: &Survival, layout: &Layout) {
+        let (view, k) = (layout.view_rect(), layout.overlay_scale());
+        let (top, right) = (view.y + OVERLAY_MARGIN * k, view.right() - OVERLAY_MARGIN * k);
+        shadowed_right(&spaced(s.score()), right, top + 28.0 * k, 36.0 * k, WHITE);
+        let left = text_with("survival.left", &[("enemies", &self.arena().enemies_left())]);
+        let wave = text_with("game.wave", &[("n", &s.wave().max(1))]);
+        shadowed_right(&format!("{wave}   {left}"), right, top + 54.0 * k, 20.0 * k, LIGHTGRAY);
+        if let Some((score, wave)) = self.best {
+            let best = text_with("survival.best", &[("score", &spaced(score)), ("wave", &wave)]);
+            shadowed_right(&best, right, top + 78.0 * k, 18.0 * k, GRAY);
+        }
+        let (times, lasts) = s.chain();
+        if times > 1 && !s.is_over() {
+            let (x, y) = (view.center().x, top + 34.0 * k);
+            shadowed_centered(&format!("x{times}"), x, y, 44.0 * k, WHITE);
+            draw_rectangle(x - 30.0 * k, y + 14.0 * k, 60.0 * k * lasts, 4.0 * k, WHITE);
+        }
+    }
+
+    /// The end of a game of the survival mode: what it was worth, and what to do now.
+    fn draw_the_end(&self, s: &Survival, layout: &Layout) {
+        let (view, k) = (layout.view_rect(), layout.overlay_scale());
+        let is_best = s.score() > self.best.map_or(0, |b| b.0);
+        let menu = if self.hints.pad.is_some() { game::pad::menu_button() } else { "Esc" };
+        let lines = [
+            (text("survival.over").to_owned(), 48.0, WHITE),
+            (text_with("survival.points", &[("score", &spaced(s.score())), ("wave", &s.wave())]), 32.0, WHITE),
+            match self.best {
+                _ if is_best => (text("survival.record").to_owned(), 26.0, GOLD),
+                Some((score, wave)) => {
+                    (text_with("survival.best", &[("score", &spaced(score)), ("wave", &wave)]), 22.0, LIGHTGRAY)
+                }
+                None => (String::new(), 22.0, LIGHTGRAY),
+            },
+            (
+                text_with(
+                    "survival.longest",
+                    &[("chain", &s.longest_chain()), ("bosses", &s.bosses().1.len()), ("seed", &s.seed())],
+                ),
+                18.0,
+                LIGHTGRAY,
+            ),
+            (text_with("survival.again", &[("restart", &self.hints.restart), ("menu", &menu)]), 22.0, WHITE),
+        ];
+        let mut y = view.y + 0.3 * view.h;
+        for (said, size, color) in lines {
+            let size = fitting(&said, size * k, 0.94 * view.w);
+            if !said.is_empty() {
+                shadowed_centered(&said, view.center().x, y, size, color);
+            }
+            y += 1.5 * size + 6.0 * k;
+        }
+    }
+
+    /// What the survival mode says in the middle of the view, in large then smaller: none if there is
+    /// nothing to say.
+    fn survival_says(&self, s: &Survival) -> Option<[String; 2]> {
+        let tick = s.tick();
+        if s.wave() == 0 || (s.wave() == 1 && tick < LEVEL_BANNER_TICKS) {
+            return Some([lang::place(s.level()).0.to_owned(), lang::rule(s.land()).to_owned()]);
+        }
+        if self.boss_at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS) {
+            let (name, epithet) = self.boss_said();
+            return Some([name.to_owned(), epithet.to_owned()]);
+        }
+        if let Some((_, level)) = s.medal() {
+            return Some([String::new(), text_with("survival.medal", &[("boss", &lang::boss(level).0)])]);
+        }
+        let news = self.news.as_ref().filter(|(_, at)| tick < at + WAVE_BANNER_TICKS).map(|(said, _)| said.clone());
+        let wave = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS);
+        let wave = wave.map(|(n, _)| text_with("game.wave", &[("n", &n)]));
+        match (news, wave) {
+            (Some([large, small]), wave) if large.is_empty() => Some([wave.unwrap_or_default(), small]),
+            (Some(news), _) => Some(news),
+            (None, wave) => wave.map(|wave| [wave, String::new()]),
+        }
+    }
+
     /// In the middle of the view: the countdown to the next wave, or the
     /// end of the game.
     fn draw_wave_banner(&self, layout: &Layout) {
-        let tick = self.arena().tick();
+        let tick = self.play.tick();
         // Rammed: the view flashes red for a moment.
         if let Some(at) = self.hit_at.filter(|&at| tick < at + HIT_FLASH_TICKS) {
             let fade = 1.0 - (tick - at) as f32 / HIT_FLASH_TICKS as f32;
@@ -667,6 +830,20 @@ impl ArenaView {
             draw_rectangle(view.x, view.y, view.w, view.h, Color::new(0.9, 0.1, 0.1, 0.35 * fade));
         }
         let recent = |at: Option<u64>| at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS);
+        if let Some(s) = self.play.survival() {
+            let (view, k) = (layout.view_rect(), layout.overlay_scale());
+            if s.is_over() {
+                self.draw_the_end(s, layout);
+            } else if let Some([large, small]) = self.survival_says(s) {
+                for (said, size, y) in [(large, 32.0, 0.0), (small, 22.0, 30.0 * k)] {
+                    let size = fitting(&said, size * k, 0.94 * view.w);
+                    if !said.is_empty() {
+                        shadowed_centered(&said, view.center().x, view.y + view.h * 0.3 + y, size, WHITE);
+                    }
+                }
+            }
+            return;
+        }
         let mut land = None;
         let said = if let Some(a) = self.play.adventure() {
             if a.is_completed() && a.level() == LEVELS {
@@ -690,8 +867,6 @@ impl ArenaView {
             let seed = self.source.seed();
             let (best, restart) = (self.best_wave, &self.hints.restart);
             text_with("game.over", &[("wave", &wave), ("best", &best), ("seed", &seed), ("restart", restart)])
-        } else if recent(self.konami_at) {
-            code_said()
         } else if let Some((n, _)) = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS) {
             text_with("game.wave", &[("n", &n)])
         } else if let Some(at) = self.arena().waves().and_then(|w| w.next_at()) {
@@ -842,11 +1017,21 @@ impl ArenaView {
             draw_triangle(tip, left, right, rgba(colors::structure_color(s), 1.0));
             draw_triangle_lines(tip, left, right, 2.0, OUTLINE);
         }
+        // The burrow of the next ones, in a field: hollow, they are not there yet.
+        for (burrow, color) in self.arena().burrows().filter(|_| self.arena().is_a_field()) {
+            let Some(color) = color else { continue };
+            let (x, y) = (burrow.at.0 as usize, burrow.at.1 as usize);
+            let around = (x.saturating_sub(4), y.saturating_sub(4), x + 4, y + 4);
+            let Some(arrow) = hud::target_arrow(corner, size, (p.x, p.y), around) else { continue };
+            let [tip, left, right] = arrow.corners().map(|c| layout.grid_to_screen(c));
+            draw_triangle_lines(tip, left, right, 6.0, OUTLINE);
+            draw_triangle_lines(tip, left, right, 3.0, rgba(colors::shot_color(color), 1.0));
+        }
     }
 
     /// Breaking structures: a flash of their color that spreads and fades.
     fn draw_debris(&self, layout: &Layout) {
-        let now = self.arena().tick();
+        let now = self.play.tick();
         for d in &self.debris {
             let t = now.saturating_sub(d.at) as f32 / DEBRIS_TICKS as f32;
             let origin = (d.at_cell.0 as f32, d.at_cell.1 as f32);
@@ -967,17 +1152,18 @@ mod tests {
 
     use super::*;
     use music::{BossState, Moment, Scene};
+    use sim::survival::Phase;
 
     #[test]
     fn bombs_are_kept_from_level_to_level_and_a_new_game_has_its_own() {
-        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 1 }, 0, &Settings::default());
+        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 1 }, &Settings::default());
         view.set_bombs(5);
         view.play_next();
         assert_eq!((view.arena().bombs(), view.adventure_at()), (5, Some((2, 5))));
         // Spent since: resumed from here, they are back, as the level is.
         view.play.set_bombs(1);
         assert_eq!(view.adventure_at(), Some((2, 5)));
-        let mut view = ArenaView::new(MapSource::Random(3), 0, &Settings::default());
+        let mut view = ArenaView::new(MapSource::Random(3), &Settings::default());
         view.set_bombs(0);
         view.play_next();
         assert_eq!((view.arena().bombs(), view.adventure_at()), (BOMBS_AT_START, None));
@@ -985,7 +1171,7 @@ mod tests {
 
     #[test]
     fn the_music_of_a_game_ends_with_it() {
-        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, 0, &Settings::default());
+        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, &Settings::default());
         let Play::Adventure(a) = &mut view.play else { unreachable!() };
         a.skip_introduction();
         view.go_to_boss();
@@ -1000,8 +1186,63 @@ mod tests {
         let fresh = Moment { scene: Scene::Play, ..Moment::default() };
         view.play_next();
         assert_eq!(view.soundtrack().moment(Scene::Play), fresh);
-        let mut other = ArenaView::new(MapSource::Random(3), 0, &Settings::default());
+        let mut other = ArenaView::new(MapSource::Random(3), &Settings::default());
         assert_eq!(other.soundtrack().moment(Scene::Play), fresh);
         assert_eq!(other.soundtrack().accents().count(), 0);
+    }
+
+    #[test]
+    fn the_code_is_for_the_adventure_only() {
+        let given = |source| {
+            let mut view = ArenaView::new(source, &Settings::default());
+            view.give_what_the_code_does();
+            (
+                view.arena().player().hull() - PLAYER_HULL,
+                view.arena().bombs() - BOMBS_AT_START,
+                view.konami_at.is_some(),
+            )
+        };
+        assert_eq!(given(MapSource::Adventure { seed: 3, level: 1 }), (KONAMI_HULL, KONAMI_BOMBS, true));
+        assert_eq!(given(MapSource::Survival { seed: 3, land: 1, reached: 1 }), (0, 0, false));
+        assert_eq!(given(MapSource::Random(3)), (0, 0, false));
+    }
+
+    #[test]
+    fn a_boss_that_comes_back_is_told_and_the_best_score_kept() {
+        let mut settings = Settings::default();
+        settings.beats_the_record(4, (300, 2));
+        let mut view = ArenaView::new(MapSource::Survival { seed: 3, land: 4, reached: 41 }, &settings);
+        let said = |view: &ArenaView| view.survival_says(view.play.survival().expect("one"));
+        let play_until = |view: &mut ArenaView, done: &dyn Fn(&ArenaView) -> bool| {
+            let mut input = Input::default();
+            for _ in 0..180 * 40 {
+                if done(view) {
+                    return;
+                }
+                // Up to whoever waits in the pit.
+                if view.play.survival().is_some_and(|s| matches!(s.phase(), Phase::Pit { .. })) {
+                    let (map, p) = ((view.arena().width() as f32, view.arena().height() as f32), view.arena().player());
+                    input.move_dir = (map.0 / 2.0 - p.x, map.1 / 2.0 - p.y);
+                }
+                assert!(view.play_a_tick(input));
+            }
+            panic!("never: {:?}", view.play.survival().map(|s| (s.phase(), s.wave())));
+        };
+        assert_eq!(said(&view), Some([lang::place(40).0.to_owned(), lang::rule(4).to_owned()]));
+        play_until(&mut view, &|v| v.play.survival().is_some_and(|s| s.wave() == 1));
+        let Play::Survival(s) = &mut view.play else { unreachable!() };
+        s.skip_to_the_boss();
+        let level = s.medal().expect("its medal").1;
+        let name = lang::boss(level).0;
+        play_until(&mut view, &|v| v.play.tick() > LEVEL_BANNER_TICKS);
+        play_until(&mut view, &|v| v.play.level() == Some(level));
+        assert!(view.debris.is_empty() && view.jumped);
+        play_until(&mut view, &|v| v.boss_at.is_some());
+        assert_eq!(said(&view).expect("its name")[0], name);
+        assert_eq!(view.play.adventure().map(|a| a.level()), None, "the adventure is left alone");
+        assert!(view.boss_met().is_none() && view.adventure_at().is_none());
+        // What was made before one starts over is still told.
+        assert_eq!(view.record(true), Some((4, (300, 2))), "the best one");
+        assert!(view.record(false).is_some() && view.record(false).is_none(), "once a wave");
     }
 }

@@ -143,6 +143,15 @@ impl FlowField {
         Some(((best.0 * BLOCK) as f32 + half, (best.1 * BLOCK) as f32 + half))
     }
 
+    /// Whether there is a way to the ship from there, or from right beside it (whoever hugs a wall).
+    pub(super) fn has_a_way(&self, from: (f32, f32)) -> bool {
+        const BESIDE: usize = 2;
+        let (x, y) = self.block_of(from);
+        let rows = y.saturating_sub(BESIDE)..(y + BESIDE + 1).min(self.rows);
+        let columns = x.saturating_sub(BESIDE)..(x + BESIDE + 1).min(self.cols);
+        rows.into_iter().any(|y| columns.clone().any(|x| self.dist[y * self.cols + x] != FAR))
+    }
+
     /// The block a map point falls in.
     fn block_of(&self, (x, y): (f32, f32)) -> (usize, usize) {
         let at = |v: f32, n: usize| ((v.max(0.0) as usize) / BLOCK).min(n - 1);

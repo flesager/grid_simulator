@@ -799,6 +799,70 @@ pub const TRIO_REACH: f32 = 110.0;
 pub const TRIO_MENDS: f32 = 0.25 / 180.0;
 pub const TRIO_SHOVE: f32 = 2.6;
 pub const TRIO_RESTS: u64 = 200;
+/// The survival mode. A pack of sprats, the smallest ships, and how much faster than the others
+/// they are; one behind a shield and its sprats; the fastest an enemy ever goes, in cells per tick:
+/// the ship is faster (`UNIT_SPEED`).
+pub const SPRATS_PACK: usize = 4;
+pub const SPRATS_HURRY: f32 = 1.15;
+pub const GUARDED_PACK: usize = 3;
+pub const FASTEST_ENEMY: f32 = 0.8;
+/// What a wave is worth, in points to spend on packs: the first one, then so many more each; how
+/// fast enemies are, in cells per tick, the same way, and at most; how much tougher each wave; and
+/// the ticks between two packs.
+pub const HUNT_POINTS: [f32; 2] = [9.0, 0.5];
+pub const HUNT_SPEED: [f32; 3] = [0.5, 0.014, 0.74];
+pub const HUNT_TOUGH: f32 = 0.04;
+pub const HUNT_EVERY: u64 = 300;
+/// The rest between two waves, before their first burrow glows; how long after its last pack a wave
+/// waits for those that are left; the time to breathe once a boss is beaten.
+pub const FIELD_RESTS: u64 = 420;
+pub const FIELD_WAITS: u64 = 10800;
+pub const FIELD_BACK: u64 = 540;
+/// The medal of a boss: how long it only shows, and how long it waits for the player; the shutter
+/// that falls then.
+pub const MEDAL_SHOWS: u64 = 270;
+pub const MEDAL_WAITS: u64 = 2700;
+pub const SHUTTER_TAKES: u64 = 72;
+/// What breaks so soon after the last one goes on with the chain (1.5 s), and counts so many times
+/// at most.
+pub const CHAIN_LASTS: u64 = 270;
+pub const CHAIN_MOST: u32 = 5;
+/// A boss comes back every so many waves.
+pub const BOSS_EVERY: u32 = 10;
+/// The score: a sprat, a shielded one or a layer of an egg, a weasel, an ahuizotl; a wave, by its
+/// number, once more without a wound; the boss after a wave, by its number.
+pub const SPRAT_POINTS: u32 = 10;
+pub const SHELL_POINTS: u32 = 20;
+pub const WEASEL_POINTS: u32 = 30;
+pub const BEAST_POINTS: u32 = 60;
+pub const WAVE_POINTS: u32 = 10;
+pub const BOSS_POINTS: u32 = 50;
+/// The hull points a wave without a wound gives back, and those given before a boss.
+pub const MENDS_A_WAVE: u32 = 1;
+pub const MENDS_BEFORE_A_BOSS: u32 = 2;
+/// How long ahead a burrow of the field glows, and how far from the ship it is at least; how many
+/// are out at once at most, in the first waves then after, and so few left bring the next pack.
+pub const HUNT_WARNS: u64 = 270;
+pub const HUNT_APART: f32 = 150.0;
+pub const HUNT_CROWD: [usize; 2] = [8, 12];
+pub const HUNT_FEW: usize = 1;
+/// Who stays within so many cells for so long gets packs from the nearest burrows, that run so much
+/// faster.
+pub const HUNT_RUNS: f32 = 1.25;
+pub const HUNT_CAMPS: f32 = 90.0;
+pub const HUNT_CAMPS_FOR: u64 = 1800;
+/// In the field, water and ice are as they were again after so long (20 s), or once nobody has had
+/// a way to the ship for so long (5 s); and red melts ice under them only so much faster.
+pub const FIELD_FREEZES_AGAIN: u64 = 3600;
+pub const FIELD_NO_WAY: u64 = 900;
+pub const FIELD_CRACKS: f32 = 1.0;
+/// How much of what blows a lamp out in a room does in the field, where blue goes everywhere.
+pub const FIELD_BLOWS: f32 = 0.25;
+/// How far a lit lamp of the field shines, how much harder one hits there, and how near a blue
+/// enemy blows it out, in cells.
+pub const LAMP_SHINES: f32 = 60.0;
+pub const LAMP_HELPS: f32 = 1.5;
+pub const LAMP_BLOWN: f32 = 26.0;
 /// A shielded enemy moves this many ticks...
 pub const SHIELD_MOVING: u32 = 150;
 /// ...then stops, shielded, this many.

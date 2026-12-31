@@ -90,7 +90,9 @@ impl Made {
         }
         self.put_water(&here);
         self.put_sand(&here);
-        self.put_doors(&here, &set_by);
+        if !drawing.is_a_field {
+            self.put_doors(&here, &set_by);
+        }
         self.put_dens(&here, packs, pace);
         let middle_of = |at| pose.middle(at);
         for (letter, kind) in [('h', GiftKind::Hull), ('b', GiftKind::Bomb)] {

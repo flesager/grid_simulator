@@ -8,7 +8,7 @@
 
 use music::{Accent, Boss, BossState, Color, Moment, Ringing, Scene};
 use sim::TICKS_PER_SECOND;
-use sim::adventure::{Progress, boss_of};
+use sim::adventure::{LEVELS_A_CHAPTER, Progress, boss_of};
 use sim::arena::{Arena, Events};
 use sim::boss::Role;
 use sim::structure::{Kind, Structure};
@@ -99,18 +99,23 @@ impl Soundtrack {
             self.returns.watch(a);
             self.game.song = self.returns.song(a);
         }
-        self.tick = arena.tick();
+        self.tick = play.tick();
         self.lost = arena.is_over();
         self.hear_shots(arena, events);
-        self.hear_events(arena, events, progress);
+        self.hear_events(play, events, progress);
         self.game.ringing = ringing(arena);
         self.game.enemies = enemies_after(self.game.enemies, pressure(arena));
         self.game.bomb = arena.bomb().is_some();
         self.game.hull = arena.player().hull() as f32 / PLAYER_HULL as f32;
-        self.game.level =
-            play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| recalled(a.level()));
+        self.game.level = match play.survival() {
+            // The songs of the land, one after the other with the waves; in the pit, that of its boss.
+            Some(s) if arena.is_a_field() => {
+                (s.land() - 1) * LEVELS_A_CHAPTER + 1 + (s.wave().max(1) - 1) % LEVELS_A_CHAPTER
+            }
+            _ => play.level().map_or_else(|| arena.waves().map_or(0, |w| w.number()), recalled),
+        };
         // The first boss, the second...
-        let level = play.adventure().map_or(0, |a| a.level());
+        let level = play.level().unwrap_or(0);
         let number = (1..=level).filter(|&l| boss_of(l).is_some()).count() as u32;
         self.game.boss = self.boss(arena, number);
     }
@@ -157,7 +162,9 @@ impl Soundtrack {
         }
     }
 
-    fn hear_events(&mut self, arena: &Arena, events: &Events, progress: &Progress) {
+    fn hear_events(&mut self, play: &Play, events: &Events, progress: &Progress) {
+        let (arena, tally) = (play.arena(), play.survival().map(|s| *s.tally()).unwrap_or_default());
+        let cleared = tally.cleared == Some(true);
         self.accents.extend(events.broken.iter().filter_map(|&i| breaks(&arena.structures()[i])));
         self.accents.extend(events.shot_down.iter().map(|p| Accent::ShotDown(color_of(p.color))));
         // As its door wants it now, or not any more.
@@ -203,7 +210,7 @@ impl Soundtrack {
                     || events.stepped.iter().any(|(_, down)| !*down),
                 Accent::Moved { up: false },
             ),
-            (progress.checkpoint.is_some() || progress.gift.is_some(), Accent::Checkpoint),
+            (progress.checkpoint.is_some() || progress.gift.is_some() || cleared, Accent::Checkpoint),
             // A note for each hull point that comes back.
             (progress.mended, Accent::Moved { up: true }),
             (ice, Accent::Moved { up: events.froze + events.melted_sand + events.rained > 0 }),
@@ -215,7 +222,7 @@ impl Soundtrack {
             (events.hit, Accent::Hit),
             (events.bomb_dropped, Accent::Bomb { lands_in: BOMB_GROWS as f32 / TICKS_PER_SECOND as f32 }),
             (events.bomb_burst, Accent::BombBurst),
-            (progress.completed, Accent::Completed),
+            (progress.completed || tally.beaten.is_some(), Accent::Completed),
         ];
         self.accents.extend(happened.into_iter().filter(|h| h.0).map(|h| h.1));
     }
@@ -339,7 +346,7 @@ mod tests {
     /// An open map with one structure, hardly in the way.
     fn open_ground() -> Play {
         let block = Structure::breakable((400, 20, 424, 44), SHOT_LEVELS[0]);
-        Play::Survival(Box::new(Arena::with_layout((100.0, 150.0), &[block])))
+        Play::OpenMap(Box::new(Arena::with_layout((100.0, 150.0), &[block])))
     }
 
     /// Plays so many ticks, triggers held: what the music heard.
@@ -473,7 +480,7 @@ mod tests {
     fn what_is_shot_at_rings_more_and_more_worn_until_it_breaks() {
         let play = |color| {
             let block = Structure::breakable((180, 90, 204, 114), color);
-            Play::Survival(Box::new(Arena::with_layout((100.0, 102.0), &[block])))
+            Play::OpenMap(Box::new(Arena::with_layout((100.0, 102.0), &[block])))
         };
         let shoot = |play: &mut Play, s: &mut Soundtrack| {
             let (events, progress) = play.step(Input { fire: [true, false], aim: (400.0, 102.0), ..Input::default() });

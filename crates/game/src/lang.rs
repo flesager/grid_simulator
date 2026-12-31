@@ -123,6 +123,12 @@ pub fn place(level: u32) -> (&'static str, &'static str) {
     (land, of_a_level(level, "place"))
 }
 
+/// The rule of a land, from 1, in the survival mode: empty for one without a field.
+pub fn rule(land: u32) -> &'static str {
+    let key = format!("rule.{land}");
+    in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or_default()
+}
+
 /// What the bestiary says of the boss of a level: where it comes from, how to fight it. The
 /// third color, in braces, has another name for who does not see red.
 pub fn boss_page(level: u32) -> (&'static str, String) {
@@ -197,7 +203,7 @@ mod tests {
     fn the_texts_are_those_the_code_names() {
         let code = sources(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")));
         let english = || lines(Language::English.file()).map(|l| l.0);
-        for key in english().filter(|k| !k.starts_with("boss.") && !k.starts_with("chapter.")) {
+        for key in english().filter(|k| !["boss.", "chapter.", "rule."].iter().any(|f| k.starts_with(f))) {
             assert!(code.contains(&format!("\"{key}\"")), "nothing says {key}");
         }
         // Every string that looks like a key: the family of one, a point, a word.
@@ -232,6 +238,12 @@ mod tests {
         assert!(!lands.contains("?") && (1..=LEVELS).all(|level| place(level).1 != "?"));
         let written = lines(Language::English.file()).filter(|l| l.0.starts_with("chapter.")).count();
         assert_eq!(written, lands.len(), "as many lands as chapters");
+    }
+
+    #[test]
+    fn every_field_has_its_rule() {
+        let told = lines(Language::English.file()).filter_map(|l| l.0.strip_prefix("rule.")?.parse::<u32>().ok());
+        assert!(told.eq(sim::survival::lands()));
     }
 
     #[test]

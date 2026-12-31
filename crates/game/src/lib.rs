@@ -23,6 +23,7 @@ use sim::adventure::{self, Adventure, LEVELS};
 use sim::arena::Arena;
 use sim::map::Map;
 use sim::rng::Rng;
+use sim::survival::Survival;
 
 use play::Play;
 
@@ -37,20 +38,17 @@ pub fn load_map(path: Option<&str>) -> Result<Map, String> {
 /// Where a game's map comes from, and the seed its enemy waves are drawn
 /// from: a random map (from a seed, a new one at each restart), or a fixed
 /// one (a map file, with new waves at each restart). Or a level of the
-/// adventure, whose path is drawn from the seed.
+/// adventure, whose path is drawn from the seed; or the field of a land, where the bosses beaten by
+/// who reached that level of the adventure come back.
 #[derive(Clone, Debug)]
 pub enum MapSource {
     Random(u64),
     Fixed(Box<Map>, u64),
     Adventure { seed: u64, level: u32 },
+    Survival { seed: u64, land: u32, reached: u32 },
 }
 
 impl MapSource {
-    /// A random map from a seed taken from the clock.
-    pub fn random() -> Self {
-        MapSource::Random(clock_seed())
-    }
-
     /// A fixed map, with waves from a seed taken from the clock.
     pub fn fixed(map: Map) -> Self {
         MapSource::Fixed(Box::new(map), clock_seed())
@@ -61,14 +59,24 @@ impl MapSource {
         MapSource::Adventure { seed: clock_seed(), level }
     }
 
+    /// The field of a land, from a seed taken from the clock.
+    pub fn survival(land: u32, reached: u32) -> Self {
+        MapSource::Survival { seed: clock_seed(), land, reached }
+    }
+
     /// A new game: in waves of enemies, or the adventure's level.
     pub fn start(&self) -> Play {
-        if let MapSource::Adventure { seed, level } = *self {
-            return Play::Adventure(Box::new(Adventure::new(seed, level)));
+        match *self {
+            MapSource::Adventure { seed, level } => return Play::Adventure(Box::new(Adventure::new(seed, level))),
+            MapSource::Survival { seed, land, reached } => {
+                let game = Survival::new(land, seed, reached).expect("only lands with a field are offered");
+                return Play::Survival(Box::new(game));
+            }
+            MapSource::Random(_) | MapSource::Fixed(..) => {}
         }
         let mut arena = Arena::from_map(&self.map());
         arena.start_waves(self.wave_seed());
-        Play::Survival(Box::new(arena))
+        Play::OpenMap(Box::new(arena))
     }
 
     /// The map to play.
@@ -77,6 +85,7 @@ impl MapSource {
             MapSource::Random(seed) => Map::random(*seed),
             MapSource::Fixed(map, _) => (**map).clone(),
             MapSource::Adventure { seed, level } => adventure::path_of(*seed, *level).map,
+            MapSource::Survival { seed, land, .. } => Survival::field_of(*land, *seed).expect("a land with a field"),
         }
     }
 
@@ -84,7 +93,10 @@ impl MapSource {
     /// (fixed). Shown to the player, to play the same game again.
     pub fn seed(&self) -> u64 {
         match self {
-            MapSource::Random(seed) | MapSource::Fixed(_, seed) | MapSource::Adventure { seed, .. } => *seed,
+            MapSource::Random(seed)
+            | MapSource::Fixed(_, seed)
+            | MapSource::Adventure { seed, .. }
+            | MapSource::Survival { seed, .. } => *seed,
         }
     }
 
@@ -92,7 +104,7 @@ impl MapSource {
     pub fn wave_seed(&self) -> u64 {
         match self {
             MapSource::Random(seed) => Rng::new(*seed).next_u64(),
-            MapSource::Fixed(_, seed) | MapSource::Adventure { seed, .. } => *seed,
+            MapSource::Fixed(_, seed) | MapSource::Adventure { seed, .. } | MapSource::Survival { seed, .. } => *seed,
         }
     }
 
@@ -104,6 +116,9 @@ impl MapSource {
             MapSource::Random(_) => MapSource::Random(next),
             MapSource::Fixed(map, _) => MapSource::Fixed(map.clone(), next),
             MapSource::Adventure { level, .. } => MapSource::Adventure { seed: next, level: (level + 1).min(LEVELS) },
+            MapSource::Survival { land, reached, .. } => {
+                MapSource::Survival { seed: next, land: *land, reached: *reached }
+            }
         }
     }
 }
@@ -131,8 +146,13 @@ mod tests {
 
     #[test]
     fn each_source_starts_its_mode() {
-        let survival = MapSource::Random(3).start();
-        assert!(survival.arena().waves().is_some() && survival.adventure().is_none());
+        let open = MapSource::Random(3).start();
+        assert!(open.arena().waves().is_some() && open.adventure().is_none() && open.level().is_none());
+        let source = MapSource::Survival { seed: 3, land: 4, reached: 1 };
+        let survival = source.start();
+        assert!(survival.adventure().is_none() && survival.arena().is_a_field() && survival.level() == Some(40));
+        let map = source.map();
+        assert_eq!((map.width, map.height), (survival.arena().width(), survival.arena().height()));
         let adventure = MapSource::Adventure { seed: 3, level: 2 }.start();
         assert!(adventure.arena().waves().is_none());
         assert_eq!(adventure.adventure().map(|a| (a.level(), a.seed())), Some((2, 3)));

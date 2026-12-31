@@ -13,6 +13,7 @@ pub mod rng;
 mod sources;
 mod spectrum;
 pub mod structure;
+pub mod survival;
 pub mod tuning;
 mod wave;
 pub mod waves;

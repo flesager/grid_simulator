@@ -56,8 +56,7 @@ fn middle_of((x, y): (usize, usize)) -> (f32, f32) {
 impl Night {
     /// That of the level under way: none where it is day everywhere.
     pub fn of(play: &Play) -> Option<Self> {
-        let adventure = play.adventure()?;
-        let arena = adventure.arena();
+        let arena = play.arena();
         if arena.nights().is_empty() {
             return None;
         }
@@ -74,7 +73,8 @@ impl Night {
             at(x, y) && (y0..y1.min(size.1)).any(|y| (x0..x1.min(size.0)).any(|x| !at(x, y)))
         };
         let edge = (0..size.1).flat_map(|y| (0..size.0).map(move |x| (x, y))).map(|(x, y)| is_edge(x, y)).collect();
-        let rooms = adventure.path().rooms.iter().map(|r| r.bounds).filter(|r| !arena.nights().contains(r));
+        let rooms = play.adventure().into_iter().flat_map(|a| &a.path().rooms);
+        let rooms = rooms.map(|r| r.bounds).filter(|r| !arena.nights().contains(r));
         let mut moon = vec![0.0f32; size.0 * size.1];
         for room in rooms {
             let by = DUSK as usize + GRAIN;

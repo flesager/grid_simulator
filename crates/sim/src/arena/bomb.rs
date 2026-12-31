@@ -273,6 +273,7 @@ impl Arena {
                 }
             } else if self.structures[i].shock(1.0) {
                 self.break_structure(i, events);
+                events.bombed.push(i);
             } else if self.structures[i].switch_on(tick) {
                 events.triggered.push(i);
             }

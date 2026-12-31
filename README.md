@@ -15,13 +15,14 @@ break.
 cargo run --release                     # the game: adventure or survival, from the menu
 cargo run --release -- --level 7        # straight to level 7
 cargo run --release -- --boss 4         # straight to the boss of level 4
+cargo run --release -- --land 4         # straight to the survival mode of the fourth land
 cargo run --release -- maps/first.map   # a map drawn as text, in waves of enemies too
 cargo run --release -- maps/exchanger.map  # the same, to try exchangers (they reflect in another color)
 cargo run --release -- maps/doors.map   # the same, to try triggers and doors
 cargo test        # simulation tests
 # Headless snapshot of a scripted scenario (PNG + final state):
 cargo run --release --bin snapshot -- shot.png --ticks 300 [--hold both] [--view] [--map FILE] \
-    [--generate SEED] [--waves SEED]
+    [--generate SEED] [--waves SEED] [--land SEED:LAND [--wave N] [--boss]]
 # The generated music of a scripted game, as a sound file (nothing is played):
 cargo run --release -p music --bin render -- music.wav
 ```
@@ -42,8 +43,8 @@ Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 The game opens on the seizure warning, to be accepted each time, then on a
 welcome menu: Resume adventure (at the level it got to, with the bombs you had
-there), New adventure (its introduction, then the first level), New survival
-game (see below), Bestiary (a page for each boss, filled once you have met it),
+there), New adventure (its introduction, then the first level), Survival (choose
+a land, see below), Bestiary (a page for each boss, filled once you have met it),
 Settings (language, window size, full screen, color-blind friendly colors, outlines in the dark, the music's
 volume, and the keys and buttons of each action; saved in
 `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
@@ -65,7 +66,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | Space | Drop a bomb |
 | E | Take the charge of a well, then let it go where you aim |
 | P | Pause |
-| R | Survival: restart (a new random map; the last one's seed is on the game-over screen and in the terminal). Adventure: back to the last checkpoint |
+| R | Survival: start over on the same land. Adventure: back to the last checkpoint |
 | M | Music on or off, in the menus too |
 | Esc | Back to the menu |
 | F3 | Show or hide the frame rate |
@@ -102,7 +103,8 @@ periods, blue in three.
 
 Three at the start of a game, one more on each level (in the room before the boss, or
 from the boss beaten where there is no such room yet), and, in the
-survival mode, one each time five waves are cleared; ten at most. The discs under
+survival mode, one each time five waves are cleared, or from the boss that comes back;
+ten at most. The discs under
 the hull show those left, and they are kept from level to level. Electricity of all the
 colors crawls out of it for a second, round the rock, brighter and brighter;
 then all it reached discharges at once. It strikes on every frequency: whatever
@@ -543,22 +545,42 @@ each part you have to break, in its color: edged in white while waves can hurt i
 
 After the last level, a few pages tell what became of it all.
 
-### Survival: waves of enemies
+### Survival
 
-The game is played in waves: survive as many as you can. The HUD shows
-the wave, the best wave reached, the enemies left and the ship's hull.
+Wave after wave on the field of a land, for the highest score. A field is a screen and a
+half wide and high, without a quiet corner. The first land is open from the start, the
+others once finished in the adventure; the best score of each is kept, with the wave it
+was made at. The lands that have a field so far:
 
-- **Enemy ships** (small, colored) head for your ship and find their way
-  round what is in the way. One that reaches it breaks and takes one point off your
-  hull; at zero, the game is over (R plays again).
-- **Shielded ships** (larger) move, then stop behind a shield (a white
-  ring): they can only be broken while they move.
-- **Generators** (fixed, with a dark core) send out small ships of their
-  color every few seconds.
-- A breaking enemy sends out a wave all around, of its own color: it
-  damages its neighbors of the same color (a red one most).
-- Each wave brings more enemies, tougher and faster; the next comes a few
-  seconds after the last enemy breaks.
+- **The village without light**: by a lit lamp, all you hit breaks half again as fast. Red
+  lights a lamp; blue blows it out, and so does a blue enemy that comes near.
+- **The Far North**: enemies are heavy. Melt the ice under them and they go down, whatever
+  their color. It freezes again twenty seconds later.
+- **The Storm**: blue wets the hollow ground, both voices on a rod call the lightning. It
+  strikes all who stand in the wet, you too.
+
+How a game goes:
+
+- Each pack comes out of one of the eight burrows in the rock, that glows in its color
+  1.5 s ahead (a hollow arrow points to it from out of view), never near you. Stay in one
+  place and packs come running from the nearest ones.
+- **Sprats** (small, quick, four of a color), **weasels** (three of a color, or a trio: red
+  shoves, blue wounds, green mends the others), **shielded** ones that only break while they
+  move, **eggs** of three layers. One that reaches you breaks, and takes a point off your
+  hull; at zero the game is over.
+- Waves go by fives: a breath, a single color, a puzzle, a mixture, a crowd. Each is larger
+  and tougher than the one five before, and faster up to a point.
+- Both voices at once make green, and hardly hurt blue nor red.
+- **Every ten waves a boss comes back**, one of that land you have beaten in the adventure.
+  Its medal lights up in the middle of the field: fly onto it, or wait. The fight is in the
+  boss's own room; then you are back on the field, as you left it.
+  With none beaten yet, the crowd of that wave counts double instead.
+- **The score**: what you break, times the chain: up to five times for what breaks within
+  1.5 s of the last. A hit ends the chain, and so does a bomb. A wave without a wound is worth
+  twice as much, and gives a hull point back; two more come before a boss.
+
+A map given as a file (see Maps) is played in plain waves instead: ships, shielded ones, and
+generators that send out more.
 
 ### Structures
 
@@ -587,9 +609,9 @@ the wave, the best wave reached, the enemies left and the ship's hull.
 
 ### Maps
 
-By default each game draws a random map of 4 by 4 screens: rocks of random
-shapes, walls and mirrors, no enemies (they come in waves). A map can also
-be a text file, one character per block of 12 by 12 cells: `.` open ground,
+The fields of the survival mode and the rooms of the adventure are drawn as text
+(`crates/sim/src/path_gen`). A map of one's own can be played in waves too: a text
+file, one character per block of 12 by 12 cells: `.` open ground,
 `#` scenery, `m` mirror, `%` rock that absorbs waves, `b` `g` `r` breakable
 structures (blue, green, red), `v` a violet one, `e` an exchanger (described
 by a line `exchanger COL ROW SIDE IN OUT`), `t` a trigger (`trigger COL ROW
@@ -721,7 +743,11 @@ whatever the number.
     (`arena/blocks.rs`); `arena/panes.rs`: the glass that goes with a boss; `arena/storm.rs`: wet ground,
     wires, rods, and what lightning goes through; `arena/late.rs`: who does again what the ship did;
     `arena/steps.rs`: steps and half masks; `arena/glass.rs`: the great glass and one's image.
-  - `waves.rs`: waves of enemies: what each wave brings, enemy kinds.
+  - `survival.rs`: a game of the survival mode: waves, bosses that come back, score;
+    `survival/packs.rs`: what each wave brings; `path_gen/drawn/fields.rs`: its fields, drawn
+    in `path_gen/fields`, and the room of a boss alone; `arena/hunt.rs`: where packs come from
+    on a field, and its own rules.
+  - `waves.rs`: waves of enemies on a map from a file: what each wave brings, enemy kinds.
   - `arena.rs`: the game: map, structures, the player unit, a tick of play;
     `arena/medium.rs`: the waves kept around the view; `arena/enemies.rs`:
     generators, waves of enemies, ramming; `arena/flow.rs`: the enemies'
@@ -747,7 +773,7 @@ whatever the number.
   - `lang.rs` and `lang/`: every text a player reads, a file for each language. To add one:
     a file with the same keys, a line in `Language`.
   - `main.rs`: window and main loop; `arena.rs`: the game view; `menu.rs`, `intro.rs`,
-    `bestiary.rs`: the other screens, and what the last two share, `page.rs`;
+    `lands.rs`, `bestiary.rs`: the other screens, and what the last three share, `page.rs`;
     `backdrop.rs`: the rock, painted square by square on a thread of its own;
     `controls.rs`: mouse, keyboard and pad to commands; `pads.rs`: reads the pads;
     `view.rs`: layout, grid drawing, fixed timestep.

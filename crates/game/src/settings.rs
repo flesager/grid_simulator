@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The player's settings: window size, full screen, language, colors, music, keys, buttons; how far
-//! in the adventure they went, and the bosses they met. Kept in a
+//! in the adventure they went, the bosses they met, their best scores. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
 
 use std::path::PathBuf;
 
-use sim::adventure::LEVELS;
+use sim::adventure::{LEVELS, LEVELS_A_CHAPTER};
+use sim::survival::LANDS;
 use sim::tuning::{BOMBS_AT_START, BOMBS_MOST};
 
 use crate::colors::Palette;
@@ -48,6 +49,8 @@ pub struct Settings {
     pub adventure_bombs: u32,
     /// The bosses met so far, by level: a bit each, the first one for level 1.
     pub bosses_met: u128,
+    /// The best score on the field of each land, and the wave it was made at.
+    records: [Option<(u32, u32)>; LANDS as usize],
 }
 
 const _: () = assert!(LEVELS <= u128::BITS, "a bit for each boss");
@@ -67,6 +70,7 @@ impl Default for Settings {
             reached_level: 1,
             adventure_bombs: BOMBS_AT_START,
             bosses_met: 0,
+            records: [None; LANDS as usize],
         }
     }
 }
@@ -113,6 +117,7 @@ impl Settings {
                 // Past the last one: it was finished, and the next one there is comes after it.
                 ("reached_level", v) => s.reached_level = v.parse().unwrap_or(1).clamp(1, LEVELS + 1),
                 ("levels", _) => knows_the_end = true,
+                (key, v) if key.starts_with("survival.") => s.read_record(key, v),
                 (key, value) => {
                     has_action_key |= key == "key.action";
                     s.keys.read_line(key, value);
@@ -150,6 +155,34 @@ impl Settings {
         (1..=LEVELS).contains(&level) && self.bosses_met & (1 << (level - 1)) != 0
     }
 
+    /// The best score on the field of a land, from 1, and the wave it was made at.
+    pub fn record(&self, land: u32) -> Option<(u32, u32)> {
+        *self.records.get(land.checked_sub(1)? as usize)?
+    }
+
+    /// Keeps that score if it is the best on that land: whether it is.
+    pub fn beats_the_record(&mut self, land: u32, (score, wave): (u32, u32)) -> bool {
+        let is_best = score > self.record(land).map_or(0, |r| r.0);
+        if let Some(record) = self.records.get_mut(land as usize - 1).filter(|_| is_best) {
+            *record = Some((score, wave));
+        }
+        is_best
+    }
+
+    /// Whether one may play on the field of a land: it is finished in the adventure, or the first.
+    pub fn has_opened(&self, land: u32) -> bool {
+        land == 1 || self.reached_level > land * LEVELS_A_CHAPTER
+    }
+
+    fn read_record(&mut self, key: &str, value: &str) {
+        let land = key.split_once('.').and_then(|(_, land)| land.parse::<usize>().ok());
+        let Some(record) = land.and_then(|land| self.records.get_mut(land.checked_sub(1)?)) else { return };
+        let numbers: Vec<u32> = value.split(' ').filter_map(|v| v.parse().ok()).collect();
+        if let [score, wave] = numbers[..] {
+            *record = Some((score, wave));
+        }
+    }
+
     /// The settings as text, for `from_text`.
     pub fn to_text(&self) -> String {
         let met: Vec<String> = (1..=LEVELS).filter(|&l| self.has_met(l)).map(|l| l.to_string()).collect();
@@ -157,9 +190,12 @@ impl Settings {
             Palette::Classic => "classic",
             Palette::ColorBlind => "color-blind",
         };
+        let records = (1..=LANDS).filter_map(|land| Some((land, self.record(land)?)));
+        let records: String =
+            records.map(|(land, (score, wave))| format!("survival.{land} = {score} {wave}\n")).collect();
         format!(
             "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nmusic_volume = {}\nmusic_muted = {}\n\
-             levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}{}",
+             levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{records}{}{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
@@ -255,11 +291,15 @@ mod tests {
             ..Settings::default()
         };
         [1, 2, 3, 4, 5, 6, 7, 12].into_iter().for_each(|level| s.meet(level));
+        assert!(s.beats_the_record(4, (12340, 17)) && !s.beats_the_record(4, (900, 30)));
+        assert_eq!((s.record(4), s.record(1), s.record(0), s.record(11)), (Some((12340, 17)), None, None, None));
         s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);
         s.buttons.bind(crate::keys::Action::Mute, crate::pad::PadButton::LeftStick);
         assert_eq!(Settings::from_text(&s.to_text()), s);
         assert_eq!(Settings::from_text(""), Settings::default());
         // Bad lines are left out.
+        let bad = Settings::from_text("survival.0 = 3 4\nsurvival.11 = 3 4\nsurvival.x = 3 4\nsurvival.2 = 3\n");
+        assert_eq!(bad, Settings::default());
         let bad = Settings::from_text("resolution = 10x10\nwhatever\npalette = color-blind\n");
         assert_eq!(bad, Settings { palette: Palette::ColorBlind, ..Settings::default() });
     }

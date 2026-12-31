@@ -29,7 +29,7 @@ pub enum MenuChoice {
     Resume,
     /// Start a new adventure, from its first level.
     Adventure,
-    /// Start a new game in waves of enemies.
+    /// Choose a land for a new game in waves of enemies.
     Survival,
     /// Open the bestiary.
     Bestiary,
@@ -61,7 +61,6 @@ impl Menu {
         input: &MenuCommands,
         can_continue: bool,
         can_resume: bool,
-        best_wave: u32,
         settings: &Settings,
     ) -> Option<MenuChoice> {
         let mut items = vec![
@@ -80,9 +79,7 @@ impl Menu {
         draw_title("GRID SIMULATOR", text("menu.subtitle"));
         let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.clone(), true)).collect();
         let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
-        let best =
-            if best_wave > 0 { text_with("menu.best", &[("wave", &best_wave)]) + "      " } else { String::new() };
-        draw_footer(&(best + &how_to_play(settings, input.with_pad)));
+        draw_footer(&how_to_play(settings, input.with_pad));
         if input.back {
             if can_continue {
                 return Some(MenuChoice::Continue);

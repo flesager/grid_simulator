@@ -55,6 +55,7 @@ mod hammers;
 mod hand_lamp;
 mod hands;
 mod hollows;
+mod hunt;
 mod hush;
 mod ice;
 mod jaws;
@@ -116,6 +117,7 @@ pub use conches::{Conch, PEARLS, Shell};
 pub use cranes::{Crane, Load};
 pub use crickets::Cricket;
 pub use currents::Current;
+pub(crate) use dens::Tempo;
 pub use dens::{Burrow, Den, Pack};
 pub use embers::{Ember, EmberLook, Heat as EmberHeat, Temper, Tempered};
 pub use eyes::Eye;
@@ -198,6 +200,8 @@ pub struct Events {
     pub fired_beyond: Vec<Shot>,
     /// Structures that broke this tick, by index in `Arena::structures`.
     pub broken: Vec<usize>,
+    /// Those of them that a bomb broke.
+    pub bombed: Vec<usize>,
     /// Exchangers that sent out a burst this tick, by index too.
     pub exchanged: Vec<usize>,
     /// Triggers set off this tick, by index too.
@@ -470,6 +474,8 @@ pub struct Arena {
     waves: Option<Waves>,
     /// The enemies that live in some of the rooms.
     dens: Vec<dens::Lived>,
+    /// Where the packs of a field come from, in the survival mode.
+    hunt: Option<hunt::Hunt>,
     /// The wells, and the tick each one is full again at.
     wells: Vec<(Well, u64)>,
     carried: Option<charge::Carried>,
@@ -597,6 +603,7 @@ impl Arena {
             bomb: None,
             waves: None,
             dens: map.dens.iter().cloned().map(dens::Lived::new).collect(),
+            hunt: None,
             wells: map.wells.iter().map(|&w| (w, 0)).collect(),
             carried: None,
             vanes: map.vanes.iter().map(|&v| vanes::Turning::new(v)).collect(),
@@ -811,6 +818,17 @@ impl Arena {
         }
     }
 
+    /// The player comes from another arena: hull, bombs and aim, and puts the ship there, if that is
+    /// not where it is.
+    pub(crate) fn take_over(&mut self, from: &Arena, at: Option<(f32, f32)>) {
+        let at = at.unwrap_or((self.player.x, self.player.y));
+        self.player = Unit { aim: from.player.aim, hull: from.player.hull, ..Unit::new(at) };
+        (self.bombs, self.bomb) = (from.bombs, None);
+        self.safe_until = 0;
+        self.follow_player();
+        self.starts_anew();
+    }
+
     /// The boss, once beaten, leaves no bomb: the way there gave one.
     pub(crate) fn boss_leaves_no_bomb(&mut self) {
         self.boss_leaves_a_bomb = false;
@@ -900,6 +918,19 @@ impl Arena {
         }
     }
 
+    /// Structure `i` goes nowhere any more, or hardly.
+    #[cfg(test)]
+    pub(crate) fn still(&mut self, i: usize) {
+        self.structures[i] = self.structures[i].clone().with_speed(0.0001);
+    }
+
+    /// The boss is beaten at once.
+    #[cfg(test)]
+    pub(crate) fn beat_the_boss(&mut self) {
+        self.boss.as_mut().expect("a boss").mood = crate::boss::Mood::Beaten;
+        self.win_a_bomb();
+    }
+
     #[cfg(test)]
     pub(crate) fn make_whole(&mut self, i: usize) {
         self.structures[i].mend(1.0);
@@ -970,6 +1001,7 @@ impl Arena {
                 self.run_generators();
                 self.run_waves(tick, &mut events);
                 self.run_dens(tick, &mut events);
+                self.watch_the_field(tick, &events.fired);
                 self.run_trios();
                 self.run_hands(tick);
                 self.run_vanes(tick);
@@ -1029,6 +1061,7 @@ impl Arena {
                 continue;
             }
             let absorbed = self.felt_by_the_boss(i, absorbed);
+            let absorbed = self.felt_in_the_field(i, absorbed);
             if self.structures[i].absorb(absorbed) {
                 self.break_structure(i, &mut events);
             }
@@ -1393,7 +1426,7 @@ impl Arena {
     }
 
     /// Puts a structure on the map (checked by `Map::check`).
-    fn add_structure(&mut self, structure: Structure) {
+    pub(crate) fn add_structure(&mut self, structure: Structure) {
         // A part of a boss may only come later: broken until then.
         let stands = !structure.is_broken();
         let taken = |s: &Structure| !s.is_broken() && s.overlaps(&structure);

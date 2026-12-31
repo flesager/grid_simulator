@@ -12,7 +12,7 @@ use crate::page::{self, PICTURE, Picture};
 
 /// The pictures, a level after the other: those of `art/monsters`, lighter (see
 /// `art/bestiary/make.py`).
-const PICTURES: [&[u8]; LEVELS as usize] = [
+pub const PICTURES: [&[u8]; LEVELS as usize] = [
     include_bytes!("../../../art/bestiary/1.png"),
     include_bytes!("../../../art/bestiary/2.png"),
     include_bytes!("../../../art/bestiary/3.png"),
@@ -116,7 +116,7 @@ const PICTURES: [&[u8]; LEVELS as usize] = [
 ];
 
 /// How much of a picture shows on the page of a boss one has not met: a dim outline.
-const DIM: Color = Color::new(0.09, 0.09, 0.11, 1.0);
+pub const DIM: Color = Color::new(0.09, 0.09, 0.11, 1.0);
 
 /// The screen of the bestiary.
 #[derive(Default)]

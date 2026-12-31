@@ -96,8 +96,12 @@ pub(super) fn medal_box(path: &sim::path_gen::PathMap) -> Option<(f32, f32, f32,
 /// Who waits behind the door, cut from its own shape, set in the rock beside it.
 pub(super) fn medal(a: &Adventure, theme: Theme, view: View, parts: &mut Vec<Part>) {
     let Some(buffer) = a.path().buffer.filter(|b| is_near(view, b.medal)) else { return };
-    let Some(boss) = adventure::boss_of(a.level()) else { return };
-    let (x, y) = buffer.medal;
+    medal_of(a.level(), buffer.medal, theme, parts);
+}
+
+/// The medal of the boss of a level, there.
+pub(super) fn medal_of(level: u32, (x, y): Point, theme: Theme, parts: &mut Vec<Part>) {
+    let Some(boss) = adventure::boss_of(level) else { return };
     let bytes = |c: [f32; 3], by: f32| [(c[0] * by) as u8, (c[1] * by) as u8, (c[2] * by) as u8, 255];
     let (face, edge) = (bytes(theme.face(), 1.05), bytes(theme.edge(crate::colors::palette()), 1.0));
     for (radius, color) in [(1.4, DARK), (0.0, edge), (-1.4, face), (-3.0, [20, 21, 30, 255])] {

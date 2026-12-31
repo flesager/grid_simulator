@@ -25,6 +25,9 @@
 //!                       default: the game's map, maps/first.map
 //!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 100) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
+//!   --land SEED:LAND    play the survival mode on the field of LAND (1 to 10) drawn from SEED, all
+//!                       of its bosses beaten; with --boss, from the medal of one that is back
+//!   --wave N            with --land: from this wave on
 //!   --worn NAME,...     with --boss: without these parts of it, a second after it wakes
 //!   --room N            with --path: start in the Nth room of the way, from 0
 //!   --color-blind       the color-blind palette
@@ -51,6 +54,7 @@ use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
 use sim::structure::Structure;
+use sim::survival::lands;
 
 /// Largest image made, in pixels: a 24 by 24 screens map at one pixel per
 /// cell fits.
@@ -58,7 +62,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss [--worn NAME,...] | --room N]] [--color-blind] [--outlines] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss [--worn NAME,...] | --room N]] [--land SEED:LAND [--wave N] [--boss]] [--color-blind] [--outlines] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -76,6 +80,8 @@ struct Options {
     /// A random map from this seed, instead of the game's map.
     generate: Option<u64>,
     path: Option<(u64, u32)>,
+    land: Option<(u64, u32)>,
+    wave: u32,
     boss: bool,
     worn: Vec<String>,
     /// The room of the path to start in.
@@ -148,6 +154,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         map: None,
         generate: None,
         path: None,
+        land: None,
+        wave: 1,
         boss: false,
         worn: Vec::new(),
         room: None,
@@ -182,6 +190,17 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 let level = level.parse().ok().filter(|l| (1..=LEVELS).contains(l)).ok_or_else(|| bad("--path"))?;
                 opts.path = Some((seed.parse().map_err(|_| bad("--path"))?, level));
             }
+            "--land" => {
+                let v = value("--land")?;
+                let (seed, land) = v.split_once(':').ok_or_else(|| bad("--land"))?;
+                let land = land
+                    .parse()
+                    .ok()
+                    .filter(|&l| lands().any(|with_a_field| with_a_field == l))
+                    .ok_or_else(|| bad("--land"))?;
+                opts.land = Some((seed.parse().map_err(|_| bad("--land"))?, land));
+            }
+            "--wave" => opts.wave = value("--wave")?.parse().map_err(|_| bad("--wave"))?,
             "--generate" => opts.generate = Some(value("--generate")?.parse().map_err(|_| bad("--generate"))?),
             "--waves" => opts.waves = Some(value("--waves")?.parse().map_err(|_| bad("--waves"))?),
             "--no-fire" => no_fire = true,
@@ -522,7 +541,18 @@ fn main() -> ExitCode {
         }
     };
     let waves = opts.waves.or(random.map(|source| source.wave_seed()));
+    let field = opts.land.map(|(seed, land)| MapSource::Survival { seed, land, reached: LEVELS + 1 }.start());
     let mut play = match (opts.path, waves) {
+        _ if field.is_some() => {
+            let mut play = field.expect("a field");
+            if let Play::Survival(s) = &mut play {
+                s.skip_to(opts.wave);
+                if opts.boss {
+                    assert!(s.skip_to_the_boss(), "all of them were beaten");
+                }
+            }
+            play
+        }
         (Some((seed, level)), None) => {
             let mut a = Adventure::new(seed, level);
             if opts.room.is_some_and(|room| !a.go_to_room(room)) {
@@ -540,7 +570,7 @@ fn main() -> ExitCode {
             if let Some(seed) = waves {
                 arena.start_waves(seed);
             }
-            Play::Survival(Box::new(arena))
+            Play::OpenMap(Box::new(arena))
         }
     };
     let mut shots = [0; 2];
@@ -656,6 +686,9 @@ fn main() -> ExitCode {
         .collect();
     let (left, total) = arena.targets_left();
     let wave = arena.waves().map_or("no waves".to_owned(), |w| format!("wave {}", w.number()));
+    if let Some(s) = play.survival() {
+        println!("land {}  wave {}  score {}  {:?}", s.land(), s.wave(), s.score(), s.phase());
+    }
     println!("{wave}  hull {}{}", p.hull(), if arena.is_over() { "  GAME OVER" } else { "" });
     println!("scenery {scenery} (mirrors {mirrors})  targets {left}/{total}: {}", states.join("  "));
     ExitCode::SUCCESS

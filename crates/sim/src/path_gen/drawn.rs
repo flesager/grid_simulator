@@ -5,9 +5,12 @@
 //! room before it. How a room is drawn is told in `drawing`.
 
 mod drawing;
+mod fields;
 mod levels;
 mod made;
 mod pose;
+
+pub(crate) use fields::{field, has_a_field, pit};
 
 use super::{BLOCK, BORDER, FOR_A_DETOUR, LOCKS, NOTHING, PathMap, Point, Rock, Room, RoomKind, WAY_OUT, add};
 use crate::arena::Pack;

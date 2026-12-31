@@ -9,6 +9,7 @@ mod creatures;
 mod devices;
 mod embers;
 mod fair;
+mod field;
 mod fittings;
 mod frost;
 mod garden;
@@ -82,7 +83,7 @@ impl Theme {
 
     /// The one of the game under way.
     pub fn of(play: &Play) -> Self {
-        play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
+        play.level().map_or(Theme::Tale, Self::of_level)
     }
 
     pub const ALL: [Self; 10] = [
@@ -145,7 +146,7 @@ pub struct Bedrock {
 
 impl Bedrock {
     pub fn of(play: &Play) -> Option<Self> {
-        let (arena, level) = (play.arena(), play.adventure().map_or(1, |a| a.level()));
+        let (arena, level) = (play.arena(), play.level().unwrap_or(1));
         let size = (arena.width(), arena.height());
         let mut is_rock = vec![false; size.0 * size.1];
         for (x, y) in arena.structures().iter().filter(|s| s.is_bedrock()).flat_map(|s| s.cells()) {

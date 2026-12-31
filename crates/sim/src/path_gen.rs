@@ -12,6 +12,7 @@ mod drawn;
 #[cfg(test)]
 pub(crate) use drawn::plays;
 pub use drawn::{Buffer, Gift, GiftKind, generate};
+pub(crate) use drawn::{field, has_a_field, pit};
 
 /// Cells per block: the path is dug block by block.
 pub(crate) const BLOCK: usize = 6;

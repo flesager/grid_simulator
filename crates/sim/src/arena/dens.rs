@@ -11,8 +11,9 @@ use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
-    BEAST_PACK, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS, EGG_PACK,
-    ENEMY_SPEED, SHOT_LEVELS,
+    BEAST_PACK, BEAST_SPEED, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS,
+    EGG_COLORS, EGG_PACK, EGG_SPEED, ENEMY_SPEED, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, SHIELD_MOVING,
+    SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
@@ -38,6 +39,10 @@ pub enum Pack {
     Eggs,
     /// Ahuizotls, each with its hand (see `hands`).
     Hands,
+    /// Sprats, the smallest ships, all of this color: many, quick and frail.
+    Sprats(f32),
+    /// One behind a shield, of the first color, and two sprats of the other.
+    Guarded(f32, f32),
 }
 
 impl Pack {
@@ -48,6 +53,20 @@ impl Pack {
             Pack::Trio => TRIO[member],
             Pack::Eggs => EGG_COLORS[0],
             Pack::Hands => SHOT_LEVELS[1],
+            Pack::Sprats(color) => color,
+            Pack::Guarded(shielded, sprats) => [shielded, sprats][member.min(1)],
+        }
+    }
+
+    /// What one of them is, by its place in the pack, and its layer for an egg.
+    fn kind_of(self, member: usize, layer: usize) -> EnemyKind {
+        match self {
+            Pack::Eggs => EnemyKind::Egg(layer),
+            Pack::Hands => EnemyKind::Beast,
+            Pack::Sprats(_) => EnemyKind::Ship,
+            Pack::Guarded(..) if member > 0 => EnemyKind::Ship,
+            Pack::Guarded(..) => EnemyKind::Shielded,
+            Pack::Same(_) | Pack::Trio => EnemyKind::Weasel,
         }
     }
 
@@ -56,7 +75,9 @@ impl Pack {
         match self {
             Pack::Eggs => EGG_PACK,
             Pack::Hands => BEAST_PACK,
-            _ => DEN_PACK,
+            Pack::Sprats(_) => SPRATS_PACK,
+            Pack::Guarded(..) => GUARDED_PACK,
+            Pack::Same(_) | Pack::Trio => DEN_PACK,
         }
     }
 
@@ -90,6 +111,52 @@ pub struct Den {
     pub pace: f32,
 }
 
+/// How those of a den come out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Tempo {
+    /// How many are out at once, at most.
+    pub crowd: usize,
+    /// The ticks before the first pack, and between a pack and the next one; the next one comes
+    /// early once so few are left.
+    pub wakes: u64,
+    pub every: u64,
+    pub few: usize,
+    /// How long ahead their burrow says so, in ticks.
+    pub warns: u64,
+    /// How fast and how tough they are, against those of the rooms.
+    pub pace: f32,
+    pub tough: f32,
+}
+
+impl Default for Tempo {
+    /// That of the rooms.
+    fn default() -> Self {
+        Self {
+            crowd: DEN_CROWD,
+            wakes: DEN_WAKES,
+            every: DEN_PACK_EVERY,
+            few: 0,
+            warns: DEN_WARNS,
+            pace: 1.0,
+            tough: 1.0,
+        }
+    }
+}
+
+impl Tempo {
+    /// How fast one goes that would go at `speed` in a room.
+    fn speed(self, speed: f32) -> f32 {
+        // Never as fast as the ship, but for who already was in the rooms.
+        (speed * self.pace).min(FASTEST_ENEMY.max(speed))
+    }
+
+    /// One of the rooms, as it is with this tempo.
+    fn change(self, enemy: Structure, speed: f32) -> Structure {
+        let strength = enemy.strength().expect("an enemy breaks");
+        enemy.with_speed(self.speed(speed)).with_strength(strength * self.tough)
+    }
+}
+
 /// One that came out: its number in the arena, its pack and its place there, whether it
 /// threw itself on the ship, and the tick it goes on at after it shoved it.
 #[derive(Clone, Copy, Debug)]
@@ -107,12 +174,15 @@ struct Out {
 #[derive(Clone, Debug)]
 pub(super) struct Lived {
     pub(super) den: Den,
+    pub(super) tempo: Tempo,
+    /// The burrow the next pack comes out of, if it is to be one alone (see `hunt`).
+    pub(super) mouth: Option<usize>,
     /// For each pack, who is still in the burrows: their places in it.
     inside: Vec<Vec<usize>>,
     /// Those that came out.
     out: Vec<Out>,
     /// The tick the next ones come out at: none while nobody is there.
-    next_at: Option<u64>,
+    pub(super) next_at: Option<u64>,
 }
 
 impl Lived {
@@ -120,13 +190,41 @@ impl Lived {
         Self {
             inside: den.packs.iter().map(|p| (0..p.count()).collect()).collect(),
             den,
+            tempo: Tempo::default(),
+            mouth: None,
             out: Vec::new(),
             next_at: None,
         }
     }
 
+    /// More packs, after those that are left, come with this tempo.
+    pub(super) fn deal(&mut self, packs: &[Pack], tempo: Tempo) {
+        if self.next_pack().is_none() {
+            // The first of them glows as long ahead as any, whoever is left.
+            (self.mouth, self.next_at) = (None, None);
+        }
+        self.inside.extend(packs.iter().map(|p| (0..p.count()).collect::<Vec<_>>()));
+        self.den.packs.extend(packs);
+        self.tempo = tempo;
+    }
+
+    /// Forgets the packs that came: they are all dead.
+    pub(super) fn bury(&mut self) {
+        self.inside.clear();
+        self.den.packs.clear();
+        self.out.clear();
+        (self.mouth, self.next_at) = (None, None);
+    }
+
+    /// What structure `i` is, or was as it broke, if it came from there, and whether it rammed
+    /// the ship.
+    pub(super) fn who_is(&self, i: usize) -> Option<(EnemyKind, bool)> {
+        let one = self.out.iter().find(|o| o.i == i)?;
+        Some((self.den.packs[one.pack].kind_of(one.member, one.layer), one.rammed))
+    }
+
     /// The pack that comes out next, if there is one.
-    fn next_pack(&self) -> Option<usize> {
+    pub(super) fn next_pack(&self) -> Option<usize> {
         self.inside.iter().position(|left| !left.is_empty())
     }
 }
@@ -135,7 +233,9 @@ impl Arena {
     /// The burrows of the map, and the color of those about to come out of each, if any.
     pub fn burrows(&self) -> impl Iterator<Item = (Burrow, Option<f32>)> + '_ {
         self.dens.iter().flat_map(move |d| {
-            let soon = d.next_at.is_some_and(|at| at < self.tick + DEN_WARNS);
+            // In a field, only the one that was chosen.
+            let is_chosen = d.mouth.is_some() || !self.is_a_field();
+            let soon = is_chosen && d.next_at.is_some_and(|at| at < self.tick + d.tempo.warns);
             let pack = d.next_pack().filter(|_| soon);
             d.den.burrows.iter().map(move |&b| {
                 let opens = |&p: &usize| self.opens_for(d, p).any(|o| o == b);
@@ -147,11 +247,13 @@ impl Arena {
     /// The burrows a pack comes out of: not one the player stands by, if there is
     /// another.
     fn opens_for<'a>(&'a self, d: &'a Lived, pack: usize) -> impl Iterator<Item = Burrow> + 'a {
+        let alone = d.mouth.and_then(|m| d.den.burrows.get(m)).copied();
         let behind = pack % 2 == 1 && d.den.burrows.iter().any(|b| b.behind);
         let far = move |b: &Burrow| (b.at.0 - self.player.x).hypot(b.at.1 - self.player.y) > DEN_APART;
         let of_the_pack = move |b: &&Burrow| b.behind == behind;
         let some_far = d.den.burrows.iter().filter(of_the_pack).any(far);
-        d.den.burrows.iter().filter(of_the_pack).copied().filter(move |b| !some_far || far(b))
+        let all = d.den.burrows.iter().filter(of_the_pack).copied().filter(move |b| !some_far || far(b));
+        alone.into_iter().chain(all.filter(move |_| alone.is_none()))
     }
 
     /// The color of each pack of a den, that of the last one to go, and whether all of it
@@ -183,7 +285,7 @@ impl Arena {
             let (kind, (x, y)) = (EnemyKind::Egg(o.layer + 1), self.structures[o.i].center());
             let (w, h) = waves::shape(kind).size();
             let at = ((x - w as f32 / 2.0) as usize, (y - h as f32 / 2.0) as usize);
-            let next = waves::enemy(kind, at, EGG_COLORS[o.layer + 1], 1, 0);
+            let next = d.tempo.change(waves::enemy(kind, at, EGG_COLORS[o.layer + 1], 1, 0), EGG_SPEED[o.layer + 1]);
             if self.has_room(&next) {
                 self.add_structure(next);
                 self.dens[k].out[n] = Out { i: self.structures.len() - 1, layer: o.layer + 1, ..o };
@@ -233,13 +335,16 @@ impl Arena {
             let Some(pack) = d.next_pack() else { continue };
             let out: usize = (0..d.inside.len()).map(|p| self.out_of(d, p)).sum();
             // The next ones as soon as nobody is left to fight.
-            let latest = if out == 0 { tick + DEN_WAKES } else { u64::MAX };
-            let next_at = self.dens[k].next_at.map_or(tick + DEN_WAKES, |at| at.min(latest));
+            let Tempo { crowd, wakes, every, few, .. } = d.tempo;
+            let latest = if out <= few { tick + wakes } else { u64::MAX };
+            let next_at = self.dens[k].next_at.map_or(tick + wakes, |at| at.min(latest));
             self.dens[k].next_at = Some(next_at);
-            if tick >= next_at && out + self.dens[k].inside[pack].len() <= DEN_CROWD {
+            self.choose_a_mouth(k, tick);
+            if tick >= next_at && out + self.dens[k].inside[pack].len() <= crowd {
                 self.send_out(k, pack);
                 if self.dens[k].inside[pack].is_empty() {
-                    self.dens[k].next_at = Some(tick + DEN_PACK_EVERY);
+                    self.dens[k].next_at = Some(tick + every);
+                    self.dens[k].mouth = None;
                 }
             }
         }
@@ -248,24 +353,29 @@ impl Arena {
     /// Sends out as many of a pack as find room before the burrows.
     fn send_out(&mut self, k: usize, pack: usize) {
         let burrows: Vec<Burrow> = self.opens_for(&self.dens[k], pack).collect();
-        let kind = match self.dens[k].den.packs[pack] {
-            Pack::Eggs => EnemyKind::Egg(0),
-            Pack::Hands => EnemyKind::Beast,
-            _ => EnemyKind::Weasel,
-        };
-        let (w, h) = waves::shape(kind).size();
-        for b in 0..burrows.len() * DEN_PACK {
+        let Lived { den, tempo, .. } = &self.dens[k];
+        let (all, mut tempo, pace) = (den.packs[pack], *tempo, den.pace);
+        if self.camps() {
+            tempo.pace *= HUNT_RUNS;
+        }
+        for b in 0..burrows.len() * all.count().max(DEN_PACK) {
+            let Some(&member) = self.dens[k].inside[pack].first() else { return };
+            let kind = all.kind_of(member, 0);
+            let (w, h) = waves::shape(kind).size();
             let ((x, y), (dx, dy)) = (burrows[b % burrows.len()].at, outward(burrows[b % burrows.len()].out));
             // Just out of the mouth; the next ones farther.
             let far = 2.0 + (b / burrows.len()) as f32 * (w.max(h) + 2) as f32;
             let corner = |v: f32, d: f32, size: usize| v + d * (far + size as f32 / 2.0) - size as f32 / 2.0;
             let at = (corner(x, dx, w).max(0.0) as usize, corner(y, dy, h).max(0.0) as usize);
-            let Some(&member) = self.dens[k].inside[pack].first() else { return };
-            let color = self.dens[k].den.packs[pack].color_of(member);
-            let mut enemy = waves::enemy(kind, at, color, 1, 0);
-            if kind == EnemyKind::Weasel {
-                enemy = enemy.with_speed(ENEMY_SPEED * self.dens[k].den.pace);
-            }
+            // Shields out of step.
+            let phase = (self.tick % (SHIELD_MOVING + SHIELD_RESTING) as u64) as u32;
+            let speed = match kind {
+                EnemyKind::Egg(layer) => EGG_SPEED[layer],
+                EnemyKind::Beast => BEAST_SPEED,
+                EnemyKind::Ship => ENEMY_SPEED * SPRATS_HURRY,
+                _ => ENEMY_SPEED * pace,
+            };
+            let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed);
             let hooks = |o: &Structure| o.is_enemy() && !o.is_broken() && rects_overlap(o.bounds(), enemy.bounds());
             if self.has_room(&enemy) && !self.structures.iter().any(hooks) {
                 self.add_structure(enemy);

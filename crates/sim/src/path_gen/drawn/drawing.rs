@@ -47,6 +47,7 @@
 //! - `dark`: night in the wood, one only sees what is near and what waves touch;
 //! - `lamps`: those of the fair burn there, and somebody does again what one did. With lamps on
 //!   the floor, only while one of them does;
+//! - `field`: a field of the survival mode, that nobody comes into nor leaves; its middle is `P`;
 //! - `glass ROW`: the mirrors of that row are a great glass, and one's image is beyond it;
 //! - `gauge COL ROW COLOR LOCK`: a trigger that leaks; `thick COL ROW LOCK`: a red one that
 //!   only goes on under waves carried or gathered by ice;
@@ -224,6 +225,8 @@ pub(super) struct Drawing {
     pub(super) lamps: bool,
     /// Whether it is night there.
     pub(super) dark: bool,
+    /// Whether it is a field of the survival mode.
+    pub(super) is_a_field: bool,
     /// The row of the great glass, that lies across it.
     pub(super) glass: Option<i64>,
     /// The lock in rings that sings its colors instead of showing them.
@@ -321,6 +324,7 @@ impl Drawing {
                 "turn" => d.turns = Some(words.lock()),
                 "lamps" => d.lamps = true,
                 "dark" => d.dark = true,
+                "field" => d.is_a_field = true,
                 "glass" => d.glass = Some(words.number()),
                 "song" => d.song = Some(words.lock()),
                 "fire" if ["fire spill", "fire throw", "fire bolt"].contains(&line) => {
@@ -387,9 +391,10 @@ impl Drawing {
         let opens = self.den.is_none() || self.find('n').is_some();
         assert!(opens, "those who live there have no burrow in:\n{text}");
         let (x, _) = self.size();
-        let (top, _) = self.way(x - 1).expect("a way out");
-        let shut = self.at((x - 1, top)) == 'd';
-        let opened = self.things(&["door"]).any(|d| d.at == (x - 1, top) && d.lock == 1);
+        let out = self.way(x - 1).map(|(top, _)| (x - 1, top));
+        assert_eq!(out.is_none(), self.is_a_field, "a room has a way out, a field has none:\n{text}");
+        let shut = out.is_some_and(|at| self.at(at) == 'd');
+        let opened = self.things(&["door"]).any(|d| Some(d.at) == out && d.lock == 1);
         assert!(!shut || opened, "the way out has lock 1 in:\n{text}");
         let rings = self.things(&["rings"]).map(|r| r.colors.len()).sum::<usize>();
         let shot = self.things(&["trigger", "gauge", "thick", "half", "vane"]).count() + rings;

@@ -4,8 +4,8 @@
 
 use super::ground::BEAT;
 use super::{
-    Theme, buffer, creatures, devices, embers, fair, frost, glimmer, ground, hazards, machines, set_off, shore, storm,
-    wood, works,
+    Theme, buffer, creatures, devices, embers, fair, field, frost, glimmer, ground, hazards, machines, set_off, shore,
+    storm, wood, works,
 };
 use crate::colors::{MIRROR, palette, shot_color};
 use crate::hud::PLAYER;
@@ -43,6 +43,7 @@ pub fn things(play: &Play, view: View) -> Vec<Part> {
         buffer::medal(a, theme, view, &mut parts);
         glimmer::glimmers(a, view, &mut parts);
     }
+    field::medal(play, theme, view, &mut parts);
     fair::image(play.arena(), view, &mut parts);
     fair::late_one(play.arena(), view, &mut parts);
     parts

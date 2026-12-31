@@ -6,7 +6,9 @@
 
 use super::{Arena, Events, Sign, Wind};
 use crate::structure::Rect;
-use crate::tuning::{IRON_HEAT, IRON_QUENCH, IRON_REHEAT, IRON_SOFT, LAMP_TURNS, LAMPS_SETTLE, VAT_CHARGE};
+use crate::tuning::{
+    FIELD_BLOWS, IRON_HEAT, IRON_QUENCH, IRON_REHEAT, IRON_SOFT, LAMP_TURNS, LAMPS_SETTLE, VAT_CHARGE,
+};
 
 /// How much of what they took in is left after a tick.
 const FLAME_FADES: f32 = 0.996;
@@ -227,6 +229,10 @@ impl Arena {
             let drunk = self.structures[body].columns().unwrap_or_default();
             self.structures[body].empty_for(0);
             let mut taken = [0, 1].map(|c| drunk[c] * VAT_CHARGE[c]);
+            if self.is_a_field() {
+                // Blue goes everywhere there: it would leave no light.
+                taken[0] *= FIELD_BLOWS;
+            }
             // A gust does as a breath of blue, to a lamp.
             let at = self.structures[body].center();
             let gust = |w: &Wind| {
@@ -235,7 +241,8 @@ impl Arena {
                     && w.zone.depth(at) > 0.0
                     && !self.is_out_of_the_wind(w, at)
             };
-            if matches!(self.embers[k].state, State::Lamp { .. }) && self.winds.iter().any(gust) {
+            let blown = self.winds.iter().any(gust) || self.is_blown_by_an_enemy(at);
+            if matches!(self.embers[k].state, State::Lamp { .. }) && blown {
                 taken = [2.0 * LAMP_TURNS, 0.0];
             }
             let (state, did) = self.embers[k].state.takes(taken);

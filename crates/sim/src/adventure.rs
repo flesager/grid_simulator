@@ -52,6 +52,16 @@ pub fn path_of(seed: u64, level: u32) -> PathMap {
     path_gen::generate(seed, level, large)
 }
 
+/// The boss of a level alone, in its room, awake as soon as one comes in: for the survival mode.
+pub(crate) fn pit_of(level: u32) -> Arena {
+    let kind = boss_of(level).expect("a level with a boss");
+    let path = path_gen::pit(level, kind.wants_room());
+    let mut arena = Arena::from_map(&path.map);
+    assert!(put_boss(&mut arena, &path, kind), "no room for the boss of level {level}");
+    arena.know_the_boss();
+    arena
+}
+
 /// A level of the adventure being played.
 pub struct Adventure {
     seed: u64,

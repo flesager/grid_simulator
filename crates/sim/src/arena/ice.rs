@@ -9,7 +9,9 @@ use super::blocks::{Plot, cells_of};
 use super::{Arena, Events, Medium, UNIT_RADIUS};
 use crate::path_gen::BLOCK;
 use crate::structure::{Motion, Rect, Structure, middle, rects_overlap};
-use crate::tuning::{ICE_CRACKS, ICE_FADES, ICE_FREEZES, ICE_HOLDS, ICE_MELTS, ICE_SPEED};
+use crate::tuning::{
+    FIELD_CRACKS, FIELD_FREEZES_AGAIN, ICE_CRACKS, ICE_FADES, ICE_FREEZES, ICE_HOLDS, ICE_MELTS, ICE_SPEED,
+};
 
 /// The water of a room.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +48,8 @@ struct Block {
     /// The blue and the red it took in lately, as shares of what freezes it and melts it: one
     /// takes off the other.
     took: [f32; 2],
+    /// The tick it changed last at.
+    since: u64,
 }
 
 impl Block {
@@ -71,8 +75,11 @@ impl Block {
 
 impl Sheet {
     pub(super) fn new(water: &Water) -> Self {
-        let blocks =
-            water.blocks.iter().map(|&(at, frozen)| Block { at, frozen, at_first: frozen, took: [0.0; 2] }).collect();
+        let blocks = water
+            .blocks
+            .iter()
+            .map(|&(at, frozen)| Block { at, frozen, at_first: frozen, took: [0.0; 2], since: 0 })
+            .collect();
         Self { room: water.room, blocks, plot: Plot::new(water.blocks.iter().map(|b| b.0)) }
     }
 
@@ -106,7 +113,16 @@ impl Arena {
     /// The water that can freeze and the ice, block by block.
     pub fn ice(&self) -> impl Iterator<Item = IceLook> + '_ {
         let all = self.sheets.iter().flat_map(|s| &s.blocks);
-        all.map(Block::look)
+        all.map(|b| {
+            let look = b.look();
+            // In the last second before it is as it was again.
+            let soon = if self.goes_back(b) {
+                1.0 - self.goes_back_in(b) as f32 / crate::TICKS_PER_SECOND as f32
+            } else {
+                0.0
+            };
+            IceLook { turns: look.turns.max(soon), ..look }
+        })
     }
 
     /// Whether there is open water under some of these map cells.
@@ -231,7 +247,7 @@ impl Arena {
     /// again: until then, `wades_in` keeps them out of the water.
     fn turn_block(&mut self, sheet: usize, k: usize) {
         let b = &mut self.sheets[sheet].blocks[k];
-        (b.frozen, b.took) = (!b.frozen, [0.0; 2]);
+        (b.frozen, b.took, b.since) = (!b.frozen, [0.0; 2], self.tick);
         b.tell(&mut self.medium);
     }
 
@@ -254,7 +270,7 @@ impl Arena {
                 let block = self.sheets[s].blocks[k];
                 let (cold, mut hot) = self.cold_and_heat_over(block.bounds());
                 if heavy.iter().any(|&h| rects_overlap(h, block.bounds())) {
-                    hot *= ICE_CRACKS;
+                    hot *= if self.is_a_field() { FIELD_CRACKS } else { ICE_CRACKS };
                 }
                 let [was_cold, was_hot] = block.took.map(|v| v * ICE_FADES);
                 let took = [was_cold + cold / ICE_FREEZES, was_hot + hot / ICE_MELTS];
@@ -273,6 +289,39 @@ impl Arena {
         }
         events.melted = melted.len();
         self.drown(&melted, events);
+        self.freeze_again(false);
+    }
+
+    /// Whether this block goes back by itself to what it was at first: only in a field.
+    fn goes_back(&self, b: &Block) -> bool {
+        self.is_a_field() && b.frozen != b.at_first
+    }
+
+    /// In how many ticks at the soonest.
+    fn goes_back_in(&self, b: &Block) -> u64 {
+        (b.since + FIELD_FREEZES_AGAIN).saturating_sub(self.tick)
+    }
+
+    /// The blocks of a field that changed long ago are as they were again, or `all` of them, unless
+    /// somebody stands on ice that would melt.
+    pub(super) fn freeze_again(&mut self, all: bool) {
+        if !self.is_a_field() {
+            return;
+        }
+        for s in 0..self.sheets.len() {
+            for k in 0..self.sheets[s].blocks.len() {
+                let b = self.sheets[s].blocks[k];
+                let goes = self.goes_back(&b) && (all || self.goes_back_in(&b) == 0);
+                if goes && (!b.frozen || !self.bears_someone(b.bounds())) {
+                    self.turn_block(s, k);
+                }
+            }
+        }
+    }
+
+    /// Whether the ship, or an enemy, is over these cells.
+    fn bears_someone(&self, cells: Rect) -> bool {
+        self.bears_the_ship(cells) || self.on_foot().any(|i| rects_overlap(self.structures[i].bounds(), cells))
     }
 }
 

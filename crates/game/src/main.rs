@@ -7,6 +7,7 @@ mod backdrop;
 mod bestiary;
 mod controls;
 mod intro;
+mod lands;
 mod menu;
 mod pads;
 mod page;
@@ -24,11 +25,13 @@ use game::lang;
 use game::night;
 use game::settings::Settings;
 use intro::{Intro, IntroExit};
+use lands::{Lands, LandsExit};
 use macroquad::prelude::*;
 use menu::{Device, KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
 use music::{Accent, Scene};
 use pads::Pads;
-use sim::adventure;
+use sim::adventure::{self, LEVELS};
+use sim::survival;
 use view::BACKGROUND;
 
 /// The window, as the settings want it.
@@ -44,11 +47,13 @@ fn window_conf(settings: &Settings) -> Conf {
     }
 }
 
-const USAGE: &str = "usage: game [MAP_FILE | --level LEVEL | --boss LEVEL]
-    MAP_FILE      a map drawn as text for the survival mode, see maps/first.map
-                  (default: a new random map each game)
+const USAGE: &str = "usage: game [MAP_FILE | --level LEVEL | --boss LEVEL | --land LAND]
+    MAP_FILE      a map drawn as text, that Survival in the menu then plays in plain
+                  waves, see maps/first.map
     --level LEVEL straight to this level of the adventure
-    --boss LEVEL  straight to its boss";
+    --boss LEVEL  straight to its boss
+    --land LAND   straight to the survival mode on the field of this land, all of its
+                  bosses beaten";
 
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
@@ -63,7 +68,17 @@ fn main() -> ExitCode {
                 eprintln!("game: no such level\n{USAGE}");
                 return ExitCode::FAILURE;
             };
-            tried = Some(Tried { level, boss: flag == "--boss" });
+            tried = Some(if flag == "--boss" { Tried::Boss(level) } else { Tried::Level(level) });
+            None
+        }
+        [flag, land] if flag == "--land" => {
+            let Some(land) =
+                land.parse().ok().filter(|&land| survival::lands().any(|with_a_field| with_a_field == land))
+            else {
+                eprintln!("game: no field in this land\n{USAGE}");
+                return ExitCode::FAILURE;
+            };
+            tried = Some(Tried::Land(land));
             None
         }
         [flag] if flag == "--help" || flag == "-h" => {
@@ -77,9 +92,9 @@ fn main() -> ExitCode {
         }
     };
     let source = match path {
-        None => MapSource::random(),
+        None => None,
         Some(path) => match game::load_map(Some(path)) {
-            Ok(map) => MapSource::fixed(map),
+            Ok(map) => Some(MapSource::fixed(map)),
             Err(e) => {
                 eprintln!("game: {e}");
                 return ExitCode::FAILURE;
@@ -94,11 +109,13 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// A level tried on its own, from its start or right in front of its boss.
+/// What is tried on its own: a level, from its start or right in front of its boss, or the field of
+/// a land.
 #[derive(Clone, Copy)]
-struct Tried {
-    level: u32,
-    boss: bool,
+enum Tried {
+    Level(u32),
+    Boss(u32),
+    Land(u32),
 }
 
 /// What the window shows.
@@ -111,6 +128,8 @@ enum Screen {
     /// After the last level of all.
     Ending,
     Bestiary,
+    /// Where to play in the survival mode.
+    Lands,
     Settings,
     /// The keys, or the buttons of a pad.
     Keys(Device),
@@ -121,15 +140,14 @@ enum Screen {
 /// introduction), the settings, back to the menu with Esc (the game waits, paused),
 /// until the player quits. With `tried`, straight to that level once the warning is
 /// read.
-async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried>) {
+async fn play(mut source: Option<MapSource>, mut settings: Settings, tried: Option<Tried>) {
     let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
         (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
-    let (mut intro, mut bestiary) = (Intro::default(), Bestiary::default());
+    let (mut intro, mut bestiary, mut lands) = (Intro::default(), Bestiary::default(), Lands::default());
     let (mut controls, mut pads) = (Controls::default(), Pads::default());
     let mut audio = Audio::default();
     let mut screen = Screen::Warning;
     let mut game: Option<ArenaView> = None;
-    let mut best_wave = 0;
     // A level tried on its own opens no other.
     let mut counts = tried.is_none();
     loop {
@@ -143,9 +161,14 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 Some(WarningChoice::Play) => {
                     controls.open_menu();
                     screen = Screen::Menu;
-                    if let Some(Tried { level, boss }) = tried {
-                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings);
-                        if boss {
+                    if let Some(tried) = tried {
+                        let mut g = match tried {
+                            Tried::Level(level) | Tried::Boss(level) => {
+                                ArenaView::new(MapSource::adventure(level), &settings)
+                            }
+                            Tried::Land(land) => ArenaView::new(MapSource::survival(land, LEVELS + 1), &settings),
+                        };
+                        if matches!(tried, Tried::Boss(_)) {
                             g.go_to_boss();
                         }
                         game = Some(g);
@@ -163,24 +186,29 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 let saved = (settings.reached_level, settings.adventure_bombs);
                 let plays_it = counts && can_continue && game.as_ref().is_some_and(|g| g.adventure_at() == Some(saved));
                 let can_resume = settings.reached_level > 1 && !plays_it;
-                match menu.frame(&input, can_continue, can_resume, best_wave, &settings) {
+                match menu.frame(&input, can_continue, can_resume, &settings) {
                     Some(MenuChoice::Adventure) => {
                         intro.open();
                         screen = Screen::Intro;
                     }
                     Some(MenuChoice::Resume) => {
                         counts = true;
-                        source = after(game.as_ref(), source);
                         let level = settings.resumes_at();
-                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings);
+                        let mut g = ArenaView::new(MapSource::adventure(level), &settings);
                         g.set_bombs(settings.adventure_bombs);
                         game = Some(g);
                         screen = Screen::Game;
                     }
-                    Some(MenuChoice::Survival) => {
-                        source = after(game.as_ref(), source);
-                        game = Some(ArenaView::new(source.clone(), best_wave, &settings));
+                    // On the map given, if there is one.
+                    Some(MenuChoice::Survival) if source.is_some() => {
+                        // Other waves each time.
+                        source = source.map(|source| source.next());
+                        game = source.clone().map(|source| ArenaView::new(source, &settings));
                         screen = Screen::Game;
+                    }
+                    Some(MenuChoice::Survival) => {
+                        controls.open_menu();
+                        screen = Screen::Lands;
                     }
                     Some(MenuChoice::Continue) => {
                         if let Some(g) = game.as_mut() {
@@ -209,8 +237,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                     Some(IntroExit::Told) => {
                         // It saves over the last one once past its first level.
                         counts = true;
-                        source = after(game.as_ref(), source);
-                        game = Some(ArenaView::new(MapSource::adventure(1), best_wave, &settings));
+                        game = Some(ArenaView::new(MapSource::adventure(1), &settings));
                         screen = Screen::Game;
                     }
                     Some(IntroExit::Back) => {
@@ -236,6 +263,23 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 if leaves {
                     controls.open_menu();
                     screen = Screen::Menu;
+                }
+            }
+            Screen::Lands => {
+                let input = controls.read_menu(&pad);
+                asked = Some(input);
+                match lands.frame(&input, &settings) {
+                    Some(LandsExit::Play(land)) => {
+                        counts = true;
+                        let source = MapSource::survival(land, settings.reached_level);
+                        game = Some(ArenaView::new(source, &settings));
+                        screen = Screen::Game;
+                    }
+                    Some(LandsExit::Back) => {
+                        controls.open_menu();
+                        screen = Screen::Menu;
+                    }
+                    None => {}
                 }
             }
             Screen::Settings => {
@@ -275,15 +319,23 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                     (settings.reached_level, settings.adventure_bombs) = at;
                     menu::save(&settings);
                 }
+                if let Some((land, made)) = g.record(!go_on)
+                    && counts
+                    && settings.beats_the_record(land, made)
+                {
+                    menu::save(&settings);
+                }
                 if !go_on {
                     g.pause_for_menu();
-                    best_wave = best_wave.max(g.best_wave());
                     menu.open();
                     controls.open_menu();
                     screen = Screen::Menu;
                     if g.is_finished() {
                         intro.open_the_ending();
                         screen = Screen::Ending;
+                    } else if let Some(land) = g.lost_on() {
+                        lands.pick(land);
+                        screen = Screen::Lands;
                     }
                 }
             }
@@ -321,10 +373,4 @@ fn heard_in_a_menu(input: &MenuCommands, changed: bool) -> Option<Accent> {
         (false, _, true) => Some(Accent::Moved { up: false }),
         (false, false, false) => None,
     }
-}
-
-/// Where the next survival game's map comes from, after `game`: a new map
-/// each time, if that one was a survival game; else still `source`.
-fn after(game: Option<&ArenaView>, source: MapSource) -> MapSource {
-    game.filter(|g| !g.is_adventure()).map_or(source, ArenaView::next_source)
 }

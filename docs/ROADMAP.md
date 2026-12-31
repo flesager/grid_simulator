@@ -785,6 +785,24 @@ The steps:
      head that fires closes its eyes, the beads of its tail are the hull
      points. To do with the checkpoints: how it dies and comes back.
 
+### Survival, land by land (user's request, under way)
+
+The user's decisions: one chooses one's land, opened once finished in the adventure;
+bosses already beaten come back every ten waves; the best score of each land is kept; the
+field is small, to keep the game dynamic. Later: a choice of one upgrade among three, on
+the way back from a boss.
+
+- A field is one large room drawn as text (720 by 450 cells, 1.5 by 1.5 views, its corners
+  cut), read as the rooms are, in one of four positions. Enemies come from eight burrows.
+- A field is one den as large as the room, its packs dealt again at each wave: trios and
+  eggs work as they do in the adventure (`arena/dens.rs`, `arena/hunt.rs`).
+- A boss needs its walls: it is fought in its own room, a second arena beside the field, that
+  waits meanwhile (`survival.rs`). All hundred were seen to wake up there.
+- Done: the village, the North, the Storm. To come: the Fair, the City, the Wood; the Garden,
+  the Shore, the Silence; the Forge; two new enemies.
+- Tuned with two bots that play whole games (`survival/tests/bot.rs`): see `HUNT_*` in
+  `tuning.rs`.
+
 ### The bomb (user's design: done)
 
 "Not a nuclear blast: electricity that spreads, and grows stronger to make the
@@ -800,7 +818,7 @@ the start of a game, one more for each boss.
 - Ten at most (user's decision, 2026-12-23). A part of a boss loses 30% to the first
   of a fight, sheltered from waves or not, then 15%, then 5% each: the most they do
   together is 85%. The music builds up and drops with it.
-- In the survival mode, which has no boss, one is won every five waves (user's
+- In the survival mode, one is won every five waves (user's
   decision).
 - A new adventure starts from the first level, with three (user's decision);
   the menu resumes the last one at its level, with the bombs had there.
@@ -987,7 +1005,8 @@ designer proposes ideas for the next one, and the user picks.
 - **What the player sees**: `cargo run --release --bin snapshot -- OUT.png
   [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
   [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]
-  [--path SEED:LEVEL [--boss | --room N]] [--color-blind]` plays a scripted
+  [--path SEED:LEVEL [--boss | --room N]] [--land SEED:LAND [--wave N] [--boss]]
+  [--color-blind]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

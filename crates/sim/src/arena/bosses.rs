@@ -222,7 +222,7 @@ impl Arena {
     }
 
     /// The room a boss keeps to, if there is one.
-    pub(super) fn lair_room(&self) -> Option<Rect> {
+    pub(crate) fn lair_room(&self) -> Option<Rect> {
         self.lair.as_ref().map(|lair| lair.room)
     }
 
