@@ -556,8 +556,15 @@ was made at. The lands that have a field so far:
   lights a lamp; blue blows it out, and so does a blue enemy that comes near.
 - **The Far North**: enemies are heavy. Melt the ice under them and they go down, whatever
   their color. It freezes again twenty seconds later.
+- **The City under the Sand**: red turns sand to glass, that your waves go through and enemies
+  do not; blue breaks it while it is hot. Once a wave is broken, the wind heaps up again all that
+  is far from you. Dig in while there are enemies, and after five seconds the sand round you lies flat.
 - **The Storm**: blue wets the hollow ground, both voices on a rod call the lightning. It
   strikes all who stand in the wet, you too.
+- **The Fair**: somebody does again all you did, 3.7 s later. Enemies go for the nearer of you
+  two, and there are more of them.
+- **The Unseen Wood**: your waves call the trees back, and they stop everyone. Count to three
+  without a sound, and the wood is open again.
 
 How a game goes:
 
@@ -566,7 +573,10 @@ How a game goes:
   place and packs come running from the nearest ones.
 - **Sprats** (small, quick, four of a color), **weasels** (three of a color, or a trio: red
   shoves, blue wounds, green mends the others), **shielded** ones that only break while they
-  move, **eggs** of three layers. One that reaches you breaks, and takes a point off your
+  move, **eggs** of three layers. From wave 7, **bell toads**: as one breaks, its bell breaks
+  those of its color round it, and the weasels that are left run. From wave 8, **ermines**, that
+  change their coat every five seconds, one after the other: they stand still a moment and show the next one, and
+  keep the harm they took. One that reaches you breaks, and takes a point off your
   hull; at zero the game is over.
 - Waves go by fives: a breath, a single color, a puzzle, a mixture, a crowd. Each is larger
   and tougher than the one five before, and faster up to a point.

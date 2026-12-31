@@ -798,8 +798,10 @@ the way back from a boss.
   eggs work as they do in the adventure (`arena/dens.rs`, `arena/hunt.rs`).
 - A boss needs its walls: it is fought in its own room, a second arena beside the field, that
   waits meanwhile (`survival.rs`). All hundred were seen to wake up there.
-- Done: the village, the North, the Storm. To come: the Fair, the City, the Wood; the Garden,
-  the Shore, the Silence; the Forge; two new enemies.
+- Two enemies are met only there (`arena/hunt.rs`): the bell toad, that rings its color as it
+  breaks, and the ermine, that changes its coat.
+- Done: the village, the North, the City, the Storm, the Fair, the Wood. To come: the Garden,
+  the Shore, the Silence; the Forge.
 - Tuned with two bots that play whole games (`survival/tests/bot.rs`): see `HUNT_*` in
   `tuning.rs`.
 

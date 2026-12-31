@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What only the field of the survival mode has: the light of its lamps on the ground, as far as it
-//! helps, and in its middle the medal of the boss that is back.
+//! helps, in its middle the medal of the boss that is back, and over an ermine the coat it is about to
+//! have.
 
 use super::ground::dashes;
+use super::things::{wave, waves_of};
 use super::{Theme, buffer};
+use crate::colors::shot_color;
 use crate::play::Play;
 use crate::shapes::{Part, Shape, View, arc, is_near};
+use sim::arena::Arena;
 use sim::tuning::LAMP_SHINES;
 use std::f32::consts::TAU;
 
@@ -22,6 +26,24 @@ pub(super) fn lamplight(play: &Play, view: View, parts: &mut Vec<Part>) {
         let [r, g, b] = LIGHT;
         arc(at, LAMP_SHINES, (0.0, TAU), 0.7, [r, g, b, 90], parts);
     }
+}
+
+/// Over an ermine about to change its coat, the sign of the next one, in a ring that fills: drawn
+/// over the bars of strength.
+pub fn coats(arena: &Arena, view: View) -> Vec<Part> {
+    let mut parts = Vec::new();
+    for ermine in arena.changing_ermines() {
+        let (x, y) = arena.structures()[ermine.body].center();
+        let at = (x, y - 17.0);
+        if !is_near(view, at) {
+            continue;
+        }
+        let [r, g, b, _] = shot_color(ermine.next);
+        parts.push(Part { shape: Shape::Disc(at, 8.0), color: [8, 10, 16, 220] });
+        arc(at, 8.0, (-0.25 * TAU, ermine.near * TAU), 0.8, [r, g, b, 255], &mut parts);
+        wave((at.0 - 5.5, at.1), (at.0 + 5.5, at.1), waves_of(ermine.next), 2.4, 0.6, [r, g, b, 255], 0.0, &mut parts);
+    }
+    parts
 }
 
 /// The medal one flies onto, a ring round it that beats.

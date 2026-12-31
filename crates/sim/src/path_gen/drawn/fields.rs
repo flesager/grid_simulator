@@ -20,10 +20,10 @@ const FIELDS: [Option<&str>; LANDS as usize] = [
     None,
     None,
     Some(include_str!("../fields/north.txt")),
-    None,
+    Some(include_str!("../fields/city.txt")),
     Some(include_str!("../fields/storm.txt")),
-    None,
-    None,
+    Some(include_str!("../fields/fair.txt")),
+    Some(include_str!("../fields/wood.txt")),
     None,
     None,
 ];
@@ -57,7 +57,8 @@ pub(crate) fn field(land: u32, seed: u64) -> Option<Map> {
     made.map.structures = rock.structures();
     made.furnish(0, &drawing, &pose, (&[], 1.0));
     let (width, height) = (rock.width * BLOCK, rock.height * BLOCK);
-    Some(Map { width, height, start: made.rooms[0].center, ..made.map })
+    let is_a_garden = !made.map.leaves.is_empty();
+    Some(Map { width, height, start: made.rooms[0].center, is_a_garden, ..made.map })
 }
 
 /// The way in, then the room of the boss of a level, as large as it wants it, in the middle of

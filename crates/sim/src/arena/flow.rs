@@ -45,6 +45,8 @@ pub(super) struct FlowField {
     /// The ship's block when the field was grown, and the tick.
     from: Option<FromTwo>,
     made_at: u64,
+    /// Nothing is open beside the ship: ways lead to the nearest open block, maybe behind a wall.
+    in_a_nook: bool,
 }
 
 impl FlowField {
@@ -53,7 +55,18 @@ impl FlowField {
         let (cols, rows) = (map.0.div_ceil(BLOCK), map.1.div_ceil(BLOCK));
         let (dist, blocked) = (vec![FAR; cols * rows], vec![false; cols * rows]);
         let (known, reached) = ((0, 0, 0, 0), Vec::new());
-        Self { cols, rows, dist, blocked, known, obstacles_seen: None, reached, from: None, made_at: 0 }
+        Self {
+            cols,
+            rows,
+            dist,
+            blocked,
+            known,
+            obstacles_seen: None,
+            reached,
+            from: None,
+            made_at: 0,
+            in_a_nook: false,
+        }
     }
 
     /// Grows the field again from the ship at `target` (map cells), and from the late one, when
@@ -95,7 +108,8 @@ impl FlowField {
             queue.push_back((x, y));
         }
         // In a nook, with nothing open beside it: from the nearest open block.
-        if neighbors(size, block, blocked).next().is_none()
+        self.in_a_nook = neighbors(size, block, blocked).next().is_none();
+        if self.in_a_nook
             && let Some((x, y)) = nearest(size, target, block, |k| !blocked[k])
         {
             let k = y * size.0 + x;
@@ -141,6 +155,11 @@ impl FlowField {
         }
         let half = BLOCK as f32 / 2.0;
         Some(((best.0 * BLOCK) as f32 + half, (best.1 * BLOCK) as f32 + half))
+    }
+
+    /// Whether the ship is where nothing is open beside it.
+    pub(super) fn is_in_a_nook(&self) -> bool {
+        self.in_a_nook
     }
 
     /// Whether there is a way to the ship from there, or from right beside it (whoever hugs a wall).

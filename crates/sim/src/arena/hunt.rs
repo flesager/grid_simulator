@@ -2,14 +2,17 @@
 //! The field of the survival mode: one large den, whose packs are dealt again at each wave. Each
 //! pack comes out of one burrow, far enough from the ship; from the nearest ones, one after the
 //! other, for who stays in one place. A few rules are the field's own: both keys at once do not do
-//! for all, water goes back to what it was, a lamp helps who fights by its light.
+//! for all, water and sand go back to what they were, a lamp helps who fights by its light. And two of
+//! its enemies are met nowhere else: the bell toad, that rings its color as it breaks, for who waited
+//! until its weasels are near it; the ermine, that changes its coat.
 
-use super::dens::{Pack, Tempo};
+use super::dens::{Pack, Tempo, next_coat};
+use super::sand::SandState;
 use super::{Absorbed, Arena, EmberHeat, Shot};
 use crate::rng::Rng;
 use crate::tuning::{
-    BLENDED, BLENDS_FOR, FIELD_NO_WAY, HUNT_APART, HUNT_CAMPS, HUNT_CAMPS_FOR, LAMP_BLOWN, LAMP_HELPS, LAMP_SHINES,
-    SHOT_LEVELS,
+    BLENDED, BLENDS_FOR, ENEMY_SPEED, ERMINE_CHANGES, ERMINE_COAT, FIELD_HEAPS_UP, FIELD_NO_WAY, HUNT_APART,
+    HUNT_CAMPS, HUNT_CAMPS_FOR, LAMP_BLOWN, LAMP_HELPS, LAMP_SHINES, SHOT_LEVELS, TOAD_RINGS,
 };
 use crate::waves::EnemyKind;
 use std::collections::VecDeque;
@@ -26,6 +29,17 @@ pub(super) struct Hunt {
     no_way: Option<u64>,
     /// The shots fired lately, and by which cannon.
     shots: VecDeque<(u64, usize)>,
+}
+
+/// An ermine about to change its coat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChangingErmine {
+    /// Its body, by number.
+    pub body: usize,
+    /// The coat it is about to have.
+    pub next: f32,
+    /// How near that is, from 0 to 1.
+    pub near: f32,
 }
 
 impl Arena {
@@ -107,12 +121,14 @@ impl Arena {
         let (at, tick) = ((self.player.x, self.player.y), self.tick);
         if let Some(hunt) = &mut self.hunt {
             (hunt.stays, hunt.no_way) = ((at, tick), None);
+            // Nor is anybody to do again what was done before it left.
+            self.late.forget();
         }
     }
 
     /// In a field, sees where the ship stays, and that nobody is out of reach: if no enemy has had a
-    /// way to the ship for a while, all that the player can shut it with is as it was. The water, so
-    /// far.
+    /// way to the ship for a while, or if it is dug in, all that the player can shut it with goes: water
+    /// freezes again, and what sand is round the ship lies flat.
     pub(super) fn watch_the_field(&mut self, tick: u64, fired: &[Shot]) {
         let at = (self.player.x, self.player.y);
         let Some(hunt) = &mut self.hunt else { return };
@@ -126,7 +142,7 @@ impl Arena {
         }
         let hunters = self.structures.iter().filter(|s| s.is_enemy() && !s.is_broken());
         let mut ways = hunters.map(|s| self.flow.has_a_way(s.center())).peekable();
-        let shut = ways.peek().is_some() && ways.all(|has_one| !has_one);
+        let shut = ways.peek().is_some() && ways.all(|has_one| !has_one) || self.is_dug_in();
         let hunt = self.hunt.as_mut().expect("a field");
         let since = *hunt.no_way.get_or_insert(tick);
         if !shut {
@@ -134,6 +150,94 @@ impl Arena {
         } else if tick >= since + FIELD_NO_WAY {
             hunt.no_way = None;
             self.freeze_again(true);
+            for room in self.dens.iter().map(|d| d.den.room).collect::<Vec<_>>() {
+                self.turn_sand(room, SandState::Litter, |p| (p.0 - at.0).hypot(p.1 - at.1) < FIELD_HEAPS_UP);
+            }
+        }
+    }
+
+    /// Whether the ship is in a hole in the sand while there are enemies: they go as far as the heap, not
+    /// into it, though there is a way to the block beside.
+    fn is_dug_in(&self) -> bool {
+        const BESIDE: f32 = 12.0;
+        let (x, y) = (self.player.x, self.player.y);
+        let from = |v: f32| (v - BESIDE).max(0.0) as usize;
+        let round = (from(x), from(y), (x + BESIDE) as usize, (y + BESIDE) as usize);
+        self.enemies_left() > 0 && self.flow.is_in_a_nook() && self.is_in_sand(round)
+    }
+
+    /// Broken glass, and nothing else, where that holds.
+    #[cfg(test)]
+    pub(crate) fn lay_flat(&mut self, there: impl Fn((f32, f32)) -> bool) {
+        let room = self.dens[0].den.room;
+        self.turn_sand(room, SandState::Litter, there);
+    }
+
+    /// All its sand is glass.
+    #[cfg(test)]
+    pub(crate) fn turn_to_glass(&mut self) {
+        let room = self.dens[0].den.room;
+        self.turn_sand(room, SandState::Glass, |_| true);
+    }
+
+    /// Structure `i` goes down, as if ice melted under it.
+    #[cfg(test)]
+    pub(crate) fn sink(&mut self, i: usize) {
+        let at = self.structures[i].bounds();
+        self.drown(&[at], &mut super::Events::default());
+    }
+
+    /// Between two waves: the wind heaps up again all the sand that is far from the ship.
+    pub(crate) fn heap_up_again(&mut self) {
+        let at = (self.player.x, self.player.y);
+        for room in self.dens.iter().map(|d| d.den.room).collect::<Vec<_>>() {
+            self.turn_sand(room, SandState::Heap, |p| (p.0 - at.0).hypot(p.1 - at.1) > FIELD_HEAPS_UP);
+        }
+    }
+
+    /// How high the wave of structure `i` is as it breaks, if it is a bell toad, as much higher as those
+    /// of its wave are tougher (what a wave does goes as the square of its height): not one that threw
+    /// itself on the ship, nor one that drowned.
+    pub(super) fn rings_a_bell(&self, i: usize) -> Option<f32> {
+        let level = SHOT_LEVELS.iter().position(|&l| Some(l) == self.structures[i].color())?;
+        let rings = self.dens.iter().find(|d| d.who_is(i) == Some((EnemyKind::Toad, false)))?;
+        Some(TOAD_RINGS[level] * rings.tempo.tough.sqrt())
+    }
+
+    /// The bell toad they walked with is dead: those that are left run.
+    pub(super) fn lets_its_weasels_run(&mut self, i: usize) {
+        if self.who_is(i).is_none_or(|who| who.0 != EnemyKind::Toad) {
+            return;
+        }
+        let company = self.dens.iter().flat_map(|d| d.company_of(i).map(|j| (j, d.tempo.speed(ENEMY_SPEED))));
+        for (j, speed) in company.filter(|c| !self.structures[c.0].is_broken()).collect::<Vec<_>>() {
+            self.structures[j] = self.structures[j].clone().with_speed(speed);
+        }
+    }
+
+    /// The ermines about to change their coat.
+    pub fn changing_ermines(&self) -> impl Iterator<Item = ChangingErmine> + '_ {
+        let all = self.dens.iter().flat_map(|d| d.ermines(self.tick));
+        all.filter(|&(i, _)| !self.structures[i].is_broken()).filter_map(|(i, wears)| {
+            let left = ERMINE_COAT - wears % ERMINE_COAT;
+            let color = self.structures[i].color()?;
+            let near = 1.0 - left as f32 / ERMINE_CHANGES as f32;
+            (left <= ERMINE_CHANGES).then(|| ChangingErmine { body: i, next: next_coat(color), near })
+        })
+    }
+
+    pub(super) fn changes_its_coat(&self, i: usize) -> bool {
+        self.changing_ermines().any(|e| e.body == i)
+    }
+
+    /// Ermines change their coat, each on its own clock.
+    pub(super) fn run_the_ermines(&mut self, tick: u64) {
+        let all = self.dens.iter().flat_map(|d| d.ermines(tick + 1));
+        let due = all.filter(|(_, wears)| wears.is_multiple_of(ERMINE_COAT)).map(|one| one.0);
+        for i in due.filter(|&i| !self.structures[i].is_broken()).collect::<Vec<_>>() {
+            if let Some(color) = self.structures[i].color() {
+                self.structures[i].recolor(next_coat(color));
+            }
         }
     }
 

@@ -1,0 +1,16 @@
+; The bell toad, seen from above
+; Mobile enemy, 15 x 13.
+; b: the body (g and r for the other two colors); #: the bell on its back; o: its eyes.
+.bb.........bb.
+bbb..bbbbb..bbb
+.bbbbbbbbbbbbb.
+..bobbbbbbbob..
+..bbbbb#bbbbb..
+.bbbbb###bbbbb.
+.bbbbb###bbbbb.
+.bbbb#####bbbb.
+.bbbbbb#bbbbbb.
+..bbbbbbbbbbb..
+.bbbbbbbbbbbbb.
+bbb..bbbbb..bbb
+bb...........bb

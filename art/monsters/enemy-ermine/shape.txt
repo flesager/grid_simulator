@@ -1,0 +1,12 @@
+; The ermine, in one of its coats
+; Mobile enemy, 15 x 9.
+; b: the coat (g and r for the other two); #: the tip of its tail; o: its eye.
+............###
+............b##
+.bb........bbb.
+bobb......bbb..
+bbbbbbbbbbbbb..
+.bbbbbbbbbbbb..
+..bbbbbbbbbbb..
+..bbb.....bbb..
+..bb.......bb..

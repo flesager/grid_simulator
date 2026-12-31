@@ -14,8 +14,8 @@ use crate::rng::Rng;
 use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
     BEAST_SPEED, BEAST_STRENGTH, CHILD_STRENGTH, EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE,
-    ENEMY_STRENGTH_PER_WAVE, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING, SHIELD_RESTING,
-    SHOT_LEVELS, SPAWN_DISTANCE, WAVE_PAUSE, WEASEL_STRENGTH,
+    ENEMY_STRENGTH_PER_WAVE, ERMINE_STRENGTH, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING,
+    SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, TOAD_STRENGTH, WAVE_PAUSE, WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -48,6 +48,10 @@ pub enum EnemyKind {
     Hand,
     /// A child of snow, that carries a part back to the Snowman (see `arena::bosses::porters`).
     Child,
+    /// A toad with a bell on its back, that rings its color as it breaks (see `arena::hunt`).
+    Toad,
+    /// An ermine, that changes its coat (see `arena::hunt`).
+    Ermine,
 }
 
 impl Waves {
@@ -138,10 +142,15 @@ pub(crate) fn drawn<'a>(rows: impl Iterator<Item = &'a str> + Clone) -> (Footpri
     (shape, (marks, (x - corner.0, y - corner.1)))
 }
 
+/// The same, of a whole text: its notes left out.
+fn drawn_in(text: &str) -> (Footprint, Marks) {
+    drawn(text.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+}
+
 /// The sickle weasel, its blade and its eye.
 fn weasel_shape() -> (Footprint, Marks) {
     const DRAWN: &str = include_str!("../../../art/monsters/enemy-kama-itachi/shape.txt");
-    drawn(DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+    drawn_in(DRAWN)
 }
 
 /// The chest, the hare and the egg, one in the other, by the letter of their color.
@@ -162,7 +171,19 @@ fn beast_shape(hand: bool) -> (Footprint, Marks) {
 /// The child of snow: all of it, but for the ball in its arms, is drawn on it.
 fn child_shape() -> (Footprint, Marks) {
     const DRAWN: &str = include_str!("../../../art/monsters/boss-snowman/shape-child.txt");
-    drawn(DRAWN.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
+    drawn_in(DRAWN)
+}
+
+/// The toad, its bell and its eyes.
+fn toad_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-bell-toad/shape.txt");
+    drawn_in(DRAWN)
+}
+
+/// The ermine, its eye and the tip of its tail.
+fn ermine_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-ermine/shape.txt");
+    drawn_in(DRAWN)
 }
 
 /// A generator's shape: a square with notched corners, 24 cells across.
@@ -185,6 +206,8 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Beast => beast_shape(false).0,
         EnemyKind::Hand => beast_shape(true).0,
         EnemyKind::Child => child_shape().0,
+        EnemyKind::Toad => toad_shape().0,
+        EnemyKind::Ermine => ermine_shape().0,
     }
 }
 
@@ -211,6 +234,8 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
         }
         EnemyKind::Hand => s.with_marks(beast_shape(true).1),
         EnemyKind::Child => s.with_strength(CHILD_STRENGTH * strength).with_marks(child_shape().1),
+        EnemyKind::Toad => s.with_strength(TOAD_STRENGTH * strength).seeking(speed).with_marks(toad_shape().1),
+        EnemyKind::Ermine => s.with_strength(ERMINE_STRENGTH * strength).seeking(speed).with_marks(ermine_shape().1),
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }

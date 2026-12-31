@@ -594,6 +594,7 @@ impl ArenaView {
         draw_strength_bars(layout, bars);
         self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
+        draw_parts(layout, decor::coats(self.arena(), view));
         draw_parts(layout, decor::set_off(self.arena()));
         for p in self.arena().projectiles() {
             let center = layout.grid_to_screen(p.at);

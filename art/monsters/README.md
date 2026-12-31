@@ -85,6 +85,8 @@ their `shape.txt`; their cards say where the joints are.
 | [Ahuizotl](enemy-ahuizotl/monster.md) | Aztec Mexico | 3-8 | 15, wide passages | blue, green | Its hand grabs the ship |
 | [The Eye of Balor](enemy-oeil-de-balor/monster.md) | Ireland | 4-9 | 30 x 25, fixed | red | Fragile only while it looks |
 | [Koschei's egg](enemy-oeuf-de-kochtchei/monster.md) | Russia | 5-10 | 15, wide passages | red, green, blue | Boxes within boxes, a color each |
+| [The bell toad](enemy-bell-toad/monster.md) | Ours | survival | 15, wide passages | blue, or red, or green | Its bell breaks those of its color round it |
+| [The ermine](enemy-ermine/monster.md) | Ours | survival | 15, wide passages | blue, green, red in turn | Changes its coat |
 
 ## Common rules
 

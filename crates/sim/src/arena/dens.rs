@@ -12,8 +12,8 @@ use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
     BEAST_PACK, BEAST_SPEED, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS,
-    EGG_COLORS, EGG_PACK, EGG_SPEED, ENEMY_SPEED, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, SHIELD_MOVING,
-    SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK,
+    EGG_COLORS, EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS,
+    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
@@ -43,6 +43,10 @@ pub enum Pack {
     Sprats(f32),
     /// One behind a shield, of the first color, and two sprats of the other.
     Guarded(f32, f32),
+    /// A bell toad and three weasels, all of this color (see `hunt`).
+    Toad(f32),
+    /// Two ermines, the first in this coat, the other in the next one (see `hunt`).
+    Ermines(f32),
 }
 
 impl Pack {
@@ -55,6 +59,8 @@ impl Pack {
             Pack::Hands => SHOT_LEVELS[1],
             Pack::Sprats(color) => color,
             Pack::Guarded(shielded, sprats) => [shielded, sprats][member.min(1)],
+            Pack::Toad(color) => color,
+            Pack::Ermines(color) => (0..member).fold(color, |coat, _| next_coat(coat)),
         }
     }
 
@@ -66,7 +72,9 @@ impl Pack {
             Pack::Sprats(_) => EnemyKind::Ship,
             Pack::Guarded(..) if member > 0 => EnemyKind::Ship,
             Pack::Guarded(..) => EnemyKind::Shielded,
-            Pack::Same(_) | Pack::Trio => EnemyKind::Weasel,
+            Pack::Toad(_) if member == RINGS => EnemyKind::Toad,
+            Pack::Ermines(_) => EnemyKind::Ermine,
+            Pack::Same(_) | Pack::Trio | Pack::Toad(_) => EnemyKind::Weasel,
         }
     }
 
@@ -77,6 +85,8 @@ impl Pack {
             Pack::Hands => BEAST_PACK,
             Pack::Sprats(_) => SPRATS_PACK,
             Pack::Guarded(..) => GUARDED_PACK,
+            Pack::Toad(_) => TOAD_PACK,
+            Pack::Ermines(_) => ERMINE_PACK,
             Pack::Same(_) | Pack::Trio => DEN_PACK,
         }
     }
@@ -90,10 +100,18 @@ impl Pack {
     }
 }
 
+/// The coat an ermine has after this one.
+pub(super) fn next_coat(color: f32) -> f32 {
+    let k = SHOT_LEVELS.iter().position(|&l| l == color).expect("a coat is one of the three colors");
+    SHOT_LEVELS[(k + 1) % SHOT_LEVELS.len()]
+}
+
 /// A trio, in the order they come: who shoves, who wounds, who mends.
 const TRIO: [f32; DEN_PACK] = [SHOT_LEVELS[2], SHOT_LEVELS[0], SHOT_LEVELS[1]];
 const SHOVES: usize = 0;
 const MENDS: usize = 2;
+/// The bell toad among its weasels: the last to come out go first, so one is before it, two behind.
+const RINGS: usize = 2;
 /// The egg itself, in the hare, in the chest.
 const LAST_LAYER: usize = EGG_COLORS.len() - 1;
 
@@ -145,7 +163,7 @@ impl Default for Tempo {
 
 impl Tempo {
     /// How fast one goes that would go at `speed` in a room.
-    fn speed(self, speed: f32) -> f32 {
+    pub(super) fn speed(self, speed: f32) -> f32 {
         // Never as fast as the ship, but for who already was in the rooms.
         (speed * self.pace).min(FASTEST_ENEMY.max(speed))
     }
@@ -168,6 +186,8 @@ struct Out {
     layer: usize,
     rammed: bool,
     rests_until: u64,
+    /// The tick it came out at.
+    came: u64,
 }
 
 /// A den in the arena.
@@ -221,6 +241,21 @@ impl Lived {
     pub(super) fn who_is(&self, i: usize) -> Option<(EnemyKind, bool)> {
         let one = self.out.iter().find(|o| o.i == i)?;
         Some((self.den.packs[one.pack].kind_of(one.member, one.layer), one.rammed))
+    }
+
+    /// The ermines that came out: their number, and how long they have worn coats by that tick. Those of
+    /// a pack are apart on that clock, so that they never change together: one would hide the sign of
+    /// the other.
+    pub(super) fn ermines(&self, tick: u64) -> impl Iterator<Item = (usize, u64)> + '_ {
+        const APART: u64 = ERMINE_COAT / ERMINE_PACK as u64;
+        let is_one = |o: &&Out| self.den.packs[o.pack].kind_of(o.member, o.layer) == EnemyKind::Ermine;
+        self.out.iter().filter(is_one).map(move |o| (o.i, tick - o.came + o.member as u64 * APART))
+    }
+
+    /// Those that came with structure `i`.
+    pub(super) fn company_of(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        let pack = self.out.iter().find(|o| o.i == i).map(|o| o.pack);
+        self.out.iter().filter(move |o| Some(o.pack) == pack && o.i != i).map(|o| o.i)
     }
 
     /// The pack that comes out next, if there is one.
@@ -373,6 +408,7 @@ impl Arena {
                 EnemyKind::Egg(layer) => EGG_SPEED[layer],
                 EnemyKind::Beast => BEAST_SPEED,
                 EnemyKind::Ship => ENEMY_SPEED * SPRATS_HURRY,
+                _ if matches!(all, Pack::Toad(_)) => ENEMY_SPEED * TOAD_WALKS,
                 _ => ENEMY_SPEED * pace,
             };
             let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed);
@@ -380,7 +416,15 @@ impl Arena {
             if self.has_room(&enemy) && !self.structures.iter().any(hooks) {
                 self.add_structure(enemy);
                 let i = self.structures.len() - 1;
-                self.dens[k].out.push(Out { i, pack, member, layer: 0, rammed: false, rests_until: 0 });
+                self.dens[k].out.push(Out {
+                    i,
+                    pack,
+                    member,
+                    layer: 0,
+                    rammed: false,
+                    rests_until: 0,
+                    came: self.tick,
+                });
                 self.dens[k].inside[pack].remove(0);
                 if kind == EnemyKind::Beast {
                     self.grow_a_tail(i);
@@ -405,7 +449,7 @@ impl Arena {
     /// Whether structure `i` has come near enough: who mends the others stays back, while
     /// there are some.
     pub(super) fn stays_back(&self, i: usize) -> bool {
-        if self.stands_off(i) {
+        if self.stands_off(i) || self.changes_its_coat(i) {
             return true;
         }
         let (x, y) = self.structures[i].center();

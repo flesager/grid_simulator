@@ -506,6 +506,7 @@ fn render(
         fill_rect(&mut canvas, (x, y, w, h), &|_, _, _, _| hud::STRENGTH_BAR_BACK);
         fill_rect(&mut canvas, (x, y, w * filled, h), &|_, _, _, _| color);
     }
+    paint(&mut canvas, game::decor::coats(arena, view));
     canvas
 }
 

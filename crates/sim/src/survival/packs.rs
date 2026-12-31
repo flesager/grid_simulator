@@ -6,7 +6,8 @@
 use crate::arena::{Pack, Tempo};
 use crate::rng::Rng;
 use crate::tuning::{
-    ENEMY_SPEED, HUNT_CROWD, HUNT_EVERY, HUNT_FEW, HUNT_POINTS, HUNT_SPEED, HUNT_TOUGH, HUNT_WARNS, SHOT_LEVELS,
+    ENEMY_SPEED, FAIR_CROWD, HUNT_CROWD, HUNT_EVERY, HUNT_FEW, HUNT_POINTS, HUNT_SPEED, HUNT_TOUGH, HUNT_WARNS,
+    SHOT_LEVELS,
 };
 
 /// The last wave that only has a small crowd out at once.
@@ -14,6 +15,9 @@ const SMALL_CROWD: u32 = 4;
 /// How much more a crowd is worth, and how much sooner its packs follow one another.
 const CROWD: f32 = 1.25;
 const CROWD_SOONER: f32 = 0.9;
+
+/// The land where somebody does again what one did.
+const FAIR: u32 = 7;
 
 /// What a wave is like, by its place among five.
 #[derive(Clone, Copy, PartialEq)]
@@ -45,12 +49,15 @@ pub(super) fn tempo(wave: u32) -> Tempo {
     }
 }
 
-/// The packs of a wave, in the order they come.
-pub(super) fn packs(wave: u32, rng: &mut Rng) -> Vec<Pack> {
+/// The packs of a wave on a land, in the order they come.
+pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
     let beat = beat(wave);
     let mut points = HUNT_POINTS[0] + HUNT_POINTS[1] * (wave - 1) as f32;
     if beat == Beat::Crowd {
         points *= CROWD;
+    }
+    if land == FAIR {
+        points *= FAIR_CROWD;
     }
     let mut colors = Colors::default();
     let only = SHOT_LEVELS[rng.below(3)];
@@ -71,6 +78,8 @@ pub(super) fn packs(wave: u32, rng: &mut Rng) -> Vec<Pack> {
             Kind::Guarded => Pack::Guarded(color(rng), color(rng)),
             Kind::Trio => Pack::Trio,
             Kind::Eggs => Pack::Eggs,
+            Kind::Toad => Pack::Toad(color(rng)),
+            Kind::Ermines => Pack::Ermines(color(rng)),
         };
         // Never the same three times in a row.
         let same = |p: &&Pack| std::mem::discriminant(*p) == std::mem::discriminant(&pack);
@@ -90,6 +99,8 @@ enum Kind {
     Guarded,
     Trio,
     Eggs,
+    Toad,
+    Ermines,
 }
 
 /// Which packs a wave may bring, and how likely each is.
@@ -100,6 +111,8 @@ fn kinds(wave: u32, beat: Beat) -> Vec<(Kind, f32)> {
         (Kind::Guarded, 3, [1.0, 1.0, 1.0, 2.0, 1.0]),
         (Kind::Trio, 4, [0.0, 0.0, 3.0, 2.0, 1.0]),
         (Kind::Eggs, 6, [0.0, 0.0, 3.0, 1.0, 1.0]),
+        (Kind::Toad, 7, [0.0, 3.0, 1.0, 2.0, 2.0]),
+        (Kind::Ermines, 8, [0.0, 0.0, 3.0, 2.0, 1.0]),
     ];
     let known = all.into_iter().filter(|k| wave >= k.1);
     known.map(|(kind, _, likely)| (kind, likely[beat as usize])).filter(|k| k.1 > 0.0).collect()
@@ -111,7 +124,7 @@ fn cost(pack: Pack) -> f32 {
         Pack::Sprats(_) => 2.0,
         Pack::Guarded(..) => 2.5,
         Pack::Same(_) => 3.0,
-        Pack::Trio => 4.0,
+        Pack::Trio | Pack::Toad(_) | Pack::Ermines(_) => 4.0,
         Pack::Hands => 5.0,
         Pack::Eggs => 6.0,
     }
@@ -139,13 +152,13 @@ mod tests {
     #[test]
     fn waves_grow_and_no_pack_comes_before_its_time() {
         let count = |wave: u32| -> f32 {
-            let of = |seed| packs(wave, &mut Rng::new(seed)).into_iter().map(cost).sum::<f32>();
+            let of = |seed| packs(wave, 1, &mut Rng::new(seed)).into_iter().map(cost).sum::<f32>();
             (0..40).map(of).sum::<f32>() / 40.0
         };
         assert!(count(21) > 1.4 * count(1), "{} then {}", count(1), count(21));
         for seed in 0..40 {
-            assert!(packs(1, &mut Rng::new(seed)).iter().all(|p| matches!(p, Pack::Sprats(_))));
-            assert!(!packs(3, &mut Rng::new(seed)).contains(&Pack::Trio));
+            assert!(packs(1, 1, &mut Rng::new(seed)).iter().all(|p| matches!(p, Pack::Sprats(_))));
+            assert!(!packs(3, 1, &mut Rng::new(seed)).contains(&Pack::Trio));
         }
     }
 
@@ -153,10 +166,10 @@ mod tests {
     fn one_wave_in_five_has_a_single_color() {
         for seed in 0..40 {
             let color = |p: Pack| match p {
-                Pack::Same(c) | Pack::Sprats(c) | Pack::Guarded(c, _) => c,
+                Pack::Same(c) | Pack::Sprats(c) | Pack::Guarded(c, _) | Pack::Toad(c) => c,
                 _ => panic!("{p:?} has several"),
             };
-            let all: Vec<f32> = packs(7, &mut Rng::new(seed)).into_iter().map(color).collect();
+            let all: Vec<f32> = packs(7, 1, &mut Rng::new(seed)).into_iter().map(color).collect();
             assert!(all.iter().all(|&c| c == all[0]), "{all:?}");
         }
     }

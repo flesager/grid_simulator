@@ -99,6 +99,24 @@ fn every_field_keeps_its_laws_in_its_four_positions() {
         }
         assert_eq!(grounds.len(), 4, "land {land}");
     }
+    // Who stands in a heap is as far from its ends as `FIELD_HEAPS_UP` at most.
+    let heaps: Vec<_> = game(5, 1).field.sand().map(|b| b.bounds).collect();
+    let (mut left, mut longest) = (heaps, 0.0f32);
+    while let Some(first) = left.pop() {
+        let mut heap = vec![first];
+        let mut k = 0;
+        while k < heap.len() {
+            let (x0, y0, x1, y1) = heap[k];
+            let (near, far): (Vec<_>, Vec<_>) =
+                left.into_iter().partition(|b| b.0 <= x1 && b.2 >= x0 && b.1 <= y1 && b.3 >= y0);
+            (left, k) = (far, k + 1);
+            heap.extend(near);
+        }
+        let across = heap.iter().map(|b| b.2).max().unwrap() - heap.iter().map(|b| b.0).min().unwrap();
+        let down = heap.iter().map(|b| b.3).max().unwrap() - heap.iter().map(|b| b.1).min().unwrap();
+        longest = longest.max((across as f32).hypot(down as f32));
+    }
+    assert!(longest > 50.0 && longest < crate::tuning::FIELD_HEAPS_UP, "{longest}");
     assert!(!path_gen::has_a_field(0) && !path_gen::has_a_field(11) && path_gen::field(0, 1).is_none());
 }
 
@@ -329,6 +347,188 @@ fn a_shielded_one_comes_with_two_sprats() {
     (0..500).for_each(|_| drop(s.field.step(Input::default())));
     let shields = s.field.structures().iter().filter(|s| s.is_enemy() && s.color() == Some(SHOT_LEVELS[2])).count();
     assert_eq!((s.field.enemies_left(), shields), (3, 1));
+}
+
+/// Those that are alive on the field, by number.
+fn alive(s: &Survival) -> Vec<usize> {
+    let all = s.field.structures().iter().enumerate();
+    all.filter(|(_, e)| e.is_enemy() && !e.is_broken()).map(|(i, _)| i).collect()
+}
+
+#[test]
+fn a_bell_toad_rings_for_those_of_its_color_near_it() {
+    for (k, color) in SHOT_LEVELS.into_iter().enumerate() {
+        let mut s = game(6, 1);
+        s.field.deal_a_wave(&[Pack::Toad(color)], Tempo::default());
+        assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 4).1));
+        let is_the_toad = |i: &usize| s.field.who_is(*i) == Some((EnemyKind::Toad, false));
+        let (toads, weasels): (Vec<usize>, Vec<usize>) = alive(&s).into_iter().partition(is_the_toad);
+        let ((x, y), (hx, hy)) = (s.field.structures()[toads[0]].center(), s.home);
+        s.field.move_player_to(((x + hx) / 2.0, (y + hy) / 2.0));
+        s.field.step(Input::default());
+        // One more of its color, far from it, on the way to the middle.
+        let far = (hx - x).hypot(hy - y) / 110.0;
+        let at = ((x + (hx - x) / far) as usize, (y + (hy - y) / far) as usize);
+        s.field.add_structure(crate::waves::enemy(EnemyKind::Weasel, at, color, 1, 0).with_speed(0.0001));
+        let last = s.field.structures().len() - 1;
+        s.field.break_part(toads[0]);
+        (0..180).for_each(|_| drop(s.field.step(Input::default())));
+        let took: Vec<f32> = weasels.iter().chain([&last]).map(|&i| s.field.structures()[i].damage()).collect();
+        println!("color {k}: {took:?}");
+        assert!(took[..3].iter().filter(|&&t| t > 0.9).count() >= 2 && took[3] < 0.7, "color {k}: {took:?}");
+    }
+}
+
+#[test]
+fn the_weasels_of_a_toad_run_once_it_is_dead() {
+    let mut s = still_game(6, 1, 101);
+    s.field.deal_a_wave(&[Pack::Toad(SHOT_LEVELS[0])], Tempo::default());
+    assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 4).1));
+    let speed = |s: &Survival, i: usize| match s.field.structures()[i].motion() {
+        crate::structure::Motion::Seek { speed } => speed,
+        _ => panic!("it seeks"),
+    };
+    let is_the_toad = |i: &usize| s.field.who_is(*i) == Some((EnemyKind::Toad, false));
+    let (toads, weasels): (Vec<usize>, Vec<usize>) = alive(&s).into_iter().partition(is_the_toad);
+    assert_eq!((toads.len(), weasels.len()), (1, 3));
+    let walks = speed(&s, toads[0]);
+    assert!(weasels.iter().all(|&i| speed(&s, i) == walks), "they walk with it");
+    s.field.break_part(toads[0]);
+    assert!(weasels.iter().all(|&i| speed(&s, i) > 1.3 * walks));
+}
+
+#[test]
+fn they_run_too_once_it_is_drowned() {
+    let mut s = still_game(4, 1, 101);
+    s.field.deal_a_wave(&[Pack::Toad(SHOT_LEVELS[0])], Tempo::default());
+    assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 4).1));
+    let is_the_toad = |i: &usize| s.field.who_is(*i) == Some((EnemyKind::Toad, false));
+    let (toads, weasels): (Vec<usize>, Vec<usize>) = alive(&s).into_iter().partition(is_the_toad);
+    let speed = |s: &Survival, i: usize| match s.field.structures()[i].motion() {
+        crate::structure::Motion::Seek { speed } => speed,
+        _ => panic!("it seeks"),
+    };
+    let walks = speed(&s, toads[0]);
+    s.field.sink(toads[0]);
+    assert!(s.field.structures()[toads[0]].is_broken());
+    assert!(weasels.iter().filter(|&&i| alive(&s).contains(&i)).all(|&i| speed(&s, i) > 1.3 * walks));
+}
+
+#[test]
+fn an_ermine_changes_its_coat_and_stays_as_hurt() {
+    let mut s = still_game(6, 1, 101);
+    s.field.add_hull(100);
+    s.field.deal_a_wave(&[Pack::Ermines(SHOT_LEVELS[1])], Tempo::default());
+    assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 2).1));
+    let one = alive(&s)[0];
+    s.field.still(one);
+    s.field.wound_structure(one, 0.6);
+    let mut coats = vec![s.field.structures()[one].color().unwrap()];
+    let mut told = None;
+    for _ in 0..180 * 16 {
+        s.field.step(Input::default());
+        let e = &s.field.structures()[one];
+        let color = e.color().unwrap();
+        if Some(&color) != coats.last() {
+            assert_eq!(told, Some(color), "it says which one comes");
+            coats.push(color);
+        }
+        assert!((e.damage() - 0.6).abs() < 1e-3, "{}", e.damage());
+        told = s.field.changing_ermines().find(|e| e.body == one).map(|e| e.next);
+    }
+    let [blue, green, red] = SHOT_LEVELS;
+    assert_eq!(coats, [green, red, blue, green]);
+}
+
+#[test]
+fn two_ermines_never_change_together() {
+    let mut s = still_game(6, 1, 101);
+    s.field.add_hull(100);
+    s.field.deal_a_wave(&[Pack::Ermines(SHOT_LEVELS[0])], Tempo::default());
+    assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 2).1));
+    let both = alive(&s);
+    both.iter().for_each(|&i| s.field.still(i));
+    let mut changed = Vec::new();
+    for _ in 0..180 * 11 {
+        s.field.step(Input::default());
+        let now: Vec<_> = s.field.changing_ermines().map(|e| e.body).collect();
+        assert!(now.len() < 2);
+        changed.extend(now);
+    }
+    assert!(both.iter().all(|i| changed.contains(i)));
+}
+
+#[test]
+fn the_sand_heaps_up_again_and_shuts_nobody_in() {
+    let mut s = still_game(5, 1, 101);
+    s.field.add_hull(1000);
+    let heap = crate::structure::middle(s.field.sand().next().expect("a heap").bounds);
+    let count = |s: &Survival| s.field.sand().filter(|b| b.state == crate::arena::SandState::Heap).count();
+    let all = count(&s);
+    // A slot no enemy gets into: it does not last.
+    let slot = |a: &mut Arena, half: f32| a.lay_flat(|p| (p.0 - heap.0).abs() < half && (p.1 - heap.1).abs() < 200.0);
+    slot(&mut s.field, 5.0);
+    assert!(count(&s) < all);
+    s.field.move_player_to(heap);
+    let hit = |s: &mut Survival| (0..180 * 40).any(|_| s.step(Input::default()).hit);
+    assert!(hit(&mut s), "somebody gets there");
+    // Between two waves it is as it was, but round the ship.
+    s.break_all();
+    s.field.heap_up_again();
+    assert!(count(&s) < all && s.field.fits(heap.0, heap.1));
+    let start = s.home;
+    s.field.move_player_to((start.0 + 60.0 * (start.0 - heap.0).signum(), start.1));
+    s.field.heap_up_again();
+    assert_eq!(count(&s), all);
+}
+
+/// A hole in the middle of a heap, with sand or glass all round it, is no fort.
+#[test]
+fn nobody_digs_in_for_long() {
+    for (half, is_glass) in [(6.0, false), (6.0, true), (18.0, false)] {
+        let mut s = still_game(5, 1, 101);
+        s.field.add_hull(1000);
+        let heap = heap_near(&s, s.home);
+        if is_glass {
+            s.field.turn_to_glass();
+        }
+        s.field.lay_flat(|p| (p.0 - heap.0).abs() < half && (p.1 - heap.1).abs() < half);
+        s.field.move_player_to(heap);
+        let flat = |s: &Survival| s.field.sand().filter(|b| b.state == crate::arena::SandState::Litter).count();
+        let dug = flat(&s);
+        assert!(dug > 0 && s.field.fits(heap.0, heap.1));
+        let hit = (0..180 * 40).any(|_| s.step(Input::default()).hit);
+        assert!(hit && flat(&s) > 2 * dug, "{half} {is_glass}: {} from {dug}, {hit}", flat(&s));
+    }
+}
+
+/// The middle of the whole heap nearest to there.
+fn heap_near(s: &Survival, there: (f32, f32)) -> (f32, f32) {
+    let mut left: Vec<_> = s.field.sand().map(|b| b.bounds).collect();
+    let mut middles = Vec::new();
+    while let Some(mut heap) = left.pop() {
+        while let Some(k) = left.iter().position(|b| b.0 <= heap.2 && b.2 >= heap.0 && b.1 <= heap.3 && b.3 >= heap.1) {
+            let b = left.swap_remove(k);
+            heap = (heap.0.min(b.0), heap.1.min(b.1), heap.2.max(b.2), heap.3.max(b.3));
+        }
+        middles.push(crate::structure::middle(heap));
+    }
+    let far = |at: &(f32, f32)| (at.0 - there.0).hypot(at.1 - there.1);
+    middles.into_iter().min_by(|a, b| far(a).total_cmp(&far(b))).expect("a heap")
+}
+
+#[test]
+fn by_night_and_by_the_lamps_of_the_fair() {
+    assert_eq!(game(8, 1).field.nights().len(), 1);
+    let mut s = still_game(7, 1, 101);
+    (0..700).for_each(|_| drop(s.step(Input::default())));
+    assert!(s.field.late().is_some());
+    // Nothing done before the pit is done again after it.
+    s.skip_to_the_boss();
+    s.play_until(|_, t| t.moved);
+    s.win_the_pit(0);
+    s.play_until(|_, t| t.moved);
+    assert!(s.field.late().is_none() && s.field.late_track().len() == 0);
 }
 
 /// One of each land; all of them in the long tests.

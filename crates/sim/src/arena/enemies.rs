@@ -53,9 +53,10 @@ impl Arena {
             let burst = Burst::point(x, y, color);
             let level = SHOT_LEVELS.iter().position(|&l| l == color);
             let of_a_bird = level.filter(|_| bursts).map(|k| FLOCK_BURST_AMPLITUDES[k]);
-            let high = of_a_bird.unwrap_or(DEATH_BURST_AMPLITUDE);
+            let high = of_a_bird.or_else(|| self.rings_a_bell(i)).unwrap_or(DEATH_BURST_AMPLITUDE);
             let amplitude = high * shot_strength(color);
             self.medium.emit(Burst { amplitude, cycles: DEATH_BURST_CYCLES, ..burst });
+            self.lets_its_weasels_run(i);
         }
     }
 

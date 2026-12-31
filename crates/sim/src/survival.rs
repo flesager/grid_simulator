@@ -9,9 +9,9 @@ use crate::map::Map;
 use crate::path_gen;
 use crate::rng::Rng;
 use crate::tuning::{
-    BEAST_POINTS, BOMB_EVERY_WAVES, BOSS_EVERY, BOSS_POINTS, CHAIN_LASTS, CHAIN_MOST, FIELD_BACK, FIELD_RESTS,
-    FIELD_WAITS, GIFT_RADIUS, MEDAL_SHOWS, MEDAL_WAITS, MENDS_A_WAVE, MENDS_BEFORE_A_BOSS, PLAYER_HULL, SHELL_POINTS,
-    SHUTTER_TAKES, SPRAT_POINTS, WAVE_POINTS, WEASEL_POINTS,
+    BEAST_POINTS, BOMB_EVERY_WAVES, BOSS_EVERY, BOSS_POINTS, CHAIN_LASTS, CHAIN_MOST, ERMINE_POINTS, FIELD_BACK,
+    FIELD_RESTS, FIELD_WAITS, GIFT_RADIUS, MEDAL_SHOWS, MEDAL_WAITS, MENDS_A_WAVE, MENDS_BEFORE_A_BOSS, PLAYER_HULL,
+    SHELL_POINTS, SHUTTER_TAKES, SPRAT_POINTS, TOAD_POINTS, WAVE_POINTS, WEASEL_POINTS,
 };
 use crate::waves::EnemyKind;
 use std::thread::JoinHandle;
@@ -362,7 +362,7 @@ impl Survival {
 
     fn begin_a_wave(&mut self, tally: &mut Tally) {
         self.wave += 1;
-        let packs = packs::packs(self.wave, &mut self.rng);
+        let packs = packs::packs(self.wave, self.land, &mut self.rng);
         self.field.deal_a_wave(&packs, packs::tempo(self.wave));
         (self.phase, self.hurt, self.all_out) = (Phase::Wave, false, None);
         tally.wave = Some(self.wave);
@@ -370,6 +370,7 @@ impl Survival {
     }
 
     fn clear_the_wave(&mut self, events: &mut Events, tally: &mut Tally) {
+        self.field.heap_up_again();
         self.score += WAVE_POINTS * self.wave;
         tally.cleared = Some(!self.hurt);
         if !self.hurt {
@@ -444,6 +445,8 @@ fn points(kind: EnemyKind) -> u32 {
         EnemyKind::Ship => SPRAT_POINTS,
         EnemyKind::Shielded | EnemyKind::Egg(_) => SHELL_POINTS,
         EnemyKind::Beast => BEAST_POINTS,
+        EnemyKind::Toad => TOAD_POINTS,
+        EnemyKind::Ermine => ERMINE_POINTS,
         EnemyKind::Generator | EnemyKind::Weasel | EnemyKind::Hand | EnemyKind::Child => WEASEL_POINTS,
     }
 }

@@ -173,6 +173,7 @@ impl Arena {
             self.sinks(i);
             self.structures[i].wreck();
             self.give_cells_back(i);
+            self.lets_its_weasels_run(i);
         }
     }
 

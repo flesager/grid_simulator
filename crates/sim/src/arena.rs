@@ -128,6 +128,7 @@ pub use hammers::Hammers;
 pub use hand_lamp::{HandLamp, HandLampLook};
 pub use hands::Hand;
 pub use hollows::Hollow;
+pub use hunt::ChangingErmine;
 pub(crate) use hush::cell_of;
 pub use hush::{Hush, HushLook, Voice};
 pub use ice::{IceLook, Water};
@@ -1002,6 +1003,7 @@ impl Arena {
                 self.run_waves(tick, &mut events);
                 self.run_dens(tick, &mut events);
                 self.watch_the_field(tick, &events.fired);
+                self.run_the_ermines(tick);
                 self.run_trios();
                 self.run_hands(tick);
                 self.run_vanes(tick);

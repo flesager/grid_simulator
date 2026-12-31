@@ -319,8 +319,7 @@ impl Structure {
             (MIN_SHOT_WAVELENGTH..=LONGEST_WAVELENGTH).contains(&color),
             "color {color} is not a wave's: nothing could break it"
         );
-        let level = SHOT_LEVELS.iter().position(|&l| l == color).map_or(1.0, |k| LEVEL_STRENGTH[k]);
-        let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA * level;
+        let strength = STRUCTURE_STRENGTH * shape.area() as f32 / STRENGTH_AREA * level_strength(color);
         Self::new(at, shape, Kind::Breakable { color, strength })
     }
 
@@ -449,6 +448,15 @@ impl Structure {
     /// from its own.
     pub fn marks(&self) -> Option<(&Footprint, (usize, usize))> {
         self.marks.as_ref().map(|(shape, at)| (&**shape, *at))
+    }
+
+    /// It is of this color from now on, as hurt as it was: a breakable one.
+    pub(crate) fn recolor(&mut self, color: f32) {
+        let Kind::Breakable { color: was, strength } = self.kind else { return };
+        let share = level_strength(color) / level_strength(was);
+        self.kind = Kind::Breakable { color, strength: strength * share };
+        self.damage *= share;
+        self.skin = skin_around(&self.shape, skin_depth(self.kind)).collect();
     }
 
     /// Takes damage, as a share of its strength.
@@ -1075,6 +1083,11 @@ fn skin_around(shape: &Footprint, depth: usize) -> impl Iterator<Item = (i64, i6
     shape.rings(depth).into_iter().map(move |(x, y, ring)| (x, y, share(ring)))
 }
 
+/// How strong what breaks in this color is, against the others.
+fn level_strength(color: f32) -> f32 {
+    SHOT_LEVELS.iter().position(|&l| l == color).map_or(1.0, |k| LEVEL_STRENGTH[k])
+}
+
 /// Thickness of a structure's skin, in cells (see `Structure::skin_depth`).
 fn skin_depth(kind: Kind) -> usize {
     let color = match kind {
@@ -1192,6 +1205,16 @@ mod tests {
         assert!((per_shot(8.0) - per_shot(48.0)).abs() < 1e-5 * per_shot(8.0));
         assert_eq!(absorbed(0.5, 16.0, 0.0), 0.0, "no damping, nothing absorbed");
         assert!(absorbed(0.5, 16.0, 0.6) > absorbed(0.5, 16.0, 0.3));
+    }
+
+    #[test]
+    fn recolored_it_is_as_if_made_of_that_color() {
+        for (from, to) in [(0, 2), (2, 0), (1, 2), (0, 1)] {
+            let made = |k: usize| Structure::breakable((10, 10, 22, 19), SHOT_LEVELS[k]);
+            let mut s = made(from);
+            s.recolor(SHOT_LEVELS[to]);
+            assert_eq!((s.strength(), s.kind(), &s.skin), (made(to).strength(), made(to).kind(), &made(to).skin));
+        }
     }
 
     /// A part that changes its shape is hit where it is now, not where it was.
