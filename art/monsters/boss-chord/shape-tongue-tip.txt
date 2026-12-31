@@ -1,0 +1,20 @@
+; The Chord
+; The end of its tongue, to the front.
+; #: edges, eyes, the skin of its sac; o: its coat, holes; a sliver of its color on what is shut.
+; Point: (6, 8).
+...######...
+..########..
+..########..
+..########..
+..########..
+..########..
+..########..
+..########..
+.##########.
+############
+############
+############
+############
+#####oo#####
+############
+.###....###.

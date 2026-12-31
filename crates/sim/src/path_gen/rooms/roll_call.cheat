@@ -1,0 +1,99 @@
+; blue held
+fly 4 19
+fly 8 19
+hold b at 25 19 for 7
+on 1
+
+; red held
+fly 4 19
+fly 8 19
+hold r at 25 19 for 7
+on 1
+
+; both keys held
+fly 4 19
+fly 8 19
+hold g at 25 19 for 7
+on 1
+
+; the two keys in turn, straight ahead
+fly 4 19
+fly 8 19
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+hold b at 25 19 for 0.4
+hold r at 25 19 for 0.4
+on 1
+
+; one after the other, each with its answer
+fly 4 19
+fly 8 19
+hold b at 14 12 for 0.4
+hold r at 14 12 for 0.8
+wait 1
+hold b at 19 19 for 0.4
+hold r at 19 19 for 0.8
+wait 1
+hold b at 14 26 for 0.4
+hold r at 14 26 for 0.8
+wait 1
+hold b at 14 12 for 0.4
+hold r at 14 12 for 0.8
+wait 1
+hold b at 19 19 for 0.4
+hold r at 19 19 for 0.8
+wait 1
+hold b at 14 26 for 0.4
+hold r at 14 26 for 0.8
+wait 1
+on 1
+
+; red first, then each by its name
+fly 4 19
+fly 8 19
+hold r at 25 19 for 1
+hold b at 14 12 for 0.5
+hold b at 19 19 for 0.5
+hold b at 14 26 for 0.5
+wait 1
+on 1
+
+; names, and no answer
+fly 4 19
+fly 8 19
+hold b at 14 12 for 1
+hold b at 19 19 for 1
+hold b at 14 26 for 1
+hold b at 14 12 for 1
+hold b at 19 19 for 1
+hold b at 14 26 for 1
+on 1
+
+; the fourth one, each key
+fly 5 40
+fly 31 40
+hold b at 31 27 for 5
+wait 4
+hold g at 31 27 for 5
+wait 4
+hold r at 31 27 for 5
+wait 4
+on 9

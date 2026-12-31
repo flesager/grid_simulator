@@ -1,0 +1,14 @@
+fly 14 10
+hold b at 26 13 for 0.3
+wait 1.8
+hold b at 43 12 for 4 till 1
+on 1
+fly 17 17
+fly 35 25
+wait 1.5
+fly 36 32
+hold g at 36 35 for 2 till 9
+on 9
+fly 36 24
+fly 48 24
+fly 48 32

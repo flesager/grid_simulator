@@ -21,6 +21,7 @@ BOSSES = [
     "shooting-gallery", "dodgems", "phonograph", "shadow-hands", "looking-glass", "love-tester", "knife-thrower", "spirit-photographer", "carousel", "narcissus",
     "fallen-tree", "huldra", "diogenes", "bat", "leshy", "dahu", "star-nosed-mole", "firefly", "log-driver", "boitata",
     "chameleon", "wolf-in-sheeps-clothing", "bowerbird", "strangler-fig", "two-dyers", "teakettle", "hive", "pied-piper", "magpie", "vertumnus",
+    "washing-machine", "sphinx", "debris-ring", "candle", "ship-of-theseus", "mosquito", "door", "chord", "other-echo", "silence",
 ]
 
 for level, boss in enumerate(BOSSES, 1):

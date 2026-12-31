@@ -1,0 +1,6 @@
+fly 11 15
+say b at 21 15
+hold r at 40 15 for 2
+hold b at 40 15 for 2.5
+hold r at 40 15 for 4 till 1
+on 1

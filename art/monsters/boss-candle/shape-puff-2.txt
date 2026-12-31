@@ -1,0 +1,17 @@
+; The Candle
+; A puff of smoke, 2 of 2.
+; Point: (7, 7).
+......######..
+..#####oooo##.
+.#oooooooooo#.
+##ooooo#oooo#.
+#oooo####ooo##
+#oooooooooooo#
+#oooooooooooo#
+#oooooooooooo#
+#oooooooooooo#
+#ooooooooooo##
+#ooooooooooo#.
+##oooooooooo#.
+.###ooooooo##.
+..##########..

@@ -1,0 +1,13 @@
+; both keys, then red from the bars, then all of it
+fly 5 12
+hold g at 22 12 for 1
+hold r at 22 12 for 1
+wait 2
+say b at 20 12
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+parts 22 12
+hold r at 22 3 for 3.5 till 1
+on 1

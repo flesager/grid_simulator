@@ -1,0 +1,10 @@
+; the wrong one first at each, then on from there
+fly 12 7
+hold r at 35 8 for 1
+hold b at 35 8 for 1
+hold r at 35 8 for 4
+fly 12 27
+hold b at 35 28 for 1
+hold r at 35 28 for 1
+hold b at 35 28 for 4 till 1
+on 1

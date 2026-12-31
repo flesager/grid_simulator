@@ -1,0 +1,16 @@
+; The Mosquito
+; One of the three that land with her, wings shut: a body of its own, any wave breaks it.
+; #: threads, wings, eyes; o: dark, or lines of its sign.
+; Point: (8, 6).
+..#..........#..
+..###......###..
+.#####.oo.#####.
+.###ooo##ooo###.
+..###o####o###..
+..##o######o##..
+....o######o....
+....o#oooo#o....
+...##oooooo##...
+..##..o##o..##..
+..##........##..
+..#..........#..

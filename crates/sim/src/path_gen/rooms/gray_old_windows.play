@@ -1,0 +1,9 @@
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 42 19
+say b at 42 10
+fly 50 17
+fly 52 8
+hold r at 36 8 for 5 till 1
+on 1

@@ -45,6 +45,8 @@ mod on_the_way;
 mod organ;
 mod sampo;
 mod sea_urchin;
+mod silence;
+mod silence_bots;
 mod snow_queen;
 mod storm;
 mod storm_bots;

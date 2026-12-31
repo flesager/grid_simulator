@@ -285,6 +285,14 @@ impl Arena {
         }
     }
 
+    /// Whether a bomb goes off this very tick that no one felt yet: a boss that has no body then feels it.
+    pub(crate) fn feels_the_bomb(&mut self, tick: u64) -> bool {
+        let Some(bomb) = self.bomb.as_mut().filter(|b| !b.felt && b.discharge(tick).is_some()) else { return false };
+        bomb.felt = true;
+        self.boss.iter_mut().for_each(|boss| boss.bombed += 1);
+        true
+    }
+
     /// Whether the player is in the room of a boss that fights, and nothing of it is there for
     /// now.
     fn is_the_boss_away(&self) -> bool {

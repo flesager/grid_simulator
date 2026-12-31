@@ -6,6 +6,7 @@ use crate::view::Layout;
 use game::colors::{Palette, palette};
 use game::decor::Bedrock;
 use game::play::Play;
+use game::returns::{Returns, gray};
 use macroquad::prelude::*;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -36,6 +37,8 @@ struct For {
 struct Asked {
     scale: usize,
     texture: Option<Texture2D>,
+    /// The same without its colors, where they have to come back.
+    gray: Option<Texture2D>,
 }
 
 /// The rock of one level.
@@ -54,7 +57,13 @@ pub struct Backdrop {
 impl Backdrop {
     /// Draws what of the rock is in view: first `plain`, given the boxes that are not
     /// painted yet, then all that is.
-    pub fn draw(&mut self, layout: &Layout, play: &Play, map: (u64, u32), plain: impl FnOnce(&[Box])) {
+    pub fn draw(
+        &mut self,
+        layout: &Layout,
+        (play, returns): (&Play, &Returns),
+        map: (u64, u32),
+        plain: impl FnOnce(&[Box]),
+    ) {
         let arena = play.arena();
         let laid_for = For { map, size: (arena.width(), arena.height()), palette: palette() };
         if self.painted.as_ref().is_none_or(|p| p.0 != laid_for) {
@@ -64,7 +73,7 @@ impl Backdrop {
             // No rock, or no thread to paint it on.
             return plain(&[(0, 0, laid_for.size.0, laid_for.size.1)]);
         };
-        painted.receive();
+        painted.receive(returns.is_gray());
         // A whole number of pixels a cell, no fewer than the screen has.
         painted.ask(layout, (layout.cell.ceil() as usize).clamp(2, 5));
 
@@ -86,7 +95,31 @@ impl Backdrop {
             let at = layout.grid_to_screen((x as f32, y as f32));
             let side = SIDE as f32 * layout.cell;
             let whole = DrawTextureParams { dest_size: Some(vec2(side, side)), ..Default::default() };
-            draw_texture_ex(texture, at.x, at.y, WHITE, whole);
+            let gray = painted.squares.get(square).and_then(|s| s.gray.as_ref()).filter(|_| returns.is_gray());
+            let Some(gray) = gray else {
+                draw_texture_ex(texture, at.x, at.y, WHITE, whole);
+                continue;
+            };
+            draw_texture_ex(gray, at.x, at.y, WHITE, whole);
+            // Its colors, where a room was given back.
+            for ((x0, y0, x1, y1), share) in returns.given_back(arena.tick()) {
+                let (x0, y0) = (x0.max(x), y0.max(y));
+                let (x1, y1) = (x1.min(x + SIDE), y1.min(y + SIDE));
+                if x0 >= x1 || y0 >= y1 {
+                    continue;
+                }
+                let scale = texture.width() / SIDE as f32;
+                let part = Rect::new(
+                    (x0 - x) as f32 * scale,
+                    (y0 - y) as f32 * scale,
+                    (x1 - x0) as f32 * scale,
+                    (y1 - y0) as f32 * scale,
+                );
+                let at = layout.grid_to_screen((x0 as f32, y0 as f32));
+                let size = vec2((x1 - x0) as f32 * layout.cell, (y1 - y0) as f32 * layout.cell);
+                let part = DrawTextureParams { dest_size: Some(size), source: Some(part), ..Default::default() };
+                draw_texture_ex(texture, at.x, at.y, Color::new(1.0, 1.0, 1.0, share), part);
+            }
         }
     }
 }
@@ -125,13 +158,19 @@ impl Painted {
     }
 
     /// Takes in a few of the squares that are done, if they are still wanted.
-    fn receive(&mut self) {
+    fn receive(&mut self, with_gray: bool) {
         for (square, scale, image) in self.done.try_iter().take(A_FRAME) {
             if let Some(asked) = self.squares.get_mut(&square).filter(|s| s.scale == scale) {
                 let side = (SIDE * scale) as u16;
                 let texture = Texture2D::from_rgba8(side, side, &image);
                 texture.set_filter(FilterMode::Linear);
                 asked.texture = Some(texture);
+                asked.gray = with_gray.then(|| {
+                    let dull: Vec<u8> = image.chunks_exact(4).flat_map(|c| gray([c[0], c[1], c[2], c[3]])).collect();
+                    let texture = Texture2D::from_rgba8(side, side, &dull);
+                    texture.set_filter(FilterMode::Linear);
+                    texture
+                });
             }
         }
     }
@@ -145,7 +184,7 @@ impl Painted {
         let mut wanted = squares_in(layout, AHEAD);
         wanted.sort_by(|a, b| far(a).total_cmp(&far(b)));
         for square in wanted {
-            let known = self.squares.entry(square).or_insert(Asked { scale: 0, texture: None });
+            let known = self.squares.entry(square).or_insert(Asked { scale: 0, texture: None, gray: None });
             if known.scale != scale {
                 known.scale = scale;
                 // The painter ends after the game only, but if it failed: then the rock

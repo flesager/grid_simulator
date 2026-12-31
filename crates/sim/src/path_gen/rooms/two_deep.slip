@@ -1,0 +1,22 @@
+; the wrong one first at each, then on from there
+fly 14 6
+hold b at 41 6 for 0.5
+wait 0.5
+hold r at 41 6 for 1
+wait 3
+hold r at 41 6 for 0.5
+wait 0.5
+hold b at 41 6 for 0.5
+wait 0.5
+hold r at 41 6 for 4
+fly 14 26
+hold r at 41 26 for 0.5
+wait 0.5
+hold b at 41 26 for 0.5
+wait 3
+hold b at 41 26 for 0.5
+wait 0.5
+hold r at 41 26 for 0.5
+wait 0.5
+hold b at 41 26 for 4 till 1
+on 1

@@ -2,6 +2,7 @@
 //! What is drawn of the bosses of the Borrowed Garden besides themselves: who sits up in a tree, what they
 //! carry, hang up, let go or have run about. All of it pale and dull but what has a color of the game to tell.
 
+use super::on;
 use crate::colors::shot_color;
 use crate::decor::sprite::Sprite;
 use crate::shapes::{Part, Point, Shape, arc, stroke};
@@ -83,11 +84,6 @@ fn two(edge: [u8; 4], fill: [u8; 4]) -> impl Fn(char) -> Option<[u8; 4]> {
 fn shaded(color: f32, share: f32) -> [u8; 4] {
     let [r, g, b, _] = shot_color(color);
     [r, g, b].map(|v| (v as f32 * share) as u8).into_iter().chain([255]).collect::<Vec<_>>().try_into().expect("four")
-}
-
-fn on(at: Point, front: f32, (x, y): Point) -> Point {
-    let (sin, cos) = (front - FRAC_PI_2).sin_cos();
-    (at.0 + x * cos - y * sin, at.1 + x * sin + y * cos)
 }
 
 /// On the ground of its room, over the leaves.

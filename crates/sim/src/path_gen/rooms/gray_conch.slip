@@ -1,0 +1,14 @@
+; a blue one too many, then all of it
+fly 6 10
+hold r at 20 8 for 0.6
+hold b at 20 8 for 3
+wait 4
+say b at 13 8
+hold r at 20 8 for 2.4
+wait 4
+say b at 13 8
+hold r at 20 8 for 1.4
+wait 1.2
+hold b at 20 8 for 0.8
+wait 3
+on 1

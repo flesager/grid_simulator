@@ -1,0 +1,15 @@
+; The Other Echo
+; Leaves of its body, ovals: what it sheds, 0.75 a tick.
+; #: a leaf.
+; Point: (6, 6).
+...#......
+.#####o#..
+#ooooooo#.
+#######o##
+...#####o#
+....#o##o#
+..##oo.###
+..##o#..##
+.#####....
+.####.....
+.###......

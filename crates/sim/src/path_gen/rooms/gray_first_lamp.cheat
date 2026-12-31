@@ -1,0 +1,52 @@
+; blue held at each
+fly 30 17
+hold b at 31 3 for 6
+fly 12 16
+hold b at 12 31 for 6
+wait 0.5
+on 1
+
+; red held at each
+fly 30 17
+hold r at 31 3 for 6
+fly 12 16
+hold r at 12 31 for 6
+wait 0.5
+on 1
+
+; both keys held at each
+fly 30 17
+hold g at 31 3 for 6
+fly 12 16
+hold g at 12 31 for 6
+wait 0.5
+on 1
+
+; each its own color, as in the old room
+fly 30 17
+hold r at 31 3 for 4
+fly 12 16
+hold b at 12 31 for 4
+wait 0.5
+on 1
+
+; blue, then red, at both, a silence between
+fly 30 17
+say b at 30 8
+hold r at 31 3 for 3
+fly 12 16
+wait 4
+hold b at 12 20 for 0.6
+hold r at 12 31 for 3
+wait 0.5
+on 1
+
+; red, then blue, at both
+fly 30 17
+say r at 30 8
+hold b at 31 3 for 3
+fly 12 16
+hold r at 12 20 for 0.5
+hold b at 12 31 for 3
+wait 0.5
+on 1

@@ -632,7 +632,7 @@ impl Fighter {
             let ways = [(dx, dy), (-dy, dx), (dy, -dx), (-dx, -dy)];
             ways.into_iter().find(stays).unwrap_or((dx, dy))
         });
-        let action = super::wood_bots::acts(a);
+        let action = super::wood_bots::acts(a) || super::silence_bots::acts(a);
         Input { move_dir: dodge.unwrap_or(toward), fire, aim: (aim.cos(), aim.sin()), action, ..Input::default() }
     }
 }
@@ -976,4 +976,5 @@ fn knows(a: &Adventure) -> Option<super::storm_bots::Aim> {
         .or_else(|| super::fair_bots::trick(a))
         .or_else(|| super::wood_bots::trick(a))
         .or_else(|| super::garden_bots::trick(a))
+        .or_else(|| super::silence_bots::trick(a))
 }

@@ -1,0 +1,16 @@
+; red up there first, then all of it
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 46 20
+fly 50 17
+fly 52 8
+hold r at 36 8 for 1.5
+fly 50 17
+fly 42 19
+wait 1
+hold b at 42 10 for 1
+fly 50 17
+fly 52 8
+hold r at 36 8 for 5 till 1
+on 1

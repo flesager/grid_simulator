@@ -1,0 +1,17 @@
+fly 5 12
+say b at 20 12
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+wait 0.8
+hold r at 22 3 for 3.5 till 1
+on 1
+hold r at 22 14 for 0.6
+fly 38 28
+fly 38 35
+fly 6 35
+fly 5 12
+wait 0.7
+hold b at 39 12 for 3 till 9
+on 9

@@ -1,0 +1,24 @@
+; The Door
+; Boss, level 97. Its red lamp, laid on `shape-shut`, `-bites` or `-open` at its point: set: a pale dot, dark. Nothing to hit.
+; #: edges, teeth, hinges, handles; o: boards, holes.
+; Point: (15, 10).
+......##################......
+....###oooooooooooooooo###....
+...##oooooooooooooooooooo##...
+..##oooooooooooooooooooooo##..
+..#oooooooooooooooooooooooo#..
+.##oooooooooooooooooooooooo##.
+.#oooooooooooooooooooooooooo#.
+.#oooooooooooooooooooooooooo#.
+.#ooooooooooo####ooooooooooo#.
+##ooooooooooo####ooooooooooo##
+##ooooooooooo####ooooooooooo##
+.#ooooooooooo####ooooooooooo#.
+.#oooooooooooooooooooooooooo#.
+.#oooooooooooooooooooooooooo#.
+.##oooooooooooooooooooooooo##.
+..#oooooooooooooooooooooooo#..
+..##oooooooooooooooooooooo##..
+...##oooooooooooooooooooo##...
+....###oooooooooooooooo###....
+......##################......

@@ -8,7 +8,9 @@ use crate::structure::holds;
 
 #[test]
 fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
-    for (level, kind) in (1..=LEVELS).filter_map(|l| boss_of(l).map(|k| (l, k))) {
+    // Not the Silence: nothing of it stands there, it is the dark of the whole room.
+    let all = levels_with_a_boss().filter(|&l| l != 100);
+    for (level, kind) in all.filter_map(|l| boss_of(l).map(|k| (l, k))) {
         for seed in 0..60 {
             let a = Adventure::new(seed, level);
             let boss = a.arena.boss().unwrap_or_else(|| panic!("seed {seed}, level {level}: no room for {kind:?}"));
@@ -31,8 +33,8 @@ fn a_boss_waits_at_the_end_of_its_level_facing_the_way_in() {
     }
 }
 
-/// From the way in one gets to most of the room: a brook lay before that of the Log Driver, and the Dahu slept in
-/// its own; whoever is put in the room by hand never sees it.
+/// From the way in one gets to most of the room: a brook lay before that of the Log Driver, the Dahu slept in
+/// its own, a plate hung over that of the Door; whoever is put in the room by hand never sees it.
 #[test]
 fn nothing_shuts_the_way_in_to_a_boss() {
     const STEP: usize = 4;
@@ -476,8 +478,8 @@ fn a_boss_does_not_let_the_player_lean_on_it() {
     // Kept against its flank: shoved off within a few seconds.
     // Not the Mirage, that is elsewhere a moment later, nor what the Simoom holds, that goes round;
     // nor the Spirit Photographer: between the legs that stick out of it one is not against it yet;
-    // nor the Bat, that is overhead.
-    for level in levels_with_a_boss().filter(|l| ![48, 49, 68, 74].contains(l)) {
+    // nor the Bat, that is overhead; nor the Chord, whose four frogs sit all round.
+    for level in levels_with_a_boss().filter(|l| ![48, 49, 68, 74, 98].contains(l)) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         let (x0, y0, x1, y1) = boss_box(&a);
@@ -618,8 +620,9 @@ fn nobody_is_left_in_peace_next_to_a_boss() {
 
 #[test]
 fn ten_bombs_do_not_beat_a_boss() {
-    // But for the Gates: in the time that takes, the lightning that falls by itself welds them.
-    for level in levels_with_a_boss().filter(|&l| l != 59) {
+    // But for the Gates: in the time that takes, the lightning that falls by itself welds them. And one lights a
+    // heart of the Silence, but its last note only hears both voices, held.
+    for level in levels_with_a_boss().filter(|l| ![59, 100].contains(l)) {
         let (mut a, _) = facing_boss(1, level);
         a.step(Input::default());
         let mut taken = 0;

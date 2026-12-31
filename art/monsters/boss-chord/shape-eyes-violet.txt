@@ -1,0 +1,12 @@
+; The Chord
+; Stage 3, by night, when nobody has touched it for 2 s: its eyes alone. Its point is the middle between them. Drawn only.
+; #: edges, eyes, the skin of its sac; o: its coat, holes; a sliver of its color on what is shut.
+; Point: (19, 4).
+..###............................###..
+.#####..........................#####.
+###o###........................###o###
+#ooooo#........................#ooooo#
+#ooooo#........................#ooooo#
+#oooo##........................##oooo#
+.#####..........................#####.
+..###............................###..

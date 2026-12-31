@@ -1,0 +1,15 @@
+; blue too long after it was lit: out again, then all of it
+fly 30 17
+say b at 30 8
+hold r at 31 3 for 2.5
+hold b at 31 3 for 3
+wait 3
+say b at 30 8
+hold r at 31 3 for 2.5
+fly 12 16
+hold b at 12 20 for 0.6
+wait 4
+hold r at 12 20 for 0.5
+hold b at 12 31 for 2.5
+wait 0.5
+on 1

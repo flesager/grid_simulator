@@ -55,6 +55,7 @@ mod hammers;
 mod hand_lamp;
 mod hands;
 mod hollows;
+mod hush;
 mod ice;
 mod jaws;
 mod knocks;
@@ -98,6 +99,10 @@ pub(crate) use bosses::necks::NeckAct;
 pub use bosses::net::Knot;
 pub(crate) use bosses::net::first_mesh;
 pub(crate) use bosses::runs::Run;
+pub use bosses::silence::{
+    Answer, DoorLamp, Flame, FlameLook, GnatLook, HeartLook, LampState, Plank, Question, SilenceSight, Wreck,
+    WreckState,
+};
 pub(crate) use bosses::simoom::GAP;
 pub use bosses::simoom::{Gust, WhirlOfSand};
 pub(crate) use bosses::stinger::{STRUCK, UP};
@@ -121,6 +126,8 @@ pub use hammers::Hammers;
 pub use hand_lamp::{HandLamp, HandLampLook};
 pub use hands::Hand;
 pub use hollows::Hollow;
+pub(crate) use hush::cell_of;
+pub use hush::{Hush, HushLook, Voice};
 pub use ice::{IceLook, Water};
 pub use jaws::{Bite, Jaws};
 pub(crate) use knocks::Talk;
@@ -509,10 +516,16 @@ pub struct Arena {
     /// The leaves of the garden, and whether waves are counted as they are there; its crickets.
     trees: Vec<leaves::Tree>,
     is_a_garden: bool,
+    /// What is left of the Silence; which keys that fire are down, and when both were, from and to.
+    hushes: Vec<hush::Hushed>,
+    keys: [bool; 2],
+    past: bosses::silence::Past,
+    both_keys: std::collections::VecDeque<(u64, u64)>,
     /// The last tick a key that fires was down.
     sang_at: u64,
-    /// Until when each cannon is silent: somebody took its voice.
+    /// Until when each cannon is silent: somebody took its voice; the point its two voices are parted about.
     silent_until: [u64; 2],
+    parted: Option<(f32, f32)>,
     crickets: Vec<crickets::Caged>,
     /// The rooms where it is night.
     nights: Vec<Rect>,
@@ -610,8 +623,13 @@ impl Arena {
             hollows: map.hollows.iter().map(|&h| hollows::Humming::new(h)).collect(),
             trees: map.leaves.iter().map(|&l| leaves::Tree::new(l)).collect(),
             is_a_garden: map.is_a_garden,
+            hushes: map.hushes.iter().map(|&h| hush::Hushed::new(h)).collect(),
+            keys: [false; 2],
+            past: Default::default(),
+            both_keys: Default::default(),
             sang_at: 0,
             silent_until: [0; 2],
+            parted: None,
             crickets: map.crickets.iter().map(|&c| crickets::Caged::new(c)).collect(),
             nights: map.nights.clone(),
             key_down: false,
@@ -907,6 +925,8 @@ impl Arena {
         if self.key_down {
             self.sang_at = tick;
         }
+        let sings = [0, 1].map(|k| input.fire[k] && !self.is_silent(k));
+        self.count_both_keys(sings, tick);
         if !self.is_over() {
             self.move_player(input.move_dir);
             // Before firing: a shot leaves from where the waves now live,
@@ -928,6 +948,7 @@ impl Arena {
                 self.act(tick, &mut events);
             }
             self.run_late(tick, &mut events);
+            self.keep_the_past([0, 1].map(|k| events.fired.iter().any(|s| s.cannon == k)));
             self.run_the_image(&mut events);
             for s in &mut self.structures {
                 s.update_shield();
@@ -992,6 +1013,7 @@ impl Arena {
             self.tint_the_waves();
             self.tint_by_the_panes();
             self.dress_the_waves();
+            self.hush_the_waves();
         }
         self.tick += 1;
         // Out of its room, the player cannot hurt a boss, asleep or not.
@@ -1037,6 +1059,7 @@ impl Arena {
         self.run_hand_lamps();
         self.run_hollows(tick, &mut events);
         self.run_leaves(tick, &mut events);
+        self.run_hushes(tick);
         self.run_crickets(&mut events);
         self.run_forgotten(tick, &mut events);
         self.run_knockers(self.key_down, tick, &mut events);
@@ -1343,7 +1366,7 @@ impl Arena {
     /// Fires `cannon` at `tick`. The burst stays where it was fired while
     /// the ship moves on (see the open questions in docs/ROADMAP.md).
     fn fire(&mut self, cannon: usize, tick: u64) -> Shot {
-        let shot = self.shoot(self.player, cannon, false);
+        let shot = self.shoot(self.whose_cannon(cannon), cannon, false);
         // Ready again after its reload: whole periods of its wave, in solver
         // steps, rounded up to whole ticks.
         let c = &mut self.player.cannons[cannon];

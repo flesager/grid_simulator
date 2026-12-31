@@ -191,21 +191,15 @@ impl Arena {
     pub(super) fn dress_the_waves(&mut self) {
         for k in (0..self.trees.len()).filter(|&k| !self.trees[k].is_bare).collect::<Vec<_>>() {
             let (at, color) = (self.cells_of_tree(&self.trees[k]), self.trees[k].color);
-            let (x0, y0, x1, y1) = at;
+            let (wide, high) = (at.2 - at.0, at.3 - at.1);
             // Who sings from among them starts a few cells from their edge: all of it is theirs.
             let is_inside = holds(at, (self.player.x, self.player.y));
-            if (x1 - x0).min(y1 - y0) < LEAVES_THIN || is_inside {
+            if wide.min(high) < LEAVES_THIN || is_inside {
                 self.medium.dress(at, color, LEAVES_DRESS);
                 continue;
             }
-            for y in y0..y1 {
-                // Rings two cells wide, from the edge in.
-                let deep = ((y - y0).min(y1 - 1 - y) / 2).min(LEAVES_EDGE.len() - 1);
-                for (d, &share) in LEAVES_EDGE.iter().enumerate().take(deep) {
-                    self.medium.dress((x0 + 2 * d, y, x0 + 2 * d + 2, y + 1), color, share);
-                    self.medium.dress((x1 - 2 * d - 2, y, x1 - 2 * d, y + 1), color, share);
-                }
-                self.medium.dress((x0 + 2 * deep, y, x1 - 2 * deep, y + 1), color, LEAVES_EDGE[deep]);
+            for (cells, deep) in super::medium::ringed(at, LEAVES_EDGE.len()) {
+                self.medium.dress(cells, color, LEAVES_EDGE[deep]);
             }
         }
     }

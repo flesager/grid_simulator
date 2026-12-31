@@ -7,7 +7,8 @@
 
 use super::drawing::Blueprint;
 use crate::arena::{
-    Arena, BellLook, Dust, Events, GardenSight, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, Talk, WhirlOfSand,
+    Arena, BellLook, Dust, Events, GardenSight, Gust, HEADS, KiteAct, NeckAct, Run, SandState, Shape, SilenceSight,
+    Talk, WhirlOfSand,
 };
 use crate::footprint::Side;
 
@@ -21,15 +22,19 @@ mod birdcage;
 mod blasted_oak;
 mod boitata;
 mod bowerbird;
+mod candle;
 mod carousel;
 mod chameleon;
 mod charybdis;
+mod chord;
 mod claw_machine;
 mod colossi;
 mod cracked_bell;
 mod dahu;
+mod debris_ring;
 mod diogenes;
 mod dodgems;
+mod door;
 mod dung_beetle;
 mod fallen_tree;
 mod firefly;
@@ -58,6 +63,7 @@ mod magic_lantern;
 mod magnetic_mountain;
 mod magpie;
 mod mirage;
+mod mosquito;
 mod moth;
 pub(crate) mod murmuration;
 mod naglfar;
@@ -65,6 +71,7 @@ mod narcissus;
 mod nian;
 mod night_train;
 pub(crate) mod organ;
+mod other_echo;
 mod phonograph;
 mod photographer;
 mod pied_piper;
@@ -73,10 +80,13 @@ mod rat_king;
 mod scorpion;
 mod sea_urchin;
 mod shadow_hands;
+mod ship_of_theseus;
 mod shooting_gallery;
+mod silence;
 mod simoom;
 mod snow_queen;
 mod snowman;
+mod sphinx;
 mod star_nosed_mole;
 mod storm_cloud;
 mod strangler_fig;
@@ -85,6 +95,7 @@ mod teakettle;
 mod telegraph;
 mod two_dyers;
 mod vertumnus;
+mod washing_machine;
 mod weather_house;
 mod weathercock;
 mod wild_hunt;
@@ -102,16 +113,20 @@ use birdcage::BIRDCAGE;
 use blasted_oak::BLASTED_OAK;
 use boitata::BOITATA;
 use bowerbird::BOWERBIRD;
+use candle::CANDLE;
 use carousel::CAROUSEL;
 use chameleon::CHAMELEON;
 use charybdis::CHARYBDIS;
+use chord::CHORD;
 use claw_machine::CLAW_MACHINE;
 use colossi::COLOSSI;
 use cracked_bell::CRACKED_BELL;
 use dahu::DAHU;
 pub(crate) use dahu::HOLES as HOLES_OF_MARMOTS;
+use debris_ring::DEBRIS_RING;
 use diogenes::DIOGENES;
 use dodgems::DODGEMS;
+use door::DOOR;
 use dung_beetle::DUNG_BEETLE;
 use fallen_tree::FALLEN_TREE;
 use firefly::FIREFLY;
@@ -140,6 +155,7 @@ use magic_lantern::MAGIC_LANTERN;
 use magnetic_mountain::MAGNETIC_MOUNTAIN;
 use magpie::MAGPIE;
 use mirage::MIRAGE;
+use mosquito::MOSQUITO;
 use moth::MOTH;
 use murmuration::MURMURATION;
 use naglfar::NAGLFAR;
@@ -148,6 +164,7 @@ use nian::NIAN;
 pub(crate) use nian::is_used_to_it;
 use night_train::NIGHT_TRAIN;
 use organ::ORGAN;
+use other_echo::OTHER_ECHO;
 use phonograph::PHONOGRAPH;
 use photographer::PHOTOGRAPHER;
 pub(crate) use photographer::frame as frame_of_a_picture;
@@ -157,10 +174,15 @@ use rat_king::RAT_KING;
 use scorpion::SCORPION;
 use sea_urchin::SEA_URCHIN;
 use shadow_hands::SHADOW_HANDS;
+use ship_of_theseus::SHIP_OF_THESEUS;
 use shooting_gallery::SHOOTING_GALLERY;
+use silence::SILENCE;
 use simoom::SIMOOM;
 use snow_queen::SNOW_QUEEN;
 use snowman::SNOWMAN;
+use sphinx::SPHINX;
+#[cfg(test)]
+pub(crate) use sphinx::answer as answer_of_the_sphinx;
 pub(crate) use star_nosed_mole::HOLES as HOLES_OF_THE_MOLE;
 use star_nosed_mole::STAR_NOSED_MOLE;
 use storm_cloud::STORM_CLOUD;
@@ -170,6 +192,7 @@ use teakettle::TEAKETTLE;
 use telegraph::TELEGRAPH;
 use two_dyers::TWO_DYERS;
 use vertumnus::VERTUMNUS;
+use washing_machine::WASHING_MACHINE;
 use weather_house::WEATHER_HOUSE;
 use weathercock::WEATHERCOCK;
 use wild_hunt::WILD_HUNT;
@@ -178,7 +201,7 @@ use wolves::WOLVES;
 use world_serpent::WORLD_SERPENT;
 
 /// All of them, in the order they are met, and the level each one ends.
-pub(crate) const KIT: [(u32, &Recipe); 80] = [
+pub(crate) const KIT: [(u32, &Recipe); 90] = [
     (1, &CRACKED_BELL),
     (3, &WEATHERCOCK),
     (5, &NIGHT_TRAIN),
@@ -259,6 +282,16 @@ pub(crate) const KIT: [(u32, &Recipe); 80] = [
     (88, &PIED_PIPER),
     (89, &MAGPIE),
     (90, &VERTUMNUS),
+    (91, &WASHING_MACHINE),
+    (92, &SPHINX),
+    (93, &DEBRIS_RING),
+    (94, &CANDLE),
+    (95, &SHIP_OF_THESEUS),
+    (96, &MOSQUITO),
+    (97, &DOOR),
+    (98, &CHORD),
+    (99, &OTHER_ECHO),
+    (100, &SILENCE),
 ];
 
 /// A boss of the kit.
@@ -368,6 +401,8 @@ pub(crate) struct RoomOf {
     pub(crate) glass: Option<f32>,
     /// Steps for no door, that stop what turns in it: their middles, in cells from that of the room.
     pub(crate) brakes: &'static [(f32, f32)],
+    /// Whether plates on its walls make violet out of red.
+    pub(crate) plates: bool,
     /// Heaps of snow in it, in blocks from its middle.
     pub(crate) heaps: &'static [(f32, f32)],
     /// Whether the way in, once it fights, is no shelter: who stays there is drawn in.
@@ -413,6 +448,10 @@ pub(crate) enum Laid {
     Loose(f32),
     Clipped(f32),
     Tub(f32),
+    /// A well of violet, in the middle of it.
+    Well,
+    /// The dark of the Silence, from wall to wall: a hush for each quarter of the room.
+    Dark,
 }
 
 pub(crate) const fn strip(laid: Laid, from: (i32, i32), to: (i32, i32)) -> Strip {
@@ -472,6 +511,7 @@ pub(crate) const ROOM: RoomOf = RoomOf {
     laid: &[],
     fair: false,
     brakes: &[],
+    plates: false,
     glass: None,
     hole: None,
     hill: None,
@@ -643,6 +683,8 @@ pub(crate) enum Besides {
     Marmots(Option<f32>),
     /// What one sees of a boss of the garden besides its bodies, on the map, if there is something.
     Garden(Option<GardenSight>),
+    /// Of one of the country of the Silence.
+    Silence(Option<SilenceSight>),
     /// The bell over it, wherever it is, and the one over the ship.
     Bells {
         his: Option<BellLook>,
@@ -989,6 +1031,12 @@ pub(crate) struct Does {
     pub(crate) until: u64,
 }
 
+/// A point told from one whose front is that way, as things are drawn: front downward.
+fn on(at: (f32, f32), front: f32, (x, y): (f32, f32)) -> (f32, f32) {
+    let (sin, cos) = (front - std::f32::consts::FRAC_PI_2).sin_cos();
+    (at.0 + x * cos - y * sin, at.1 + x * sin + y * cos)
+}
+
 impl Play {
     /// Which of the steps aside it is in: none in those of its stages, nor before the first.
     pub(crate) fn aside(&self) -> Option<usize> {
@@ -1076,6 +1124,10 @@ mod tests {
     use crate::boss::{BossKind, Role};
     use crate::footprint::Side;
 
+    /// Those with parts that no step opens, for no wave wears them: their own rule does. The duels of
+    /// `trial.rs` tell whether they can be beaten.
+    const WORN_BY_THEIR_RULE: &[&str] = &["THE CANDLE", "THE SHIP OF THESEUS", "THE SILENCE"];
+
     /// What a slip in a table would break without a word: a part that no step
     /// opens can never be hurt.
     #[test]
@@ -1146,7 +1198,9 @@ mod tests {
                 let lands = |s: &Step| s.does.iter().any(|t| t.does == Do::Land);
                 assert!(!aloft || recipe.aside.iter().any(lands), "{recipe:?}: it never comes down");
             }
-            for core in parts.iter().filter(|p| p.role == Role::Core) {
+            let by_its_rule = WORN_BY_THEIR_RULE.contains(&recipe.name);
+            assert!(!by_its_rule || recipe.rule.is_some(), "{recipe:?}: nothing ever wears it");
+            for core in parts.iter().filter(|p| p.role == Role::Core && !by_its_rule) {
                 // Those that act in turn are for another stage: their own.
                 let steps = || recipe.stages.iter().flat_map(|s| s.steps);
                 let in_turn = recipe.in_turn.contains(&core.name) && steps().any(|s| s.open.contains(&core.name));
@@ -1159,8 +1213,8 @@ mod tests {
                 }
             }
             // What stays in the air is out of reach of all one fires: its own rule wears its limbs down.
-            let is_worn =
-                |name: &str| recipe.stays_aloft && parts.iter().any(|p| p.name == name && p.role == Role::Limb);
+            let is_limb = |name: &str| parts.iter().any(|p| p.name == name && p.role == Role::Limb);
+            let is_worn = |name: &str| by_its_rule || recipe.stays_aloft && is_limb(name);
             for name in colored.into_iter().filter(|name| !is_worn(name)) {
                 let opened =
                     recipe.stages.iter().flat_map(|s| s.steps).chain(recipe.aside).any(|s| s.open.contains(&name));

@@ -17,6 +17,7 @@ fn everything() -> Moment {
         boss: Some(boss),
         ringing: Some(Ringing { color: Color::Red, strength: 1.0, wear: 0.9 }),
         bomb: false,
+        song: [1.0; 4],
     }
 }
 

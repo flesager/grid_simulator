@@ -1,0 +1,6 @@
+fly 22 24
+say r at 25 9
+fly 7 17
+fly 8 8
+hold b at 41 8 for 3 till 1
+on 1

@@ -227,12 +227,13 @@ impl Arena {
     pub(super) fn ground_damping(&self, (x, y): (usize, usize)) -> f32 {
         let here = |d: &&Dune| (d.room.0..d.room.2).contains(&x) && (d.room.1..d.room.3).contains(&y);
         let block = self.dunes.iter().filter(here).find_map(|d| d.under((x, y, x + 1, y + 1)).next());
-        block.map_or(0.0, Block::damping)
+        block.map_or(0.0, Block::damping).max(self.hush_damping((x, y)))
     }
 
     /// Puts the sand back for the waves, once the part of the map kept moved.
     pub(super) fn restore_sand(&mut self) {
         self.dunes.iter().flat_map(|d| &d.blocks).for_each(|b| b.tell(&mut self.medium));
+        self.restore_the_hushes();
     }
 
     /// Panes take their color out of the waves that go through them, once they are cold: hot, glass is

@@ -1,0 +1,14 @@
+; The Sphinx
+; Level 92, stage 1: a tail, the piece she shows on her slate. Drawn only.
+; Point: (4, 17).
+..#..#..
+.#o##o#.
+#oooooo#
+#oooooo#
+#oooooo#
+#oooooo#
+.#oooo#.
+.#oooo#.
+.#oooo#.
+..#oo#..
+..####..

@@ -1,0 +1,54 @@
+; Two arms of a river, an island between. Blue freezes a bridge; but on the island a blue button waits behind a patch of the
+; Silence, that wants a red word first: and red melts bridges. So: over, then talk, then the second bridge. Nook: a red button, the other way round.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%.........%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%....h....%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%.........%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%.........%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%.........%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%dddd%%%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%dddd%%%%
+%%%%%%%%%%%%%%%%%%%%~~~~~%%%%%%%%%%%dddd%%%%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW..%..WWWWWWWW..........%
+%..........WWWWWWWWW..%..WWWWWWWW..........%
+...........WWWWWWWWW..%..WWWWWWWW..........d
+...........WWWWWWWWW..%..WWWWWWWW..........d
+...........WWWWWWWWW..%..WWWWWWWW..........d
+...........WWWWWWWWW..%..WWWWWWWW..........d
+%..........WWWWWWWWW..%..WWWWWWWW..........%
+%..........WWWWWWWWW..%..WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW.....WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%..........WWWWWWWWW~~~~~WWWWWWWW..........%
+%%%%%%%%%%%%%%%%%%%%~~~~~%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%000000000%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%~~tttt~~~%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+trigger 20 1 b 1
+trigger 20 41 r 9
+door 43 21 1
+door 36 7 9
+fire 22 17 at 22 3 b after
+fire 22 29 at 22 42 r after

@@ -3,8 +3,17 @@ use super::*;
 use crate::moment::{Color, Ringing};
 use crate::theme::BossTheme;
 
-const PLAY: Moment =
-    Moment { scene: Scene::Play, level: 1, fire: 0.0, enemies: 0.0, hull: 1.0, boss: None, ringing: None, bomb: false };
+const PLAY: Moment = Moment {
+    scene: Scene::Play,
+    level: 1,
+    fire: 0.0,
+    enemies: 0.0,
+    hull: 1.0,
+    boss: None,
+    ringing: None,
+    bomb: false,
+    song: [1.0; 4],
+};
 
 fn boss(state: BossState) -> Option<Boss> {
     Some(Boss { number: 3, state, near: 1.0, wear: 0.0 })
@@ -435,6 +444,7 @@ fn a_state_that_changes_all_the_time_floods_nothing() {
             ringing: Some(Ringing { color: Color::Blue, strength: f32::NAN, wear: rng.around() * 2.0 }),
             boss: Some(Boss { number: rng.below(4) as u32, state: rng.pick(&states), near: f32::INFINITY, wear: -1.0 }),
             bomb: rng.chance(0.5),
+            song: [1.0; 4],
         });
         for color in Color::ALL {
             happens(&mut composer, Accent::Shot(color));

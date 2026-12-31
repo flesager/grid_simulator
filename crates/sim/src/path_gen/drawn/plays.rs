@@ -12,14 +12,15 @@
 //! that takes the lantern or puts it down; `knock COLOR at COL ROW times N`: so many short presses, then none;
 //! `asks`: waits until a tree has knocked, and listens; `teach COLOR at COL ROW to COLOR`: fires there until the
 //! tree of that block has that color; `tub`: the action key, that takes the orange tree or puts it down; `sings`: waits until
-//! a cricket did;
+//! a cricket did; `say COLOR at COL ROW`: fires there until the hush of that block lets the other voice by; `parts COL ROW`:
+//! waits, silent, until somebody else has it let one by;
 //! `shuts` waits until an eye opened and shut again; `passes COL ROW`: waits for the engine of a train there;
 //! `on LOCK`: that lock must be on by now.
 
 use super::drawing::Drawing;
 use super::tests::{alone, pose_of, positions, put_at};
 use super::*;
-use crate::arena::{Arena, Chime, Chimes, Input, Knocking, Lead, SandState};
+use crate::arena::{Arena, Chime, Chimes, Input, Knocking, Lead, SandState, Voice};
 use crate::structure::{Structure, holds};
 use crate::tuning::{LEAVES_COLORS, SHOT_LEVELS, YELLOW};
 use std::ops::Range;
@@ -236,6 +237,25 @@ impl Script {
                         done
                     })
                 }
+                "say" | "parts" => {
+                    let says = words[0] == "say";
+                    let (from, at) = (p.place(), place(if says { 3 } else { 1 }));
+                    let was = p.stage.arena().hushes().find(|h| holds(h.at, at)).map(|h| h.open.map(|o| o.0));
+                    let opens = |a: &Arena| {
+                        let hush = a.hushes().find(|h| holds(h.at, at)).unwrap_or_else(|| panic!("no hush: {order}"));
+                        let now = hush.open.map(|o| o.0);
+                        // The one it waits for after this word.
+                        let wanted = says.then(|| if words[1] == "b" { Voice::Big } else { Voice::Small });
+                        now.is_some() && (now == wanted || !says && Some(now) != was)
+                    };
+                    (0..180 * 8).any(|_| {
+                        let done = opens(p.stage.arena());
+                        if !done {
+                            p.act(from, if says { cannons(words[1]) } else { [false; 2] }, Some(at));
+                        }
+                        done
+                    })
+                }
                 "tub" => {
                     let held = |a: &Arena| a.trees().any(|t| t.in_hand);
                     let was = held(p.stage.arena());
@@ -373,9 +393,12 @@ fn ice_made_roughly_sets_a_thick_button_off() {
 fn play_them(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
     for (k, (name, text, orders)) in plays().into_iter().enumerate() {
         for (heading, flipped) in of_room(k) {
-            let took = play(&text, &orders, heading, flipped);
-            println!("{name} {heading:?} {flipped}: {took:?}");
-            assert!(took.is_ok(), "{name}, {heading:?}, {flipped}: {took:?}");
+            // An old room of the garden is played as it is there, too.
+            for coats in [false, true].into_iter().take(1 + usize::from(is_of_the_garden(&name))) {
+                let took = play_there(&text, &orders, (heading, flipped), 0..0, coats);
+                println!("{name} {heading:?} {flipped} {coats}: {took:?}");
+                assert!(took.is_ok(), "{name}, {heading:?}, {flipped}, {coats}: {took:?}");
+            }
         }
     }
 }
@@ -603,6 +626,14 @@ fn look() {
                     let of = if t.kind == crate::arena::LeavesKind::Clipped { "5678" } else { "1234" };
                     let k = LEAVES_COLORS.iter().position(|&c| c == t.color);
                     return k.and_then(|k| of.chars().nth(k)).unwrap_or('?');
+                }
+                if let Some(h) = arena.hushes().find(|h| holds(h.at)).filter(|_| !ship) {
+                    // Shut; open for the small voice, for the big one.
+                    return match h.open.map(|o| o.0) {
+                        None => '0',
+                        Some(Voice::Small) => '"',
+                        Some(Voice::Big) => 'I',
+                    };
                 }
                 if let Some(s) = arena.sand().find(|s| holds(s.bounds)).filter(|_| !ship) {
                     // A window, hot glass, cold glass, litter, a heap.

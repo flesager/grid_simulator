@@ -380,6 +380,7 @@ impl<'a> Story<'a> {
             boss,
             ringing,
             bomb: true,
+            song: [1.0; 4],
         }
     }
 

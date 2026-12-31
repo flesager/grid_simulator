@@ -166,9 +166,116 @@ pub fn look(p: &Unit, tick: u64) -> Vec<Part> {
     parts
 }
 
+/// One of the two voices, alone: its front up, in cells of the map.
+struct Half {
+    head: [Point; 10],
+    mouth: (Point, f32),
+    eyes: ([Point; 2], f32),
+    fin: [Point; 4],
+    /// Its right side.
+    body: [Point; 4],
+    /// How far back each bead is, and how large.
+    tail: [(f32, f32); 3],
+    /// How far behind its mouth its color goes.
+    colored: f32,
+}
+
+const BEADS_OF_A_HALF: usize = 3;
+const HALVES: [Half; 2] = [
+    Half {
+        head: [
+            (-0.17, -4.80),
+            (1.02, -4.72),
+            (1.61, -3.67),
+            (1.97, -2.31),
+            (1.49, -0.88),
+            (0.03, -0.26),
+            (-1.49, -0.77),
+            (-2.06, -2.11),
+            (-1.80, -3.53),
+            (-1.25, -4.62),
+        ],
+        mouth: ((0.0, -4.43), 0.85),
+        eyes: ([(-0.86, -1.83), (0.78, -1.88)], 0.5),
+        fin: [(1.0, 0.4), (3.5, 1.9), (3.3, 3.0), (1.0, 2.4)],
+        body: [(0.0, -0.8), (1.5, 0.2), (1.3, 2.2), (0.0, 3.1)],
+        tail: [(3.6, 1.05), (4.8, 0.8), (5.7, 0.6)],
+        colored: 2.3,
+    },
+    Half {
+        head: [
+            (0.15, -6.48),
+            (1.60, -6.22),
+            (2.41, -4.69),
+            (2.68, -2.89),
+            (1.91, -1.06),
+            (-0.09, -0.41),
+            (-2.04, -1.25),
+            (-2.63, -3.06),
+            (-2.17, -4.89),
+            (-1.37, -6.30),
+        ],
+        mouth: ((0.0, -5.69), 1.05),
+        eyes: ([(-1.04, -2.52), (1.08, -2.47)], 0.62),
+        fin: [(1.4, 0.0), (4.5, 1.9), (4.2, 3.4), (1.3, 2.6)],
+        body: [(0.0, -1.2), (2.0, 0.0), (1.7, 2.6), (0.0, 3.6)],
+        tail: [(4.2, 1.3), (5.6, 1.0), (6.7, 0.75)],
+        colored: 2.9,
+    },
+];
+
+/// One voice by itself, there, aiming that way; so much of its reload is left, so many beads.
+fn half(h: &Half, (at, aim): (Point, Point), left: f32, color: [u8; 4], beads: usize) -> Vec<Part> {
+    let place = |(x, y): Point| (at.0 - y * aim.0 - x * aim.1, at.1 - y * aim.1 + x * aim.0);
+    let fan = |points: &[Point]| Shape::Fan(points.iter().copied().map(place).collect());
+    let mirrored = |(x, y): Point| (-x, y);
+    let body: Vec<Point> = h.body.into_iter().chain(h.body.into_iter().rev().map(mirrored)).collect();
+    let fins = [h.fin, h.fin.map(mirrored)];
+    let mut parts = Vec::new();
+    let mut add = |shape: Shape, color| parts.push(Part { shape, color });
+    let tail = &h.tail[..beads.min(h.tail.len())];
+    for &(back, r) in tail {
+        add(Shape::Disc(place((0.0, back)), r + 0.4), OUTLINE);
+    }
+    for shape in fins.iter().map(|f| &f[..]).chain([&body[..], &h.head[..]]) {
+        add(fan(&grown(shape, 0.4)), OUTLINE);
+    }
+    for &(back, r) in tail {
+        add(Shape::Disc(place((0.0, back)), r), PLAYER);
+    }
+    fins.iter().for_each(|f| add(fan(f), PLAYER));
+    add(fan(&body), PLAYER);
+    add(fan(&h.head), PLAYER);
+    // Its color, from its mouth back, as it is ready again.
+    let end = h.mouth.0.1 + h.colored;
+    let muzzle: Vec<Point> = h.head.iter().map(|&(x, y)| (x, y.min(end))).collect();
+    let singing = left > SINGING;
+    add(fan(&muzzle), if singing { BARREL } else { color });
+    let wide = h.mouth.1 * if singing { 1.35 } else { 1.0 };
+    add(Shape::Disc(place(h.mouth.0), wide + 0.3), OUTLINE);
+    add(Shape::Disc(place(h.mouth.0), wide), BARREL);
+    for (x, y) in h.eyes.0 {
+        let e = h.eyes.1;
+        if singing {
+            add(fan(&[(x - e, y - 0.2), (x + e, y - 0.2), (x + e, y + 0.2), (x - e, y + 0.2)]), BARREL);
+        } else {
+            add(Shape::Disc(place((x, y)), e), BARREL);
+        }
+    }
+    parts
+}
+
 /// Echo as it is on the map: a mouth whose voice was taken is dark, its lips shut, its eyes too.
 pub fn of(arena: &Arena) -> Vec<Part> {
     let p = arena.player();
+    if let Some((at, aim)) = arena.other_half() {
+        let left = p.cannons().iter().map(|c| c.reload_left(arena.tick())).collect::<Vec<_>>();
+        let mut parts = half(&HALVES[1], (at, aim), left[1], shot_color(p.cannons()[1].wavelength()), BEADS_OF_A_HALF);
+        // Only the small one can be hurt: its beads are the points that are left.
+        let beads = (p.hull() as usize).min(BEADS_OF_A_HALF);
+        parts.extend(half(&HALVES[0], ((p.x, p.y), p.aim()), left[0], shot_color(p.cannons()[0].wavelength()), beads));
+        return parts;
+    }
     let mut parts = look(p, arena.tick());
     let place = |(x, y): Point| p.along(-y * SCALE, -x * SCALE);
     let fan = |points: &[Point]| Shape::Fan(points.iter().copied().map(place).collect());

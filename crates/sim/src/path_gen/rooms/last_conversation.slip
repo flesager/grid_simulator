@@ -1,0 +1,14 @@
+; too soon, then as it should be
+fly 4 20
+fly 8 20
+say b at 14 27
+say b at 19 20
+hold r at 25 20 for 2
+sings
+wait 3
+sings
+wait 0.3
+say b at 14 27
+say b at 19 20
+hold r at 25 20 for 5 till 1
+on 1

@@ -1,0 +1,7 @@
+; The Debris Ring
+; Between two wrecks of one color that are side by side, from the middle outward. Drawn only.
+; Point: (8, 2).
+.##..##..##..##.
+#..##..##..##..#
+#..##..##..##..#
+.##..##..##..##.

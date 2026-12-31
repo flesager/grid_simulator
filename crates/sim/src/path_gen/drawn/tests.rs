@@ -40,7 +40,10 @@ fn no_room_comes_back_too_often() {
         let times = |l: &[Stop]| l.iter().filter(|s| s.name == name).count();
         let met: Vec<usize> = (0..levels.len()).filter(|&k| times(levels[k]) > 0).collect();
         assert!(levels.iter().all(|l| times(l) <= 1), "{name}: twice in a level");
-        assert!(met.len() <= 2 && met.windows(2).all(|w| w[1] - w[0] > 1), "{name}: at levels {met:?}, less one");
+        // The last chapter goes back over the lands: what was met twice before may come once more.
+        let (before, last): (Vec<usize>, Vec<usize>) = met.iter().partition(|&&k| k < 90);
+        assert!(before.len() <= 2 && last.len() <= 2 && met.len() <= 3, "{name}: at levels {met:?}, less one");
+        assert!(met.windows(2).all(|w| w[1] - w[0] > 1), "{name}: at levels {met:?}, less one");
     }
     for (k, two) in levels.windows(2).enumerate() {
         let ends = |l: &[Stop]| [l[0].name, l[l.len() - 1].name];

@@ -1,0 +1,13 @@
+; red first, then one of them, then all
+fly 4 19
+fly 8 19
+hold r at 25 19 for 1
+wait 4
+say b at 14 12
+hold r at 25 19 for 0.5
+wait 6
+say b at 14 12
+say b at 14 26
+say b at 19 19
+hold r at 25 19 for 4 till 1
+on 1

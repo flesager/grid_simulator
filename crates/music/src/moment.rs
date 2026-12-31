@@ -21,6 +21,8 @@ pub struct Moment {
     pub ringing: Option<Ringing>,
     /// A bomb is under way, gathering or going off.
     pub bomb: bool,
+    /// How much there is of the calm's own layers, from 0 to 1: chords, bass, beat, tune. A song that comes back.
+    pub song: [f32; 4],
 }
 
 impl Default for Moment {
@@ -35,6 +37,7 @@ impl Default for Moment {
             boss: None,
             ringing: None,
             bomb: false,
+            song: [1.0; 4],
         }
     }
 }
@@ -47,6 +50,7 @@ impl Moment {
             fire: within(self.fire),
             enemies: within(self.enemies),
             hull: within(self.hull),
+            song: self.song.map(within),
             boss: self.boss.map(|b| Boss { near: within(b.near), wear: within(b.wear), ..b }),
             ringing: self
                 .ringing

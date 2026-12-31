@@ -66,6 +66,7 @@ One rule all along: red is heat, blue is cold.
 | 61-70 | The Fair | by its lamps, somebody does again what one did, 3.7 s late: steps for two, half masks, great glasses |
 | 71-80 | The Unseen Wood | by night a thing is only there while a wave touches it, and two seconds after: call, or be quiet |
 | 81-90 | The Borrowed Garden | a wave takes the color of the leaves it goes through and keeps its own step; a loose tree learns the color sung to it |
+| 91-100 | The Country of the Silence | gray, quiet; a hush swallows a voice that is alone, then lets the other one by; each level recalls a land and gives it back |
 
 The introduction, before the first level of a new adventure, says who goes through them (`intro.rs`, user's idea). Echo was two
 voices, a small high one from the ice of the North, a big low one from the fire of the forge, each the color of its land. The Silence
@@ -140,7 +141,7 @@ from level 13: before the Great Ear, which needs them known.
 
 ### Ship it by chapters
 
-`LEVELS` grows by ten as each chapter is whole: 90 today. No level is ever
+`LEVELS` grows by ten as each chapter is whole: 100 today, all of them. No level is ever
 without its boss, and players' feedback on one chapter serves the next. The first
 step needs no new level at all: the ten bosses of the odd levels.
 

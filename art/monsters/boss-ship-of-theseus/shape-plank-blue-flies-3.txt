@@ -1,0 +1,25 @@
+; The Ship of Theseus
+; Level 95. The blue plank in the air, turned by 90 degrees. Bare on all sides.
+; Point: (11, 11).
+......................
+....bbbb......bbbb....
+....bbbobbbbbbobbb....
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+..bbobbobboobbobbobb..
+....bbbobbbbbbobbb....
+....bbbb......bbbb....
+......................

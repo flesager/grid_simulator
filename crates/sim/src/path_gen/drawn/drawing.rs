@@ -30,6 +30,7 @@
 //!   hollow tree, `!` the hook of a lantern one takes, `?` a tree that knocks;
 //! - the leaves of the garden, that stop nobody: `1` `2` `3` `4` a loose tree, blue, green, yellow, red, `5` `6`
 //!   `7` `8` a clipped one, a hedge; `&` an orange tree in its tub, that one takes along; `$` a cricket;
+//! - `0` a hush, a patch of the Silence: it swallows a voice that is alone, then lets the other one by;
 //! - `i` a lantern on the water, `c` a conch that plugs a hole in the rock;
 //! - in the room before the boss, `N` the nest where one is whole again and, in the
 //!   rock, `M` the medal of who waits behind.
@@ -156,7 +157,7 @@ const LINES: &[(&str, char, &[Field])] = {
 };
 
 /// The letters that no line tells more about.
-const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J|,/@!12345678$";
+const PLAIN: &str = "%.#m~knuwGPhbszNMWKDRUXYZ-=:^_J|,/@!12345678$0";
 
 /// What a line tells of a block: what it does not say is left empty.
 #[derive(Clone, Debug)]
@@ -377,7 +378,7 @@ impl Drawing {
                 assert!(whole, "`{letter}` at {at:?} is not a rectangle from its top left block in:\n{text}");
             }
         }
-        for letter in "12345678$".chars() {
+        for letter in "12345678$0".chars() {
             for group in self.groups(letter) {
                 let (x0, y0, x1, y1) = box_around(&group);
                 assert!((x1 - x0) * (y1 - y0) == group.len() as i64, "`{letter}` is no rectangle in:\n{text}");

@@ -426,6 +426,18 @@ impl Medium {
     }
 }
 
+/// The cells of a patch by rings two cells wide, from its edge in: row by row, and how many rings deep they are,
+/// the last one being all that is deeper.
+pub(super) fn ringed((x0, y0, x1, y1): Rect, rings: usize) -> impl Iterator<Item = (Rect, usize)> {
+    (y0..y1).flat_map(move |y| {
+        let deep = ((y - y0).min(y1 - 1 - y) / 2).min(rings - 1).min((x1 - x0) / 4);
+        let sides = (0..deep).flat_map(move |d| {
+            [((x0 + 2 * d, y, x0 + 2 * d + 2, y + 1), d), ((x1 - 2 * d - 2, y, x1 - 2 * d, y + 1), d)]
+        });
+        sides.chain([((x0 + 2 * deep, y, x1 - 2 * deep, y + 1), deep)])
+    })
+}
+
 /// Where the part kept (`kept` cells of `full`) should start on one axis
 /// for the waves to have cells `need` (from, to): where it is if they fit,
 /// else moved so that most of the slack is ahead of the move.

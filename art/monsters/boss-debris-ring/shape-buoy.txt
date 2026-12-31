@@ -1,0 +1,19 @@
+; The Debris Ring
+; The buoy that answers, at the end. Drawn only.
+; Point: (8, 8).
+......####......
+....########....
+..##oooooooo##..
+..##oooooooo##..
+.#oo#oooooo#oo#.
+.#ooo#oooo#ooo#.
+##oooooooooooo##
+##ooooo####ooo##
+##ooooo####ooo##
+##ooooo##ooooo##
+.#ooo#o##o#ooo#.
+.#oo#oooooo#oo#.
+..##oooooooo##..
+..##oooooooo##..
+....########....
+......####......

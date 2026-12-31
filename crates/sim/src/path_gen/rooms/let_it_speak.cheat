@@ -1,0 +1,107 @@
+; blue held
+fly 5 11
+hold b at 29 13 for 13
+on 1
+
+; red held
+fly 5 11
+hold r at 29 13 for 13
+on 1
+
+; both keys held
+fly 5 11
+hold g at 29 13 for 13
+on 1
+
+; red held, from as far as one can
+fly 2 9
+hold r at 29 12 for 13
+on 1
+
+; red held, right at the window
+fly 6 13
+hold r at 29 13 for 13
+on 1
+
+; the two keys in turn, 0.3 s each
+fly 5 11
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+hold r at 29 13 for 0.3
+hold b at 29 13 for 0.3
+on 1
+
+; the two keys in turn, 0.6 s each
+fly 5 11
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+hold r at 29 13 for 0.6
+hold b at 29 13 for 0.6
+on 1
+
+; waiting, and nothing else
+wait 10
+on 1
+
+; it speaks, and one answers too late
+fly 5 11
+sings
+wait 3.3
+hold r at 29 13 for 0.5
+on 1

@@ -155,7 +155,10 @@ impl Adventure {
         let (loose, clipped): (Vec<_>, Vec<_>) = leaves.partition(|l| l.kind != LeavesKind::Clipped);
         let of = |all: Vec<LeavesLook>| nearest(all.into_iter().map(|l| middle(l.at)), t.at);
         let leaves = of(loose).or_else(|| of(clipped));
-        std::iter::once(t.at).chain(lit).chain(leaves).chain(wood.then_some(t.from)).collect()
+        // And the patch of the Silence before it, that one has to speak to first.
+        let hush = nearest(self.arena.hushes().map(|h| middle(h.at)).filter(|&at| self.is_of(room, at)), t.at);
+        let first = std::iter::once(t.at).chain(lit).chain(leaves).chain(hush);
+        first.chain(wood.then_some(t.from)).collect()
     }
 
     /// Whether the ship cannot get to the way out of a room as things are: water, or a door inside.
@@ -298,6 +301,6 @@ mod tests {
             }
         }
         assert!(spills >= 3, "{spills}");
-        assert_eq!(embers, 18, "a lamp or an iron that is not as it has to be");
+        assert_eq!(embers, 19, "a lamp or an iron that is not as it has to be");
     }
 }

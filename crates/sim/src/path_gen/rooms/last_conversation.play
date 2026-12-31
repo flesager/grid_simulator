@@ -1,0 +1,16 @@
+fly 4 20
+fly 8 20
+parts 13 12
+say b at 14 27
+say b at 19 20
+hold r at 25 20 for 5 till 1
+on 1
+fly 4 20
+fly 5 41
+fly 34 41
+sings
+wait 2.5
+hold r at 34 30 for 0.6
+sings
+wait 1
+on 9

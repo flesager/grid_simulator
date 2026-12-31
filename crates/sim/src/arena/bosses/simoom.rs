@@ -70,6 +70,18 @@ impl Arena {
         self.whirl = Some(Whirl { at, inward: hard, round: 0.0, reaches });
     }
 
+    /// The floor turns under whoever is within that far of its middle, and carries them along, for a tick: by so
+    /// many radians.
+    pub(crate) fn turns_round(&mut self, at: Spot, by: f32, reaches: f32) {
+        let far = (self.player.x - at.0).hypot(self.player.y - at.1);
+        self.whirl = (far < reaches).then_some(Whirl { at, inward: 0.0, round: by * far, reaches });
+    }
+
+    /// Whoever is there is blown away from a point, to the walls, that hard, for a tick.
+    pub(crate) fn pushes_out(&mut self, at: Spot, hard: f32) {
+        self.whirl = Some(Whirl { at, inward: -hard, round: 0.0, reaches: 1000.0 });
+    }
+
     /// Throws one at the player from so far before a point.
     pub(crate) fn throw_from_a_point(&mut self, (x, y): Spot, before: f32, shot: Shot) {
         let (sin, cos) = (self.player.y - y).atan2(self.player.x - x).sin_cos();

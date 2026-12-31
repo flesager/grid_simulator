@@ -14,6 +14,7 @@ mod kelpie;
 mod kite;
 mod north;
 mod organ;
+mod silence;
 mod storm;
 mod wood;
 
@@ -43,6 +44,7 @@ pub fn with_the_boss(arena: &Arena) -> Vec<Part> {
             .chain(fair::over(arena))
             .chain(wood::over(arena))
             .chain(garden::over(arena))
+            .chain(silence::over(arena))
             .collect(),
     }
 }
@@ -70,7 +72,7 @@ pub(super) fn under_the_boss(arena: &Arena) -> Vec<Part> {
         Some("THE GLASS TEAR") => edges(arena).into_iter().chain(city::glass_tails(arena)).collect(),
         Some("THE GIANT WITHOUT A HEART") => north::hole(arena, 0..1, 56.0),
         Some("THE FOX OF THE NORTHERN LIGHTS") => north::curtain(arena).into_iter().chain(edges(arena)).collect(),
-        _ => [edges(arena), storm::under(arena), fair::under(arena), garden::under(arena)]
+        _ => [edges(arena), storm::under(arena), fair::under(arena), garden::under(arena), silence::under(arena)]
             .into_iter()
             .flatten()
             .collect(),
@@ -108,6 +110,12 @@ impl Way {
         let (long, ran) = (self.long, self.ran % apart);
         (0..(long / apart) as usize + 1).map(move |k| k as f32 * apart + ran).filter(move |&at| at < long)
     }
+}
+
+/// A point told from one whose front is that way, as things are drawn: front downward.
+fn on(at: Point, front: f32, (x, y): Point) -> Point {
+    let (sin, cos) = (front - std::f32::consts::FRAC_PI_2).sin_cos();
+    (at.0 + x * cos - y * sin, at.1 + x * sin + y * cos)
 }
 
 /// The edges of the way of what is about to run, past its end by as much as it is wide.

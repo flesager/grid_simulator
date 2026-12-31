@@ -165,6 +165,12 @@ lit, and a wave runs from it to the door it opens:
   blue, ovals green, fans yellow, hands red, and a tag says it once more;
 - an **orange tree** in its tub is carried with the action key, and dresses what you fire as you hold it;
 - a **cricket** in its cage sings a blue ring every four seconds;
+- in the last land, **a hush** is what is left of the Silence: a dark patch, that stops nobody. It swallows a
+  voice that is alone, then lets *the other one* by, for two seconds and for as long as that one goes on: blue,
+  then red; red, then blue. Both keys at once are no answer. Its strokes stand up to say whom it lets by: many
+  thin ones for blue, two or three broad ones for red. Behind two of them, begin with the one you end with;
+- that land is **gray, and quiet**: as the door of a room opens, the room has its colors again, and the song one
+  more of its instruments;
 - a **step** holds its door open for as long as somebody stands on it, you or the late one; its chevrons
   are on its door; one that has no door is a brake, and what turns or rolls there stops. Two steps of a door held at once: it stays open;
 - a **half mask** is a trigger that forgets in about a second. Both halves have to laugh at once: one
@@ -500,6 +506,18 @@ each part you have to break, in its color: edged in white while waves can hurt i
 - **The Pied Piper** (level 88): his rats go where the tune goes. Have a tree of another color between you and him.
 - **The Magpie** (level 89) takes the voice you used last. Sing its color with the other one, through leaves.
 - **Vertumnus** (level 90) wears the season that two trees of three wear: turn two of them without him.
+- **The Washing Machine** (level 91): dry one of its three heaps with red, from near: it knocks itself over.
+- **The Sphinx** (level 92) asks in pictures. Be on the right answer when the time is up.
+- **The Debris Ring** (level 93): break a wreck as another of its color goes by on the other ring.
+- **The Candle** (level 94) burns down by itself. Red blows its flame away from you: over the thin side.
+- **The Ship of Theseus** (level 95): a plank that breaks loose flies to the other ship. Hit it in the air.
+- **The Mosquito** (level 96): be still and quiet, it comes and sits by you; then be quick.
+- **The Door** (level 97): give its lamps their colors, it opens. Go through.
+- **The Chord** (level 98): four frogs, each rings when sung to, the lower the longer. All at once.
+- **The Other Echo** (level 99) does what you did 3.7 s ago, across the room. Sing at nobody with both.
+- **The Silence** (level 100): answer yourself.
+
+After the last level, a few pages tell what became of it all.
 
 ### Survival: waves of enemies
 

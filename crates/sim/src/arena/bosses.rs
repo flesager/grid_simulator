@@ -51,6 +51,7 @@ mod rank;
 pub(super) mod runs;
 mod sampo;
 mod shells;
+pub(super) mod silence;
 pub(super) mod simoom;
 mod spines;
 pub(super) mod stinger;

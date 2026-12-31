@@ -119,8 +119,12 @@ fn every_boss_moves_again_when_one_comes_back_to_its_room() {
             // and Arachne is safe until one breaks her knots, the Simoom until red heats its sand.
             // The Spirit Photographer is shut to who only waits in its frame, and the Magpie as long as she
             // struts about with a voice.
+            // The Candle burns where it stands, and nothing else hurts it; the planks of the Ship of Theseus are
+            // to be hit in the air; the frogs of the Chord stay on their leaves, bare when all of them ring; the
+            // Silence has no body.
             assert!(
-                (moved || [25, 37, 44, 47].contains(&level)) && (open || [7, 29, 49, 58, 60, 68, 89].contains(&level)),
+                (moved || [25, 37, 44, 47, 94, 98, 100].contains(&level))
+                    && (open || [7, 29, 49, 58, 60, 68, 89, 94, 95, 98, 100].contains(&level)),
                 "level {level}: moves {moved}, can be hurt {open}"
             );
         }

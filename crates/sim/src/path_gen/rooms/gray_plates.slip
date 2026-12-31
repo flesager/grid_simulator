@@ -1,0 +1,11 @@
+; red first, both sides taken for each other, then all of it
+fly 14 16
+hold r at 24 2 for 2
+wait 1
+fly 33 16
+hold b at 26 6 for 1
+wait 0.5
+fly 14 16
+say b at 20 6
+hold r at 24 2 for 6 till 1
+on 1

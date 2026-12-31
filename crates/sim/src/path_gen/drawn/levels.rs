@@ -1068,6 +1068,115 @@ const VERTUMNUS: &[Stop] = &[
     room!("buffer"),
 ];
 
+/// Level 91, the Washing Machine: the other one first.
+const WASHING_MACHINE: &[Stop] = &[
+    room!("start_round"),
+    room!("one_word"),
+    room!("gray_pillars", TRIO, BLUE),
+    room!("gray_first_lamp"),
+    room!("gray_curtains", TRIO, EGGS),
+    room!("latches"),
+    room!("buffer_round"),
+];
+
+/// Level 92, the Sphinx: say it there, answer here.
+const SPHINX: &[Stop] = &[
+    room!("start_hall"),
+    room!("say_here"),
+    room!("gray_hammers", TRIO, BLUE, TRIO),
+    room!("gray_plates"),
+    room!("whispering_gallery", TRIO, TRIO),
+    room!("chimes"),
+    room!("buffer_nave"),
+];
+
+/// Level 93, the Debris Ring: count, then begin.
+const DEBRIS_RING: &[Stop] = &[
+    room!("start_round"),
+    room!("two_deep"),
+    room!("gray_lamps", TRIO, EGGS, TRIO),
+    room!("gray_conch"),
+    room!("still_yard", TRIO, RED, TRIO),
+    room!("ford"),
+    room!("buffer_round"),
+];
+
+/// Level 94, the Candle: let it speak.
+const CANDLE: &[Stop] = &[
+    room!("start_snow"),
+    room!("let_it_speak"),
+    room!("gray_wolf_pond", TRIO, BLUE, TRIO),
+    room!("gray_ice_bridge"),
+    room!("gray_curtains", TRIO, EGGS, TRIO),
+    room!("still_bird"),
+    room!("buffer_snow"),
+];
+
+/// Level 95, the Ship of Theseus: one word each, then one for all.
+const SHIP_OF_THESEUS: &[Stop] = &[
+    room!("start_city"),
+    room!("roll_call"),
+    room!("gray_dunes", TRIO, EGGS, TRIO),
+    room!("gray_old_windows"),
+    room!("whispering_gallery", TRIO, BLUE, TRIO),
+    room!("caught_train"),
+    room!("buffer_city"),
+];
+
+/// Level 96, the Mosquito: two deep; call. A short path.
+const MOSQUITO: &[Stop] = &[
+    room!("start_storm"),
+    room!("two_deep"),
+    room!("gray_heath", TRIO, EGGS, TRIO),
+    room!("gray_horn"),
+    room!("still_yard", TRIO, BLUE, TRIO),
+    room!("buffer_storm"),
+];
+
+/// Level 97, the Door: what one said long ago.
+const THE_DOOR: &[Stop] = &[
+    room!("start_fair"),
+    room!("said_long_ago"),
+    room!("gray_midway", TRIO, EGGS, TRIO),
+    room!("long_talk"),
+    room!("murmurs", TRIO, BLUE, TRIO),
+    room!("other_side"),
+    room!("buffer_fair"),
+];
+
+/// Level 98, the Chord: who speaks first.
+const CHORD: &[Stop] = &[
+    room!("start_wood"),
+    room!("let_it_speak"),
+    room!("gray_camp", TRIO, EGGS, TRIO),
+    room!("gray_hollow_tree"),
+    room!("last_choir", TRIO, RED, TRIO),
+    room!("let_go"),
+    room!("buffer_wood"),
+];
+
+/// Level 99, the Other Echo: answer oneself. The longest path.
+const OTHER_ECHO: &[Stop] = &[
+    room!("start_garden"),
+    room!("own_answer"),
+    room!("gray_lawn", TRIO, EGGS, TRIO),
+    room!("roll_call"),
+    room!("murmurs", TRIO, TRIO),
+    room!("say_here"),
+    room!("tea_garden", TRIO, BLUE, TRIO),
+    room!("buffer_garden"),
+];
+
+/// Level 100, the Silence: all of it. A short path.
+const THE_SILENCE: &[Stop] = &[
+    room!("start_silence"),
+    room!("long_talk"),
+    room!("last_choir", TRIO, EGGS, TRIO),
+    room!("last_conversation"),
+    room!("all_of_them", TRIO, EGGS, TRIO),
+    room!("buffer_silence"),
+];
+
 /// A level: its rooms up to its boss's; how large that one is, across the map and down, in
 /// blocks; and how fast its weasels are, against those of the first levels.
 #[derive(Clone, Copy)]
@@ -1234,6 +1343,18 @@ pub(super) fn plan(level: u32) -> Level {
         89 => (MAGPIE, LAIR),
         // Three great trees before him.
         90 => (VERTUMNUS, AT_SEA),
+        91 => (WASHING_MACHINE, LAIR),
+        92 => (SPHINX, LAIR),
+        93 => (DEBRIS_RING, OF_RODS),
+        94 => (CANDLE, LAIR),
+        // Two ships, and the planks that fly from one to the other.
+        95 => (SHIP_OF_THESEUS, AT_SEA),
+        96 => (MOSQUITO, LAIR),
+        97 => (THE_DOOR, LAIR),
+        // Four frogs, each in its corner.
+        98 => (CHORD, AT_SEA),
+        99 => (OTHER_ECHO, LAIR),
+        100 => (THE_SILENCE, AT_SEA),
         _ => panic!("no level {level}"),
     };
     let shuns: &[Point] = match level {
@@ -1241,8 +1362,10 @@ pub(super) fn plan(level: u32) -> Level {
         76 | 80 => &[DOWN],
         // A brook from wall to wall.
         79 => &[DOWN, LEFT, RIGHT],
+        // Its violet heart lies between two plates, on the walls beside one.
+        100 => &[LEFT, RIGHT],
         _ => &[],
     };
     let pace = if level > 10 { WEASELS_HURRY } else { 1.0 };
-    Level { stops, lair, pace, coats: (81..=90).contains(&level), shuns }
+    Level { stops, lair, pace, coats: matches!(level, 81..=90 | 99 | 100), shuns }
 }

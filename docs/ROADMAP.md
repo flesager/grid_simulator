@@ -739,6 +739,17 @@ The steps:
      learns by a quarter of it at a time, from the ship alone; two or three seconds with the key held, more
      from afar. Never needed: to teach red or green from behind yellow leaves, that takes ten seconds. Each
      boss was fought by two simulated players (`tests/garden_bots.rs`).
+   - **Levels 91 to 100, the Country of the Silence: done**, not played by anyone yet, and with them the ending,
+     that answers the introduction page for page (`game/src/intro.rs`). Its rule is the introduction's own
+     sentence: a hush (`arena/hush.rs`) swallows a voice that is alone, then parts for the other one for 360
+     ticks. Both keys at once are told by the keys that were down as the wave left, not by its color: at any
+     distance they are no answer. The rock is gray until a room is given back (`game/src/returns.rs`), and the
+     song has one more layer each time. The dark of level 100 is four hushes, one for each quarter of the room;
+     parted, the big voice is fired from across the room (`arena/voices.rs`). Each boss was fought by two
+     simulated players (`tests/silence_bots.rs`). A bomb lights the nearest heart of the Silence, never the last
+     note. Some ways in are shut by what a boss's room holds: a level says which (`shuns`), and
+     `nothing_shuts_the_way_in_to_a_boss` follows them all. To see with a person: whether one finds out, in the last act,
+     that the other half is one's own.
    - **Six languages: done** (a tester's request; the user chose English, French, Italian,
      German, Spanish and the Portuguese of Brazil). Every text is in `crates/game/lang`, a
      file for each language, the only place of the repository where one writes in something

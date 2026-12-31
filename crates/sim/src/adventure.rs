@@ -17,7 +17,7 @@ use crate::tuning::{
 mod stuck;
 
 /// Levels of the adventure.
-pub const LEVELS: u32 = 90;
+pub const LEVELS: u32 = 100;
 
 /// How many of them are in one land.
 pub const LEVELS_A_CHAPTER: u32 = 10;
@@ -200,7 +200,7 @@ impl Adventure {
         let boss = self.arena.boss().into_iter();
         let parts = boss.flat_map(|b| b.parts.iter().filter(|p| p.name == name).map(|p| p.number));
         for i in parts.collect::<Vec<_>>() {
-            if !self.arena.structures()[i].is_broken() {
+            if !self.arena.structures()[i].is_destroyed() {
                 self.arena.break_part(i);
             }
         }
@@ -333,8 +333,8 @@ fn put_boss(arena: &mut Arena, path: &PathMap, kind: BossKind) -> bool {
     if !arena.add_boss(kind, places, facing, room.bounds) {
         return false;
     }
-    if kind == BossKind::GreatEar {
-        furnish(arena, room.bounds, facing);
+    if kind.has_plates() {
+        furnish(arena, room.bounds, way_in(room, gate));
     }
     if kind.has_a_net() {
         arena.lay_a_net(room.bounds);

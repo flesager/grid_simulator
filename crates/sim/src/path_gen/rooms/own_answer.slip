@@ -1,0 +1,10 @@
+; blue straight at first, then all of it, too late once
+fly 8 16
+hold b at 36 16 for 1
+fly 8 7
+hold b at 22 8 for 0.7
+wait 4
+hold b at 22 8 for 0.7
+fly 8 16
+hold b at 36 16 for 3 till 1
+on 1

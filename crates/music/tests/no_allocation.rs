@@ -48,6 +48,7 @@ fn once_built_the_music_asks_for_no_memory() {
             boss,
             ringing: None,
             bomb: false,
+            song: [1.0; 4],
         });
         for accent in [
             Accent::Hit,

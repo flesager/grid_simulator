@@ -1,0 +1,10 @@
+; The Door
+; A scrap of hush over a lamp, 6 thick: drawn only, no body; see hush.md.
+; #: edges, teeth, hinges, handles; o: boards, holes.
+; Point: (12, 3).
+oooooooooooooooooooooooo
+o#########ooo##########o
+oooooooooooooooooooooooo
+oooooooooooooooooooooooo
+o#######oo#############o
+oooooooooooooooooooooooo

@@ -6,8 +6,8 @@ use super::pose::Pose;
 use super::{Box, Buffer, FOR_A_DETOUR, Gift, GiftKind, LOCKS, NOTHING, WAY_OUT, cells};
 use crate::arena::{
     Burrow, Chimes, Conch, Crane, Cricket, Current, Den, Dust, Ember, Eye, Flock, Forgotten, ForgottenKind, Furnace,
-    Glass, Hammers, HandLamp, Hollow, Jaws, Knocker, Lantern, Lead, Leaves, LeavesKind, Moth, Pack, Post, Rings, Sand,
-    SandState, Step, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
+    Glass, Hammers, HandLamp, Hollow, Hush, Jaws, Knocker, Lantern, Lead, Leaves, LeavesKind, Moth, Pack, Post, Rings,
+    Sand, SandState, Step, Stone, Storm, Temper, Train, Vane, VaneKind, Vat, Vine, Wagon, Water, Well, smooth,
 };
 use crate::footprint::{Footprint, Side};
 use crate::map::Map;
@@ -164,7 +164,7 @@ impl Made {
         self.map.nights.extend(here.drawing.dark.then_some(room));
     }
 
-    /// Trees and hedges, tubs, crickets: nobody bumps into them.
+    /// Trees and hedges, tubs, crickets, and hushes: nobody bumps into them.
     fn put_the_garden(&mut self, here: &Here) {
         let room = here.inside;
         for (letters, kind) in [("1234", LeavesKind::Loose), ("5678", LeavesKind::Clipped)] {
@@ -176,6 +176,7 @@ impl Made {
             let (at, color) = (here.box_from(t.at), t.color());
             self.map.leaves.push(Leaves { room, at, color, kind: LeavesKind::Tub });
         }
+        self.map.hushes.extend(here.boxes_of('0').map(|at| Hush { room, at, is_the_dark: false }));
         self.map.crickets.extend(here.boxes_of('$').map(|b| Cricket { room, at: middle(b) }));
     }
 

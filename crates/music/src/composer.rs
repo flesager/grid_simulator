@@ -438,6 +438,13 @@ impl Composer {
                 }
             }
         }
+        if m.scene != Scene::Menu {
+            // What of the song came back; where nothing did, not even a boss has any.
+            for (layer, share) in [Layer::Pad, Layer::Bass, Layer::Pulse, Layer::Melody].into_iter().zip(m.song) {
+                levels[layer as usize] *= share;
+            }
+            levels[Layer::Boss as usize] *= m.song.into_iter().fold(0.0, f32::max);
+        }
         levels
     }
 

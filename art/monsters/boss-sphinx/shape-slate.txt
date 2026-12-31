@@ -1,0 +1,45 @@
+; The Sphinx
+; Her slate, between her paws. Drawn only: waves pass over it.
+; Point: (23, 21).
+.############################################.
+##############################################
+####oooooooooooooooooooooooooooooooooooooo####
+####oooooooooooooooooooooooooooooooooooooo####
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+##oooooooooooooooooooooooooooooooooooooooooo##
+####oooooooooooooooooooooooooooooooooooooo####
+####oooooooooooooooooooooooooooooooooooooo####
+##############################################
+.############################################.

@@ -1,0 +1,185 @@
+; blue held
+fly 11 15
+hold b at 40 15 for 9
+on 1
+
+; red held
+fly 11 15
+hold r at 40 15 for 9
+on 1
+
+; both keys held
+fly 11 15
+hold g at 40 15 for 9
+on 1
+
+; the two keys in turn, blue first, 0.3 s each
+fly 11 15
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+on 1
+
+; the two keys in turn, red first, 0.3 s each
+fly 11 15
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+hold r at 40 15 for 0.3
+hold b at 40 15 for 0.3
+on 1
+
+; the two keys in turn, blue first, 0.6 s each
+fly 11 15
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+on 1
+
+; the two keys in turn, red first, 0.6 s each
+fly 11 15
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+hold b at 40 15 for 0.6
+hold r at 40 15 for 0.6
+on 1
+
+; its colors, and no first word
+fly 11 15
+hold r at 40 15 for 2
+hold b at 40 15 for 2
+hold r at 40 15 for 2
+on 1
+
+; each of its colors, a long silence after each
+fly 11 15
+say b at 21 15
+hold r at 40 15 for 2
+wait 5
+hold b at 40 15 for 3
+wait 5
+hold r at 40 15 for 3
+on 1

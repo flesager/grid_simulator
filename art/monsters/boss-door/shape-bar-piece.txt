@@ -1,0 +1,24 @@
+; The Door
+; The barrier, 24 long: repeat it.
+; #: edges, teeth, hinges, handles; o: boards, holes.
+; Point: (13, 10).
+##########################
+#######ooooooo#####ooooo##
+#######ooooooo#####ooooo##
+######ooooooo#####oooooo##
+######ooooooo#####oooooo##
+#####ooooooo#####ooooooo##
+#####ooooooo#####ooooooo##
+#####oooooo######ooooooo##
+##########################
+..........................
+..........................
+##########################
+########oooooo######oooo##
+#######ooooooo#####ooooo##
+#######ooooooo#####ooooo##
+######ooooooo#####oooooo##
+######ooooooo#####oooooo##
+#####ooooooo#####ooooooo##
+#####ooooooo#####ooooooo##
+##########################

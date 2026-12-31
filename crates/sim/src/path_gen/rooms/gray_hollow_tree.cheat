@@ -1,0 +1,99 @@
+; blue held
+fly 14 10
+hold b at 43 12 for 10
+on 1
+
+; red held
+fly 14 10
+hold r at 43 12 for 10
+on 1
+
+; both keys held
+fly 14 10
+hold g at 43 12 for 10
+on 1
+
+; the two keys in turn, 0.3 s each
+fly 14 10
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+hold b at 43 12 for 0.3
+hold r at 43 12 for 0.3
+on 1
+
+; the two keys in turn, 0.6 s each
+fly 14 10
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+hold b at 43 12 for 0.6
+hold r at 43 12 for 0.6
+on 1
+
+; red, right at the bars
+fly 19 9
+hold r at 43 12 for 9
+on 1
+
+; both keys, right at the bars
+fly 19 9
+hold g at 43 12 for 9
+on 1
+
+; called, and answered at once
+fly 14 10
+hold b at 26 13 for 0.3
+hold b at 43 12 for 1.2
+on 1
+
+; called, and answered too late
+fly 14 10
+hold b at 26 13 for 0.3
+wait 4.5
+hold b at 43 12 for 1
+on 1

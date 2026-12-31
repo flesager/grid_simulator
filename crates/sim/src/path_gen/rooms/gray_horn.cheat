@@ -1,0 +1,69 @@
+; blue held at the window
+fly 17 5
+hold b at 38 5 for 7
+on 1
+
+; red held at the window
+fly 17 5
+hold r at 38 5 for 7
+on 1
+
+; both keys held at the window
+fly 17 5
+hold g at 38 5 for 7
+on 1
+
+; the two keys in turn at the window
+fly 17 5
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+hold b at 38 5 for 0.4
+hold r at 38 5 for 0.4
+on 1
+
+; called, the gutters dry
+fly 6 13
+call 6 8
+fly 17 5
+hold r at 38 5 for 4
+on 1
+
+; called, and answered too late
+fly 14 14
+hold b at 12 9 for 1
+hold b at 16 9 for 1
+fly 6 13
+call 6 8
+wait 3
+fly 17 5
+hold r at 38 5 for 4
+on 1
+
+; the one in the nook, each key
+fly 14 15
+fly 16 27
+hold b at 16 42 for 4
+wait 4
+hold g at 16 42 for 4
+wait 4
+hold r at 16 42 for 4
+wait 4
+on 9

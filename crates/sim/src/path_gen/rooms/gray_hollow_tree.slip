@@ -1,0 +1,8 @@
+; blue on and on, then as it should be
+fly 14 10
+hold b at 43 12 for 4
+wait 4
+hold b at 26 13 for 0.3
+wait 1.8
+hold b at 43 12 for 4 till 1
+on 1

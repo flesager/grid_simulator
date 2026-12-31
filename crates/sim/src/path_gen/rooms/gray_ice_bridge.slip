@@ -1,0 +1,14 @@
+; the second bridge first, then the talk melts it, then once more
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+hold b at 36 16 for 2
+hold r at 22 7 for 1.5
+hold b at 22 3 for 3 till 1
+on 1
+fly 23 15
+wait 1
+hold b at 36 15 for 2.5
+wait 0.5
+fly 37 15

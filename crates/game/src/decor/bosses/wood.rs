@@ -2,6 +2,7 @@
 //! What is drawn of the bosses of the Unseen Wood besides themselves: all of it over the night, for one
 //! always sees who can hurt. In dashes, what is not there.
 
+use super::on;
 use crate::decor::sprite::Sprite;
 use crate::hud::PLAYER;
 use crate::shapes::{Part, Point, Shape, arc, stroke};
@@ -55,11 +56,6 @@ fn two(edge: [u8; 4], fill: [u8; 4]) -> impl Fn(char) -> Option<[u8; 4]> {
         'o' => Some(fill),
         _ => None,
     }
-}
-
-fn on(at: Point, front: f32, (x, y): Point) -> Point {
-    let (sin, cos) = (front - FRAC_PI_2).sin_cos();
-    (at.0 + x * cos - y * sin, at.1 + x * sin + y * cos)
 }
 
 /// Under the boss, over the ground.

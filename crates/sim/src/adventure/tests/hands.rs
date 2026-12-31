@@ -94,17 +94,11 @@ fn choke_the_furnaces(a: &mut Adventure, bounds: Rect) {
         while a.arena.furnaces().nth(k).unwrap().lit < furnace.colors.len() {
             a.arena.move_player_to(stand);
             let ball = a.arena.projectiles().iter().find(|p| p.of_a_furnace() == Some(k)).map(|p| p.color);
-            // Who comes near first: they would be in the way of the waves.
-            let far = |s: &Structure| (s.center().0 - stand.0).hypot(s.center().1 - stand.1);
-            let alive = a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken() && far(s) < 100.0);
-            let near = alive.min_by(|s, o| far(s).total_cmp(&far(o))).map(|s| (s.center(), s.color()));
-            let input = match near {
-                Some((at, color)) if color == Some(SHOT_LEVELS[1]) => {
-                    Input { fire: [true; 2], aim: toward(a, at), ..Input::default() }
-                }
-                Some((at, color)) => Input { fire: fires(color), aim: toward(a, at), ..Input::default() },
-                None => Input { fire: fires(ball), aim: (-ux, -uy), ..Input::default() },
-            };
+            let input = fires_at_who_comes(a, stand).unwrap_or_else(|| Input {
+                fire: fires(ball),
+                aim: (-ux, -uy),
+                ..Input::default()
+            });
             a.step(input);
             left -= 1;
             assert!(left > 0, "seed {}, level {}: a furnace never chokes", a.seed, a.level);
@@ -163,23 +157,48 @@ fn set_the_pads_with_stones(a: &mut Adventure, bounds: Rect) {
     }
 }
 
+/// At the nearest of those who come near where one stands: they would be in the way of the waves, or push one
+/// away.
+fn fires_at_who_comes(a: &Adventure, stand: (f32, f32)) -> Option<Input> {
+    let far = |s: &Structure| (s.center().0 - stand.0).hypot(s.center().1 - stand.1);
+    let alive = a.arena.structures().iter().filter(|s| s.is_enemy() && !s.is_broken() && far(s) < 100.0);
+    let near = alive.min_by(|s, o| far(s).total_cmp(&far(o)))?;
+    let fire = if near.color() == Some(SHOT_LEVELS[1]) { [true; 2] } else { fires(near.color()) };
+    Some(Input { fire, aim: toward(a, near.center()), ..Input::default() })
+}
+
 /// Each from one side of it or the other, while it is down.
 fn set_the_hammers(a: &mut Adventure, bounds: Rect) {
     for heads in a.path.map.hammers.clone().into_iter().filter(|h| h.room == bounds).map(|h| h.heads) {
         for i in heads {
+            // By what was fired at another.
+            if a.arena.structures()[i].is_on() {
+                continue;
+            }
             let ((x0, y0, x1, y1), (x, y)) = (a.arena.structures()[i].bounds(), a.arena.structures()[i].center());
             let color = a.arena.structures()[i].as_trigger().unwrap().color;
             let far = ((x1 - x0) as f32 / 2.0 + 26.0, (y1 - y0) as f32 / 2.0 + 26.0);
             let beside = [(-far.0, 0.0), (far.0, 0.0), (0.0, -far.1), (0.0, far.1)].map(|d| (x + d.0, y + d.1));
-            // From one side of it or the other, while it is down.
-            let set = beside.into_iter().filter(|p| a.arena.fits(p.0, p.1)).collect::<Vec<_>>().into_iter().any(|p| {
-                a.arena.move_player_to(p);
-                (0..900).any(|_| {
-                    let is_down = !a.arena.structures()[i].is_broken();
-                    let fire = if is_down { fires(Some(color)) } else { [false; 2] };
-                    a.step(Input { fire, aim: toward(a, (x, y)), ..Input::default() }).0.triggered.contains(&i)
-                })
-            });
+            let beside: Vec<_> = beside.into_iter().filter(|p| a.arena.fits(p.0, p.1)).collect();
+            // From one side of it or the other, while it is down; if those who live there push one away, again,
+            // firing at them while it is up.
+            let set = [false, true].into_iter().flat_map(|minds| beside.iter().map(move |&p| (p, minds))).any(
+                |(p, minds)| {
+                    a.arena.move_player_to(p);
+                    (0..900).any(|_| {
+                        let is_down = !a.arena.structures()[i].is_broken();
+                        let input = if is_down {
+                            Input { fire: fires(Some(color)), aim: toward(a, (x, y)), ..Input::default() }
+                        } else {
+                            fires_at_who_comes(a, p).filter(|_| minds).unwrap_or_default()
+                        };
+                        if minds {
+                            a.arena.move_player_to(p);
+                        }
+                        a.step(input).0.triggered.contains(&i)
+                    })
+                },
+            );
             assert!(set, "seed {}, level {}: a hammer is never set", a.seed, a.level);
         }
         println!("level {}: two hammers, after {:.0} s", a.level, a.arena.tick() as f32 / 180.0);

@@ -1,0 +1,92 @@
+; blue held
+fly 4 20
+fly 8 20
+hold b at 25 20 for 9
+on 1
+
+; red held
+fly 4 20
+fly 8 20
+hold r at 25 20 for 9
+on 1
+
+; both keys held
+fly 4 20
+fly 8 20
+hold g at 25 20 for 9
+on 1
+
+; the two keys in turn
+fly 4 20
+fly 8 20
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+hold r at 25 20 for 0.4
+hold b at 25 20 for 0.4
+on 1
+
+; two names, the cricket not waited for
+fly 4 20
+fly 8 20
+say b at 14 27
+say b at 19 20
+hold r at 25 20 for 6
+on 1
+
+; the cricket, and no name
+fly 4 20
+fly 8 20
+parts 13 12
+hold r at 25 20 for 5
+on 1
+
+; each its own color, one after the other
+fly 4 20
+fly 8 20
+parts 13 12
+hold r at 13 12 for 2
+wait 0.5
+hold b at 19 20 for 0.5
+hold r at 19 20 for 2
+wait 0.5
+hold b at 14 27 for 2
+on 1
+
+; blue at the window above, then the rest
+fly 4 20
+fly 8 20
+hold b at 13 12 for 1
+say b at 14 27
+say b at 19 20
+hold r at 25 20 for 6
+on 1
+
+; the one in the nook: blue, or nothing
+fly 5 41
+fly 34 41
+hold b at 34 24 for 6
+wait 9
+on 9

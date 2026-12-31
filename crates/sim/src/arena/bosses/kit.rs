@@ -560,6 +560,17 @@ impl Arena {
         i.map_or(0.0, |i| self.structures[i].damage())
     }
 
+    /// Its part of this name loses that much of its strength, and breaks if that was the last of it.
+    pub(crate) fn wear_it(&mut self, name: &'static str, share: f32) {
+        let parts: Vec<usize> = self.boss.as_ref().expect("a boss").named(name).collect();
+        for i in parts {
+            self.structures[i].wound(share);
+            if self.structures[i].damage() >= 1.0 && !self.structures[i].is_destroyed() {
+                self.break_part(i);
+            }
+        }
+    }
+
     /// Its part of this name is as new.
     pub(crate) fn mend_it(&mut self, name: &'static str) {
         let parts: Vec<usize> = self.boss.as_ref().map_or(Vec::new(), |b| b.named(name).collect());

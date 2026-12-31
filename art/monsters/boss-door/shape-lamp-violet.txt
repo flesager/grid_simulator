@@ -1,0 +1,22 @@
+; The Door
+; Boss, level 97. Its violet lamp, laid on `shape-shut`, `-bites` or `-open` at its point: lit: it wants this color. Open from the front.
+; #: edges, teeth, hinges, handles; o: boards, holes.
+; Point: (18, 9).
+........vvvvvvvvvvvvvvvvvvvv........
+....vvvvvvvvvvvvvvvvvvvvvvvvvvvv....
+..vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv..
+..vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv..
+.vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.
+.vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.
+.voooovvvvvvvvvvvvvvvvvvvvvvvvoooov.
+..oooooooooooooooooooooooooooooooo..
+..oooooooooooooooooooooooooooooooo..
+..oooooooooooooooooooooooooooooooo..
+.voooooooooooooooooooooooooooooooov.
+.vvvvvvvoooooooooooooooooooovvvvvvv.
+.vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.
+.vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv.
+..vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv..
+..vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv..
+....vvvvvvvvvvvvvvvvvvvvvvvvvvvv....
+........vvvvvvvvvvvvvvvvvvvv........

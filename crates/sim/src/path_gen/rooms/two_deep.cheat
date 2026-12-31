@@ -1,0 +1,205 @@
+; blue held at each
+fly 14 6
+hold b at 41 6 for 6
+fly 14 26
+hold b at 41 26 for 6
+on 1
+
+; red held at each
+fly 14 6
+hold r at 41 6 for 6
+fly 14 26
+hold r at 41 26 for 6
+on 1
+
+; both keys held at each
+fly 14 6
+hold g at 41 6 for 6
+fly 14 26
+hold g at 41 26 for 6
+on 1
+
+; the two keys in turn at each, blue first, 0.3 s each
+fly 14 6
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+fly 14 26
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+on 1
+
+; the two keys in turn at each, red first, 0.3 s each
+fly 14 6
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+hold r at 41 6 for 0.3
+hold b at 41 6 for 0.3
+fly 14 26
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+hold r at 41 26 for 0.3
+hold b at 41 26 for 0.3
+on 1
+
+; the two keys in turn at each, blue first, 0.6 s each
+fly 14 6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+fly 14 26
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+on 1
+
+; the two keys in turn at each, red first, 0.6 s each
+fly 14 6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+hold b at 41 6 for 0.6
+hold r at 41 6 for 0.6
+fly 14 26
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+hold b at 41 26 for 0.6
+hold r at 41 26 for 0.6
+on 1
+
+; as in the first room: the other one, then its own
+fly 14 6
+say b at 21 6
+hold r at 41 6 for 5
+fly 14 26
+say r at 21 26
+hold b at 41 26 for 5
+on 1

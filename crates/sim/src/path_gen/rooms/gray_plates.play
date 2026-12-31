@@ -1,0 +1,9 @@
+fly 14 16
+say b at 20 6
+hold r at 24 2 for 5 till 1
+on 1
+fly 33 16
+wait 0.5
+hold b at 26 6 for 0.5
+hold r at 23 2 for 6 till 9
+on 9

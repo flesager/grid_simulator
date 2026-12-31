@@ -1,0 +1,91 @@
+; blue held, straight
+fly 8 16
+hold b at 36 16 for 7
+on 1
+
+; red held, straight
+fly 8 16
+hold r at 36 16 for 7
+on 1
+
+; both keys held, straight
+fly 8 16
+hold g at 36 16 for 7
+on 1
+
+; blue held, through the tree
+fly 8 7
+hold b at 36 16 for 7
+on 1
+
+; red held, through the tree
+fly 8 7
+hold r at 36 16 for 7
+on 1
+
+; both keys held, through the tree
+fly 8 7
+hold g at 36 16 for 7
+on 1
+
+; the two keys in turn, straight
+fly 8 16
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+on 1
+
+; the two keys in turn, right at the bars
+fly 10 17
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+hold r at 36 16 for 0.4
+hold b at 36 16 for 0.4
+on 1
+
+; red through the tree, then blue straight
+fly 8 7
+hold r at 22 8 for 2
+fly 8 16
+hold b at 36 16 for 4
+on 1
+
+; blue straight, then through the tree
+fly 8 16
+hold b at 36 16 for 1
+fly 8 7
+hold b at 22 8 for 1
+on 1

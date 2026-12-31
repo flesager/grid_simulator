@@ -1,0 +1,106 @@
+; blue held from the bars
+fly 5 12
+hold b at 22 12 for 8
+on 1
+
+; red held from the bars
+fly 5 12
+hold r at 22 12 for 8
+on 1
+
+; both keys held from the bars
+fly 5 12
+hold g at 22 12 for 8
+on 1
+
+; blue held at the window
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+hold b at 22 3 for 8
+on 1
+
+; red held at the window
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+hold r at 22 3 for 8
+on 1
+
+; both keys held at the window
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+hold g at 22 3 for 8
+on 1
+
+; the two keys in turn at the bars
+fly 5 12
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+hold b at 22 12 for 0.5
+hold r at 22 12 for 0.5
+on 1
+
+; the two keys in turn at the window
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+hold b at 22 3 for 0.5
+hold r at 22 3 for 0.5
+on 1
+
+; the blue one, each key from the bars
+fly 5 12
+hold b at 39 12 for 5
+hold r at 39 12 for 5
+hold b at 39 12 for 5
+hold g at 39 12 for 4
+on 9
+
+; nothing said over there
+fly 5 12
+wait 1
+fly 6 35
+fly 38 35
+fly 38 28
+fly 22 28
+wait 5
+hold r at 22 3 for 1
+wait 1
+hold r at 22 3 for 1
+on 1

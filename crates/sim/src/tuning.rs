@@ -870,3 +870,19 @@ pub const TUB_WIDE: usize = 24;
 /// A cricket sings every so many ticks (4 s), one blue ring of that height and so many waves.
 pub const CRICKET_EVERY: u64 = 720;
 pub const CRICKET_SINGS: (f32, f32) = (5.0, 10.0);
+
+/// A hush, shut, damps waves by that much, less and less over so many cells at its edge; open, it takes such a
+/// share of the other voice out of them, a solver step, by rings of two cells.
+pub const HUSH_SWALLOWS: f32 = 0.2;
+pub const HUSH_EDGE: f32 = 10.0;
+pub const HUSH_TAKES: [f32; 4] = [0.04, 0.10, 0.22, 0.40];
+/// It listens all round by pieces of its edge so many cells long, to waves so high, squared.
+pub const HUSH_EAR: usize = 12;
+pub const HUSH_HEARS: f32 = 0.001;
+/// What is lower than this share of an answer at its loudest is only its echo.
+pub const HUSH_ECHO: f32 = 0.12;
+/// A voice has to be alone for so many ticks (0.15 s); then the other one goes by for that long (2 s).
+pub const HUSH_WORD: u64 = 27;
+pub const HUSH_STAYS: u64 = 360;
+/// What the ship sang with both keys down is no word, nor so many ticks before and after it.
+pub const HUSH_DEAF: (u64, u64) = (6, 60);

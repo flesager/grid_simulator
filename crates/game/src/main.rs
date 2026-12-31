@@ -106,6 +106,8 @@ enum Screen {
     Menu,
     /// Before the first level of a new adventure.
     Intro,
+    /// After the last level of all.
+    Ending,
     Bestiary,
     Settings,
     Keys,
@@ -212,6 +214,15 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                     None => {}
                 }
             }
+            Screen::Ending => {
+                let was = intro.page();
+                let exit = intro.frame(&controls.read_menu());
+                asked = Some(turned(was, intro.page()));
+                if exit.is_some() {
+                    controls.open_menu();
+                    screen = Screen::Menu;
+                }
+            }
             Screen::Bestiary => {
                 let was = bestiary.page();
                 let leaves = bestiary.frame(&controls.read_menu(), |level| settings.has_met(level));
@@ -263,6 +274,10 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                     menu.open();
                     controls.open_menu();
                     screen = Screen::Menu;
+                    if g.is_finished() {
+                        intro.open_the_ending();
+                        screen = Screen::Ending;
+                    }
                 }
             }
         }

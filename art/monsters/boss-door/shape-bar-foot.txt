@@ -1,0 +1,28 @@
+; The Door
+; Its foot, at each wall.
+; #: edges, teeth, hinges, handles; o: boards, holes.
+; Point: (7, 12).
+..##########..
+.############.
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooo##oooo##
+##oo######oo##
+##oo##oo##oo##
+##o##oooo##o##
+##o##oooo##o##
+##oo##oo##oo##
+##oo######oo##
+##oooo##oooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+##oooooooooo##
+.############.
+..##########..

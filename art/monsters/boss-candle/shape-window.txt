@@ -1,0 +1,24 @@
+; The Candle
+; A window in the ice, dark: hardly seen. Drawn only.
+; Point: (8, 11).
+.......##.......
+....########....
+..############..
+..###oo##oo###..
+.##oooo##oooo##.
+###oooo##oooo###
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+################
+################
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+##ooooo##ooooo##
+################
+################
+.##############.

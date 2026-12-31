@@ -1,0 +1,70 @@
+; as in the old room: red through the red window
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 46 20
+fly 50 17
+fly 52 8
+hold r at 36 8 for 8
+on 1
+
+; the two keys in turn at the red window
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 46 20
+fly 50 17
+fly 52 8
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+hold b at 36 8 for 0.4
+hold r at 36 8 for 0.4
+on 1
+
+; blue, then red, both from below
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 42 19
+say b at 42 10
+hold r at 38 8 for 6
+on 1
+
+; both keys from below, then red up there
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 42 19
+hold g at 42 10 for 2
+fly 50 17
+fly 52 8
+hold r at 36 8 for 5
+on 1
+
+; the right thing, too late
+fly 16 22
+hold g at 9 7 for 4
+hold g at 24 7 for 4
+fly 42 19
+say b at 42 10
+wait 2
+fly 50 17
+fly 52 8
+hold r at 36 8 for 5
+on 1

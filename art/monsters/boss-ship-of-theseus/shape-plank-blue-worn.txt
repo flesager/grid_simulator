@@ -1,0 +1,26 @@
+; The Ship of Theseus
+; Level 95. A blue plank, on a ship; the keel behind it. Nailed on once more: one clamp; worn by a third.
+; o: nails, clamps.
+; Point: (11, 11).
+......................
+......................
+...bbbbbbbbbbbbbbbb...
+...bbbbbbbbbbbbbbbb...
+...oooooooooooooooobb.
+.booooobbbbbbbbbbbbbb.
+.bbbooobbbbbbbbbbbbbb.
+.boooooooooooooooooob.
+..bbooobbbbbbbbbbbbb..
+..bbooobbbbbbbbbbbbb..
+..boooooooooooooooob..
+..boooooooooooooooob..
+..bbooobbbbbbbbbbbbb..
+..bbooobbbbbbbbbbbbb..
+.boooooooooooooooooob.
+.bbbooobbbbbbbbbbbbbb.
+.bbbooooobbbbbbbbbbbb.
+.bboooooooooooooooobb.
+...bbbbbbbbbbbbbbbb...
+...bbbbbbbbbbbbbbbb...
+......................
+......................

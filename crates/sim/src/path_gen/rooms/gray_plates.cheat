@@ -1,0 +1,33 @@
+; blue held, from both sides
+fly 14 16
+hold b at 24 2 for 7
+fly 33 16
+hold b at 23 2 for 7
+on 1
+
+; red held, from both sides
+fly 14 16
+hold r at 24 2 for 7
+fly 33 16
+hold r at 23 2 for 7
+on 1
+
+; both keys held, from both sides
+fly 14 16
+hold g at 24 2 for 7
+fly 33 16
+hold g at 23 2 for 7
+on 1
+
+; straight at the button, each key
+fly 24 20
+hold b at 38 23 for 4
+hold g at 38 23 for 4
+hold r at 38 23 for 4
+on 1
+
+; red, then blue
+fly 14 16
+hold r at 24 2 for 2
+hold b at 24 2 for 5
+on 1

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What is laid in the room of a boss before the fight: strips told in blocks, a pool, a hill, a glass.
 
+use crate::arena::hush::{Hush, Hushed};
 use crate::arena::storm::{Lead, Storm};
-use crate::arena::{Arena, ForgottenKind, Glass, LeavesKind};
+use crate::arena::{Arena, ForgottenKind, Glass, LeavesKind, Well};
 use crate::boss::BossKind;
 use crate::boss::kit::{Laid, Strip};
 use crate::footprint::Footprint;
 use crate::path_gen::BLOCK;
 use crate::structure::{Rect, Structure, middle};
-use crate::tuning::SHOT_LEVELS;
+use crate::tuning::{SHOT_LEVELS, VIOLET};
 
 /// The lock of the rods of a boss's room: it has no door.
 const RODS: usize = usize::MAX - 1;
@@ -73,7 +74,17 @@ impl Arena {
                 Laid::Loose(color) => self.plant(room, cells, color, LeavesKind::Loose),
                 Laid::Clipped(color) => self.plant(room, cells, color, LeavesKind::Clipped),
                 Laid::Tub(color) => self.plant(room, cells, color, LeavesKind::Tub),
+                Laid::Dark => {
+                    let (x0, y0, x1, y1) = room;
+                    let (mx, my) = ((x0 + x1) / 2, (y0 + y1) / 2);
+                    for at in [(x0, y0, mx, my), (mx, y0, x1, my), (x0, my, mx, y1), (mx, my, x1, y1)] {
+                        let hush = Hushed::new(Hush { room, at, is_the_dark: true });
+                        self.hushes.push(hush);
+                    }
+                    self.restore_the_hushes();
+                }
                 Laid::Hook => self.hang_a_new_lamp(room, middle(cells)),
+                Laid::Well => self.wells.push((Well { at: middle(cells), color: VIOLET }, 0)),
                 Laid::Rod => {
                     if self.stands_under_the_boss(Structure::trigger(cells, SHOT_LEVELS[1], RODS)) {
                         storm.rods.push(self.structures.len() - 1);

@@ -1,0 +1,7 @@
+fly 12 7
+say b at 22 8
+hold r at 35 8 for 3
+fly 12 27
+say r at 22 28
+hold b at 35 28 for 2.5 till 1
+on 1

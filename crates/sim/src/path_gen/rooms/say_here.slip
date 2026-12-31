@@ -1,0 +1,14 @@
+; blue first in the hall, then all of it
+fly 22 24
+hold b at 25 9 for 1
+fly 7 17
+fly 8 8
+hold b at 41 8 for 1
+fly 7 17
+fly 22 24
+wait 0.5
+hold r at 25 9 for 0.8
+fly 7 17
+fly 8 8
+hold b at 41 8 for 3 till 1
+on 1

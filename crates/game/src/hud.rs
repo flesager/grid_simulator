@@ -5,7 +5,7 @@
 
 use crate::colors::SCENERY;
 use crate::shapes::{Part, Shape, along};
-use sim::arena::{Arena, Cannon, Projectile, Strike, UNIT_RADIUS, Zone};
+use sim::arena::{Arena, Cannon, Projectile, SilenceSight, Strike, UNIT_RADIUS, Zone};
 use sim::boss::{Boss, Role, Warning};
 use sim::footprint::{Footprint, Side};
 use sim::structure::{Exchanger, Structure, outward};
@@ -460,16 +460,20 @@ pub fn boss_bar(arena: &Arena) -> Option<Vec<StrengthBar>> {
     let shares = limbs.iter().map(|s| (*s, (1.0 - core) * long(s) / for_limbs));
     let shares = shares.chain(cores.iter().map(|s| (*s, core * long(s) / for_cores)));
     let (mut from, top, width, height) = BOSS_BAR;
+    let is_the_dark = matches!(arena.silence_sight(), Some(SilenceSight::Dark { .. }));
     let bar = |(s, share): (&Structure, f32)| {
         let at = (from, top, share * width - BOSS_BAR_GAP, height);
         from += share * width;
-        let color = crate::colors::structure_color(s);
-        let open = !is_shut_in(arena, s) && !s.is_aloft() && !s.is_broken();
+        // What the Silence loses are its acts, in none of the colors of its hearts.
+        let color = if is_the_dark { ACT } else { crate::colors::structure_color(s) };
+        let open = is_the_dark || !is_shut_in(arena, s) && !s.is_aloft() && !s.is_broken();
         let filled = if s.is_destroyed() { 0.0 } else { 1.0 - s.damage() };
-        StrengthBar { at, filled, color: if open { color } else { dull(color) }, edged: open }
+        StrengthBar { at, filled, color: if open { color } else { dull(color) }, edged: open && !is_the_dark }
     };
     Some(shares.map(bar).collect())
 }
+
+const ACT: [u8; 4] = [201, 204, 216, 255];
 
 /// The color of what no wave can hurt for now.
 fn dull([r, g, b, a]: [u8; 4]) -> [u8; 4] {

@@ -147,7 +147,7 @@ impl ArenaView {
             jumped: false,
             wave_came: None,
             konami_at: None,
-            soundtrack: Soundtrack::default(),
+            soundtrack: Soundtrack::of(&play),
             grid: GridImage::default(),
             backdrop: Backdrop::default(),
             night: Night::of(&play),
@@ -210,6 +210,11 @@ impl ArenaView {
         self.controls.ignore_held_fire();
     }
 
+    /// Whether the last level of the adventure is over.
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
     /// Whether the game is over: lost for good (see `Play::is_over`), or the
     /// whole adventure completed.
     pub fn is_over(&self) -> bool {
@@ -268,7 +273,7 @@ impl ArenaView {
         self.night = Night::of(&self.play);
         self.set_bombs(bombs.unwrap_or(BOMBS_AT_START));
         self.won = None;
-        self.soundtrack = Soundtrack::default();
+        self.soundtrack = Soundtrack::of(&self.play);
         self.hit_at = None;
         self.wave_came = None;
         self.konami_at = None;
@@ -462,7 +467,7 @@ impl ArenaView {
         let level = self.play.adventure().map_or(0, |a| a.level());
         let arena = self.play.arena();
         let theme = decor::Theme::of(&self.play);
-        self.backdrop.draw(layout, &self.play, (self.source.seed(), level), |boxes| {
+        self.backdrop.draw(layout, (&self.play, self.soundtrack.returns()), (self.source.seed(), level), |boxes| {
             for rock in arena.structures().iter().filter(|s| s.is_bedrock()) {
                 for (y, x0, x1) in boxes.iter().flat_map(|&part| rock.spans_in(part)) {
                     let corner = layout.grid_to_screen((x0 as f32, y as f32));

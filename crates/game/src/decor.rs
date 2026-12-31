@@ -15,6 +15,7 @@ mod garden;
 mod glimmer;
 mod ground;
 mod hazards;
+mod hush;
 mod machines;
 mod rock;
 mod sand;
@@ -55,13 +56,17 @@ pub enum Theme {
     Fair,
     /// Old roots and bark, packed like a wall.
     Wood,
+    /// The brick wall of an old garden, with its coping.
     Garden,
+    /// Smooth, black, and nothing in it.
+    Silence,
 }
 
 impl Theme {
     /// The one of a level: a chapter is ten of them.
     pub fn of_level(level: u32) -> Self {
-        match chapter_of(level) {
+        // Each level of the last chapter looks as the land it recalls.
+        match chapter_of(crate::returns::recalled(level)) {
             1 => Theme::Tale,
             2 => Theme::Works,
             3 => Theme::Sea,
@@ -70,7 +75,8 @@ impl Theme {
             6 => Theme::Storm,
             7 => Theme::Fair,
             8 => Theme::Wood,
-            _ => Theme::Garden,
+            9 => Theme::Garden,
+            _ => Theme::Silence,
         }
     }
 
@@ -79,7 +85,7 @@ impl Theme {
         play.adventure().map_or(Theme::Tale, |a| Self::of_level(a.level()))
     }
 
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Theme::Tale,
         Theme::Works,
         Theme::Sea,
@@ -89,6 +95,7 @@ impl Theme {
         Theme::Fair,
         Theme::Wood,
         Theme::Garden,
+        Theme::Silence,
     ];
 
     /// The face of its rock, at the wall.
@@ -103,6 +110,7 @@ impl Theme {
             Theme::Fair => [88.0, 80.0, 84.0],
             Theme::Wood => [66.0, 62.0, 68.0],
             Theme::Garden => [80.0, 56.0, 52.0],
+            Theme::Silence => [22.0, 22.0, 28.0],
         }
     }
 
@@ -119,6 +127,7 @@ impl Theme {
             Theme::Fair => [158.0, 146.0, 142.0],
             Theme::Wood => [150.0, 156.0, 150.0],
             Theme::Garden => [176.0, 160.0, 140.0],
+            Theme::Silence => [125.0, 130.0, 152.0],
         }
     }
 }

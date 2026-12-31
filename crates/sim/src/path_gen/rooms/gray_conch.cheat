@@ -1,0 +1,90 @@
+; blue held
+fly 6 10
+hold b at 20 8 for 12
+on 1
+
+; red held
+fly 6 10
+hold r at 20 8 for 12
+on 1
+
+; both keys held
+fly 6 10
+hold g at 20 8 for 12
+on 1
+
+; as in the old room
+fly 6 10
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+wait 1.5
+tap r at 20 8
+wait 1.2
+tap r at 20 8
+wait 1.2
+tap b at 20 8
+wait 1.2
+wait 1.5
+on 1
+
+; blue, then red, both times
+fly 6 10
+say b at 13 8
+hold r at 20 8 for 2.4
+wait 4
+say b at 13 8
+hold r at 20 8 for 2.4
+wait 4
+on 1
+
+; the two keys in turn, 0.3 s each
+fly 6 10
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+hold r at 20 8 for 0.3
+hold b at 20 8 for 0.3
+wait 2
+on 1

@@ -1,0 +1,13 @@
+fly 4 19
+fly 8 19
+say b at 14 12
+say b at 14 26
+say b at 19 19
+hold r at 25 19 for 4 till 1
+on 1
+fly 4 19
+fly 5 40
+fly 31 40
+say r at 31 33
+hold b at 31 27 for 3 till 9
+on 9

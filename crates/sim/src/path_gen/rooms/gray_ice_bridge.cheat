@@ -1,0 +1,71 @@
+; blue held at each, from the island
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+hold b at 22 3 for 7
+on 1
+
+; red held at each, from the island
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+hold r at 22 3 for 7
+on 1
+
+; both keys held at each, from the island
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+hold g at 22 3 for 7
+on 1
+
+; blue held at the one below
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+fly 24 17
+fly 24 28
+fly 22 29
+hold b at 22 42 for 7
+on 9
+
+; red held at the one below
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+fly 24 17
+fly 24 28
+fly 22 29
+hold r at 22 42 for 7
+on 9
+
+; both keys held at the one below
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+fly 24 17
+fly 24 28
+fly 22 29
+hold g at 22 42 for 7
+on 9
+
+; blue, then red, at the blue one
+fly 7 16
+hold b at 20 16 for 1.5
+wait 0.5
+fly 22 16
+hold b at 22 3 for 1
+hold r at 22 3 for 5
+on 1
+
+; from the first bank, red, then blue
+fly 9 15
+hold r at 22 7 for 1.5
+hold b at 22 4 for 4
+on 1

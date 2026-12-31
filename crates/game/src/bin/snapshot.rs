@@ -23,7 +23,7 @@
 //!                       player), as in the game; default: the whole map
 //!   --map FILE          play this map, drawn as text (see `sim::map_text`);
 //!                       default: the game's map, maps/first.map
-//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 80) drawn from SEED
+//!   --path SEED:LEVEL   play the adventure's LEVEL (1 to 100) drawn from SEED
 //!   --boss              with --path: start in front of the level's boss
 //!   --worn NAME,...     with --boss: without these parts of it, a second after it wakes
 //!   --room N            with --path: start in the Nth room of the way, from 0
@@ -42,6 +42,7 @@ use std::process::ExitCode;
 use game::echo;
 use game::night::{self, Night};
 use game::play::Play;
+use game::returns::{Returns, faded};
 use game::shapes::{Part, Shape};
 use game::{MapSource, bomb, colors, hud};
 use macroquad::texture::Image;
@@ -283,7 +284,13 @@ fn fill_disc(canvas: &mut Canvas, (cx, cy): (f32, f32), radius: f32, color: [u8;
 
 /// Draws the part of the map that starts at map cell `origin` and is
 /// `size` cells large, `s` pixels per cell.
-fn render(play: &Play, night: Option<&Night>, s: usize, origin: (usize, usize), size: (usize, usize)) -> Canvas {
+fn render(
+    play: &Play,
+    (night, returns): (Option<&Night>, &Returns),
+    s: usize,
+    origin: (usize, usize),
+    size: (usize, usize),
+) -> Canvas {
     let arena = play.arena();
     let (w, h) = (size.0 * s, size.1 * s);
     let mut canvas = Canvas { w, h, pixels: vec![[0; 4]; w * h] };
@@ -355,8 +362,9 @@ fn render(play: &Play, night: Option<&Night>, s: usize, origin: (usize, usize), 
         for j in 0..h {
             for i in 0..w {
                 let at = |v: usize, from: usize| from as f32 + (v as f32 + 0.5) / s as f32;
-                if let Some(color) = rock.color(at(i, origin.0), at(j, origin.1)) {
-                    canvas.put(i as i64, j as i64, color);
+                let (x, y) = (at(i, origin.0), at(j, origin.1));
+                if let Some(color) = rock.color(x, y) {
+                    canvas.put(i as i64, j as i64, faded(color, returns.color_at((x, y), arena.tick())));
                 }
             }
         }
@@ -538,6 +546,7 @@ fn main() -> ExitCode {
     let mut shots = [0; 2];
     let mut aim = opts.aim;
     let mut night = Night::of(&play);
+    let mut returns = Returns::of(play.adventure());
     for tick in 0..opts.ticks {
         // A second into its fight, once it is up; one after the other: one may come out of another.
         if let (Some(name), Play::Adventure(a)) =
@@ -568,6 +577,9 @@ fn main() -> ExitCode {
         if let Some(night) = &mut night {
             night.watch(play.arena(), (0, 0, play.arena().width(), play.arena().height()));
         }
+        if let Some(a) = play.adventure() {
+            returns.watch(a);
+        }
     }
 
     let arena = play.arena();
@@ -585,7 +597,7 @@ fn main() -> ExitCode {
         eprintln!("snapshot: a {width}x{height} image is too large: use a smaller --scale, or --view");
         return ExitCode::FAILURE;
     }
-    let mut canvas = render(&play, night.as_ref(), opts.scale, origin, size);
+    let mut canvas = render(&play, (night.as_ref(), &returns), opts.scale, origin, size);
     if opts.view {
         draw_target_arrows(&mut canvas, arena, opts.scale, origin, size);
     }

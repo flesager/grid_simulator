@@ -13,6 +13,7 @@ pub mod lang;
 pub mod night;
 pub mod picture;
 pub mod play;
+pub mod returns;
 pub mod settings;
 pub mod shapes;
 pub mod soundtrack;

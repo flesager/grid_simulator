@@ -15,6 +15,7 @@ use sim::structure::{Kind, Structure};
 use sim::tuning::{BOMB_GROWS, PLAYER_HULL, SHOT_LEVELS, VIOLET};
 
 use crate::play::Play;
+use crate::returns::{Returns, recalled};
 
 /// How much a shot adds to the fire's intensity, by cannon (left, right): red
 /// fires three times less often than blue, and counts more. Either, held,
@@ -77,6 +78,8 @@ pub struct Soundtrack {
     /// Ticks the player has been out of its room, in a row.
     outside: u32,
     lost: bool,
+    /// What of the colors and of the song came back, in the last chapter.
+    returns: Returns,
     /// When ice was last heard to change.
     ice_heard_at: u64,
     /// When glass was last heard to break.
@@ -84,9 +87,18 @@ pub struct Soundtrack {
 }
 
 impl Soundtrack {
+    /// Before the first tick of a game: whether its land is gray, already.
+    pub fn of(play: &Play) -> Self {
+        Self { returns: Returns::of(play.adventure()), ..Self::default() }
+    }
+
     /// Hears a tick of the game: its state after it, and what happened.
     pub fn tick(&mut self, play: &Play, events: &Events, progress: &Progress) {
         let arena = play.arena();
+        if let Some(a) = play.adventure() {
+            self.returns.watch(a);
+            self.game.song = self.returns.song(a);
+        }
         self.tick = arena.tick();
         self.lost = arena.is_over();
         self.hear_shots(arena, events);
@@ -95,9 +107,11 @@ impl Soundtrack {
         self.game.enemies = enemies_after(self.game.enemies, pressure(arena));
         self.game.bomb = arena.bomb().is_some();
         self.game.hull = arena.player().hull() as f32 / PLAYER_HULL as f32;
-        self.game.level = play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| a.level());
+        self.game.level =
+            play.adventure().map_or_else(|| arena.waves().map_or(0, |w| w.number()), |a| recalled(a.level()));
         // The first boss, the second...
-        let number = (1..=self.game.level).filter(|&l| boss_of(l).is_some()).count() as u32;
+        let level = play.adventure().map_or(0, |a| a.level());
+        let number = (1..=level).filter(|&l| boss_of(l).is_some()).count() as u32;
         self.game.boss = self.boss(arena, number);
     }
 
@@ -109,6 +123,11 @@ impl Soundtrack {
             Scene::Play if self.lost => Moment { scene: Scene::Lost, ..self.game },
             _ => Moment { scene, ..self.game },
         }
+    }
+
+    /// What of the colors and of the song came back so far.
+    pub fn returns(&self) -> &Returns {
+        &self.returns
     }
 
     /// What happened since the last call.

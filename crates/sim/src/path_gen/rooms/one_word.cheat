@@ -1,0 +1,40 @@
+; blue held at each
+fly 12 7
+hold b at 35 8 for 6
+fly 12 27
+hold b at 35 28 for 6
+on 1
+
+; red held at each
+fly 12 7
+hold r at 35 8 for 6
+fly 12 27
+hold r at 35 28 for 6
+on 1
+
+; both keys held at each
+fly 12 7
+hold g at 35 8 for 6
+fly 12 27
+hold g at 35 28 for 6
+on 1
+
+; each key right at the ditch, long pauses between them
+fly 16 8
+hold g at 35 8 for 4
+wait 4
+hold r at 35 8 for 4
+fly 16 28
+hold g at 35 28 for 4
+wait 4
+hold b at 35 28 for 4
+on 1
+
+; its own color first, then the other one
+fly 12 7
+hold r at 35 8 for 2
+hold b at 35 8 for 3
+fly 12 27
+hold b at 35 28 for 2
+hold r at 35 28 for 3
+on 1

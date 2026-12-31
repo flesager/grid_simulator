@@ -269,6 +269,11 @@ impl BossKind {
         }
     }
 
+    /// Whether plates that make violet stand by its walls.
+    pub(crate) fn has_plates(self) -> bool {
+        matches!(self, BossKind::GreatEar) || matches!(self, BossKind::Kit(recipe) if recipe.room.plates)
+    }
+
     /// Whether the lamps of the fair burn there.
     pub(crate) fn is_of_the_fair(self) -> bool {
         matches!(self, BossKind::Kit(recipe) if recipe.room.fair)

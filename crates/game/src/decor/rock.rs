@@ -151,7 +151,7 @@ impl Rock {
                 rock.lay_stones(&mut rng);
                 rock.plant_firs(&mut rng);
             }
-            Theme::City | Theme::Storm | Theme::Fair | Theme::Wood | Theme::Garden => {}
+            Theme::City | Theme::Storm | Theme::Fair | Theme::Wood | Theme::Garden | Theme::Silence => {}
         }
         rock
     }
@@ -178,6 +178,7 @@ impl Rock {
                 Theme::Fair => self.canvas(x, y, depth),
                 Theme::Wood => self.root(x, y, depth),
                 Theme::Garden => self.garden_wall(x, y, depth),
+                Theme::Silence => self.strokes(x, y, depth),
             };
             let square = self.square(x, y);
             let laid = self.things[square].iter().rev().find(|(thing, _)| thing.is_on((x, y)));
@@ -393,6 +394,25 @@ impl Rock {
         // Water runs down the edge of some.
         let lit = v < JOINT + 0.9 && depth < 15.0 && toss(piece, 3) < 0.7;
         Some(if lit { shade(face, 1.3) } else { face })
+    }
+
+    /// Nothing: black and smooth, with a thin stroke that lies in it here and there, along the ground.
+    fn strokes(&self, x: f32, y: f32, depth: f32) -> Option<[f32; 3]> {
+        const APART: f32 = 8.0;
+        if depth > 30.0 {
+            return None;
+        }
+        let row = (depth / APART).floor();
+        // Broken by lot, the same ones always.
+        let along = ((x + y) / 26.0 + 0.37 * row).floor();
+        let seed = (along as i64 as u32).wrapping_mul(0x9E37_79B1) ^ (row as i64 as u32).wrapping_mul(0x85EB_CA77);
+        let lies = (seed ^ (seed >> 13)).wrapping_mul(0x27D4_EB2F) >> 24 > 90;
+        let is_stroke = lies && (depth - (row + 0.5) * APART).abs() < 0.5;
+        Some(if is_stroke {
+            shade(self.theme.edge(Palette::Classic), 0.42 - 0.01 * depth)
+        } else {
+            shade(self.theme.face(), 0.5)
+        })
     }
 
     /// The old wall of a garden: a coping of pale stone along the ground, then small bricks, that lie flat
