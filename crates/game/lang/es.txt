@@ -1,5 +1,6 @@
 language = Español
 menu.subtitle = Echo: dos cabezas, dos voces y las ondas que cantan
+menu.not_saved = No se puede guardar nada en este ordenador: al salir se perderá el progreso
 menu.continue = Continuar
 menu.resume = Seguir la aventura: nivel {level}
 menu.adventure = Nueva aventura

@@ -1,5 +1,6 @@
 language = English
 menu.subtitle = Echo: two heads, two voices, and the waves they sing
+menu.not_saved = Nothing can be saved on this computer: your progress will be lost when you quit
 menu.continue = Continue
 menu.resume = Resume adventure: level {level}
 menu.adventure = New adventure

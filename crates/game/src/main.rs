@@ -21,6 +21,7 @@ use controls::{Controls, MenuCommands};
 use game::MapSource;
 use game::audio::Audio;
 use game::colors;
+use game::crash;
 use game::lang;
 use game::night;
 use game::settings::Settings;
@@ -58,6 +59,7 @@ const USAGE: &str = "usage: game [MAP_FILE | --level LEVEL | --boss LEVEL | --la
 /// Reads the map before opening the window, so that a bad file is
 /// reported in the terminal, not by a flashing window.
 fn main() -> ExitCode {
+    crash::keep();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut tried = None;
     let path = match &args[..] {

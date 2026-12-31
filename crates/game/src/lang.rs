@@ -37,9 +37,18 @@ impl Language {
         Self::ALL.into_iter().find(|l| l.code() == first)
     }
 
-    /// The one of the system, English if the game does not speak it. In the order the
+    /// The one of this computer. Windows says it itself: it sets none of the variables.
+    pub fn of_this_computer() -> Self {
+        #[cfg(windows)]
+        if let Some(code) = sys_locale::get_locale() {
+            return Self::from_code(&code).unwrap_or_default();
+        }
+        Self::of_the_variables(|name| std::env::var(name).ok())
+    }
+
+    /// The one these variables say, English if the game does not speak it. In the order the
     /// system itself looks at them; the first one that is set decides.
-    pub fn of_the_system(variable: impl Fn(&str) -> Option<String>) -> Self {
+    fn of_the_variables(variable: impl Fn(&str) -> Option<String>) -> Self {
         let set = |name| variable(name).filter(|v| !v.is_empty());
         let said = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set);
         said.and_then(|code| Self::from_code(&code)).unwrap_or_default()
@@ -249,7 +258,7 @@ mod tests {
     #[test]
     fn the_language_of_the_system_is_the_first_one_said() {
         let system = |all: &[(&str, &str)]| {
-            Language::of_the_system(|name| all.iter().find(|v| v.0 == name).map(|v| v.1.to_owned()))
+            Language::of_the_variables(|name| all.iter().find(|v| v.0 == name).map(|v| v.1.to_owned()))
         };
         assert_eq!(system(&[("LANG", "fr_FR.UTF-8")]), Language::French);
         assert_eq!(system(&[("LANG", "fr_FR.UTF-8"), ("LC_ALL", "de_AT")]), Language::German);

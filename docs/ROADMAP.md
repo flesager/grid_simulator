@@ -266,7 +266,8 @@ tuning. All values are in `tuning.rs`.
   grows with the window's cells. Target arrows stay below its top lines.
 - Settings: window size (1280x800 to 2560x1440), full screen, and the
   colors (classic, or the color-blind friendly palette kept since V1),
-  saved in `~/.config/grid_simulator/settings.txt`.
+  saved in `~/.config/grid_simulator/settings.txt`
+  (`%APPDATA%\grid_simulator\settings.txt` on Windows).
 - The aim cones are gone: a light dashed trace from the ship's nose shows
   where it fires.
 - Keys (user's request): each action (moving, the three ways to fire,
@@ -1010,5 +1011,9 @@ designer proposes ideas for the next one, and the user picks.
   [--path SEED:LEVEL [--boss | --room N]] [--land SEED:LAND [--wave N] [--boss]]
   [--color-blind]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
+- **Windows**: the tests run on Linux; what is only for Windows is at least compiled, with
+  `cargo clippy --target x86_64-pc-windows-gnu -p game --bin game`. Left to do there: the names
+  of the keys as they are printed, no console (once the crashes and the failures show in the
+  game), a first window that fits a small screen, a fire button let go outside of the window.
 - **Feel**: the user plays the build; the reviewer can only judge from
   snapshots and numbers.

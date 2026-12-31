@@ -5,6 +5,7 @@
 pub mod audio;
 pub mod bomb;
 pub mod colors;
+pub mod crash;
 pub mod decor;
 pub mod echo;
 pub mod hud;

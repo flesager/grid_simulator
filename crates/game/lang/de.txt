@@ -1,5 +1,6 @@
 language = Deutsch
 menu.subtitle = Echo: zwei Köpfe, zwei Stimmen und die Wellen, die sie singen
+menu.not_saved = Auf diesem Computer lässt sich nichts speichern: Beim Beenden geht der Fortschritt verloren
 menu.continue = Weiter
 menu.resume = Abenteuer fortsetzen: Level {level}
 menu.adventure = Neues Abenteuer

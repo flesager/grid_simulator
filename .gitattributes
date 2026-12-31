@@ -1,0 +1,2 @@
+# The same ends of lines everywhere: maps, drawings and texts are read as they are.
+* text=auto eol=lf

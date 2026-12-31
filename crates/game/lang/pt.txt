@@ -1,5 +1,6 @@
 language = Português (Brasil)
 menu.subtitle = Echo: duas cabeças, duas vozes e as ondas que elas cantam
+menu.not_saved = Nada pode ser salvo neste computador: ao sair, o progresso será perdido
 menu.continue = Continuar
 menu.resume = Retomar a aventura: nível {level}
 menu.adventure = Nova aventura

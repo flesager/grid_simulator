@@ -4,6 +4,7 @@
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use sim::adventure::{LEVELS, LEVELS_A_CHAPTER};
@@ -211,20 +212,14 @@ impl Settings {
         )
     }
 
-    /// Where the settings are kept: `$XDG_CONFIG_HOME` (if it is an
-    /// absolute path, as its spec wants) or `~/.config`, in
-    /// `grid_simulator/settings.txt`.
+    /// Where the settings are kept: `settings.txt`, in the game's folder.
     pub fn path() -> Option<PathBuf> {
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(config.join("grid_simulator").join("settings.txt"))
+        Some(folder()?.join("settings.txt"))
     }
 
     /// The language of the game: the one chosen, or that of the system.
     pub fn speaks(&self) -> Language {
-        self.language.unwrap_or_else(|| Language::of_the_system(|name| std::env::var(name).ok()))
+        self.language.unwrap_or_else(Language::of_this_computer)
     }
 
     /// The saved settings, or the defaults.
@@ -255,9 +250,48 @@ impl Settings {
     }
 }
 
+/// The folder of what the game keeps: `grid_simulator`, where the system wants it.
+pub fn folder() -> Option<PathBuf> {
+    Some(config_folder(cfg!(windows), |name| std::env::var_os(name))?.join("grid_simulator"))
+}
+
+/// Where programs keep their settings: `$XDG_CONFIG_HOME` (if it is an absolute path, as its
+/// spec wants), or else `%APPDATA%` on Windows, `~/.config` anywhere else.
+fn config_folder(windows: bool, variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let folder = |name| variable(name).map(PathBuf::from);
+    let usual = || {
+        if windows {
+            folder("APPDATA").filter(|p| p.is_absolute())
+        } else {
+            folder("HOME").map(|home| home.join(".config"))
+        }
+    };
+    folder("XDG_CONFIG_HOME").filter(|p| p.is_absolute()).or_else(usual)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn the_settings_go_where_the_system_keeps_them() {
+        // Absolute, on whichever system this runs.
+        let (asked, roaming) = (std::env::temp_dir().join("asked"), std::env::temp_dir().join("roaming"));
+        let of = |windows, set: &[(&str, &Path)]| {
+            config_folder(windows, |name| set.iter().find(|v| v.0 == name).map(|v| v.1.into()))
+        };
+        let (home, here) = (("HOME", Path::new("home")), Path::new("here"));
+        let both = [home, ("APPDATA", roaming.as_path())];
+        assert_eq!(of(false, &both), Some(PathBuf::from("home").join(".config")));
+        assert_eq!(of(true, &both), Some(roaming.clone()));
+        // The one asked for goes first, if it says where from the root.
+        let own = ("XDG_CONFIG_HOME", asked.as_path());
+        assert_eq!((of(false, &[own, home]), of(true, &[own])), (Some(asked.clone()), Some(asked.clone())));
+        assert_eq!(of(false, &[("XDG_CONFIG_HOME", here), home]), of(false, &[home]));
+        // Nothing to go by: they are not kept, rather than left anywhere.
+        assert_eq!((of(true, &[home]), of(true, &[("APPDATA", here)]), of(false, &[])), (None, None, None));
+    }
 
     #[test]
     fn an_old_file_gets_an_action_key_whatever_it_says() {

@@ -5,6 +5,8 @@
 //! left stick, and two of its buttons. Their
 //! input comes from `controls` (`MenuCommands`), like the game's.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use game::colors::{self, Palette};
 use game::keys::{ALL_KEYS, Action, Bindings, Keys, Pressed};
 use game::lang::{self, Language, text, text_with};
@@ -77,8 +79,12 @@ impl Menu {
         items.push((MenuChoice::Settings, text("menu.settings").to_owned()));
         items.push((MenuChoice::Quit, text("menu.quit").to_owned()));
         draw_title("GRID SIMULATOR", text("menu.subtitle"));
+        if !SAVED.load(Ordering::Relaxed) {
+            draw_centered(text("menu.not_saved"), screen_height() * 0.2 + 92.0, 22.0, WARNING_COLOR);
+        }
         let labels: Vec<(String, bool)> = items.iter().map(|(_, l)| (l.clone(), true)).collect();
-        let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
+        let top = screen_height() * 0.45;
+        let picked = list(&mut self.selected, &labels, top, input, over_the_footer(ITEM_SIZE, top, labels.len()));
         draw_footer(&how_to_play(settings, input.with_pad));
         if input.back {
             if can_continue {
@@ -194,7 +200,7 @@ impl WarningScreen {
         let accept =
             if input.with_pad { format!("{accept}  ({})", PadButton::South.name()) } else { accept.to_owned() };
         let labels = [(accept, read), (languages.join("   "), true), (text("menu.quit").to_owned(), true)];
-        let picked = list_at(&mut self.selected, &labels, h - 112.0 * k, &input, 28.0 * k);
+        let picked = list(&mut self.selected, &labels, h - 112.0 * k, &input, 28.0 * k);
         // It must be read: in one's own language, before anything else.
         let turned = if input.left || input.right { Some(1) } else { picked };
         match turned {
@@ -301,7 +307,7 @@ impl SettingsScreen {
             .collect();
         draw_title(text("settings.title"), text("settings.subtitle"));
         let top = screen_height() * 0.4;
-        let picked = list_at(&mut self.selected, &labels, top, input, over_the_footer(ITEM_SIZE, top, labels.len()));
+        let picked = list(&mut self.selected, &labels, top, input, over_the_footer(ITEM_SIZE, top, labels.len()));
         draw_help(input, "settings.footer", "pad.settings_footer");
         // Enter or a click changes forward; left and right either way.
         let side = if input.left {
@@ -371,9 +377,14 @@ fn speak(settings: &mut Settings, forward: bool) {
     save(settings);
 }
 
-/// Saves the settings, saying so in the terminal if it fails.
+/// Whether what was last saved could be: the welcome menu says so if not.
+static SAVED: AtomicBool = AtomicBool::new(true);
+
+/// Saves the settings, saying so in the terminal and in the menu if it fails.
 pub fn save(settings: &Settings) {
-    if let Err(e) = settings.save() {
+    let saved = settings.save();
+    SAVED.store(saved.is_ok(), Ordering::Relaxed);
+    if let Err(e) = saved {
         eprintln!("game: settings not saved: {e}");
     }
 }
@@ -433,8 +444,7 @@ impl KeysScreen {
         let subtitle = if of == Device::Pad { menu_line("pad.subtitle") } else { text("keys.subtitle").to_owned() };
         draw_title(title, &subtitle);
         let top = screen_height() * 0.31;
-        let picked =
-            list_at(&mut self.selected, &labels, top, input, over_the_footer(KEY_ITEM_SIZE, top, labels.len()));
+        let picked = list(&mut self.selected, &labels, top, input, over_the_footer(KEY_ITEM_SIZE, top, labels.len()));
         draw_help(input, if of == Device::Pad { "pad.footer" } else { "keys.footer" }, "pad.keys_footer");
         match picked {
             Some(k) if k < of.actions().len() => self.waiting = Some(of.actions()[k]),
@@ -507,18 +517,7 @@ const LINE: f32 = 1.53;
 /// dimmed), the selected one framed, starting at height `top`; reads up
 /// and down, the mouse moving or clicking, and Enter or Space. The item
 /// used this frame, if any.
-fn list(selected: &mut usize, labels: &[(String, bool)], top: f32, input: &MenuCommands) -> Option<usize> {
-    list_at(selected, labels, top, input, ITEM_SIZE)
-}
-
-/// `list`, its text `size` pixels high.
-fn list_at(
-    selected: &mut usize,
-    labels: &[(String, bool)],
-    top: f32,
-    input: &MenuCommands,
-    size: f32,
-) -> Option<usize> {
+fn list(selected: &mut usize, labels: &[(String, bool)], top: f32, input: &MenuCommands, size: f32) -> Option<usize> {
     let gap = size * LINE;
     *selected = (*selected).min(labels.len() - 1);
     if input.down {

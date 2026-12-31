@@ -1,5 +1,6 @@
 language = Italiano
 menu.subtitle = Echo: due teste, due voci, e le onde che cantano
+menu.not_saved = Su questo computer non si può salvare nulla: uscendo perderai i tuoi progressi
 menu.continue = Continua
 menu.resume = Riprendi l'avventura: livello {level}
 menu.adventure = Nuova avventura

@@ -1,5 +1,6 @@
 language = Français
 menu.subtitle = Echo : deux têtes, deux voix, et les ondes qu'elles chantent
+menu.not_saved = Rien ne peut être enregistré sur cet ordinateur : votre progression sera perdue en quittant
 menu.continue = Continuer
 menu.resume = Reprendre l'aventure : niveau {level}
 menu.adventure = Nouvelle aventure

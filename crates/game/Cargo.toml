@@ -20,6 +20,10 @@ gilrs = { version = "0.11", optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = { version = "0.11", optional = true }
 
+# Asks Windows for its language: elsewhere, variables say it.
+[target.'cfg(windows)'.dependencies]
+sys-locale = "0.3"
+
 [features]
 default = ["sound", "gamepad"]
 # Plays the music. Without it, the game is silent and needs no sound library,

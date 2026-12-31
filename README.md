@@ -37,6 +37,32 @@ Reading the pads needs udev's library in the same way: `libudev-dev` to build,
 `cargo run --release --no-default-features --features sound -p game`.
 With `--no-default-features` alone, it needs neither library.
 
+### Windows
+
+The game builds for 64-bit Windows 10 or later, with a graphics driver that knows OpenGL.
+On Windows, with [Rust](https://rustup.rs) and the C++ build tools of Visual Studio (the
+game then needs Microsoft's Visual C++ runtime, that most PCs have):
+
+```sh
+cargo build --release --locked -p game --bin game   # target\release\game.exe
+```
+
+From Linux, a game that needs nothing more than Windows itself (the package is that of
+Debian and Ubuntu):
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --locked --target x86_64-pc-windows-gnu -p game --bin game
+# target/x86_64-pc-windows-gnu/release/game.exe
+```
+
+A console opens beside the game, and says what goes wrong: closing it closes the game. Keys
+go by their place on the keyboard, and are named as on an American one: on a French
+keyboard, the key of the music, M, is the one of the comma.
+
+On any system, a crash is also written to `crash.txt`, beside the settings (see below).
+
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Game controls
@@ -47,7 +73,8 @@ there), New adventure (its introduction, then the first level), Survival (choose
 a land, see below), Bestiary (a page for each boss, filled once you have met it),
 Settings (language, window size, full screen, color-blind friendly colors, outlines in the dark, the music's
 volume, and the keys and buttons of each action; saved in
-`~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
+`~/.config/grid_simulator/settings.txt`, or
+`%APPDATA%\grid_simulator\settings.txt` on Windows), Quit. Esc in a game goes back to it,
 the game waiting, paused (Continue).
 
 The game speaks English, French, Italian, German, Spanish and the Portuguese of Brazil: that
@@ -116,7 +143,7 @@ the mist is given back. It does not hurt you.
 
 ### Adventure
 
-Seventy levels, each a path of five to nine rooms through solid rock: open its
+A hundred levels, each a path of five to nine rooms through solid rock: open its
 doors by setting off their triggers (see "Structures"), and reach the last
 room. Rings on the ground are checkpoints: dying, or R, takes you back to the
 last one passed, the doors staying open. The menu resumes it at the level you
