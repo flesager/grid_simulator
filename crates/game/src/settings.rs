@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The player's settings: window size, full screen, language, colors, music, keys; how far
+//! The player's settings: window size, full screen, language, colors, music, keys, buttons; how far
 //! in the adventure they went, and the bosses they met. Kept in a
 //! small text file (one `key = value` per line) in the user's config
 //! folder, so that they carry over from one game to the next.
@@ -12,6 +12,7 @@ use sim::tuning::{BOMBS_AT_START, BOMBS_MOST};
 use crate::colors::Palette;
 use crate::keys::Keys;
 use crate::lang::Language;
+use crate::pad::Buttons;
 
 /// Window sizes offered, in pixels (width, height).
 pub const RESOLUTIONS: [(u32, u32); 6] =
@@ -36,6 +37,8 @@ pub struct Settings {
     pub outlines: bool,
     /// The keys of each action.
     pub keys: Keys,
+    /// The buttons of each action, on a pad.
+    pub buttons: Buttons,
     /// How loud the music is, in percent (0: off), and whether it is muted.
     pub music_volume: u32,
     pub music_muted: bool,
@@ -58,6 +61,7 @@ impl Default for Settings {
             palette: Palette::Classic,
             outlines: false,
             keys: Keys::default(),
+            buttons: Buttons::default(),
             music_volume: 70,
             music_muted: false,
             reached_level: 1,
@@ -112,6 +116,7 @@ impl Settings {
                 (key, value) => {
                     has_action_key |= key == "key.action";
                     s.keys.read_line(key, value);
+                    s.buttons.read_line(key, value);
                 }
             }
         }
@@ -154,7 +159,7 @@ impl Settings {
         };
         format!(
             "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nmusic_volume = {}\nmusic_muted = {}\n\
-             levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}",
+             levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{}{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
@@ -165,7 +170,8 @@ impl Settings {
             self.reached_level,
             self.adventure_bombs,
             met.join(" "),
-            self.keys.to_text()
+            self.keys.to_text(),
+            self.buttons.to_text()
         )
     }
 
@@ -250,6 +256,7 @@ mod tests {
         };
         [1, 2, 3, 4, 5, 6, 7, 12].into_iter().for_each(|level| s.meet(level));
         s.keys.bind(crate::keys::Action::Pause, macroquad::prelude::KeyCode::F5);
+        s.buttons.bind(crate::keys::Action::Mute, crate::pad::PadButton::LeftStick);
         assert_eq!(Settings::from_text(&s.to_text()), s);
         assert_eq!(Settings::from_text(""), Settings::default());
         // Bad lines are left out.

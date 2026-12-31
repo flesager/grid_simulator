@@ -11,6 +11,7 @@ pub mod hud;
 pub mod keys;
 pub mod lang;
 pub mod night;
+pub mod pad;
 pub mod picture;
 pub mod play;
 pub mod returns;

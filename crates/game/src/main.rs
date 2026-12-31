@@ -8,6 +8,7 @@ mod bestiary;
 mod controls;
 mod intro;
 mod menu;
+mod pads;
 mod page;
 mod view;
 
@@ -24,8 +25,9 @@ use game::night;
 use game::settings::Settings;
 use intro::{Intro, IntroExit};
 use macroquad::prelude::*;
-use menu::{KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
+use menu::{Device, KeysScreen, Menu, MenuChoice, SettingsExit, SettingsScreen, WarningChoice, WarningScreen};
 use music::{Accent, Scene};
+use pads::Pads;
 use sim::adventure;
 use view::BACKGROUND;
 
@@ -110,7 +112,8 @@ enum Screen {
     Ending,
     Bestiary,
     Settings,
-    Keys,
+    /// The keys, or the buttons of a pad.
+    Keys(Device),
     Game,
 }
 
@@ -122,7 +125,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
     let (mut warning, mut menu, mut settings_screen, mut keys_screen) =
         (WarningScreen::default(), Menu::default(), SettingsScreen::default(), KeysScreen::default());
     let (mut intro, mut bestiary) = (Intro::default(), Bestiary::default());
-    let mut controls = Controls::default();
+    let (mut controls, mut pads) = (Controls::default(), Pads::default());
     let mut audio = Audio::default();
     let mut screen = Screen::Warning;
     let mut game: Option<ArenaView> = None;
@@ -131,14 +134,17 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
     let mut counts = tried.is_none();
     loop {
         clear_background(BACKGROUND);
+        let pad = pads.frame();
+        // What leads into a game is still for the menu.
+        let in_a_game = matches!(screen, Screen::Game);
         let (before, mut asked) = (std::mem::discriminant(&screen), None);
         match screen {
-            Screen::Warning => match warning.frame(&controls.read_menu(), &mut settings) {
+            Screen::Warning => match warning.frame(&controls.read_warning(&pad), &mut settings) {
                 Some(WarningChoice::Play) => {
                     controls.open_menu();
                     screen = Screen::Menu;
                     if let Some(Tried { level, boss }) = tried {
-                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
+                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings);
                         if boss {
                             g.go_to_boss();
                         }
@@ -150,7 +156,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 None => {}
             },
             Screen::Menu => {
-                let input = controls.read_menu();
+                let input = controls.read_menu(&pad);
                 asked = Some(input);
                 let can_continue = game.as_ref().is_some_and(|g| !g.is_over());
                 // The saved one, not any: a new one, by mistake, hides nothing.
@@ -166,19 +172,19 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                         counts = true;
                         source = after(game.as_ref(), source);
                         let level = settings.resumes_at();
-                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings.keys);
+                        let mut g = ArenaView::new(MapSource::adventure(level), best_wave, &settings);
                         g.set_bombs(settings.adventure_bombs);
                         game = Some(g);
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Survival) => {
                         source = after(game.as_ref(), source);
-                        game = Some(ArenaView::new(source.clone(), best_wave, &settings.keys));
+                        game = Some(ArenaView::new(source.clone(), best_wave, &settings));
                         screen = Screen::Game;
                     }
                     Some(MenuChoice::Continue) => {
                         if let Some(g) = game.as_mut() {
-                            g.resume_from_menu(&settings.keys);
+                            g.resume_from_menu(&settings);
                         }
                         screen = Screen::Game;
                     }
@@ -197,14 +203,14 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
             }
             Screen::Intro => {
                 let was = intro.page();
-                let exit = intro.frame(&controls.read_menu());
+                let exit = intro.frame(&controls.read_pages(&pad));
                 asked = Some(turned(was, intro.page()));
                 match exit {
                     Some(IntroExit::Told) => {
                         // It saves over the last one once past its first level.
                         counts = true;
                         source = after(game.as_ref(), source);
-                        game = Some(ArenaView::new(MapSource::adventure(1), best_wave, &settings.keys));
+                        game = Some(ArenaView::new(MapSource::adventure(1), best_wave, &settings));
                         screen = Screen::Game;
                     }
                     Some(IntroExit::Back) => {
@@ -216,7 +222,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
             }
             Screen::Ending => {
                 let was = intro.page();
-                let exit = intro.frame(&controls.read_menu());
+                let exit = intro.frame(&controls.read_pages(&pad));
                 asked = Some(turned(was, intro.page()));
                 if exit.is_some() {
                     controls.open_menu();
@@ -225,7 +231,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
             }
             Screen::Bestiary => {
                 let was = bestiary.page();
-                let leaves = bestiary.frame(&controls.read_menu(), |level| settings.has_met(level));
+                let leaves = bestiary.frame(&controls.read_menu(&pad), |level| settings.has_met(level));
                 asked = Some(turned(was, bestiary.page()));
                 if leaves {
                     controls.open_menu();
@@ -233,7 +239,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                 }
             }
             Screen::Settings => {
-                let input = controls.read_menu();
+                let input = controls.read_menu(&pad);
                 asked = Some(input);
                 match settings_screen.frame(&input, &mut settings) {
                     Some(SettingsExit::Back) => {
@@ -241,24 +247,25 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
                         controls.open_menu();
                         screen = Screen::Menu;
                     }
-                    Some(SettingsExit::Keys) => {
+                    Some(SettingsExit::Keys(of)) => {
+                        keys_screen.open();
                         controls.open_menu();
-                        screen = Screen::Keys;
+                        screen = Screen::Keys(of);
                     }
                     None => {}
                 }
             }
-            Screen::Keys => {
-                let input = controls.read_menu();
+            Screen::Keys(of) => {
+                let input = controls.read_menu(&pad);
                 asked = Some(input);
-                if keys_screen.frame(&input, &mut settings) {
+                if keys_screen.frame(of, &input, &mut settings) {
                     controls.open_menu();
                     screen = Screen::Settings;
                 }
             }
             Screen::Game => {
                 let g = game.as_mut().expect("a game under way");
-                let go_on = g.frame();
+                let go_on = g.frame(&settings, &pad);
                 if let Some(level) = g.boss_met().filter(|&level| counts && !settings.has_met(level)) {
                     settings.meet(level);
                     menu::save(&settings);
@@ -282,7 +289,7 @@ async fn play(mut source: MapSource, mut settings: Settings, tried: Option<Tried
             }
         }
         // Not while a key is being chosen: any key is then for that.
-        if !matches!(screen, Screen::Keys) && Controls::read_mute(&settings.keys) {
+        if !matches!(screen, Screen::Keys(_)) && Controls::read_mute(&settings, &pad, in_a_game) {
             settings.music_muted = !settings.music_muted;
             menu::save(&settings);
         }

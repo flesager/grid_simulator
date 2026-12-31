@@ -6,7 +6,7 @@ use game::lang::text;
 use macroquad::prelude::*;
 
 use crate::controls::MenuCommands;
-use crate::menu::{draw_centered, draw_footer};
+use crate::menu::{draw_centered, draw_help};
 use crate::page::{self, PICTURE, Picture};
 
 /// A tale: what each page says, and its picture (see `art/intro/make.py` and `art/ending/make.py`).
@@ -106,7 +106,7 @@ impl Intro {
 
     /// Draws a page and reads `input`: how one leaves, if one does.
     pub fn frame(&mut self, input: &MenuCommands) -> Option<IntroExit> {
-        self.draw();
+        self.draw(input);
         let (ends, shown) = (std::ptr::eq(self.tale, &ENDING), get_time() - self.since);
         // Whoever flew until now still holds their keys.
         if ends && self.page == 0 && shown < LANDS {
@@ -147,7 +147,7 @@ impl Intro {
         is_last && get_time() - self.since < HOLDS_ITS_TONGUE
     }
 
-    fn draw(&mut self) {
+    fn draw(&mut self, input: &MenuCommands) {
         let k = page::proportion();
         let top = 0.5 * screen_height() - 370.0 * k;
         let (tale, shown) = (self.tale, get_time() - self.since);
@@ -161,7 +161,7 @@ impl Intro {
             }
         }
         page::draw_marks(tale.pages.len(), self.page, top + 690.0 * k, |page| page <= self.page);
-        draw_footer(text("intro.footer"));
+        draw_help(input, "intro.footer", "pad.intro_footer");
     }
 }
 

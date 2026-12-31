@@ -8,10 +8,12 @@ use game::colors;
 use game::decor;
 use game::echo;
 use game::hud::{self, OUTLINE_ALPHA};
-use game::keys::{Action, Keys};
+use game::keys::Action;
 use game::lang::{self, text, text_with};
 use game::night::Night;
+use game::pad::{Maker, Pad};
 use game::play::Play;
+use game::settings::Settings;
 use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
 use macroquad::prelude::*;
@@ -42,6 +44,9 @@ const WAVE_BANNER_TICKS: u64 = 360;
 const LEVEL_BANNER_TICKS: u64 = 540;
 /// How long a completed level stays on screen before the next, in ticks.
 const COMPLETED_TICKS: u64 = 540;
+
+/// How long a game takes to listen to the bomb and the action as one comes from a menu, in seconds.
+const SETTLES: f32 = 0.35;
 
 /// How long a bomb or a hull point won is announced, in ticks (3 s).
 const WON_TICKS: u64 = 540;
@@ -89,8 +94,7 @@ pub struct ArenaView {
     night: Option<Night>,
     veil: VeilImage,
     controls: Controls,
-    /// The help shown while paused, naming the keys in use: two lines.
-    help: [String; 2],
+    hints: Hints,
     /// Whether the frame rate shows (F3).
     show_fps: bool,
     /// Triggers pressed since the last tick, kept until a tick sees them
@@ -99,9 +103,9 @@ pub struct ArenaView {
     /// The bomb's key was pressed since the last tick.
     bomb_pressed: bool,
     action_pressed: bool,
-    /// The key that takes and lets go, as the player reads it.
-    action_key: String,
-    restart_key: String,
+    /// For how long still the bomb and the action are not listened to, in seconds: one press
+    /// too many in the menu before is not for the game.
+    settles: f32,
     /// The bombs the player had as this level started; what they last won, and when.
     bombs_at_first: u32,
     won: Option<(&'static str, u64)>,
@@ -111,6 +115,27 @@ pub struct ArenaView {
     clock: FixedStep,
     /// Structures that just broke, shown as a fading flash for a moment.
     debris: Vec<Debris>,
+}
+
+/// What the game says of the keys, or of the buttons of the pad if that is what the player holds.
+struct Hints {
+    /// The pad they are of, for the names of its buttons; None for the keys.
+    pad: Option<Maker>,
+    /// The help shown while paused: two lines.
+    help: [String; 2],
+    /// What takes and lets go, and what starts over.
+    act: String,
+    restart: String,
+}
+
+impl Hints {
+    fn new(settings: &Settings, adventure: bool, pad: Option<Maker>) -> Self {
+        let of_a_pad = pad.is_some();
+        let Settings { keys, buttons, .. } = settings;
+        let text = |action| if of_a_pad { buttons.text(action) } else { keys.text(action) };
+        let help = if of_a_pad { buttons.help(adventure) } else { keys.help(adventure) };
+        Self { pad, help, act: text(Action::Act), restart: text(Action::Restart) }
+    }
 }
 
 /// A structure that just broke.
@@ -131,9 +156,9 @@ const DEBRIS_SPREAD: f32 = 6.0;
 impl ArenaView {
     /// A game in waves on the map `source` gives (checked: see
     /// `Map::check`).
-    pub fn new(source: MapSource, best_wave: u32, keys: &Keys) -> Self {
+    pub fn new(source: MapSource, best_wave: u32, settings: &Settings) -> Self {
         let play = Self::start(&source);
-        let help = keys.help(matches!(source, MapSource::Adventure { .. }));
+        let hints = Hints::new(settings, matches!(source, MapSource::Adventure { .. }), None);
         Self {
             source,
             best_wave,
@@ -153,20 +178,18 @@ impl ArenaView {
             night: Night::of(&play),
             veil: VeilImage::default(),
             play,
-            help,
+            hints,
             show_fps: false,
             controls: {
                 // The click on Play does not fire.
                 let mut controls = Controls::default();
-                controls.set_keys(keys.clone());
                 controls.ignore_held_fire();
                 controls
             },
             pressed: [false; 2],
             bomb_pressed: false,
             action_pressed: false,
-            action_key: keys.text(Action::Act),
-            restart_key: keys.text(Action::Restart),
+            settles: SETTLES,
             bombs_at_first: BOMBS_AT_START,
             won: None,
             paused: false,
@@ -199,14 +222,12 @@ impl ArenaView {
     }
 
     /// Takes the game up again after the menu, paused if it was, with the
-    /// keys as the settings now have them. The triggers held (the click on
+    /// keys and the buttons as the settings now have them. The triggers held (the click on
     /// Continue) are ignored until let go.
-    pub fn resume_from_menu(&mut self, keys: &Keys) {
-        self.controls.set_keys(keys.clone());
-        self.help = keys.help(self.is_adventure());
-        self.action_key = keys.text(Action::Act);
-        self.restart_key = keys.text(Action::Restart);
+    pub fn resume_from_menu(&mut self, settings: &Settings) {
+        self.hints = Hints::new(settings, self.is_adventure(), self.hints.pad);
         self.paused = self.paused_before_menu;
+        self.settles = SETTLES;
         self.controls.ignore_held_fire();
     }
 
@@ -228,10 +249,21 @@ impl ArenaView {
 
     /// Runs one frame: input, simulation, drawing. The view is placed once,
     /// at the start of the frame, so that aiming and drawing agree. Returns
-    /// false when the player asks for the menu (Esc): the frame is drawn
+    /// false when the player asks for the menu (Esc, Select): the frame is drawn
     /// still, without a tick; or when the adventure is finished.
-    pub fn frame(&mut self) -> bool {
-        let commands = self.controls.read();
+    pub fn frame(&mut self, settings: &Settings, pad: &Pad) -> bool {
+        let is_still = self.paused || self.arena().is_over();
+        let commands = self.controls.read(settings, pad, is_still);
+        self.settles = (self.settles - get_frame_time()).max(0.0);
+        let held = pad.is_held.then_some(pad.maker);
+        if held != self.hints.pad {
+            self.hints = Hints::new(settings, self.is_adventure(), held);
+        }
+        // Whoever has nothing left in hand is not to be shot at.
+        if pad.is_lost {
+            self.paused = true;
+            self.forget_presses();
+        }
         let layout = self.layout();
         let aim = self.aim(&layout, commands.aim);
         if commands.menu {
@@ -284,9 +316,7 @@ impl ArenaView {
         self.most_hull = PLAYER_HULL;
         self.controls.reset_konami();
         self.debris.clear();
-        self.pressed = [false; 2];
-        self.bomb_pressed = false;
-        self.action_pressed = false;
+        self.forget_presses();
         self.paused = false;
         self.jumped = true;
     }
@@ -329,15 +359,18 @@ impl ArenaView {
         Layout::following((self.arena().width(), self.arena().height()), focus)
     }
 
+    /// A press just before a pause is dropped, not kept for the resume.
+    fn forget_presses(&mut self) {
+        self.pressed = [false; 2];
+        self.bomb_pressed = false;
+        self.action_pressed = false;
+    }
+
     /// Pause, restart (or back to the last checkpoint) and the triggers.
     fn apply(&mut self, commands: &Commands) {
         if commands.pause {
             self.paused = !self.paused;
-            // A press just before the pause is dropped, not kept for the
-            // resume.
-            self.pressed = [false; 2];
-            self.bomb_pressed = false;
-            self.action_pressed = false;
+            self.forget_presses();
         }
         if commands.restart {
             match &mut self.play {
@@ -360,8 +393,9 @@ impl ArenaView {
         }
         if !self.paused {
             self.pressed = [0, 1].map(|k| self.pressed[k] || commands.fire[k]);
-            self.bomb_pressed |= commands.bomb;
-            self.action_pressed |= commands.action;
+            let listens = self.settles <= 0.0;
+            self.bomb_pressed |= commands.bomb && listens;
+            self.action_pressed |= commands.action && listens;
         }
     }
 
@@ -612,7 +646,7 @@ impl ArenaView {
         if self.paused && !self.arena().is_over() {
             let (center, y) = (view.center().x, view.y + view.h * 0.66);
             shadowed_centered(text("game.paused"), center, y, 48.0 * k, WHITE);
-            for (n, line) in self.help.iter().enumerate() {
+            for (n, line) in self.hints.help.iter().enumerate() {
                 let size = fitting(line, 18.0 * k, 0.94 * view.w);
                 shadowed_centered(line, center, y + (36.0 + 22.0 * n as f32) * k, size, LIGHTGRAY);
             }
@@ -654,7 +688,7 @@ impl ArenaView {
         } else if self.arena().is_over() {
             let wave = self.arena().waves().map_or(0, |w| w.number());
             let seed = self.source.seed();
-            let (best, restart) = (self.best_wave, &self.restart_key);
+            let (best, restart) = (self.best_wave, &self.hints.restart);
             text_with("game.over", &[("wave", &wave), ("best", &best), ("seed", &seed), ("restart", restart)])
         } else if recent(self.konami_at) {
             code_said()
@@ -706,7 +740,7 @@ impl ArenaView {
             None => return,
         };
         let (at, k) = (layout.grid_to_screen(at), layout.overlay_scale());
-        shadowed_centered(&self.action_key, at.x, at.y, 26.0 * k, WHITE);
+        shadowed_centered(&self.hints.act, at.x, at.y, 26.0 * k, WHITE);
     }
 
     /// What the player steers (see `echo`).
@@ -936,14 +970,14 @@ mod tests {
 
     #[test]
     fn bombs_are_kept_from_level_to_level_and_a_new_game_has_its_own() {
-        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 1 }, 0, &Keys::default());
+        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 1 }, 0, &Settings::default());
         view.set_bombs(5);
         view.play_next();
         assert_eq!((view.arena().bombs(), view.adventure_at()), (5, Some((2, 5))));
         // Spent since: resumed from here, they are back, as the level is.
         view.play.set_bombs(1);
         assert_eq!(view.adventure_at(), Some((2, 5)));
-        let mut view = ArenaView::new(MapSource::Random(3), 0, &Keys::default());
+        let mut view = ArenaView::new(MapSource::Random(3), 0, &Settings::default());
         view.set_bombs(0);
         view.play_next();
         assert_eq!((view.arena().bombs(), view.adventure_at()), (BOMBS_AT_START, None));
@@ -951,7 +985,7 @@ mod tests {
 
     #[test]
     fn the_music_of_a_game_ends_with_it() {
-        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, 0, &Keys::default());
+        let mut view = ArenaView::new(MapSource::Adventure { seed: 3, level: 2 }, 0, &Settings::default());
         let Play::Adventure(a) = &mut view.play else { unreachable!() };
         a.skip_introduction();
         view.go_to_boss();
@@ -966,7 +1000,7 @@ mod tests {
         let fresh = Moment { scene: Scene::Play, ..Moment::default() };
         view.play_next();
         assert_eq!(view.soundtrack().moment(Scene::Play), fresh);
-        let mut other = ArenaView::new(MapSource::Random(3), 0, &Keys::default());
+        let mut other = ArenaView::new(MapSource::Random(3), 0, &Settings::default());
         assert_eq!(other.soundtrack().moment(Scene::Play), fresh);
         assert_eq!(other.soundtrack().accents().count(), 0);
     }

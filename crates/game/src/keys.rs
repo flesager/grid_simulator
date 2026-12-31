@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The keys of the keyboard the player can choose for each action (see
-//! `Settings::keys`), and their names, to save them as text and show them.
+//! What the player can choose to do each action with (see `Settings::keys` and
+//! `Settings::buttons`): keys of the keyboard here, buttons of a pad in `pad`; and the names of
+//! the keys, to save them as text and show them.
 
 use crate::lang::{text, text_with};
 use macroquad::prelude::KeyCode;
 
-/// What a key can do in a game.
+/// What a key, or a button, can do in a game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     MoveUp,
@@ -29,8 +30,10 @@ pub enum Action {
 }
 
 impl Action {
+    const COUNT: usize = Action::Mute as usize + 1;
+
     /// Every action, in the order the settings list them.
-    pub const ALL: [Action; 12] = [
+    pub const ALL: [Action; Self::COUNT] = [
         Action::MoveUp,
         Action::MoveDown,
         Action::MoveLeft,
@@ -46,7 +49,7 @@ impl Action {
     ];
 
     /// Its place in `ALL`.
-    fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         self as usize
     }
 
@@ -87,11 +90,47 @@ impl Action {
     }
 }
 
-/// The keys of each action: any of them does it. Esc (the menu) and the
-/// mouse buttons are not among them.
+/// Something the player presses: a key, or a button of a pad.
+pub trait Pressed: Copy + PartialEq + 'static {
+    /// What its lines of the settings file begin with.
+    const FAMILY: &'static str;
+    /// All those there are to choose from.
+    const ALL: &'static [Self];
+
+    /// How the settings file writes it.
+    fn id(self) -> String;
+
+    /// The one with this name, as the settings file writes it.
+    fn named(name: &str) -> Option<Self>;
+
+    /// Its name for the player.
+    fn name(self) -> String;
+}
+
+/// What does each action: any of them does it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Keys {
-    keys: [Vec<KeyCode>; 12],
+pub struct Bindings<K> {
+    of: [Vec<K>; Action::COUNT],
+}
+
+/// The keys of each action. Esc (the menu) and the mouse buttons are not among them.
+pub type Keys = Bindings<KeyCode>;
+
+impl Pressed for KeyCode {
+    const FAMILY: &'static str = "key.";
+    const ALL: &'static [Self] = ALL_KEYS;
+
+    fn id(self) -> String {
+        format!("{self:?}")
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        ALL_KEYS.iter().copied().find(|k| k.id() == name)
+    }
+
+    fn name(self) -> String {
+        key_name(self)
+    }
 }
 
 impl Default for Keys {
@@ -100,7 +139,7 @@ impl Default for Keys {
     fn default() -> Self {
         use KeyCode::*;
         Self {
-            keys: [
+            of: [
                 vec![W, Z, Up],
                 vec![S, Down],
                 vec![A, Q, Left],
@@ -118,75 +157,86 @@ impl Default for Keys {
     }
 }
 
-impl Keys {
-    /// The keys of `action`.
-    pub fn of(&self, action: Action) -> &[KeyCode] {
-        &self.keys[action.index()]
+impl<K: Pressed> Bindings<K> {
+    /// Those of each action, in the order of `Action::ALL`.
+    pub(crate) fn new(of: [Vec<K>; Action::COUNT]) -> Self {
+        Self { of }
+    }
+
+    /// Those of `action`.
+    pub fn of(&self, action: Action) -> &[K] {
+        &self.of[action.index()]
     }
 
     /// `key` alone does `action` from now on. Any other action it did
-    /// loses it; if that leaves the other action with no key, it takes the
-    /// keys `action` had (the two swap), so that every action keeps a key.
-    pub fn bind(&mut self, action: Action, key: KeyCode) {
-        let old = std::mem::replace(&mut self.keys[action.index()], vec![key]);
-        for (k, keys) in self.keys.iter_mut().enumerate() {
-            if k == action.index() || !keys.contains(&key) {
-                continue;
-            }
-            keys.retain(|&other| other != key);
-            if keys.is_empty() {
-                keys.extend(old.iter().copied().filter(|&other| other != key));
-            }
+    /// loses it; if that leaves the other action with none, it takes those
+    /// `action` had (the two swap), or, if there were none, the first that does nothing, as
+    /// long as there is one.
+    pub fn bind(&mut self, action: Action, key: K) {
+        let old = std::mem::replace(&mut self.of[action.index()], vec![key]);
+        let robbed = (0..self.of.len()).find(|&k| k != action.index() && self.of[k].contains(&key));
+        let Some(k) = robbed else { return };
+        self.of[k].retain(|&other| other != key);
+        if self.of[k].is_empty() {
+            self.of[k].extend(old.into_iter().filter(|&other| other != key));
+        }
+        if self.of[k].is_empty() {
+            let free = K::ALL.iter().find(|k| !self.of.iter().any(|keys| keys.contains(k)));
+            self.of[k].extend(free);
         }
     }
 
-    /// The keys as lines of the settings file: `key.up = W Z Up`.
+    /// Them all as lines of the settings file: `key.up = W Z Up`.
     pub fn to_text(&self) -> String {
-        Action::ALL
-            .iter()
-            .map(|&a| {
-                let names: Vec<String> = self.of(a).iter().map(|&k| format!("{k:?}")).collect();
-                format!("key.{} = {}\n", a.id(), names.join(" "))
-            })
-            .collect()
+        let line = |&a: &Action| {
+            let names: Vec<String> = self.of(a).iter().map(|&k| k.id()).collect();
+            format!("{}{} = {}\n", K::FAMILY, a.id(), names.join(" "))
+        };
+        Action::ALL.iter().map(line).collect()
     }
 
+    /// Reads one line of the settings file, if it gives an action's keys:
+    /// unknown names are left out; a line whose names are all unknown
+    /// changes nothing, but an empty one means none. One read here is
+    /// taken from any other action that had it (each does one thing).
+    pub fn read_line(&mut self, key: &str, value: &str) {
+        let Some(id) = key.strip_prefix(K::FAMILY) else { return };
+        let Some(action) = Action::ALL.into_iter().find(|a| a.id() == id) else { return };
+        let names: Vec<&str> = value.split_whitespace().collect();
+        let keys: Vec<K> = names.iter().copied().filter_map(K::named).collect();
+        if keys.is_empty() && !names.is_empty() {
+            return;
+        }
+        for (k, others) in self.of.iter_mut().enumerate() {
+            if k != action.index() {
+                others.retain(|other| !keys.contains(other));
+            }
+        }
+        self.of[action.index()] = keys;
+    }
+
+    /// Those of `action` as the player reads them: "1/num 1".
+    pub fn text(&self, action: Action) -> String {
+        let names: Vec<String> = self.of(action).iter().map(|&k| k.name()).collect();
+        if names.is_empty() { "-".to_owned() } else { names.join("/") }
+    }
+}
+
+impl Keys {
     /// For settings saved before there was an action key: it takes E, a second key of the
     /// bomb then, or the first of a few that does nothing else.
     pub fn add_the_action_key(&mut self) {
         use KeyCode::*;
         let bomb = Action::Bomb.index();
-        self.keys[Action::Act.index()].clear();
-        if self.keys[bomb].len() > 1 {
-            self.keys[bomb].retain(|&k| k != E);
+        self.of[Action::Act.index()].clear();
+        if self.of[bomb].len() > 1 {
+            self.of[bomb].retain(|&k| k != E);
         }
         let mut first = [E, F, G, C, V, X].iter().chain(ALL_KEYS);
-        let free = first.find(|k| !self.keys.iter().any(|keys| keys.contains(k))).copied();
-        self.keys[Action::Act.index()].extend(free);
+        let free = first.find(|k| !self.of.iter().any(|keys| keys.contains(k))).copied();
+        self.of[Action::Act.index()].extend(free);
     }
 
-    /// Reads one line of the settings file, if it gives an action's keys:
-    /// unknown key names are left out; a line whose names are all unknown
-    /// changes nothing, but an empty one means no key. A key read here is
-    /// taken from any other action that had it (a key does one thing).
-    pub fn read_line(&mut self, key: &str, value: &str) {
-        let Some(id) = key.strip_prefix("key.") else { return };
-        let Some(action) = Action::ALL.into_iter().find(|a| a.id() == id) else { return };
-        let names: Vec<&str> = value.split_whitespace().collect();
-        let keys: Vec<KeyCode> = names.iter().copied().filter_map(key_named).collect();
-        if keys.is_empty() && !names.is_empty() {
-            return;
-        }
-        for (k, others) in self.keys.iter_mut().enumerate() {
-            if k != action.index() {
-                others.retain(|other| !keys.contains(other));
-            }
-        }
-        self.keys[action.index()] = keys;
-    }
-}
-
-impl Keys {
     /// The moving keys as the player reads them: "ZQSD/WASD/arrows" for
     /// the defaults (each set of up, left, down, right in turn).
     pub fn moves_text(&self) -> String {
@@ -213,12 +263,6 @@ impl Keys {
             sets.push(text("keys.arrows").to_owned());
         }
         if sets.is_empty() { "-".to_owned() } else { sets.join("/") }
-    }
-
-    /// The keys of `action` as the player reads them: "1/num 1".
-    pub fn text(&self, action: Action) -> String {
-        let names: Vec<String> = self.of(action).iter().map(|&k| key_name(k)).collect();
-        if names.is_empty() { "-".to_owned() } else { names.join("/") }
     }
 
     /// The help of the game, on two lines: moving and the game's keys,
@@ -265,11 +309,6 @@ pub fn key_name(key: KeyCode) -> String {
     } else {
         name
     }
-}
-
-/// The key with this name, as the settings file writes it.
-fn key_named(name: &str) -> Option<KeyCode> {
-    ALL_KEYS.iter().copied().find(|k| format!("{k:?}") == name)
 }
 
 /// Every key a player can choose (Esc, which opens the menu, and F3, which
@@ -410,7 +449,7 @@ mod tests {
             read.read_line(k.trim(), v.trim());
         }
         assert_eq!(read, keys);
-        assert!(ALL_KEYS.iter().all(|&k| key_named(&format!("{k:?}")) == Some(k)));
+        assert!(ALL_KEYS.iter().all(|&k| KeyCode::named(&k.id()) == Some(k)));
     }
 
     #[test]

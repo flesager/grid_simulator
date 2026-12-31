@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The welcome menu, the settings screen and the keys screen. All three are
 //! lists of items: up and down (or moving the mouse) pick one, Enter, Space
-//! or a click uses it; on a setting, left and right change it too. Their
+//! or a click uses it; on a setting, left and right change it too. On a pad, the cross or the
+//! left stick, and two of its buttons. Their
 //! input comes from `controls` (`MenuCommands`), like the game's.
 
 use game::colors::{self, Palette};
-use game::keys::{ALL_KEYS, Action, Keys, key_name};
+use game::keys::{ALL_KEYS, Action, Bindings, Keys, Pressed};
 use game::lang::{self, Language, text, text_with};
 use game::night;
+use game::pad::{Buttons, PadButton, menu_button, menu_line};
 use game::picture::Picture;
 use game::settings::Settings;
 use macroquad::miniquad;
@@ -62,7 +64,6 @@ impl Menu {
         best_wave: u32,
         settings: &Settings,
     ) -> Option<MenuChoice> {
-        let keys = &settings.keys;
         let mut items = vec![
             (MenuChoice::Adventure, text("menu.adventure").to_owned()),
             (MenuChoice::Survival, text("menu.survival").to_owned()),
@@ -81,14 +82,7 @@ impl Menu {
         let picked = list(&mut self.selected, &labels, screen_height() * 0.45, input);
         let best =
             if best_wave > 0 { text_with("menu.best", &[("wave", &best_wave)]) + "      " } else { String::new() };
-        let [_, both, _] = colors::level_names();
-        let help = [
-            ("moves", &keys.moves_text() as &dyn std::fmt::Display),
-            ("both", &both),
-            ("bomb", &keys.text(Action::Bomb)),
-            ("pause", &keys.text(Action::Pause)),
-        ];
-        draw_footer(&(best + &text_with("menu.footer", &help)));
+        draw_footer(&(best + &how_to_play(settings, input.with_pad)));
         if input.back {
             if can_continue {
                 return Some(MenuChoice::Continue);
@@ -97,6 +91,29 @@ impl Menu {
         }
         picked.map(|k| items[k].0)
     }
+}
+
+/// In a line, with what the player holds.
+fn how_to_play(settings: &Settings, with_pad: bool) -> String {
+    let ([_, both, _], Settings { keys, buttons, .. }) = (colors::level_names(), settings);
+    if with_pad {
+        let help = [
+            ("left", &buttons.text(Action::FireLeft) as &dyn std::fmt::Display),
+            ("right", &buttons.text(Action::FireRight)),
+            ("both", &both),
+            ("bomb", &buttons.text(Action::Bomb)),
+            ("pause", &buttons.text(Action::Pause)),
+            ("menu", &menu_button()),
+        ];
+        return text_with("pad.menu_footer", &help);
+    }
+    let help = [
+        ("moves", &keys.moves_text() as &dyn std::fmt::Display),
+        ("both", &both),
+        ("bomb", &keys.text(Action::Bomb)),
+        ("pause", &keys.text(Action::Pause)),
+    ];
+    text_with("menu.footer", &help)
 }
 
 /// What the warning screen says, line by line, and in what size and color.
@@ -175,11 +192,11 @@ impl WarningScreen {
         let spoken = settings.speaks();
         let name = |l: Language| if l == spoken { format!("[ {} ]", l.name()) } else { l.name().to_owned() };
         let languages = Language::ALL.map(name);
-        let labels = [
-            (text("warning.accept").to_owned(), read),
-            (languages.join("   "), true),
-            (text("menu.quit").to_owned(), true),
-        ];
+        let accept = text("warning.accept");
+        // Before any help told them which button it is.
+        let accept =
+            if input.with_pad { format!("{accept}  ({})", PadButton::South.name()) } else { accept.to_owned() };
+        let labels = [(accept, read), (languages.join("   "), true), (text("menu.quit").to_owned(), true)];
         let picked = list_at(&mut self.selected, &labels, h - 112.0 * k, &input, 28.0 * k);
         // It must be read: in one's own language, before anything else.
         let turned = if input.left || input.right { Some(1) } else { picked };
@@ -206,10 +223,11 @@ enum SettingItem {
     Outlines,
     Music,
     Keys,
+    Buttons,
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 8] = [
+const SETTING_ITEMS: [SettingItem; 9] = [
     SettingItem::Language,
     SettingItem::WindowSize,
     SettingItem::FullScreen,
@@ -217,6 +235,7 @@ const SETTING_ITEMS: [SettingItem; 8] = [
     SettingItem::Outlines,
     SettingItem::Music,
     SettingItem::Keys,
+    SettingItem::Buttons,
     SettingItem::Back,
 ];
 
@@ -228,8 +247,8 @@ const VOLUME_STEP: u32 = 10;
 pub enum SettingsExit {
     /// Back to the menu.
     Back,
-    /// On to the keys.
-    Keys,
+    /// On to the keys, or to the buttons of the pad.
+    Keys(Device),
 }
 
 /// The settings screen.
@@ -278,12 +297,15 @@ impl SettingsScreen {
                     (text_with("settings.music", &[("volume", &volume)]), true)
                 }
                 SettingItem::Keys => (text("settings.keys").to_owned(), true),
+                SettingItem::Buttons if input.has_pad => (text("pad.settings").to_owned(), true),
+                SettingItem::Buttons => (text("pad.unplugged").to_owned(), false),
                 SettingItem::Back => (text("settings.back").to_owned(), true),
             })
             .collect();
         draw_title(text("settings.title"), text("settings.subtitle"));
-        let picked = list(&mut self.selected, &labels, screen_height() * 0.4, input);
-        draw_footer(text("settings.footer"));
+        let top = screen_height() * 0.4;
+        let picked = list_at(&mut self.selected, &labels, top, input, over_the_footer(ITEM_SIZE, top, labels.len()));
+        draw_help(input, "settings.footer", "pad.settings_footer");
         // Enter or a click changes forward; left and right either way.
         let side = if input.left {
             Some(false)
@@ -294,7 +316,7 @@ impl SettingsScreen {
         };
         let sided = side
             .map(|f| (SETTING_ITEMS[self.selected], f))
-            .filter(|&(item, _)| !matches!(item, SettingItem::Back | SettingItem::Keys));
+            .filter(|&(item, _)| !matches!(item, SettingItem::Back | SettingItem::Keys | SettingItem::Buttons));
         let change = picked.map(|k| (SETTING_ITEMS[k], true)).or(sided);
         let back = input.back.then_some(SettingsExit::Back);
         let Some((item, forward)) = change else { return back };
@@ -335,7 +357,9 @@ impl SettingsScreen {
                 };
                 settings.music_muted = false;
             }
-            SettingItem::Keys => return Some(SettingsExit::Keys),
+            SettingItem::Keys => return Some(SettingsExit::Keys(Device::Keyboard)),
+            SettingItem::Buttons if input.has_pad => return Some(SettingsExit::Keys(Device::Pad)),
+            SettingItem::Buttons => {}
             SettingItem::Back => return Some(SettingsExit::Back),
         }
         save(settings);
@@ -357,54 +381,71 @@ pub fn save(settings: &Settings) {
     }
 }
 
-/// The keys screen: each action and its keys; Enter or a click on one
-/// waits for a key, which then does it alone (Esc cancels).
+/// What a screen of keys is about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Device {
+    Keyboard,
+    Pad,
+}
+
+impl Device {
+    /// The actions it can be told to do otherwise: a pad always moves with its stick or its cross.
+    fn actions(self) -> &'static [Action] {
+        match self {
+            Device::Keyboard => &Action::ALL,
+            Device::Pad => Action::ALL.split_at(4).1,
+        }
+    }
+}
+
+/// The screen of the keys, and that of the buttons of a pad: each action and what does it;
+/// Enter or a click on one waits for another, which then does it alone (Esc cancels).
 #[derive(Default)]
 pub struct KeysScreen {
     selected: usize,
-    /// The action waiting for its key.
+    /// The action waiting for its key, or its button.
     waiting: Option<Action>,
 }
 
 impl KeysScreen {
-    /// Draws the keys and reads `input`, changing and saving `settings`.
+    /// Opens it at its first line.
+    pub fn open(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Draws the keys, or the buttons, and reads `input`, changing and saving `settings`.
     /// True when the player goes back.
-    pub fn frame(&mut self, input: &MenuCommands, settings: &mut Settings) -> bool {
+    pub fn frame(&mut self, of: Device, input: &MenuCommands, settings: &mut Settings) -> bool {
+        let title = text(if of == Device::Pad { "pad.title" } else { "keys.title" });
         if let Some(action) = self.waiting {
-            draw_title(text("keys.title"), "");
-            let text = text_with("keys.press", &[("action", &action.label())]);
-            draw_centered(&text, screen_height() * 0.5, ITEM_SIZE, WHITE);
-            if input.back {
-                self.waiting = None;
-            } else if let Some(key) = input.key.filter(|k| ALL_KEYS.contains(k)) {
-                settings.keys.bind(action, key);
-                save(settings);
-                self.waiting = None;
-            }
+            self.wait_for(action, title, of, input, settings);
             return false;
         }
-        let mut labels: Vec<(String, bool)> = Action::ALL
+        let mut labels: Vec<(String, bool)> = of
+            .actions()
             .iter()
             .map(|&a| {
-                let keys: Vec<String> = settings.keys.of(a).iter().map(|&k| key_name(k)).collect();
-                let keys = if keys.is_empty() { text("keys.none").to_owned() } else { keys.join(", ") };
+                let names = if of == Device::Pad { names(&settings.buttons, a) } else { names(&settings.keys, a) };
                 let fires = [Action::FireLeft, Action::FireBoth, Action::FireRight].iter().position(|&f| f == a);
                 let color = fires.map_or(String::new(), |k| format!(" ({})", colors::level_names()[k]));
-                (format!("{}{color}: {keys}", a.label()), true)
+                (format!("{}{color}: {names}", a.label()), true)
             })
             .collect();
-        labels.push((text("keys.default").to_owned(), true));
+        labels.push((text(if of == Device::Pad { "pad.default" } else { "keys.default" }).to_owned(), true));
         labels.push((text("settings.back").to_owned(), true));
-        draw_title(text("keys.title"), text("keys.subtitle"));
-        // All of them over the footer, however low the window.
-        let (top, count) = (screen_height() * 0.31, labels.len() as f32);
-        let size = KEY_ITEM_SIZE.min((screen_height() - 60.0 - top) / (count * LINE));
-        let picked = list_at(&mut self.selected, &labels, top, input, size);
-        draw_footer(text("keys.footer"));
+        let subtitle = if of == Device::Pad { menu_line("pad.subtitle") } else { text("keys.subtitle").to_owned() };
+        draw_title(title, &subtitle);
+        let top = screen_height() * 0.31;
+        let picked =
+            list_at(&mut self.selected, &labels, top, input, over_the_footer(KEY_ITEM_SIZE, top, labels.len()));
+        draw_help(input, if of == Device::Pad { "pad.footer" } else { "keys.footer" }, "pad.keys_footer");
         match picked {
-            Some(k) if k < Action::ALL.len() => self.waiting = Some(Action::ALL[k]),
-            Some(k) if k == Action::ALL.len() => {
-                settings.keys = Keys::default();
+            Some(k) if k < of.actions().len() => self.waiting = Some(of.actions()[k]),
+            Some(k) if k == of.actions().len() => {
+                match of {
+                    Device::Keyboard => settings.keys = Keys::default(),
+                    Device::Pad => settings.buttons = Buttons::default(),
+                }
                 save(settings);
             }
             Some(_) => return true,
@@ -412,6 +453,43 @@ impl KeysScreen {
         }
         input.back
     }
+
+    fn wait_for(&mut self, action: Action, title: &str, of: Device, input: &MenuCommands, settings: &mut Settings) {
+        draw_title(title, "");
+        let with_menu = [("action", &action.label() as &dyn std::fmt::Display), ("menu", &menu_button())];
+        let asked = match of {
+            Device::Keyboard if input.with_pad => text_with("pad.press_key", &with_menu),
+            Device::Keyboard => text_with("keys.press", &with_menu[..1]),
+            Device::Pad => text_with("pad.press", &with_menu),
+        };
+        draw_centered(&asked, screen_height() * 0.5, ITEM_SIZE, WHITE);
+        let chosen = match of {
+            Device::Keyboard => {
+                input.key.filter(|k| ALL_KEYS.contains(k)).map(|key| settings.keys.bind(action, key)).is_some()
+            }
+            // Any other button that goes back in a menu is one to choose here.
+            Device::Pad if input.select => false,
+            Device::Pad => input.button.map(|button| settings.buttons.bind(action, button)).is_some(),
+        };
+        if chosen {
+            save(settings);
+        }
+        if chosen || input.back {
+            self.waiting = None;
+        }
+    }
+}
+
+/// How large the text of `count` lines from `top` is: that size, or what leaves them all over the
+/// footer, however low the window.
+fn over_the_footer(size: f32, top: f32, count: usize) -> f32 {
+    size.min((screen_height() - 60.0 - top) / (count as f32 * LINE))
+}
+
+/// The names of what does an action, one after the other.
+fn names<K: Pressed>(bindings: &Bindings<K>, action: Action) -> String {
+    let names: Vec<String> = bindings.of(action).iter().map(|&k| k.name()).collect();
+    if names.is_empty() { text("keys.none").to_owned() } else { names.join(", ") }
 }
 
 /// Resizes the window to the settings' size, in pixels of the screen (as
@@ -493,8 +571,13 @@ fn draw_title(title: &str, subtitle: &str) {
     }
 }
 
+/// The help at the bottom of a screen: that text, or the other one for who holds a pad.
+pub fn draw_help(input: &MenuCommands, with_keys: &'static str, with_pad: &'static str) {
+    draw_footer(&if input.with_pad { menu_line(with_pad) } else { text(with_keys).to_owned() });
+}
+
 /// A line of help at the bottom of the screen.
-pub fn draw_footer(text: &str) {
+fn draw_footer(text: &str) {
     draw_centered(text, screen_height() - 24.0, 18.0, GRAY);
 }
 
@@ -506,4 +589,16 @@ pub fn draw_centered(text: &str, y: f32, size: f32, color: Color) {
     let size = fitting(text, size, 0.94 * screen_width());
     let width = measure_text(text, None, size as u16, 1.0).width;
     draw_text(text, (screen_width() - width) / 2.0, y, size, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pad_chooses_all_but_how_it_moves() {
+        use Action::*;
+        let left = Action::ALL.into_iter().filter(|a| !Device::Pad.actions().contains(a));
+        assert_eq!(left.collect::<Vec<_>>(), [MoveUp, MoveDown, MoveLeft, MoveRight]);
+    }
 }

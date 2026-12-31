@@ -29,7 +29,12 @@ cargo run --release -p music --bin render -- music.wav
 On Linux, the music needs ALSA's library: its development files to build
 (`libasound2-dev` on Debian and Ubuntu), `libasound.so.2` to run, which any
 desktop has (`libasound2`). Without them, build a silent game, which needs
-neither: `cargo run --release --no-default-features -p game`.
+neither: `cargo run --release --no-default-features --features gamepad -p game`.
+
+Reading the pads needs udev's library in the same way: `libudev-dev` to build,
+`libudev.so.1` to run (`libudev1`). Without it, build a game that knows no pad:
+`cargo run --release --no-default-features --features sound -p game`.
+With `--no-default-features` alone, it needs neither library.
 
 Roadmap, roles and test strategy: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -40,7 +45,7 @@ welcome menu: Resume adventure (at the level it got to, with the bombs you had
 there), New adventure (its introduction, then the first level), New survival
 game (see below), Bestiary (a page for each boss, filled once you have met it),
 Settings (language, window size, full screen, color-blind friendly colors, outlines in the dark, the music's
-volume, and the keys of each action; saved in
+volume, and the keys and buttons of each action; saved in
 `~/.config/grid_simulator/settings.txt`), Quit. Esc in a game goes back to it,
 the game waiting, paused (Continue).
 
@@ -64,6 +69,25 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | M | Music on or off, in the menus too |
 | Esc | Back to the menu |
 | F3 | Show or hide the frame rate |
+
+With a pad (the buttons of an Xbox's; the game names those of a PlayStation's or a
+Nintendo's as they are printed):
+
+| Input | Action |
+|---|---|
+| Left stick, or the cross | Move |
+| Right stick | Aim; let go, it still aims the same way |
+| LT, RT (hold) | The left cannon (blue), the right one (red); together, green |
+| A, or LB | Drop a bomb |
+| B, or RB | Take the charge of a well, then let it go |
+| Start | Pause; it also pauses if the pad is unplugged, or if another window comes in front |
+| Y, while paused or once a game is over | As R |
+| Select | Back to the menu |
+
+In the menus, the cross or the left stick picks, A chooses, B goes back. Whatever was
+used last is what aims, and what the help on the screen names. The buttons can be
+changed in Settings, Pad buttons, once a pad is plugged in; the sticks, the cross
+and Select cannot.
 
 A burst is 3 oscillations under a smooth envelope, fired as a beam toward
 the mouse. Low frequencies fan out wide (about 110° for the red level),
@@ -725,7 +749,7 @@ whatever the number.
   - `main.rs`: window and main loop; `arena.rs`: the game view; `menu.rs`, `intro.rs`,
     `bestiary.rs`: the other screens, and what the last two share, `page.rs`;
     `backdrop.rs`: the rock, painted square by square on a thread of its own;
-    `controls.rs`: mouse and keyboard to commands (gamepads later);
+    `controls.rs`: mouse, keyboard and pad to commands; `pads.rs`: reads the pads;
     `view.rs`: layout, grid drawing, fixed timestep.
   - `bin/snapshot.rs`: headless snapshots of scripted game scenarios.
 

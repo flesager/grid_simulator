@@ -129,9 +129,9 @@ change color); a single place where waves are emitted.
   together within 60 ms (`CHORD_WINDOW`), so a side button's shot leaves
   that much later; a click released sooner fires at once. All input
   (move, aim, fire, pause, restart, quit) goes through
-  `crates/game/src/controls.rs` as `Commands`, so that gamepads can be
-  added there later (user's request: to support in the future); aim is a
-  screen point or a direction, ready for a stick. The aim guide and the
+  `crates/game/src/controls.rs` as `Commands`, which gamepads
+  go through too (user's request, 2026-12-31: `game::pad`, `pads.rs`); aim is a
+  screen point, or a direction for a stick. The aim guide and the
   HUD show the level fired last.
 - A structure's strength grows with its area (`STRENGTH_AREA`: a
   structure of three map characters has the reference strength). Size

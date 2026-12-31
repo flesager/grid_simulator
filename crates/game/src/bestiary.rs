@@ -6,8 +6,8 @@ use game::lang::{boss, boss_page, place, text, text_with};
 use macroquad::prelude::*;
 use sim::adventure::LEVELS;
 
-use crate::controls::MenuCommands;
-use crate::menu::{draw_centered, draw_footer};
+use crate::controls::{MenuCommands, Side};
+use crate::menu::{draw_centered, draw_help};
 use crate::page::{self, PICTURE, Picture};
 
 /// The pictures, a level after the other: those of `art/monsters`, lighter (see
@@ -124,12 +124,20 @@ pub struct Bestiary {
     /// The page shown: the level of its boss, less one.
     page: usize,
     picture: Picture,
+    /// When a side still held turns another page.
+    again_at: f64,
 }
+
+/// A side held turns the pages one after the other: after so long, then every so often, in
+/// seconds.
+const HELD: f64 = 0.5;
+const EVERY: f64 = 0.12;
 
 impl Bestiary {
     /// Opens it at the last boss met.
     pub fn open(&mut self, met: impl Fn(u32) -> bool) {
         self.page = (1..=LEVELS).rev().find(|&l| met(l)).unwrap_or(1) as usize - 1;
+        self.again_at = get_time() + HELD;
     }
 
     /// The page shown, from 0.
@@ -146,10 +154,15 @@ impl Bestiary {
         // leaves.
         let leaves = input.click.is_some_and(|at| at.y > h - 50.0);
         let clicked = input.click.filter(|_| !leaves).map(|at| at.x > w / 2.0);
+        let now = get_time();
+        let again = input.held_side.filter(|_| now >= self.again_at);
         if input.right || input.down || input.confirm || clicked == Some(true) {
-            self.page = (self.page + 1) % count;
+            (self.page, self.again_at) = ((self.page + 1) % count, now + HELD);
         } else if input.left || input.up || clicked == Some(false) {
-            self.page = (self.page + count - 1) % count;
+            (self.page, self.again_at) = ((self.page + count - 1) % count, now + HELD);
+        } else if let Some(side) = again {
+            let next = if side == Side::Right { self.page + 1 } else { self.page + count - 1 };
+            (self.page, self.again_at) = (next % count, now + EVERY);
         }
         // All of it in proportion to the window.
         let k = page::proportion();
@@ -194,7 +207,7 @@ impl Bestiary {
         }
         // A mark for each page, lit if its boss is known.
         page::draw_marks(count, self.page, top + tall + 34.0 * k, |page| met(page as u32 + 1));
-        draw_footer(text("bestiary.footer"));
+        draw_help(input, "bestiary.footer", "pad.bestiary_footer");
         input.back || leaves
     }
 }
