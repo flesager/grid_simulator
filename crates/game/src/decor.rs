@@ -32,7 +32,7 @@ use crate::colors::{EDGE_COLOR_BLIND, Palette};
 use crate::play::Play;
 pub use bosses::with_the_boss;
 pub use embers::frost_and_embers;
-pub use field::coats;
+pub use field::signs;
 pub use ground::{charge, ground};
 pub use rock::Rock;
 pub use set_off::set_off;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::arena::Pack;
 use crate::arena::Tempo;
+use crate::structure::Rect;
 use crate::tuning::{BOMBS_AT_START, SHOT_LEVELS};
 use std::collections::HashSet;
 
@@ -72,6 +73,67 @@ impl Survival {
     }
 }
 
+/// The heaps of sand of the field, each whole.
+fn heaps(s: &Survival) -> Vec<Rect> {
+    let mut left: Vec<_> = s.field.sand().map(|b| b.bounds).collect();
+    let mut all = Vec::new();
+    while let Some(mut heap) = left.pop() {
+        while let Some(k) = left.iter().position(|b| b.0 <= heap.2 && b.2 >= heap.0 && b.1 <= heap.3 && b.3 >= heap.1) {
+            let b = left.swap_remove(k);
+            heap = (heap.0.min(b.0), heap.1.min(b.1), heap.2.max(b.2), heap.3.max(b.3));
+        }
+        all.push(heap);
+    }
+    all
+}
+
+/// Whoever comes out of a burrow, up to the largest, gets everywhere the ship does, for all that stands
+/// there, or may: what stops them leaves gaps.
+#[test]
+fn in_every_field_there_is_a_way_from_each_burrow_to_everywhere() {
+    const SQUARE: usize = 6;
+    // Half the width and the height of the largest, the beast of the water.
+    const WIDE: (f32, f32) = (9.0, 15.0);
+    let mut grounds = HashSet::new();
+    for (land, seed) in lands().flat_map(|land| (0..60).map(move |seed| (land, seed))) {
+        if !grounds.insert((land, format!("{:?}", path_gen::field(land, seed).unwrap().structures))) {
+            continue;
+        }
+        let s = still_game(land, seed, 101);
+        let a = &s.field;
+        let heaps: Vec<Rect> = a.sand().map(|b| b.bounds).collect();
+        let lakes: Vec<Rect> = a.ice().map(|b| b.bounds).collect();
+        let forgotten: Vec<Rect> = a.forgotten().map(|f| a.structures()[f.body].bounds()).collect();
+        let (across, down) = (a.width() / SQUARE, a.height() / SQUARE);
+        let place = |k: usize| ((k % across * SQUARE + 3) as f32, (k / across * SQUARE + 3) as f32);
+        // They keep that far from what stands there, the water of a melted lake, sand and what comes back too.
+        let is_open = |k: usize, (wide, high): (f32, f32)| {
+            let (x, y) = place(k);
+            let off = |b: &Rect| {
+                x + wide <= b.0 as f32 || x - wide >= b.2 as f32 || y + high <= b.1 as f32 || y - high >= b.3 as f32
+            };
+            let round = [(-wide, -high), (0.0, 0.0), (wide, high), (-wide, high), (wide, -high)];
+            round.iter().all(|(dx, dy)| a.fits(x + dx, y + dy)) && heaps.iter().chain(&lakes).chain(&forgotten).all(off)
+        };
+        let ways: Vec<bool> = (0..across * down).map(|k| is_open(k, WIDE)).collect();
+        let start = s.home.1 as usize / SQUARE * across + s.home.0 as usize / SQUARE;
+        let (mut reached, mut next) = (vec![false; ways.len()], vec![start]);
+        while let Some(k) = next.pop() {
+            if ways[k] && !std::mem::replace(&mut reached[k], true) {
+                next.extend([k - 1, k + 1, k - across, k + across]);
+            }
+        }
+        let alone = (0..ways.len()).filter(|&k| ways[k] && !reached[k]).count();
+        assert_eq!(alone, 0, "places nobody gets to, in land {land}");
+        for (burrow, _) in a.burrows() {
+            let (dx, dy) = crate::structure::outward(burrow.out);
+            let (x, y) = (burrow.at.0 + 20.0 * dx, burrow.at.1 + 20.0 * dy);
+            assert!(reached[y as usize / SQUARE * across + x as usize / SQUARE], "land {land}, {:?}", burrow.at);
+        }
+    }
+    assert_eq!(grounds.len(), 4 * lands().count());
+}
+
 #[test]
 fn every_field_keeps_its_laws_in_its_four_positions() {
     for land in lands() {
@@ -100,22 +162,8 @@ fn every_field_keeps_its_laws_in_its_four_positions() {
         assert_eq!(grounds.len(), 4, "land {land}");
     }
     // Who stands in a heap is as far from its ends as `FIELD_HEAPS_UP` at most.
-    let heaps: Vec<_> = game(5, 1).field.sand().map(|b| b.bounds).collect();
-    let (mut left, mut longest) = (heaps, 0.0f32);
-    while let Some(first) = left.pop() {
-        let mut heap = vec![first];
-        let mut k = 0;
-        while k < heap.len() {
-            let (x0, y0, x1, y1) = heap[k];
-            let (near, far): (Vec<_>, Vec<_>) =
-                left.into_iter().partition(|b| b.0 <= x1 && b.2 >= x0 && b.1 <= y1 && b.3 >= y0);
-            (left, k) = (far, k + 1);
-            heap.extend(near);
-        }
-        let across = heap.iter().map(|b| b.2).max().unwrap() - heap.iter().map(|b| b.0).min().unwrap();
-        let down = heap.iter().map(|b| b.3).max().unwrap() - heap.iter().map(|b| b.1).min().unwrap();
-        longest = longest.max((across as f32).hypot(down as f32));
-    }
+    let long = |(x0, y0, x1, y1): Rect| ((x1 - x0) as f32).hypot((y1 - y0) as f32);
+    let longest = heaps(&game(5, 1)).into_iter().map(long).fold(0.0, f32::max);
     assert!(longest > 50.0 && longest < crate::tuning::FIELD_HEAPS_UP, "{longest}");
     assert!(!path_gen::has_a_field(0) && !path_gen::has_a_field(11) && path_gen::field(0, 1).is_none());
 }
@@ -504,17 +552,8 @@ fn nobody_digs_in_for_long() {
 
 /// The middle of the whole heap nearest to there.
 fn heap_near(s: &Survival, there: (f32, f32)) -> (f32, f32) {
-    let mut left: Vec<_> = s.field.sand().map(|b| b.bounds).collect();
-    let mut middles = Vec::new();
-    while let Some(mut heap) = left.pop() {
-        while let Some(k) = left.iter().position(|b| b.0 <= heap.2 && b.2 >= heap.0 && b.1 <= heap.3 && b.3 >= heap.1) {
-            let b = left.swap_remove(k);
-            heap = (heap.0.min(b.0), heap.1.min(b.1), heap.2.max(b.2), heap.3.max(b.3));
-        }
-        middles.push(crate::structure::middle(heap));
-    }
     let far = |at: &(f32, f32)| (at.0 - there.0).hypot(at.1 - there.1);
-    middles.into_iter().min_by(|a, b| far(a).total_cmp(&far(b))).expect("a heap")
+    heaps(s).into_iter().map(crate::structure::middle).min_by(|a, b| far(a).total_cmp(&far(b))).expect("a heap")
 }
 
 #[test]

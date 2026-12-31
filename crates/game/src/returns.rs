@@ -105,6 +105,12 @@ impl Returns {
     }
 }
 
+/// How much there is of each layer of the song on a land of the survival mode: in the country they come back one after the other, every second
+/// wave.
+pub fn song_of(land: u32, wave: u32) -> [f32; 4] {
+    [2, 4, 6, 8].map(|back| if land != COUNTRY || wave >= back { 1.0 } else { 0.0 })
+}
+
 /// The same color, gray.
 pub fn gray([r, g, b, a]: [u8; 4]) -> [u8; 4] {
     let light = (0.30 * r as f32 + 0.59 * g as f32 + 0.11 * b as f32) as u8;
@@ -120,6 +126,12 @@ pub fn faded(color: [u8; 4], share: f32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_the_survival_of_the_country_the_song_comes_back_by_layers() {
+        assert_eq!([1, 2, 5, 8].map(|wave| song_of(COUNTRY, wave).iter().sum::<f32>()), [0.0, 1.0, 2.0, 4.0]);
+        assert_eq!(song_of(1, 1), [1.0; 4]);
+    }
 
     #[test]
     fn each_level_of_the_country_recalls_a_land() {

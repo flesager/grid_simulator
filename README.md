@@ -581,6 +581,8 @@ was made at. The lands that have a field so far:
 
 - **The village without light**: by a lit lamp, all you hit breaks half again as fast. Red
   lights a lamp; blue blows it out, and so does a blue enemy that comes near.
+- **The drowned shore**: by a red lantern, blue breaks green too. Two currents run faster than you fly;
+  enemies do not feel them. From wave 8, an ahuizotl may come, whose hand catches you.
 - **The Far North**: enemies are heavy. Melt the ice under them and they go down, whatever
   their color. It freezes again twenty seconds later.
 - **The City under the Sand**: red turns sand to glass, that your waves go through and enemies
@@ -592,19 +594,25 @@ was made at. The lands that have a field so far:
   two, and there are more of them.
 - **The Unseen Wood**: your waves call the trees back, and they stop everyone. Count to three
   without a sound, and the wood is open again.
+- **The Borrowed Garden**: a wave that goes through leaves takes their color, and hurts as that
+  color. Loose trees learn the color you sing to them, and keep it. From wave 6, each wave has a
+  yellow weasel, two waves over it: fire through the yellow hedges, or with both keys, longer.
+- **The Country of the Silence**: a hush swallows a voice that is alone, then lets the other one
+  by, for whoever hides in it. The song comes back layer after layer, as waves go by.
 
 How a game goes:
 
 - Each pack comes out of one of the eight burrows in the rock, that glows in its color
   1.5 s ahead (a hollow arrow points to it from out of view), never near you. Stay in one
-  place and packs come running from the nearest ones.
+  place and packs come running from the nearest ones; hide in a corner, and even the red one of
+  a trio wounds.
 - **Sprats** (small, quick, four of a color), **weasels** (three of a color, or a trio: red
   shoves, blue wounds, green mends the others), **shielded** ones that only break while they
   move, **eggs** of three layers. From wave 7, **bell toads**: as one breaks, its bell breaks
   those of its color round it, and the weasels that are left run. From wave 8, **ermines**, that
-  change their coat every five seconds, one after the other: they stand still a moment and show the next one, and
-  keep the harm they took. One that reaches you breaks, and takes a point off your
-  hull; at zero the game is over.
+  change their coat every five seconds, one after the other: they stand still a moment and show
+  the next one, and keep the harm they took. One that reaches you breaks, and takes a point off
+  your hull; at zero the game is over.
 - Waves go by fives: a breath, a single color, a puzzle, a mixture, a crowd. Each is larger
   and tougher than the one five before, and faster up to a point.
 - Both voices at once make green, and hardly hurt blue nor red.

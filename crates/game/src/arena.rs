@@ -90,6 +90,8 @@ pub struct ArenaView {
     wave_came: Option<(u32, u64)>,
     /// What the survival mode has to say, in large then smaller, and since when.
     news: Option<([String; 2], u64)>,
+    /// Whether one was told who wants both voices.
+    told_of_both: bool,
     /// When the Konami code was typed this game, for its banner (once per
     /// game).
     konami_at: Option<u64>,
@@ -182,6 +184,7 @@ impl ArenaView {
             jumped: false,
             wave_came: None,
             news: None,
+            told_of_both: false,
             konami_at: None,
             soundtrack: Soundtrack::of(&play),
             grid: GridImage::default(),
@@ -526,6 +529,9 @@ impl ArenaView {
             self.news = Some(([small(), text("survival.clean").to_owned()], now));
         } else if tally.no_boss {
             self.news = Some(([small(), text("survival.no_boss").to_owned()], now));
+        } else if !self.told_of_both && s.arena().wanting_both().next().is_some() {
+            self.told_of_both = true;
+            self.news = Some(([small(), text("survival.both").to_owned()], now));
         }
         if tally.mended {
             self.won = Some((text("game.won_hull"), now));
@@ -594,7 +600,7 @@ impl ArenaView {
         draw_strength_bars(layout, bars);
         self.draw_debris(layout);
         draw_parts(layout, hud::boss_signs(self.arena(), view));
-        draw_parts(layout, decor::coats(self.arena(), view));
+        draw_parts(layout, decor::signs(self.arena(), view));
         draw_parts(layout, decor::set_off(self.arena()));
         for p in self.arena().projectiles() {
             let center = layout.grid_to_screen(p.at);
@@ -801,7 +807,7 @@ impl ArenaView {
     fn survival_says(&self, s: &Survival) -> Option<[String; 2]> {
         let tick = s.tick();
         if s.wave() == 0 || (s.wave() == 1 && tick < LEVEL_BANNER_TICKS) {
-            return Some([lang::place(s.level()).0.to_owned(), lang::rule(s.land()).to_owned()]);
+            return Some([lang::place(s.level()).0.to_owned(), lang::rule(s.land())]);
         }
         if self.boss_at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS) {
             let (name, epithet) = self.boss_said();
@@ -1229,7 +1235,7 @@ mod tests {
             }
             panic!("never: {:?}", view.play.survival().map(|s| (s.phase(), s.wave())));
         };
-        assert_eq!(said(&view), Some([lang::place(40).0.to_owned(), lang::rule(4).to_owned()]));
+        assert_eq!(said(&view), Some([lang::place(40).0.to_owned(), lang::rule(4)]));
         play_until(&mut view, &|v| v.play.survival().is_some_and(|s| s.wave() == 1));
         let Play::Survival(s) = &mut view.play else { unreachable!() };
         s.skip_to_the_boss();

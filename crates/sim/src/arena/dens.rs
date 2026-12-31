@@ -11,9 +11,9 @@ use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
-    BEAST_PACK, BEAST_SPEED, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS,
-    EGG_COLORS, EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS,
-    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
+    BEAST_SPEED, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS,
+    EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, SHIELD_MOVING,
+    SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
 use crate::waves::{self, EnemyKind};
@@ -37,8 +37,10 @@ pub enum Pack {
     Trio,
     /// Koschei's eggs: three layers each, one in the other.
     Eggs,
-    /// Ahuizotls, each with its hand (see `hands`).
-    Hands,
+    /// So many ahuizotls, each with its hand (see `hands`).
+    Hands(usize),
+    /// One weasel, of this color.
+    Alone(f32),
     /// Sprats, the smallest ships, all of this color: many, quick and frail.
     Sprats(f32),
     /// One behind a shield, of the first color, and two sprats of the other.
@@ -53,10 +55,10 @@ impl Pack {
     /// The color of one of them, by its place in the pack.
     fn color_of(self, member: usize) -> f32 {
         match self {
-            Pack::Same(color) => color,
+            Pack::Same(color) | Pack::Alone(color) => color,
             Pack::Trio => TRIO[member],
             Pack::Eggs => EGG_COLORS[0],
-            Pack::Hands => SHOT_LEVELS[1],
+            Pack::Hands(_) => SHOT_LEVELS[1],
             Pack::Sprats(color) => color,
             Pack::Guarded(shielded, sprats) => [shielded, sprats][member.min(1)],
             Pack::Toad(color) => color,
@@ -68,13 +70,13 @@ impl Pack {
     fn kind_of(self, member: usize, layer: usize) -> EnemyKind {
         match self {
             Pack::Eggs => EnemyKind::Egg(layer),
-            Pack::Hands => EnemyKind::Beast,
+            Pack::Hands(_) => EnemyKind::Beast,
             Pack::Sprats(_) => EnemyKind::Ship,
             Pack::Guarded(..) if member > 0 => EnemyKind::Ship,
             Pack::Guarded(..) => EnemyKind::Shielded,
             Pack::Toad(_) if member == RINGS => EnemyKind::Toad,
             Pack::Ermines(_) => EnemyKind::Ermine,
-            Pack::Same(_) | Pack::Trio | Pack::Toad(_) => EnemyKind::Weasel,
+            Pack::Same(_) | Pack::Alone(_) | Pack::Trio | Pack::Toad(_) => EnemyKind::Weasel,
         }
     }
 
@@ -82,7 +84,8 @@ impl Pack {
     fn count(self) -> usize {
         match self {
             Pack::Eggs => EGG_PACK,
-            Pack::Hands => BEAST_PACK,
+            Pack::Hands(count) => count,
+            Pack::Alone(_) => 1,
             Pack::Sprats(_) => SPRATS_PACK,
             Pack::Guarded(..) => GUARDED_PACK,
             Pack::Toad(_) => TOAD_PACK,
@@ -411,6 +414,8 @@ impl Arena {
                 _ if matches!(all, Pack::Toad(_)) => ENEMY_SPEED * TOAD_WALKS,
                 _ => ENEMY_SPEED * pace,
             };
+            // The beast of a hand does not hurry with the waves: caught, one must have the time to answer.
+            let tempo = if kind == EnemyKind::Beast { Tempo { pace: 1.0, ..tempo } } else { tempo };
             let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed);
             let hooks = |o: &Structure| o.is_enemy() && !o.is_broken() && rects_overlap(o.bounds(), enemy.bounds());
             if self.has_room(&enemy) && !self.structures.iter().any(hooks) {
@@ -454,6 +459,11 @@ impl Arena {
         }
         let (x, y) = self.structures[i].center();
         let far = (x - self.player.x).hypot(y - self.player.y);
+        // In a hush of a field nothing green ever gets to it: it comes out of there. And in a corner, it would
+        // keep the others off who hides there.
+        if self.is_a_field() && self.is_hushed((x, y)) || self.hides() {
+            return false;
+        }
         let mends = far < TRIO_BACK && self.part_in_a_trio(i) == Some(MENDS) && self.has_someone_to_mend(i);
         // It makes way in a narrow place, but never comes very near.
         mends && (far < 0.6 * TRIO_BACK || !self.is_in_the_way(i))
@@ -479,9 +489,10 @@ impl Arena {
         })
     }
 
-    /// Structure `i` reached the ship: true if it only shoves it, and does so now.
+    /// Structure `i` reached the ship: true if it only shoves it, and does so now. In a field, not one
+    /// that hides: against a wall, that would keep all the others off it.
     pub(super) fn shoves(&mut self, i: usize) -> bool {
-        if self.part_in_a_trio(i) != Some(SHOVES) {
+        if self.part_in_a_trio(i) != Some(SHOVES) || self.hides() {
             return false;
         }
         let (x, y) = self.structures[i].center();

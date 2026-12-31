@@ -2,7 +2,7 @@
 //! and fires the color of who is near. It fights no boss: those cost it a few hits at random.
 
 use super::*;
-use crate::structure::{Motion, Structure};
+use crate::structure::{Motion, Structure, holds};
 use std::collections::VecDeque;
 
 /// Side of a square of the ground it knows, and how far it looks ahead at each step, in cells.
@@ -105,6 +105,22 @@ impl Bot {
         })
     }
 
+    /// The color of the last leaves a wave goes through on its way there: it strikes as that one.
+    fn leaves(a: &Arena, from: (f32, f32), to: (f32, f32)) -> Option<f32> {
+        let far = (to.0 - from.0).hypot(to.1 - from.1);
+        let at = |f: f32| (from.0 + (to.0 - from.0) * f / far, from.1 + (to.1 - from.1) * f / far);
+        let trees: Vec<_> = a.trees().filter(|l| !l.is_bare).collect();
+        (0..(far / 6.0) as usize)
+            .rev()
+            .map(|k| at(k as f32 * 6.0))
+            .find_map(|p| trees.iter().find(|l| holds(l.at, p)).map(|l| l.color))
+    }
+
+    /// Whether what it fires from there strikes one of that color: both keys do for yellow too.
+    fn reaches(a: &Arena, from: (f32, f32), to: (f32, f32), color: f32) -> bool {
+        Self::leaves(a, from, to).is_none_or(|c| c == color)
+    }
+
     /// The way to go: two strides one after the other, the farthest from where they will be.
     fn choose_a_way(&mut self, a: &Arena, seen: &[Seen]) {
         let p = ship(a);
@@ -157,7 +173,8 @@ impl Bot {
             far(s) - if Some(s.0) == self.target { 25.0 } else { 0.0 } - if s.2 == self.color { 30.0 } else { 0.0 }
         };
         let shielded = |s: &&Seen| a.structures()[s.0].is_shielded();
-        let near = seen.iter().filter(|s| far(s) < RANGE && !shielded(s) && self.sees(a, s.1));
+        let breaks = |s: &&Seen| a.structures()[s.0].color().is_none_or(|c| Self::reaches(a, p, s.1, c));
+        let near = seen.iter().filter(|s| far(s) < RANGE && !shielded(s) && self.sees(a, s.1) && breaks(s));
         let Some(&(i, _, color, _)) = near.min_by(|x, y| liking(x).total_cmp(&liking(y))) else {
             self.target = None;
             return;

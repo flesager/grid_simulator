@@ -174,6 +174,15 @@ impl Arena {
         }
     }
 
+    /// The ship left, and is back: no hand holds it, nor flies to where it was.
+    pub(super) fn call_the_hands_back(&mut self) {
+        for tail in &mut self.tails {
+            if matches!(tail.does, Hand::Warns { .. } | Hand::Flies { .. } | Hand::Holds(_)) {
+                tail.does = Hand::ComesBack;
+            }
+        }
+    }
+
     /// Where the hand of a beast rests: its body between it and the ship.
     fn behind(&self, beast: usize) -> (f32, f32) {
         let (x, y) = self.structures[beast].center();
@@ -292,7 +301,7 @@ mod tests {
     fn arena() -> Arena {
         let mut map = Map::one_screen((150.0, 150.0), vec![Structure::door((20, 20, 26, 44), 3)]);
         let burrow = Burrow { at: (474.0, 150.0), out: Side::Left, behind: false };
-        map.dens = vec![Den { room: ROOM, burrows: vec![burrow], packs: vec![Pack::Hands], lock: 3, pace: 1.0 }];
+        map.dens = vec![Den { room: ROOM, burrows: vec![burrow], packs: vec![Pack::Hands(2)], lock: 3, pace: 1.0 }];
         let mut a = Arena::from_map(&map);
         a.add_hull(20);
         a

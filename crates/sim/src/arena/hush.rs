@@ -202,6 +202,11 @@ impl Arena {
         self.hushes.iter().for_each(|h| h.tell(&mut self.medium));
     }
 
+    /// Whether a point is in a hush, open or not.
+    pub(super) fn is_hushed(&self, at: (f32, f32)) -> bool {
+        self.hushes.iter().any(|h| !h.is_gone && holds(h.hush.at, at))
+    }
+
     /// How much the hush there smothers waves.
     pub(super) fn hush_damping(&self, cell: (usize, usize)) -> f32 {
         self.hushes.iter().map(|h| h.damping(cell)).fold(0.0, f32::max)

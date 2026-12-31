@@ -99,7 +99,7 @@ impl Lands {
             }
         };
         if is_open {
-            say(rule(land), RULE_SIZE, WHITE);
+            say(&rule(land), RULE_SIZE, WHITE);
             let beaten = (last - LEVELS_A_CHAPTER + 1..=last).filter(|&level| level < settings.reached_level).count();
             say(&text_with("survival.bosses", &[("met", &beaten), ("all", &LEVELS_A_CHAPTER)]), 18.0, GRAY);
         } else {
@@ -128,6 +128,11 @@ mod tests {
     fn the_rule_of_each_land_holds_under_its_picture() {
         for (language, land) in Language::ALL.into_iter().flat_map(|l| lands().map(move |land| (l, land))) {
             let said = language.find(&format!("rule.{land}")).expect("a rule");
+            // The longest name a color has, whatever the palette.
+            let named =
+                |all: [&str; 2]| all.map(|c| language.find(c).expect("a color")).into_iter().max_by_key(|n| n.len());
+            let (red, green) = (named(["color.red", "color.orange"]), named(["color.green", "color.gray"]));
+            let said = &said.replace("{red}", red.unwrap()).replace("{green}", green.unwrap());
             let holds = |line: &str| line.chars().count() as f32 * LETTER * RULE_SIZE <= PICTURE.x;
             assert!(wrapped(said, holds).len() <= 2, "{language:?}, land {land}: {said}");
         }

@@ -765,9 +765,9 @@ pub const EGG_SPEED: [f32; 3] = [0.32, 0.45, 0.54];
 pub const EGG_COLORS: [f32; 3] = [SHOT_LEVELS[2], SHOT_LEVELS[1], SHOT_LEVELS[0]];
 /// How many of them come out together.
 pub const EGG_PACK: usize = 2;
-/// Ahuizotls, two in a pack: how much stronger than a small ship, how fast they come, and run
-/// once they have no hand left (a weasel: 0.375), in cells per tick; how far from the ship they
-/// stand, in cells.
+/// Ahuizotls, two in a pack but on the field of the shore: how much stronger than a small ship,
+/// how fast they come, and run once they have no hand left (a weasel: 0.375), in cells per
+/// tick; how far from the ship they stand, in cells.
 pub const BEAST_PACK: usize = 2;
 /// How tough a child of snow is, next to a block of its size: a shot or two.
 pub const CHILD_STRENGTH: f32 = 0.35;
@@ -866,6 +866,13 @@ pub const HUNT_FEW: usize = 1;
 pub const HUNT_RUNS: f32 = 1.25;
 pub const HUNT_CAMPS: f32 = 90.0;
 pub const HUNT_CAMPS_FOR: u64 = 1800;
+/// Who stays that near one place for as long hides there, and does not fight: nobody spares such a ship.
+pub const HUNT_HIDES: f32 = 30.0;
+/// From how near one of the field touches the ship though something stops it there, in cells; for a ship
+/// that hides, one more for each so many ticks nobody reached it, up to so many.
+pub const HUNT_TOUCHES: usize = 3;
+pub const HUNT_TOUCHES_MORE: u64 = 360;
+pub const HUNT_TOUCHES_AT_MOST: usize = 8;
 /// In the field, water and ice are as they were again after so long (20 s), or once nobody has had
 /// a way to the ship, or it has been dug in, for so long (5 s), as the sand round the ship lies flat
 /// then; and red melts ice under them only so much faster.

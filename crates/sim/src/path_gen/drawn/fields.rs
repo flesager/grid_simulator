@@ -18,14 +18,14 @@ use crate::survival::LANDS;
 const FIELDS: [Option<&str>; LANDS as usize] = [
     Some(include_str!("../fields/village.txt")),
     None,
-    None,
+    Some(include_str!("../fields/shore.txt")),
     Some(include_str!("../fields/north.txt")),
     Some(include_str!("../fields/city.txt")),
     Some(include_str!("../fields/storm.txt")),
     Some(include_str!("../fields/fair.txt")),
     Some(include_str!("../fields/wood.txt")),
-    None,
-    None,
+    Some(include_str!("../fields/garden.txt")),
+    Some(include_str!("../fields/silence.txt")),
 ];
 /// How long the way into the pit is, and half of its width, in blocks.
 const HALL: i64 = 10;

@@ -261,7 +261,7 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
     for (k, (name, text)) in dens.enumerate() {
         // Those who have hands, where they live.
         let packs = if ["maelstrom", "eclipse", "threads", "procession"].contains(&name) {
-            [Pack::Hands, RED, Pack::Hands]
+            [Pack::Hands(2), RED, Pack::Hands(2)]
         } else {
             [BLUE, RED, BLUE]
         };

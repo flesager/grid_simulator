@@ -801,8 +801,8 @@ the way back from a boss.
   waits meanwhile (`survival.rs`). All hundred were seen to wake up there.
 - Two enemies are met only there (`arena/hunt.rs`): the bell toad, that rings its color as it
   breaks, and the ermine, that changes its coat.
-- Done: the village, the North, the City, the Storm, the Fair, the Wood. To come: the Garden,
-  the Shore, the Silence; the Forge.
+- Done: all lands but the Forge, that is to come. What a land has of its own among the packs is in
+  `survival/packs.rs` (`own`).
 - Tuned with two bots that play whole games (`survival/tests/bot.rs`): see `HUNT_*` in
   `tuning.rs`.
 

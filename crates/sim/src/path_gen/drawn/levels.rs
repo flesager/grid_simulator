@@ -4,7 +4,7 @@
 
 use super::Point;
 use crate::arena::Pack;
-use crate::tuning::{SHOT_LEVELS, WEASELS_HURRY};
+use crate::tuning::{BEAST_PACK, SHOT_LEVELS, WEASELS_HURRY};
 
 /// A room of a level: its drawing (and the name of it, for the tests), and the packs that
 /// live there.
@@ -31,7 +31,7 @@ pub(super) const BLUE: Pack = Pack::Same(SHOT_LEVELS[0]);
 pub(super) const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
 const TRIO: Pack = Pack::Trio;
 const EGGS: Pack = Pack::Eggs;
-const HANDS: Pack = Pack::Hands;
+const HANDS: Pack = Pack::Hands(BEAST_PACK);
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] = &[

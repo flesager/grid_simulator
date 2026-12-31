@@ -168,8 +168,9 @@ impl Arena {
     /// at the ship when it is out of reach), along the axis where that is
     /// farther. When that way is blocked, it slides across it, keeping the
     /// same side until the way ahead is clear (turning back if that side
-    /// is blocked too). Reaching the ship, it rams it: the ship takes a hit
-    /// and the seeker breaks.
+    /// is blocked too). In a field, once beside the ship, it goes straight
+    /// onto it (see `onto_the_ship`). Reaching the ship, it rams it: the
+    /// ship takes a hit and the seeker breaks.
     pub(super) fn seek(&mut self, i: usize, events: &mut Events) {
         if self.stays_back(i) || self.is_dazed(i) {
             return;
@@ -193,13 +194,14 @@ impl Arena {
             if dx.abs() >= dy.abs() { (dx.signum() as i64, 0) } else { (0, dy.signum() as i64) }
         });
         let beyond = beyond.filter(|&b| b != main).unwrap_or((0, 0));
-        for (step, detour) in [(main, None), (beyond, None), (slide, Some(slide)), (back, Some(back))] {
+        let (onto, touches) = self.onto_the_ship(i).unwrap_or(((0, 0), false));
+        for (step, detour) in [(onto, None), (main, None), (beyond, None), (slide, Some(slide)), (back, Some(back))] {
             if step == (0, 0) {
                 continue;
             }
             match self.try_seek_step(i, step) {
-                SeekStep::Blocked => continue,
-                SeekStep::Rammed => {
+                SeekStep::Blocked if step != onto || !touches => continue,
+                SeekStep::Blocked | SeekStep::Rammed => {
                     if !self.shoves(i) {
                         self.ram(i, events);
                     }

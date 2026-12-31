@@ -15,7 +15,7 @@ use sim::structure::{Kind, Structure};
 use sim::tuning::{BOMB_GROWS, PLAYER_HULL, SHOT_LEVELS, VIOLET};
 
 use crate::play::Play;
-use crate::returns::{Returns, recalled};
+use crate::returns::{Returns, recalled, song_of};
 
 /// How much a shot adds to the fire's intensity, by cannon (left, right): red
 /// fires three times less often than blue, and counts more. Either, held,
@@ -98,6 +98,9 @@ impl Soundtrack {
         if let Some(a) = play.adventure() {
             self.returns.watch(a);
             self.game.song = self.returns.song(a);
+        }
+        if let Some(s) = play.survival() {
+            self.game.song = song_of(s.land(), s.wave());
         }
         self.tick = play.tick();
         self.lost = arena.is_over();

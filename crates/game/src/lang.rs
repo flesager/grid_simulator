@@ -132,10 +132,13 @@ pub fn place(level: u32) -> (&'static str, &'static str) {
     (land, of_a_level(level, "place"))
 }
 
-/// The rule of a land, from 1, in the survival mode: empty for one without a field.
-pub fn rule(land: u32) -> &'static str {
+/// The rule of a land, from 1, in the survival mode: empty for one without a field. The second and third
+/// colors, in braces, have other names for who does not see them.
+pub fn rule(land: u32) -> String {
     let key = format!("rule.{land}");
-    in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or_default()
+    let said = in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or_default();
+    let [_, green, red] = crate::colors::level_names();
+    said.replace("{green}", green).replace("{red}", red)
 }
 
 /// What the bestiary says of the boss of a level: where it comes from, how to fight it. The

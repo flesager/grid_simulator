@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What each wave of the survival mode brings: so many points, spent on packs, each kind from its
-//! own wave on. Waves go by fives, so that no two in a row are alike: a breath, a single color, a
-//! puzzle of colors, a mixture, a crowd.
+//! own wave on, and some on a single land. Waves go by fives, so that no two in a row are alike: a
+//! breath, a single color, a puzzle of colors, a mixture, a crowd.
 
 use crate::arena::{Pack, Tempo};
 use crate::rng::Rng;
 use crate::tuning::{
     ENEMY_SPEED, FAIR_CROWD, HUNT_CROWD, HUNT_EVERY, HUNT_FEW, HUNT_POINTS, HUNT_SPEED, HUNT_TOUGH, HUNT_WARNS,
-    SHOT_LEVELS,
+    SHOT_LEVELS, YELLOW,
 };
 
 /// The last wave that only has a small crowd out at once.
@@ -16,8 +16,33 @@ const SMALL_CROWD: u32 = 4;
 const CROWD: f32 = 1.25;
 const CROWD_SOONER: f32 = 0.9;
 
-/// The land where somebody does again what one did.
-const FAIR: u32 = 7;
+/// What is a land's own.
+struct Own {
+    /// How much more its waves are worth.
+    crowd: f32,
+    /// A pack met nowhere else, from which wave on, and how likely it is.
+    kind: Option<Known>,
+    /// What comes with each wave, from which one on: on top of its points, and in its own color even in
+    /// a wave of a single one.
+    guest: Option<(u32, Pack)>,
+}
+
+/// A kind of pack, the wave it is met from, and how likely it is in each of five waves.
+type Known = (Kind, u32, [f32; 5]);
+
+/// What is a land's own, from 1.
+fn own(land: u32) -> Own {
+    let as_any = Own { crowd: 1.0, kind: None, guest: None };
+    match land {
+        // The beasts of the water, on the drowned shore.
+        3 => Own { kind: Some((Kind::Hand, 8, [1.0, 0.0, 3.0, 2.0, 1.0])), ..as_any },
+        // At the fair one has two pairs of voices.
+        7 => Own { crowd: FAIR_CROWD, ..as_any },
+        // In the garden, one in a color no key has.
+        9 => Own { guest: Some((6, Pack::Alone(YELLOW))), ..as_any },
+        _ => as_any,
+    }
+}
 
 /// What a wave is like, by its place among five.
 #[derive(Clone, Copy, PartialEq)]
@@ -56,16 +81,15 @@ pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
     if beat == Beat::Crowd {
         points *= CROWD;
     }
-    if land == FAIR {
-        points *= FAIR_CROWD;
-    }
+    let own = own(land);
+    points *= own.crowd;
     let mut colors = Colors::default();
     let only = SHOT_LEVELS[rng.below(3)];
     let mut packs: Vec<Pack> = Vec::new();
     // Half of the cheapest one is still one.
     while points > 1.0 {
         let mut color = |rng: &mut Rng| if beat == Beat::OneColor { only } else { colors.next(rng) };
-        let kinds = kinds(wave, beat);
+        let kinds = kinds(wave, beat, own.kind);
         let all: f32 = kinds.iter().map(|k| k.1).sum();
         let mut left = rng.unit() * all;
         let drawn = kinds.iter().find(|k| {
@@ -80,6 +104,7 @@ pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
             Kind::Eggs => Pack::Eggs,
             Kind::Toad => Pack::Toad(color(rng)),
             Kind::Ermines => Pack::Ermines(color(rng)),
+            Kind::Hand => Pack::Hands(1),
         };
         // Never the same three times in a row.
         let same = |p: &&Pack| std::mem::discriminant(*p) == std::mem::discriminant(&pack);
@@ -88,6 +113,9 @@ pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
         }
         points -= cost(pack);
         packs.push(pack);
+    }
+    if let Some((_, guest)) = own.guest.filter(|g| wave >= g.0) {
+        packs.insert(rng.below(packs.len() + 1), guest);
     }
     packs
 }
@@ -101,10 +129,11 @@ enum Kind {
     Eggs,
     Toad,
     Ermines,
+    Hand,
 }
 
-/// Which packs a wave may bring, and how likely each is.
-fn kinds(wave: u32, beat: Beat) -> Vec<(Kind, f32)> {
+/// Which packs a wave may bring, that of the land too, and how likely each is.
+fn kinds(wave: u32, beat: Beat, own: Option<Known>) -> Vec<(Kind, f32)> {
     let all = [
         (Kind::Sprats, 1, [3.0, 2.0, 1.0, 2.0, 3.0]),
         (Kind::Weasels, 2, [2.0, 3.0, 1.0, 2.0, 3.0]),
@@ -114,18 +143,19 @@ fn kinds(wave: u32, beat: Beat) -> Vec<(Kind, f32)> {
         (Kind::Toad, 7, [0.0, 3.0, 1.0, 2.0, 2.0]),
         (Kind::Ermines, 8, [0.0, 0.0, 3.0, 2.0, 1.0]),
     ];
-    let known = all.into_iter().filter(|k| wave >= k.1);
+    let known = all.into_iter().chain(own).filter(|k| wave >= k.1);
     known.map(|(kind, _, likely)| (kind, likely[beat as usize])).filter(|k| k.1 > 0.0).collect()
 }
 
 /// What a pack costs, in points.
 fn cost(pack: Pack) -> f32 {
     match pack {
+        Pack::Alone(_) => 1.0,
         Pack::Sprats(_) => 2.0,
         Pack::Guarded(..) => 2.5,
         Pack::Same(_) => 3.0,
         Pack::Trio | Pack::Toad(_) | Pack::Ermines(_) => 4.0,
-        Pack::Hands => 5.0,
+        Pack::Hands(count) => 5.0 * count as f32,
         Pack::Eggs => 6.0,
     }
 }
@@ -172,6 +202,18 @@ mod tests {
             let all: Vec<f32> = packs(7, 1, &mut Rng::new(seed)).into_iter().map(color).collect();
             assert!(all.iter().all(|&c| c == all[0]), "{all:?}");
         }
+    }
+
+    #[test]
+    fn some_are_met_on_one_land_only() {
+        for (wave, seed) in (1..30).flat_map(|wave| (0..20).map(move |seed| (wave, seed))) {
+            let of = |land| packs(wave, land, &mut Rng::new(seed));
+            let count = |land, one: Pack| of(land).iter().filter(|p| **p == one).count();
+            assert_eq!(count(9, Pack::Alone(YELLOW)), usize::from(wave >= 6), "one a wave");
+            assert!(wave >= 8 || count(3, Pack::Hands(1)) == 0);
+            assert_eq!(count(1, Pack::Alone(YELLOW)) + count(1, Pack::Hands(1)) + count(9, Pack::Hands(1)), 0);
+        }
+        assert!((0..20).any(|seed| packs(8, 3, &mut Rng::new(seed)).contains(&Pack::Hands(1))));
     }
 
     #[test]
