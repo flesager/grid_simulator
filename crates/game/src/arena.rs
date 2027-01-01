@@ -809,8 +809,10 @@ impl ArenaView {
     /// nothing to say.
     fn survival_says(&self, s: &Survival) -> Option<[String; 2]> {
         let tick = s.tick();
-        if s.wave() == 0 || (s.wave() == 1 && tick < LEVEL_BANNER_TICKS) {
-            return Some([lang::place(s.level()).0.to_owned(), lang::rule(s.land())]);
+        let to_read = |said: &str| LETTER_TICKS * said.chars().count() as u64;
+        let rule = lang::rule(s.land());
+        if s.wave() == 0 || (s.wave() == 1 && tick < LEVEL_BANNER_TICKS.max(to_read(&rule))) {
+            return Some([lang::place(s.level()).0.to_owned(), rule]);
         }
         if self.boss_at.is_some_and(|at| tick < at + WAVE_BANNER_TICKS) {
             let (name, epithet) = self.boss_said();
@@ -819,7 +821,7 @@ impl ArenaView {
         if let Some((_, level)) = s.medal() {
             return Some([String::new(), text_with("survival.medal", &[("boss", &lang::boss(level).0)])]);
         }
-        let lasts = |said: &[String; 2]| WAVE_BANNER_TICKS.max(LETTER_TICKS * said[1].chars().count() as u64);
+        let lasts = |said: &[String; 2]| WAVE_BANNER_TICKS.max(to_read(&said[1]));
         let news = self.news.as_ref().filter(|(said, at)| tick < at + lasts(said)).map(|(said, _)| said.clone());
         let wave = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS);
         let wave = wave.map(|(n, _)| text_with("game.wave", &[("n", &n)]));

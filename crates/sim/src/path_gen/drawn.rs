@@ -10,6 +10,8 @@ mod levels;
 mod made;
 mod pose;
 
+#[cfg(test)]
+pub(crate) use fields::{DRAWINGS, first_field, ground};
 pub(crate) use fields::{field, pit};
 
 use super::{BLOCK, BORDER, FOR_A_DETOUR, LOCKS, NOTHING, PathMap, Point, Rock, Room, RoomKind, WAY_OUT, add};

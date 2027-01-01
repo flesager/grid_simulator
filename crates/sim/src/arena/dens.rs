@@ -322,7 +322,8 @@ impl Arena {
         is_open && d.den.packs[o.pack] == Pack::Eggs && o.layer < LAST_LAYER
     }
 
-    /// Out of each layer that broke, the next one, as soon as it has room.
+    /// Out of each layer that broke, the next one, as soon as it has room. It comes out where it was, even
+    /// with the corner of a neighbor in its box: such a one still gets away (see `try_seek_step`).
     fn hatch_the_eggs(&mut self, k: usize) {
         for n in 0..self.dens[k].out.len() {
             let (d, o) = (&self.dens[k], self.dens[k].out[n]);

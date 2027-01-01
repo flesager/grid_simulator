@@ -22,9 +22,15 @@ struct Own {
     crowd: f32,
     /// A pack met nowhere else, from which wave on, and how likely it is.
     kind: Option<Known>,
-    /// What comes with a wave, from which one on and with one in how many: on top of its points, and in its
-    /// own color even in a wave of a single one.
-    guest: Option<(u32, u32, Pack)>,
+    guest: Option<Guest>,
+}
+
+/// What comes with one wave in so many, from that one on: on top of its points, and in its own color even in
+/// a wave of a single one.
+struct Guest {
+    from: u32,
+    every: u32,
+    pack: Pack,
 }
 
 /// A kind of pack, the wave it is met from, and how likely it is in each of five waves.
@@ -35,13 +41,13 @@ fn own(land: u32) -> Own {
     let as_any = Own { crowd: 1.0, kind: None, guest: None };
     match land {
         // In the forge, one that only what a plate sends breaks.
-        2 => Own { guest: Some((13, VIOLET_EVERY, Pack::Alone(VIOLET))), ..as_any },
+        2 => Own { guest: Some(Guest { from: 13, every: VIOLET_EVERY, pack: Pack::Alone(VIOLET) }), ..as_any },
         // The beasts of the water, on the drowned shore.
         3 => Own { kind: Some((Kind::Hand, 8, [1.0, 0.0, 3.0, 2.0, 1.0])), ..as_any },
         // At the fair one has two pairs of voices.
         7 => Own { crowd: FAIR_CROWD, ..as_any },
         // In the garden, one in a color no key has.
-        9 => Own { guest: Some((6, 1, Pack::Alone(YELLOW))), ..as_any },
+        9 => Own { guest: Some(Guest { from: 6, every: 1, pack: Pack::Alone(YELLOW) }), ..as_any },
         _ => as_any,
     }
 }
@@ -116,8 +122,8 @@ pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
         points -= cost(pack);
         packs.push(pack);
     }
-    if let Some((_, _, guest)) = own.guest.filter(|g| wave >= g.0 && (wave - g.0).is_multiple_of(g.1)) {
-        packs.insert(rng.below(packs.len() + 1), guest);
+    if let Some(guest) = own.guest.filter(|g| wave >= g.from && (wave - g.from).is_multiple_of(g.every)) {
+        packs.insert(rng.below(packs.len() + 1), guest.pack);
     }
     packs
 }

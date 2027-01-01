@@ -575,14 +575,15 @@ After the last level, a few pages tell what became of it all.
 ### Survival
 
 Wave after wave on the field of a land, for the highest score. A field is a screen and a
-half wide and high, without a quiet corner. The first land is open from the start, the
-others once finished in the adventure; the best score of each is kept, with the wave it
-was made at.
+half wide and high, without a quiet corner; each land has two, and a game draws one of
+them, as it is, turned or in a mirror. The first land is open from the start, the others
+once finished in the adventure; the best score of each is kept, with the wave it was made
+at.
 
 - **The village without light**: by a lit lamp, all you hit breaks half again as fast. Red
   lights a lamp; blue blows it out, and so does a blue enemy that comes near.
 - **The forge under the mountain**: two trains that never stop, and shove you and enemies alike out of
-  their way. They stop waves too: a wall that goes round. Fired red, the plates on two blocks of rock send
+  their way. They stop waves too: a wall that goes round. Fired red, each of its four plates sends
   violet. From wave 13, one wave in two has a violet weasel, slow, half a wave over it, that no key
   breaks: bring it before a plate.
 - **The drowned shore**: by a red lantern, blue breaks green too. Two currents run faster than you fly;

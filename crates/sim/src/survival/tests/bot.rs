@@ -282,7 +282,7 @@ struct Played {
 
 /// Plays a game to its end, or for so long, in minutes: a boss is a few hits and a minute.
 fn play(land: u32, seed: u64, hand: Hand, trick: Trick, minutes: f32) -> Played {
-    let mut s = game(land, seed);
+    let mut s = field_asked_for(land, seed);
     let mut bot = Bot::new(hand, trick, seed);
     let mut played = Played::default();
     if trick == Trick::Melts {
@@ -335,11 +335,19 @@ fn play(land: u32, seed: u64, hand: Hand, trick: Trick, minutes: f32) -> Played 
     Played { wave: s.wave(), minutes, score: s.score(), chain: s.longest_chain(), ..played }
 }
 
+/// A game on the first drawing of a land, or on the second with `DRAWING=1`, in the same position.
+fn field_asked_for(land: u32, seed: u64) -> Survival {
+    let mut rng = Rng::new(seed);
+    let (turned, mirrored) = (!rng.chance(0.5), rng.chance(0.5));
+    let drawing = env("DRAWING").map_or(0, |d| d.parse().expect("a number"));
+    Survival::on(&path_gen::ground(land, drawing, turned, mirrored).expect("a land"), land, seed, 101)
+}
+
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-/// Games of both hands, on the lands asked for (`LANDS=1,4 GAMES=4 TRICK=Melts HAND=expert`).
+/// Games of both hands, on the lands asked for (`LANDS=1,4 GAMES=4 TRICK=Melts HAND=expert DRAWING=1`).
 #[test]
 #[ignore = "a measure"]
 fn games() {
@@ -365,7 +373,7 @@ fn games() {
 #[ignore = "a measure"]
 fn costs() {
     for land in lands() {
-        let (mut s, mut bot) = (game(land, 1), Bot::new(EXPERT, Trick::None, 1));
+        let (mut s, mut bot) = (field_asked_for(land, 1), Bot::new(EXPERT, Trick::None, 1));
         s.skip_to(12);
         s.field.add_hull(100);
         let mut took = Vec::new();

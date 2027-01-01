@@ -126,6 +126,13 @@ impl Arena {
         }
         let ((x0, y0, x1, y1), (a0, b0, a1, b1)) = (self.structures[i].bounds(), self.player_cells());
         let (is_over, is_level) = (x0 < a1 && a0 < x1, y0 < b1 && b0 < y1);
+        if is_over && is_level {
+            // The corner of its box is in the ship's, its shape is not: as near as can be.
+            let ((x, y), (px, py)) = (self.structures[i].center(), (self.player.x, self.player.y));
+            let way = |from: f32, to: f32| if to < from { -1 } else { 1 };
+            let is_wide = (px - x).abs() > (py - y).abs();
+            return Some((if is_wide { (way(x, px), 0) } else { (0, way(y, py)) }, true));
+        }
         // How far from the end of one to the start of the other, if it is that way.
         let ways = [
             (is_over, b0.checked_sub(y1), (0, 1)),
@@ -336,7 +343,7 @@ mod tests {
 
     #[test]
     fn nobody_stays_out_of_reach_on_a_floe() {
-        let mut a = Arena::from_map(&crate::path_gen::field(4, 5).expect("the North"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(4, 5).expect("the North"));
         a.make_a_field(1);
         a.still_the_waves();
         let lake: Vec<_> = a.ice().map(|b| middle(b.bounds)).collect();
@@ -355,7 +362,7 @@ mod tests {
 
     #[test]
     fn who_stays_in_one_place_gets_the_nearest_burrows() {
-        let mut a = Arena::from_map(&crate::path_gen::field(1, 5).expect("the village"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(1, 5).expect("the village"));
         a.make_a_field(1);
         a.still_the_waves();
         a.add_hull(1000);
@@ -385,7 +392,7 @@ mod tests {
 
     /// The field of a land, the ship here, with one weasel of this color there, that stays there.
     fn one_there(land: u32, ship: (f32, f32), at: (f32, f32), color: f32) -> (Arena, usize) {
-        let mut a = Arena::from_map(&crate::path_gen::field(land, 5).expect("a field"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(land, 5).expect("a field"));
         a.make_a_field(1);
         a.move_player_to(ship);
         a.add_structure(enemy(EnemyKind::Weasel, (at.0 as usize - 7, at.1 as usize - 4), color, 1, 0));
@@ -434,7 +441,7 @@ mod tests {
 
     #[test]
     fn whoever_mends_stays_back_but_not_in_a_hush() {
-        let mut a = Arena::from_map(&crate::path_gen::field(10, 5).expect("the Silence"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(10, 5).expect("the Silence"));
         a.make_a_field(1);
         a.still_the_waves();
         a.add_hull(100);
@@ -455,7 +462,7 @@ mod tests {
     fn who_answers_the_hand_is_free_before_the_beast_is_there() {
         // As at waves 8, 18 and 31.
         for (pace, tough) in [(1.6, 1.28), (1.97, 1.68), (1.97, 2.2)] {
-            let mut a = Arena::from_map(&crate::path_gen::field(3, 5).expect("the shore"));
+            let mut a = Arena::from_map(&crate::path_gen::first_field(3, 5).expect("the shore"));
             a.make_a_field(1);
             a.deal_a_wave(&[Pack::Hands(1)], Tempo { crowd: 9, pace, tough, ..Tempo::default() });
             let caught = (0..180 * 30).any(|_| (a.step(Input::default()), a.held_by_a_hand().is_some()).1);
@@ -481,7 +488,7 @@ mod tests {
 
     #[test]
     fn who_fights_in_a_small_circle_does_not_hide() {
-        let mut a = Arena::from_map(&crate::path_gen::field(1, 1).expect("the village"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(1, 1).expect("the village"));
         a.make_a_field(1);
         a.still_the_waves();
         for t in 0..180 * 30 {
@@ -495,7 +502,7 @@ mod tests {
     #[test]
     fn no_corner_is_a_shelter() {
         for at in [(99.0, 52.0), (741.0, 399.0), (393.0, 255.0)] {
-            let mut a = Arena::from_map(&crate::path_gen::field(1, 1).expect("the village"));
+            let mut a = Arena::from_map(&crate::path_gen::first_field(1, 1).expect("the village"));
             a.make_a_field(1);
             a.still_the_waves();
             a.add_hull(1000);
@@ -523,16 +530,33 @@ mod tests {
         }
     }
 
+    /// A box has corners its shape does not fill: whoever is stopped with one in the ship's touches it too.
+    #[test]
+    fn whoever_has_a_corner_in_the_box_of_the_ship_touches_it() {
+        let ship = (360.0, 220.0);
+        let mut corners = 0;
+        for (x, y) in (-16..=16).flat_map(|x| (-16..=16).map(move |y| (x, y))) {
+            let (a, i) = one_there(1, ship, (ship.0 + x as f32, ship.1 + y as f32), SHOT_LEVELS[1]);
+            let (s, cells) = (&a.structures[i], a.player_cells());
+            if !crate::structure::rects_overlap(s.bounds(), cells) || s.covers_any(cells) {
+                continue;
+            }
+            corners += 1;
+            assert!(a.onto_the_ship(i).is_some_and(|(_, touches)| touches), "at {x}, {y}");
+        }
+        assert!(corners > 10, "{corners} places");
+    }
+
     #[test]
     fn no_hand_holds_who_comes_back_from_the_pit() {
-        let mut a = Arena::from_map(&crate::path_gen::field(3, 5).expect("the shore"));
+        let mut a = Arena::from_map(&crate::path_gen::first_field(3, 5).expect("the shore"));
         a.make_a_field(1);
         a.still_the_waves();
         a.add_hull(100);
         a.deal_a_wave(&[Pack::Hands(1)], Tempo { crowd: 9, ..Tempo::default() });
         let home = (a.player.x, a.player.y);
         assert!((0..180 * 30).any(|_| (a.step(Input::default()), a.held_by_a_hand().is_some()).1), "it catches it");
-        let pit = Arena::from_map(&crate::path_gen::field(1, 5).expect("any other"));
+        let pit = Arena::from_map(&crate::path_gen::first_field(1, 5).expect("any other"));
         a.take_over(&pit, Some(home));
         assert!(a.held_by_a_hand().is_none());
     }

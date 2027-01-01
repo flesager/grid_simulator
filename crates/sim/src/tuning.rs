@@ -825,12 +825,12 @@ pub const ERMINE_CHANGES: u64 = 180;
 pub const HUNT_POINTS: [f32; 2] = [9.0, 0.5];
 pub const HUNT_SPEED: [f32; 3] = [0.5, 0.014, 0.74];
 pub const HUNT_TOUGH: f32 = 0.04;
+pub const HUNT_EVERY: u64 = 300;
 /// How tough the violet weasel of the forge is, next to another, as it stands before a plate for a moment
 /// only; how fast, as one leads it there; and it comes with one wave in so many.
 pub const VIOLET_ONE: f32 = 0.33;
 pub const VIOLET_WALKS: f32 = 0.6;
 pub const VIOLET_EVERY: u32 = 2;
-pub const HUNT_EVERY: u64 = 300;
 /// The rest between two waves, before their first burrow glows; how long after its last pack a wave
 /// waits for those that are left; the time to breathe once a boss is beaten.
 pub const FIELD_RESTS: u64 = 420;

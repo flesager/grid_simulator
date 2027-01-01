@@ -12,15 +12,24 @@ fn ship(a: &Arena) -> (f32, f32) {
     (a.player().x, a.player().y)
 }
 
+/// A game on the first drawing of a land.
 fn game(land: u32, seed: u64) -> Survival {
-    Survival::new(land, seed, 101).expect("a field")
+    Survival::on(&path_gen::first_field(land, seed).expect("a land"), land, seed, 101)
 }
 
 /// The same, where nothing one fires goes anywhere: many times faster.
 fn still_game(land: u32, seed: u64, reached: u32) -> Survival {
-    let mut s = Survival::new(land, seed, reached).expect("a field");
+    let mut s = Survival::on(&path_gen::first_field(land, seed).expect("a land"), land, seed, reached);
     s.field.still_the_waves();
     s
+}
+
+/// Every field of a land: each drawing, in each position.
+fn grounds_of(land: u32) -> impl Iterator<Item = Map> {
+    (0..path_gen::DRAWINGS).flat_map(move |drawing| {
+        let poses = [(false, false), (false, true), (true, false), (true, true)];
+        poses.map(|(turned, mirrored)| path_gen::ground(land, drawing, turned, mirrored).expect("a land"))
+    })
 }
 
 impl Survival {
@@ -94,12 +103,9 @@ fn in_every_field_there_is_a_way_from_each_burrow_to_everywhere() {
     const SQUARE: usize = 6;
     // Half the width and the height of the largest, the beast of the water.
     const WIDE: (f32, f32) = (9.0, 15.0);
-    let mut grounds = HashSet::new();
-    for (land, seed) in lands().flat_map(|land| (0..60).map(move |seed| (land, seed))) {
-        if !grounds.insert((land, format!("{:?}", path_gen::field(land, seed).unwrap().structures))) {
-            continue;
-        }
-        let s = still_game(land, seed, 101);
+    for (land, map) in lands().flat_map(|land| grounds_of(land).map(move |map| (land, map))) {
+        let mut s = Survival::on(&map, land, 1, 101);
+        s.field.still_the_waves();
         let a = &s.field;
         let heaps: Vec<Rect> = a.sand().map(|b| b.bounds).collect();
         let lakes: Vec<Rect> = a.ice().map(|b| b.bounds).collect();
@@ -134,18 +140,14 @@ fn in_every_field_there_is_a_way_from_each_burrow_to_everywhere() {
             assert!(reached[y as usize / SQUARE * across + x as usize / SQUARE], "land {land}, {:?}", burrow.at);
         }
     }
-    assert_eq!(grounds.len(), 4 * lands().count());
 }
 
 #[test]
 fn every_field_keeps_its_laws_in_its_four_positions() {
     for land in lands() {
-        let mut grounds = HashSet::new();
-        for seed in 0..60 {
-            let map = path_gen::field(land, seed).unwrap();
-            if !grounds.insert(format!("{:?}", map.structures)) {
-                continue;
-            }
+        let mut all = HashSet::new();
+        for map in grounds_of(land) {
+            all.insert(format!("{:?}", map.structures));
             map.check().unwrap_or_else(|e| panic!("land {land}: {e}"));
             let a = Arena::from_map(&map);
             let (x, y) = ship(&a);
@@ -162,12 +164,18 @@ fn every_field_keeps_its_laws_in_its_four_positions() {
                 }
             }
         }
-        assert_eq!(grounds.len(), 4, "land {land}");
+        assert_eq!(all.len(), 4 * path_gen::DRAWINGS, "land {land}: two are alike");
     }
     // Who stands in a heap is as far from its ends as `FIELD_HEAPS_UP` at most.
     let long = |(x0, y0, x1, y1): Rect| ((x1 - x0) as f32).hypot((y1 - y0) as f32);
-    let longest = heaps(&game(5, 1)).into_iter().map(long).fold(0.0, f32::max);
-    assert!(longest > 50.0 && longest < crate::tuning::FIELD_HEAPS_UP, "{longest}");
+    for map in grounds_of(5) {
+        let longest = heaps(&Survival::on(&map, 5, 1, 101)).into_iter().map(long).fold(0.0, f32::max);
+        assert!(longest > 50.0 && longest < crate::tuning::FIELD_HEAPS_UP, "{longest}");
+    }
+    // And a game may be on any of them.
+    let drawn: HashSet<String> =
+        (0..60).map(|seed| format!("{:?}", path_gen::field(3, seed).expect("the shore").structures)).collect();
+    assert_eq!(drawn.len(), 4 * path_gen::DRAWINGS);
     assert!(path_gen::field(0, 1).is_none() && path_gen::field(11, 1).is_none());
 }
 
@@ -349,7 +357,7 @@ fn a_lit_lamp_helps_and_a_blue_enemy_blows_it_out() {
     };
     // As far from the ship, by the lamp and away from it.
     let takes = |by_the_lamp: bool| {
-        let mut a = Arena::from_map(&Survival::field_of(1, 5).unwrap());
+        let mut a = Arena::from_map(&path_gen::first_field(1, 5).expect("the village"));
         a.make_a_field(1);
         let at = (lamp.0 - 4.0, lamp.1 + if by_the_lamp { 30.0 } else { 80.0 });
         a.move_player_to((at.0 + 5.0, at.1 + 80.0));
@@ -406,6 +414,59 @@ fn alive(s: &Survival) -> Vec<usize> {
     all.filter(|(_, e)| e.is_enemy() && !e.is_broken()).map(|(i, _)| i).collect()
 }
 
+/// What a land is about is there in each of its drawings: lightning gets to the horns of the storm, and a
+/// red lantern is not far from where one starts on the shore.
+#[test]
+fn each_drawing_has_what_its_land_is_about() {
+    for map in grounds_of(6) {
+        let (storm, a) = (&map.storms[0], Arena::from_map(&map));
+        assert_eq!(storm.horns.len(), 2);
+        for &(horn, _) in &storm.horns {
+            let (x0, y0, x1, y1) = map.structures[horn].bounds();
+            let sides = [(x0 - 1, y0, x1 + 1, y1), (x0, y0 - 1, x1, y1 + 1)];
+            let mut blocks = a.leads().map(|lead| lead.bounds);
+            assert!(blocks.any(|b| sides.iter().any(|&s| crate::structure::rects_overlap(b, s))), "a dumb horn");
+        }
+    }
+    for map in grounds_of(3) {
+        let red = map.lanterns.iter().filter(|l| l.color == SHOT_LEVELS[2]);
+        let nearest = red.map(|l| (l.at.0 - map.start.0).hypot(l.at.1 - map.start.1)).fold(f32::MAX, f32::min);
+        assert!(nearest < 200.0, "{nearest} cells");
+    }
+}
+
+/// From where one starts on the shore, blue breaks a green one on the way to the nearest red lantern.
+#[test]
+fn blue_breaks_green_toward_a_red_lantern_in_both_drawings() {
+    for drawing in 0..path_gen::DRAWINGS {
+        let map = path_gen::ground(3, drawing, false, false).expect("the shore");
+        let home = map.start;
+        let ways = [(-90.0, 0.0), (90.0, 0.0), (0.0, -90.0), (0.0, 90.0)];
+        let took = ways.map(|(dx, dy)| {
+            let mut s = Survival::on(&map, 3, 1, 101);
+            let at = ((home.0 + dx - 6.0) as usize, (home.1 + dy - 6.0) as usize);
+            let weasel = crate::waves::enemy(EnemyKind::Weasel, at, SHOT_LEVELS[1], 1, 0);
+            s.field.add_structure(weasel.with_speed(0.001));
+            let i = s.field.structures().len() - 1;
+            (0..180 * 8).find(|_| {
+                s.field.step(Input { fire: [true, false], aim: (dx, dy), ..Input::default() });
+                s.field.structures()[i].is_broken()
+            })
+        });
+        println!("drawing {drawing}: left, right, up, down: {took:?} ticks");
+        assert!(took.iter().flatten().count() >= 2, "drawing {drawing}: {took:?}");
+    }
+}
+
+/// Two that are alive, one in the box of the other.
+fn hooked(s: &Survival) -> Option<(usize, usize)> {
+    let all = alive(s);
+    let boxed = |i: usize| s.field.structures()[i].bounds();
+    let with =
+        |&(k, i): &(usize, usize)| all[..k].iter().find(|&&o| crate::structure::rects_overlap(boxed(i), boxed(o)));
+    all.iter().copied().enumerate().find_map(|one| Some((one.1, *with(&one)?)))
+}
+
 /// Sprats, shielded ones and weasels, all in a crowd on one that stays: no shape gets into another, where
 /// neither could move any more.
 #[test]
@@ -424,11 +485,7 @@ fn nobody_hooks_on_another() {
         s.field.deal_a_wave(&all, packs::tempo(12));
         for t in 0..180 * 60 {
             s.field.step(Input::default());
-            let boxes: Vec<(usize, Rect)> = alive(&s).iter().map(|&i| (i, s.field.structures()[i].bounds())).collect();
-            for (k, (i, one)) in boxes.iter().enumerate() {
-                let other = boxes[..k].iter().find(|o| crate::structure::rects_overlap(*one, o.1));
-                assert!(other.is_none(), "land {land}, after {t} ticks: {i} is in {other:?}");
-            }
+            assert_eq!(hooked(&s), None, "land {land}, after {t} ticks");
         }
     }
 }
@@ -641,19 +698,21 @@ fn a_train_of_the_forge_finds_room_for_a_ship_that_is_penned_in() {
 
 #[test]
 fn nothing_stops_the_trains_of_the_forge_nor_is_caught_by_them() {
-    trains_go_on(1, 2);
+    (0..path_gen::DRAWINGS).for_each(|drawing| trains_go_on(drawing, 1, 2));
 }
 
 #[test]
 #[ignore = "half an hour of crowds"]
 fn nothing_stops_the_trains_for_half_an_hour() {
-    (1..=2).for_each(|seed| trains_go_on(seed, 15));
+    (0..path_gen::DRAWINGS).for_each(|drawing| (1..=2).for_each(|seed| trains_go_on(drawing, seed, 15)));
 }
 
 /// Crowds as at wave 12, on a ship that goes round with them, then stays: the trains go on through all of it.
-fn trains_go_on(seed: u64, minutes: u32) {
+fn trains_go_on(drawing: usize, seed: u64, minutes: u32) {
     use crate::tuning::TRAIN_SPEED;
-    let mut s = still_game(2, seed, 101);
+    let map = path_gen::ground(2, drawing, seed.is_multiple_of(2), false).expect("the forge");
+    let mut s = Survival::on(&map, 2, seed, 101);
+    s.field.still_the_waves();
     s.field.add_hull(100_000);
     let engines = |s: &Survival| s.field.trains().map(|t| t.engine.0).collect::<Vec<_>>();
     assert_eq!(engines(&s).len(), 2);
@@ -695,11 +754,33 @@ fn trains_go_on(seed: u64, minutes: u32) {
                     (i, at, was.filter(|_| far).map_or(0, |w| w.2 + 1))
                 })
                 .collect();
-            assert!(stay.iter().all(|w| w.2 < 5), "seed {seed}, caught for 10 s: {stay:?}");
+            assert!(stay.iter().all(|w| w.2 < 5), "drawing {drawing}, seed {seed}, caught for 10 s: {stay:?}");
         }
     }
-    println!("seed {seed}: a train waited {longest} ticks at most");
-    assert!(longest < 60, "seed {seed}: a train stood for {longest} ticks");
+    println!("drawing {drawing}, seed {seed}: a train waited {longest} ticks at most");
+    assert!(longest < 60, "drawing {drawing}, seed {seed}: a train stood for {longest} ticks");
+}
+
+/// Nor does a train put one into the box of another, in a late crowd.
+#[test]
+fn a_train_hooks_nobody_on_another() {
+    let map = path_gen::ground(2, 1, false, false).expect("the forge");
+    let mut s = Survival::on(&map, 2, 1, 101);
+    s.field.still_the_waves();
+    s.field.add_hull(100_000);
+    for t in 0..180 * 180 {
+        // Between two rails, then still.
+        let (home, p) = (s.home, ship(&s.field));
+        let to = home.0 + 220.0 * (t as f32 / 900.0).sin();
+        let goes = if t / 5400 % 2 == 0 { (to - p.0, home.1 - p.1) } else { (0.0, 0.0) };
+        s.field.step(Input { move_dir: goes, ..Input::default() });
+        if s.field.enemies_left() < 8 && t % 720 == 0 {
+            // The next layer of an egg comes out where it was.
+            let packs = packs::packs(33, 2, &mut Rng::new(t)).into_iter().filter(|p| *p != Pack::Eggs);
+            s.field.deal_a_wave(&packs.collect::<Vec<_>>(), packs::tempo(33));
+        }
+        assert_eq!(hooked(&s), None, "after {t} ticks");
+    }
 }
 
 /// The strength of the violet one of a wave.
@@ -716,14 +797,18 @@ fn only_what_a_plate_sends_breaks_the_violet_one() {
     let strength = violet_strength(20);
     let any = crate::waves::enemy(EnemyKind::Weasel, (0, 0), VIOLET, 1, 0).strength().expect("it breaks");
     assert!((strength / any - VIOLET_ONE * packs::tempo(20).tough).abs() < 1e-3, "{strength} next to {any}");
-    let plates: Vec<_> = {
-        let s = game(2, 1);
+    let forge = |drawing: usize| {
+        let map = path_gen::ground(2, drawing, true, false).expect("the forge");
+        Survival::on(&map, 2, 1, 101)
+    };
+    let plates = |drawing: usize| -> Vec<_> {
+        let s = forge(drawing);
         s.field.structures().iter().filter_map(|p| Some((p.bounds(), p.exchange()?.face))).collect()
     };
-    assert_eq!(plates.len(), 4);
+    assert_eq!([0, 1].map(|d| plates(d).len()), [4, 4]);
     // Whether it breaks there, and when: aimed at from here, by what `fire` says.
-    let breaks = |ship_at: (f32, f32), one: (f32, f32), aim_at: (f32, f32), fire: fn(u32) -> [bool; 2]| {
-        let mut s = game(2, 1);
+    let breaks = |drawing, ship_at: (f32, f32), one: (f32, f32), aim_at: (f32, f32), fire: fn(u32) -> [bool; 2]| {
+        let mut s = forge(drawing);
         s.field.move_player_to(ship_at);
         let weasel = crate::waves::enemy(EnemyKind::Weasel, (one.0 as usize, one.1 as usize), VIOLET, 1, 0);
         s.field.add_structure(weasel.with_speed(0.001).with_strength(strength));
@@ -735,19 +820,23 @@ fn only_what_a_plate_sends_breaks_the_violet_one() {
             s.field.structures()[i].is_broken()
         })
     };
-    for (rect, face) in plates {
+    // All of the first drawing, and of the second one that looks at the middle and one at the rails.
+    let second = plates(1);
+    let some = [second[0], second[2]];
+    for (drawing, (rect, face)) in plates(0).into_iter().map(|p| (0, p)).chain(some.map(|p| (1, p))) {
         let ((x, y), (dx, dy)) = (crate::structure::middle(rect), crate::structure::outward(face));
         // The ship so far ahead of the plate and aside, the weasel so far ahead of it.
-        for (ahead, aside, one) in [(110.0, -40.0, 60.0), (60.0, 0.0, 100.0), (150.0, 30.0, 90.0)] {
+        let places = [(110.0, -40.0, 60.0), (60.0, 0.0, 100.0), (150.0, 30.0, 90.0)];
+        for (ahead, aside, one) in places.into_iter().take(if drawing == 0 { 3 } else { 2 }) {
             let from = (x + ahead * dx + aside * dy, y + ahead * dy + aside * dx);
-            let took = breaks(from, (x + one * dx - 6.0, y + one * dy - 6.0), (x, y), |_| [false, true]);
-            println!("{face:?} {ahead} {aside} {one}: {took:?} ticks");
+            let took = breaks(drawing, from, (x + one * dx - 6.0, y + one * dy - 6.0), (x, y), |_| [false, true]);
+            println!("{drawing} {face:?} {ahead} {aside} {one}: {took:?} ticks");
             assert!(took.is_some_and(|t| t < 180 * 7), "{face:?} {ahead} {aside} {one}: {took:?}");
         }
     }
     let (x, y) = game(2, 1).home;
     let in_turn = |t| [t % 540 < 360, t % 540 >= 180];
-    assert_eq!(breaks((x, y), (x + 60.0, y - 6.0), (x + 66.0, y), in_turn), None, "away from them, no key does");
+    assert_eq!(breaks(0, (x, y), (x + 60.0, y - 6.0), (x + 66.0, y), in_turn), None, "away from them, no key does");
 }
 
 #[test]

@@ -108,12 +108,17 @@ impl Survival {
     /// A game on the field of a land, from 1, drawn from `seed`, for who reached that level of the
     /// adventure. None if there is no such land.
     pub fn new(land: u32, seed: u64, reached_level: u32) -> Option<Self> {
-        let mut field = Arena::from_map(&Self::field_of(land, seed)?);
+        Some(Self::on(&Self::field_of(land, seed)?, land, seed, reached_level))
+    }
+
+    /// A game on this field of a land.
+    fn on(field: &Map, land: u32, seed: u64, reached_level: u32) -> Self {
+        let mut field = Arena::from_map(field);
         let mut rng = Rng::new(!seed);
         field.make_a_field(rng.next_u64());
         let last = land * LEVELS_A_CHAPTER;
         let of_the_land = last - LEVELS_A_CHAPTER + 1..=last;
-        Some(Self {
+        Self {
             land,
             seed,
             rng,
@@ -135,7 +140,7 @@ impl Survival {
             shuts_at: None,
             opened_at: 0,
             tally: Tally::default(),
-        })
+        }
     }
 
     /// The map of the field a game on that land would have with that seed.

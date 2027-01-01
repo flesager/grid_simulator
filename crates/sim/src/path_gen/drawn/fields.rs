@@ -14,30 +14,45 @@ use crate::rng::Rng;
 use crate::structure::middle;
 use crate::survival::LANDS;
 
-/// The field of each land, in the order of the chapters.
-const FIELDS: [&str; LANDS as usize] = [
-    include_str!("../fields/village.txt"),
-    include_str!("../fields/forge.txt"),
-    include_str!("../fields/shore.txt"),
-    include_str!("../fields/north.txt"),
-    include_str!("../fields/city.txt"),
-    include_str!("../fields/storm.txt"),
-    include_str!("../fields/fair.txt"),
-    include_str!("../fields/wood.txt"),
-    include_str!("../fields/garden.txt"),
-    include_str!("../fields/silence.txt"),
+/// How many drawings each land has.
+pub(crate) const DRAWINGS: usize = 2;
+/// The fields of each land, in the order of the chapters.
+const FIELDS: [[&str; DRAWINGS]; LANDS as usize] = [
+    [include_str!("../fields/village.txt"), include_str!("../fields/village_2.txt")],
+    [include_str!("../fields/forge.txt"), include_str!("../fields/forge_2.txt")],
+    [include_str!("../fields/shore.txt"), include_str!("../fields/shore_2.txt")],
+    [include_str!("../fields/north.txt"), include_str!("../fields/north_2.txt")],
+    [include_str!("../fields/city.txt"), include_str!("../fields/city_2.txt")],
+    [include_str!("../fields/storm.txt"), include_str!("../fields/storm_2.txt")],
+    [include_str!("../fields/fair.txt"), include_str!("../fields/fair_2.txt")],
+    [include_str!("../fields/wood.txt"), include_str!("../fields/wood_2.txt")],
+    [include_str!("../fields/garden.txt"), include_str!("../fields/garden_2.txt")],
+    [include_str!("../fields/silence.txt"), include_str!("../fields/silence_2.txt")],
 ];
 /// How long the way into the pit is, and half of its width, in blocks.
 const HALL: i64 = 10;
 const HALF_HALL: i64 = 2;
 
-/// The field of a land, from 1, in one of its four positions: the view is wide, and so is the
-/// field, that no quarter turn suits. None if there is no such land.
+/// The field of a land, from 1: one of its drawings, in one of its four positions. None if there is no
+/// such land.
 pub(crate) fn field(land: u32, seed: u64) -> Option<Map> {
-    let drawing = Drawing::read(FIELDS.get(land.checked_sub(1)? as usize)?);
     let mut rng = Rng::new(seed);
-    let heading = if rng.chance(0.5) { (1, 0) } else { (-1, 0) };
-    let mut pose = Pose::new(drawing.size(), heading, rng.chance(0.5));
+    let (turned, mirrored) = (!rng.chance(0.5), rng.chance(0.5));
+    ground(land, rng.below(DRAWINGS), turned, mirrored)
+}
+
+/// The same, always on the first drawing: for the tests that know what stands there.
+#[cfg(test)]
+pub(crate) fn first_field(land: u32, seed: u64) -> Option<Map> {
+    let mut rng = Rng::new(seed);
+    ground(land, 0, !rng.chance(0.5), rng.chance(0.5))
+}
+
+/// That drawing of a land, turned by a half or not, in a mirror or not: the view is wide, and so is the
+/// field, that no quarter turn suits.
+pub(crate) fn ground(land: u32, drawing: usize, turned: bool, mirrored: bool) -> Option<Map> {
+    let drawing = Drawing::read(FIELDS.get(land.checked_sub(1)? as usize)?[drawing]);
+    let mut pose = Pose::new(drawing.size(), if turned { (-1, 0) } else { (1, 0) }, mirrored);
     pose.corner = (BORDER as i64 - 1, BORDER as i64 - 1);
     let (w, h) = drawing.size();
     let around = 2 * (BORDER - 1);
