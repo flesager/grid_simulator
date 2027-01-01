@@ -231,14 +231,15 @@ tuning. All values are in `tuning.rs`.
   13, 9, 6, 4, 3%; green 29, 20, 13, 9, 7%; red 55, 36, 25, 17, 13%. At
   first (3 times stronger) a red one broke every red ship within 80
   cells.
-- Enemies find their way to the ship with a distance field on a 4-cell
+- Enemies find their way to the ship with a distance field on a 6-cell
   grid, grown from the ship round the scenery (`arena/flow.rs`): they go
   round rocks, out of hollows and past mirrors. Over 30 random maps, no
   enemy of the first wave stays stuck (7 games out of 30 had one before).
   Enemies appear at three quarters of `SPAWN_DISTANCE` at least, even
   with the ship in a corner.
   The field is grown again at most every 20 ticks (or when obstacles
-  change), up to 110 blocks from the ship; a growth costs about 1.5 ms,
+  change), up to 110 blocks from the ship; a growth costs about 0.6 ms on a
+  field,
   and a tick 0.26 ms on average with the ship moving among enemies (4x4
   and 8x8 maps, 4 threads). On a map too small to appear that far,
   enemies appear anywhere at least 100 cells away.
@@ -801,7 +802,7 @@ the way back from a boss.
   waits meanwhile (`survival.rs`). All hundred were seen to wake up there.
 - Two enemies are met only there (`arena/hunt.rs`): the bell toad, that rings its color as it
   breaks, and the ermine, that changes its coat.
-- Done: all lands but the Forge, that is to come. What a land has of its own among the packs is in
+- Done: a field for each of the ten lands. What a land has of its own among the packs is in
   `survival/packs.rs` (`own`).
 - Tuned with two bots that play whole games (`survival/tests/bot.rs`): see `HUNT_*` in
   `tuning.rs`.

@@ -132,20 +132,24 @@ pub fn place(level: u32) -> (&'static str, &'static str) {
     (land, of_a_level(level, "place"))
 }
 
-/// The rule of a land, from 1, in the survival mode: empty for one without a field. The second and third
-/// colors, in braces, have other names for who does not see them.
-pub fn rule(land: u32) -> String {
-    let key = format!("rule.{land}");
-    let said = in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or_default();
+/// A text where colors, in braces, have other names for who does not see them all.
+pub fn in_colors(said: &str) -> String {
     let [_, green, red] = crate::colors::level_names();
-    said.replace("{green}", green).replace("{red}", red)
+    let violet = crate::colors::color_name(sim::tuning::VIOLET).unwrap_or_default();
+    let said = said.replace("{green}", green).replace("{red}", red).replace("{violet}", violet);
+    debug_assert!(!said.contains('{'), "no such color: {said}");
+    said
 }
 
-/// What the bestiary says of the boss of a level: where it comes from, how to fight it. The
-/// third color, in braces, has another name for who does not see red.
+/// The rule of a land, from 1, in the survival mode: empty if there is no such land.
+pub fn rule(land: u32) -> String {
+    let key = format!("rule.{land}");
+    in_colors(in_use().find(&key).or_else(|| Language::English.find(&key)).unwrap_or_default())
+}
+
+/// What the bestiary says of the boss of a level: where it comes from, how to fight it.
 pub fn boss_page(level: u32) -> (&'static str, String) {
-    let [_, _, red] = crate::colors::level_names();
-    (of_a_level(level, "tale"), of_a_level(level, "fight").replace("{red}", red))
+    (of_a_level(level, "tale"), in_colors(of_a_level(level, "fight")))
 }
 
 fn of_a_level(level: u32, what: &str) -> &'static str {

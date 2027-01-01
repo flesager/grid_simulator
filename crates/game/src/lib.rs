@@ -70,7 +70,7 @@ impl MapSource {
         match *self {
             MapSource::Adventure { seed, level } => return Play::Adventure(Box::new(Adventure::new(seed, level))),
             MapSource::Survival { seed, land, reached } => {
-                let game = Survival::new(land, seed, reached).expect("only lands with a field are offered");
+                let game = Survival::new(land, seed, reached).expect("only lands there are, are offered");
                 return Play::Survival(Box::new(game));
             }
             MapSource::Random(_) | MapSource::Fixed(..) => {}
@@ -86,7 +86,7 @@ impl MapSource {
             MapSource::Random(seed) => Map::random(*seed),
             MapSource::Fixed(map, _) => (**map).clone(),
             MapSource::Adventure { seed, level } => adventure::path_of(*seed, *level).map,
-            MapSource::Survival { seed, land, .. } => Survival::field_of(*land, *seed).expect("a land with a field"),
+            MapSource::Survival { seed, land, .. } => Survival::field_of(*land, *seed).expect("a land there is"),
         }
     }
 

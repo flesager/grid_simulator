@@ -7,7 +7,7 @@ use crate::arena::{Pack, Tempo};
 use crate::rng::Rng;
 use crate::tuning::{
     ENEMY_SPEED, FAIR_CROWD, HUNT_CROWD, HUNT_EVERY, HUNT_FEW, HUNT_POINTS, HUNT_SPEED, HUNT_TOUGH, HUNT_WARNS,
-    SHOT_LEVELS, YELLOW,
+    SHOT_LEVELS, VIOLET, VIOLET_EVERY, YELLOW,
 };
 
 /// The last wave that only has a small crowd out at once.
@@ -22,9 +22,9 @@ struct Own {
     crowd: f32,
     /// A pack met nowhere else, from which wave on, and how likely it is.
     kind: Option<Known>,
-    /// What comes with each wave, from which one on: on top of its points, and in its own color even in
-    /// a wave of a single one.
-    guest: Option<(u32, Pack)>,
+    /// What comes with a wave, from which one on and with one in how many: on top of its points, and in its
+    /// own color even in a wave of a single one.
+    guest: Option<(u32, u32, Pack)>,
 }
 
 /// A kind of pack, the wave it is met from, and how likely it is in each of five waves.
@@ -34,12 +34,14 @@ type Known = (Kind, u32, [f32; 5]);
 fn own(land: u32) -> Own {
     let as_any = Own { crowd: 1.0, kind: None, guest: None };
     match land {
+        // In the forge, one that only what a plate sends breaks.
+        2 => Own { guest: Some((13, VIOLET_EVERY, Pack::Alone(VIOLET))), ..as_any },
         // The beasts of the water, on the drowned shore.
         3 => Own { kind: Some((Kind::Hand, 8, [1.0, 0.0, 3.0, 2.0, 1.0])), ..as_any },
         // At the fair one has two pairs of voices.
         7 => Own { crowd: FAIR_CROWD, ..as_any },
         // In the garden, one in a color no key has.
-        9 => Own { guest: Some((6, Pack::Alone(YELLOW))), ..as_any },
+        9 => Own { guest: Some((6, 1, Pack::Alone(YELLOW))), ..as_any },
         _ => as_any,
     }
 }
@@ -114,7 +116,7 @@ pub(super) fn packs(wave: u32, land: u32, rng: &mut Rng) -> Vec<Pack> {
         points -= cost(pack);
         packs.push(pack);
     }
-    if let Some((_, guest)) = own.guest.filter(|g| wave >= g.0) {
+    if let Some((_, _, guest)) = own.guest.filter(|g| wave >= g.0 && (wave - g.0).is_multiple_of(g.1)) {
         packs.insert(rng.below(packs.len() + 1), guest);
     }
     packs
@@ -210,6 +212,7 @@ mod tests {
             let of = |land| packs(wave, land, &mut Rng::new(seed));
             let count = |land, one: Pack| of(land).iter().filter(|p| **p == one).count();
             assert_eq!(count(9, Pack::Alone(YELLOW)), usize::from(wave >= 6), "one a wave");
+            assert_eq!(count(2, Pack::Alone(VIOLET)), usize::from(wave >= 13 && wave % 2 == 1), "one in two");
             assert!(wave >= 8 || count(3, Pack::Hands(1)) == 0);
             assert_eq!(count(1, Pack::Alone(YELLOW)) + count(1, Pack::Hands(1)) + count(9, Pack::Hands(1)), 0);
         }

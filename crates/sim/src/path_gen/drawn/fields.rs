@@ -14,32 +14,27 @@ use crate::rng::Rng;
 use crate::structure::middle;
 use crate::survival::LANDS;
 
-/// The field of each land, in the order of the chapters: none for one that is still to come.
-const FIELDS: [Option<&str>; LANDS as usize] = [
-    Some(include_str!("../fields/village.txt")),
-    None,
-    Some(include_str!("../fields/shore.txt")),
-    Some(include_str!("../fields/north.txt")),
-    Some(include_str!("../fields/city.txt")),
-    Some(include_str!("../fields/storm.txt")),
-    Some(include_str!("../fields/fair.txt")),
-    Some(include_str!("../fields/wood.txt")),
-    Some(include_str!("../fields/garden.txt")),
-    Some(include_str!("../fields/silence.txt")),
+/// The field of each land, in the order of the chapters.
+const FIELDS: [&str; LANDS as usize] = [
+    include_str!("../fields/village.txt"),
+    include_str!("../fields/forge.txt"),
+    include_str!("../fields/shore.txt"),
+    include_str!("../fields/north.txt"),
+    include_str!("../fields/city.txt"),
+    include_str!("../fields/storm.txt"),
+    include_str!("../fields/fair.txt"),
+    include_str!("../fields/wood.txt"),
+    include_str!("../fields/garden.txt"),
+    include_str!("../fields/silence.txt"),
 ];
 /// How long the way into the pit is, and half of its width, in blocks.
 const HALL: i64 = 10;
 const HALF_HALL: i64 = 2;
 
-/// Whether this land, from 1, has a field.
-pub(crate) fn has_a_field(land: u32) -> bool {
-    FIELDS.get(land.wrapping_sub(1) as usize).is_some_and(Option::is_some)
-}
-
 /// The field of a land, from 1, in one of its four positions: the view is wide, and so is the
-/// field, that no quarter turn suits. None for a land that has none.
+/// field, that no quarter turn suits. None if there is no such land.
 pub(crate) fn field(land: u32, seed: u64) -> Option<Map> {
-    let drawing = Drawing::read((*FIELDS.get(land.checked_sub(1)? as usize)?)?);
+    let drawing = Drawing::read(FIELDS.get(land.checked_sub(1)? as usize)?);
     let mut rng = Rng::new(seed);
     let heading = if rng.chance(0.5) { (1, 0) } else { (-1, 0) };
     let mut pose = Pose::new(drawing.size(), heading, rng.chance(0.5));

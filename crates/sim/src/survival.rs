@@ -21,9 +21,9 @@ mod packs;
 /// How many lands there are: a chapter of the adventure each.
 pub const LANDS: u32 = LEVELS / LEVELS_A_CHAPTER;
 
-/// The lands that have a field, from 1: the others are still to come.
+/// The lands, from 1.
 pub fn lands() -> impl Iterator<Item = u32> {
-    (1..=LANDS).filter(|&land| path_gen::has_a_field(land))
+    1..=LANDS
 }
 
 /// What a game of the survival mode is at.
@@ -106,7 +106,7 @@ pub struct Survival {
 
 impl Survival {
     /// A game on the field of a land, from 1, drawn from `seed`, for who reached that level of the
-    /// adventure. None for a land without a field.
+    /// adventure. None if there is no such land.
     pub fn new(land: u32, seed: u64, reached_level: u32) -> Option<Self> {
         let mut field = Arena::from_map(&Self::field_of(land, seed)?);
         let mut rng = Rng::new(!seed);

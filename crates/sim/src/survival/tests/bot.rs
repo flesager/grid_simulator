@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::structure::{Motion, Structure, holds};
+use crate::tuning::VIOLET;
 use std::collections::VecDeque;
 
 /// Side of a square of the ground it knows, and how far it looks ahead at each step, in cells.
@@ -118,7 +119,28 @@ impl Bot {
 
     /// Whether what it fires from there strikes one of that color: both keys do for yellow too.
     fn reaches(a: &Arena, from: (f32, f32), to: (f32, f32), color: f32) -> bool {
+        if color == VIOLET {
+            return Self::by_a_plate(a, from, to).is_some();
+        }
         Self::leaves(a, from, to).is_none_or(|c| c == color)
+    }
+
+    /// Where to fire red at a plate for what it sends, as a mirror would, to go there.
+    fn by_a_plate(a: &Arena, from: (f32, f32), to: (f32, f32)) -> Option<(f32, f32)> {
+        const NEAR: f32 = 150.0;
+        a.structures().iter().find_map(|s| {
+            let (face, (x0, y0, x1, y1)) = (s.exchange()?.face, s.bounds());
+            let ((x, y), (dx, dy)) = (s.center(), crate::structure::outward(face));
+            let ahead = |p: (f32, f32)| (p.0 - x) * dx + (p.1 - y) * dy;
+            let aside = |p: (f32, f32)| (p.0 - x) * dy.abs() + (p.1 - y) * dx.abs();
+            let (near, far) = (ahead(from), ahead(to));
+            if near < 15.0 || far < 15.0 || near > NEAR || far > NEAR {
+                return None;
+            }
+            let at = aside(from) + (aside(to) - aside(from)) * near / (near + far);
+            let half = 0.5 * if dx == 0.0 { x1 - x0 } else { y1 - y0 } as f32;
+            (at.abs() < half).then_some((x + at * dy.abs(), y + at * dx.abs()))
+        })
     }
 
     /// The way to go: two strides one after the other, the farthest from where they will be.
@@ -158,6 +180,10 @@ impl Bot {
                     let last = (end.0 - at.0).hypot(end.1 - at.1);
                     cost += (22.0 / near.max(2.0)).powi(3) + 0.5 * (60.0 / last.max(8.0)).powi(2);
                 }
+                // Who only a plate breaks is to be brought before one.
+                let violet = seen.iter().filter(|s| a.structures()[s.0].color() == Some(VIOLET));
+                let breaks = violet.filter(|s| Self::by_a_plate(a, end, s.1).is_some()).count();
+                cost -= if breaks > 0 { 0.5 } else { 0.0 };
                 cost += if wet(start[1]) || wet(end) { 3.0 } else { 0.0 };
                 cost += self.hand.wide * 0.15 * self.rng.unit() - if first == self.dir { 0.04 } else { 0.0 };
                 best = if cost < best.0 { (cost, first) } else { best };
@@ -196,7 +222,9 @@ impl Bot {
         if tick.is_multiple_of(60) || self.open.is_empty() {
             self.learn(a);
         }
-        let level = |s: &Structure| SHOT_LEVELS.iter().position(|&l| Some(l) == s.color()).unwrap_or(1);
+        // Red for violet, at a plate.
+        let others = |s: &Structure| if s.color() == Some(VIOLET) { 2 } else { 1 };
+        let level = |s: &Structure| SHOT_LEVELS.iter().position(|&l| Some(l) == s.color()).unwrap_or(others(s));
         let speed = |s: &Structure| if let Motion::Seek { speed } = s.motion() { speed } else { 0.0 };
         self.seen.push_back(alive(a).map(|(i, s)| (i, s.center(), level(s), speed(s))).collect());
         while self.seen.len() > self.hand.late.max(1) {
@@ -210,7 +238,9 @@ impl Bot {
         let p = ship(a);
         let mut input = Input { move_dir: self.dir, ..Input::default() };
         if let Some(s) = seen.iter().find(|s| Some(s.0) == self.target).filter(|_| tick >= self.ready) {
-            let angle = (s.1.1 - p.1).atan2(s.1.0 - p.0) + self.off;
+            let is_violet = a.structures()[s.0].color() == Some(VIOLET);
+            let to = Self::by_a_plate(a, p, s.1).filter(|_| is_violet).unwrap_or(s.1);
+            let angle = (to.1 - p.1).atan2(to.0 - p.0) + self.off;
             input.aim = (angle.cos(), angle.sin());
             input.fire = [[true, false], [true, true], [false, true]][self.color];
             match self.trick {

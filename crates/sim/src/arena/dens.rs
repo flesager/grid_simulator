@@ -15,7 +15,7 @@ use crate::tuning::{
     EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, SHIELD_MOVING,
     SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
 };
-use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE};
+use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE, VIOLET, VIOLET_ONE, VIOLET_WALKS};
 use crate::waves::{self, EnemyKind};
 
 /// A hole in the wall of a room, where they come out.
@@ -91,6 +91,15 @@ impl Pack {
             Pack::Toad(_) => TOAD_PACK,
             Pack::Ermines(_) => ERMINE_PACK,
             Pack::Same(_) | Pack::Trio => DEN_PACK,
+        }
+    }
+
+    /// How tough one of them is, next to what it would be: only what a plate sends breaks a violet one, and
+    /// one has to bring it before the plate.
+    fn tough(self) -> f32 {
+        match self {
+            Pack::Alone(VIOLET) => VIOLET_ONE,
+            _ => 1.0,
         }
     }
 
@@ -412,10 +421,12 @@ impl Arena {
                 EnemyKind::Beast => BEAST_SPEED,
                 EnemyKind::Ship => ENEMY_SPEED * SPRATS_HURRY,
                 _ if matches!(all, Pack::Toad(_)) => ENEMY_SPEED * TOAD_WALKS,
+                _ if all == Pack::Alone(VIOLET) => ENEMY_SPEED * VIOLET_WALKS,
                 _ => ENEMY_SPEED * pace,
             };
             // The beast of a hand does not hurry with the waves: caught, one must have the time to answer.
             let tempo = if kind == EnemyKind::Beast { Tempo { pace: 1.0, ..tempo } } else { tempo };
+            let tempo = Tempo { tough: tempo.tough * all.tough(), ..tempo };
             let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed);
             let hooks = |o: &Structure| o.is_enemy() && !o.is_broken() && rects_overlap(o.bounds(), enemy.bounds());
             if self.has_room(&enemy) && !self.structures.iter().any(hooks) {

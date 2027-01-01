@@ -13,7 +13,7 @@ use crate::rng::Rng;
 use crate::tuning::{
     BLENDED, BLENDS_FOR, ENEMY_SPEED, ERMINE_CHANGES, ERMINE_COAT, FIELD_HEAPS_UP, FIELD_NO_WAY, HUNT_APART,
     HUNT_CAMPS, HUNT_CAMPS_FOR, HUNT_HIDES, HUNT_TOUCHES, HUNT_TOUCHES_AT_MOST, HUNT_TOUCHES_MORE, LAMP_BLOWN,
-    LAMP_HELPS, LAMP_SHINES, SHOT_LEVELS, TOAD_RINGS, YELLOW,
+    LAMP_HELPS, LAMP_SHINES, SHOT_LEVELS, TOAD_RINGS, VIOLET, YELLOW,
 };
 use crate::waves::EnemyKind;
 use std::collections::VecDeque;
@@ -140,11 +140,12 @@ impl Arena {
         near.filter(|way| way.0 < BESIDE.max(touches)).map(|(gap, step)| (step, gap < touches))
     }
 
-    /// Those of the field that only both voices break, unless through leaves of their color.
-    pub fn wanting_both(&self) -> impl Iterator<Item = usize> + '_ {
-        let wants = |s: &crate::structure::Structure| s.is_enemy() && !s.is_broken() && s.color() == Some(YELLOW);
-        let all = self.structures.iter().enumerate().filter(move |(_, s)| self.is_a_field() && wants(s));
-        all.map(|(i, _)| i)
+    /// Those of the field in a color no key has, and which: yellow, that only both voices break, unless
+    /// through leaves of their color, or violet, that only plates send.
+    pub fn strangers(&self) -> impl Iterator<Item = (usize, f32)> + '_ {
+        let all = self.structures.iter().enumerate().filter(|(_, s)| self.is_a_field() && s.is_enemy());
+        let colors = all.filter(|(_, s)| !s.is_broken()).filter_map(|(i, s)| Some((i, s.color()?)));
+        colors.filter(|&(_, color)| color == YELLOW || color == VIOLET)
     }
 
     /// Whether the player has been staying in one place: packs come from the nearest burrows, and run.

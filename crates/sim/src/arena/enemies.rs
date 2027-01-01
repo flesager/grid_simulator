@@ -189,7 +189,8 @@ impl Arena {
         });
         let back = (-slide.0, -slide.1);
         // Two that head for the same place from both ends of it: on to the next one.
-        let beyond = self.structures[i].marks().and_then(|_| self.flow.next_toward((tx, ty))).map(|(bx, by)| {
+        let lives_here = self.structures[i].marks().is_some() || self.is_a_field();
+        let beyond = self.flow.next_toward((tx, ty)).filter(|_| lives_here).map(|(bx, by)| {
             let (dx, dy) = (bx - cx, by - cy);
             if dx.abs() >= dy.abs() { (dx.signum() as i64, 0) } else { (0, dy.signum() as i64) }
         });
@@ -215,6 +216,13 @@ impl Arena {
         }
     }
 
+    /// Whether these two enemies keep the boxes of their shapes apart: in a field all do, elsewhere those that
+    /// live in a room.
+    pub(super) fn keep_apart(&self, one: &Structure, other: &Structure) -> bool {
+        let lives_here = |s: &Structure| s.is_enemy() && (self.is_a_field() || s.marks().is_some());
+        lives_here(one) && lives_here(other)
+    }
+
     /// Tries to move seeker `i` by `step` (one cell).
     fn try_seek_step(&mut self, i: usize, (ox, oy): (i64, i64)) -> SeekStep {
         let s = &self.structures[i];
@@ -225,11 +233,10 @@ impl Arena {
             return SeekStep::Blocked;
         }
         let at = (nx as usize, ny as usize);
-        // Those of a room keep their boxes apart: their shapes would hook on each other.
+        // Those of a room, or of a field, keep their boxes apart: their shapes would hook on each other.
         let boxed = |at: (usize, usize)| (at.0, at.1, at.0 + (x1 - x), at.1 + (y1 - y));
         let hooks = |o: &Structure| {
-            let both = o.is_enemy() && o.marks().is_some() && s.marks().is_some();
-            both && rects_overlap(boxed(at), o.bounds()) && !rects_overlap(boxed((x, y)), o.bounds())
+            self.keep_apart(s, o) && rects_overlap(boxed(at), o.bounds()) && !rects_overlap(boxed((x, y)), o.bounds())
         };
         let blocks = |o: &Structure| s.overlaps_at(at, o) || hooks(o);
         if self.structures.iter().enumerate().any(|(j, o)| j != i && !o.is_broken() && blocks(o) && !self.is_a_hand(j))

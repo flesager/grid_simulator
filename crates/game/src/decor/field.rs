@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What only the field of the survival mode has: the light of its lamps on the ground, as far as it
-//! helps, in its middle the medal of the boss that is back, and over an ermine the coat it is about to
-//! have.
+//! helps, in its middle the medal of the boss that is back, and over some, what breaks them: the coat an
+//! ermine is about to have, the voices of who has a color no key has.
 
 use super::ground::dashes;
 use super::things::{wave, waves_of};
@@ -10,7 +10,7 @@ use crate::colors::shot_color;
 use crate::play::Play;
 use crate::shapes::{Part, Shape, View, arc, is_near};
 use sim::arena::Arena;
-use sim::tuning::{LAMP_SHINES, SHOT_LEVELS};
+use sim::tuning::{LAMP_SHINES, SHOT_LEVELS, YELLOW};
 use std::f32::consts::TAU;
 
 /// The light of a lamp, on the ground: warm, and faint enough for waves to show.
@@ -29,10 +29,10 @@ pub(super) fn lamplight(play: &Play, view: View, parts: &mut Vec<Part>) {
 }
 
 /// Over an ermine about to change its coat, the sign of the next one, in a ring that fills; over who only
-/// both voices break, the two of them: drawn over the bars of strength.
+/// both voices break, the two of them, and over who only plates break, violet's: drawn over the bars of strength.
 pub fn signs(arena: &Arena, view: View) -> Vec<Part> {
     let mut parts = Vec::new();
-    for body in arena.wanting_both() {
+    for (body, color) in arena.strangers() {
         let (x, y) = arena.structures()[body].center();
         let at = (x, y - 17.0);
         if !is_near(view, at) {
@@ -40,7 +40,8 @@ pub fn signs(arena: &Arena, view: View) -> Vec<Part> {
         }
         parts.push(Part { shape: Shape::Disc(at, 8.0), color: [8, 10, 16, 220] });
         let [blue, _, red] = SHOT_LEVELS;
-        for (voice, off) in [(blue, -2.6), (red, 2.6)] {
+        let voices = if color == YELLOW { vec![(blue, -2.6), (red, 2.6)] } else { vec![(color, 0.0)] };
+        for (voice, off) in voices {
             let [r, g, b, _] = shot_color(voice);
             let y = at.1 + off;
             wave((at.0 - 5.5, y), (at.0 + 5.5, y), waves_of(voice), 1.6, 0.6, [r, g, b, 255], 0.0, &mut parts);

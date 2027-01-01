@@ -2,7 +2,7 @@ use super::*;
 use crate::arena::Pack;
 use crate::arena::Tempo;
 use crate::structure::Rect;
-use crate::tuning::{BOMBS_AT_START, SHOT_LEVELS};
+use crate::tuning::{BOMBS_AT_START, SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS};
 use std::collections::HashSet;
 
 mod bot;
@@ -123,7 +123,10 @@ fn in_every_field_there_is_a_way_from_each_burrow_to_everywhere() {
                 next.extend([k - 1, k + 1, k - across, k + across]);
             }
         }
-        let alone = (0..ways.len()).filter(|&k| ways[k] && !reached[k]).count();
+        // A train does not stay there.
+        let hulls: Vec<_> = a.trains().flat_map(|t| t.wagons.into_iter().chain([t.engine])).map(|w| w.0).collect();
+        let is_by_a_train = |k: usize| hulls.iter().any(|h| (h.0 - place(k).0).hypot(h.1 - place(k).1) < 30.0);
+        let alone = (0..ways.len()).filter(|&k| ways[k] && !reached[k] && !is_by_a_train(k)).count();
         assert_eq!(alone, 0, "places nobody gets to, in land {land}");
         for (burrow, _) in a.burrows() {
             let (dx, dy) = crate::structure::outward(burrow.out);
@@ -165,7 +168,7 @@ fn every_field_keeps_its_laws_in_its_four_positions() {
     let long = |(x0, y0, x1, y1): Rect| ((x1 - x0) as f32).hypot((y1 - y0) as f32);
     let longest = heaps(&game(5, 1)).into_iter().map(long).fold(0.0, f32::max);
     assert!(longest > 50.0 && longest < crate::tuning::FIELD_HEAPS_UP, "{longest}");
-    assert!(!path_gen::has_a_field(0) && !path_gen::has_a_field(11) && path_gen::field(0, 1).is_none());
+    assert!(path_gen::field(0, 1).is_none() && path_gen::field(11, 1).is_none());
 }
 
 #[test]
@@ -403,6 +406,33 @@ fn alive(s: &Survival) -> Vec<usize> {
     all.filter(|(_, e)| e.is_enemy() && !e.is_broken()).map(|(i, _)| i).collect()
 }
 
+/// Sprats, shielded ones and weasels, all in a crowd on one that stays: no shape gets into another, where
+/// neither could move any more.
+#[test]
+fn nobody_hooks_on_another() {
+    let all = [
+        Pack::Sprats(SHOT_LEVELS[0]),
+        Pack::Same(SHOT_LEVELS[1]),
+        Pack::Guarded(SHOT_LEVELS[2], SHOT_LEVELS[1]),
+        Pack::Toad(SHOT_LEVELS[0]),
+        Pack::Sprats(SHOT_LEVELS[2]),
+        Pack::Ermines(SHOT_LEVELS[1]),
+    ];
+    for land in [1, 2] {
+        let mut s = still_game(land, 1, 101);
+        s.field.add_hull(1000);
+        s.field.deal_a_wave(&all, packs::tempo(12));
+        for t in 0..180 * 60 {
+            s.field.step(Input::default());
+            let boxes: Vec<(usize, Rect)> = alive(&s).iter().map(|&i| (i, s.field.structures()[i].bounds())).collect();
+            for (k, (i, one)) in boxes.iter().enumerate() {
+                let other = boxes[..k].iter().find(|o| crate::structure::rects_overlap(*one, o.1));
+                assert!(other.is_none(), "land {land}, after {t} ticks: {i} is in {other:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_bell_toad_rings_for_those_of_its_color_near_it() {
     for (k, color) in SHOT_LEVELS.into_iter().enumerate() {
@@ -554,6 +584,170 @@ fn nobody_digs_in_for_long() {
 fn heap_near(s: &Survival, there: (f32, f32)) -> (f32, f32) {
     let far = |at: &(f32, f32)| (at.0 - there.0).hypot(at.1 - there.1);
     heaps(s).into_iter().map(crate::structure::middle).min_by(|a, b| far(a).total_cmp(&far(b))).expect("a heap")
+}
+
+/// One stands on the rails behind its shield: elsewhere, a train waits for it to go.
+#[test]
+fn a_train_of_the_forge_shoves_who_is_behind_a_shield() {
+    let mut s = still_game(2, 1, 101);
+    let engine = |s: &Survival| s.field.trains().next().unwrap().engine;
+    let ((x, y), way) = engine(&s);
+    // Right before it, shielded from the start.
+    let at = ((x + 24.0 * way.cos() - 7.0) as usize, (y + 24.0 * way.sin() - 7.0) as usize);
+    let shielded = crate::waves::enemy(EnemyKind::Shielded, at, SHOT_LEVELS[0], 1, SHIELD_MOVING);
+    s.field.add_structure(shielded.with_speed(0.001));
+    let i = s.field.structures().len() - 1;
+    let was = s.field.structures()[i].center();
+    let (mut at, mut gone) = ((x, y), 0.0);
+    for _ in 0..SHIELD_RESTING - 10 {
+        s.field.step(Input::default());
+        assert!(s.field.structures()[i].is_shielded());
+        let now = engine(&s).0;
+        gone += (now.0 - at.0).hypot(now.1 - at.1);
+        at = now;
+    }
+    let one = s.field.structures()[i].center();
+    assert!(gone > 60.0, "it waits: {gone} cells");
+    assert!((one.0 - was.0).hypot(one.1 - was.1) > 5.0, "nobody shoved it");
+}
+
+/// Penned in by a crowd at the edge of the rails, the ship is put wherever there is room: a train does not wait.
+#[test]
+fn a_train_of_the_forge_finds_room_for_a_ship_that_is_penned_in() {
+    let mut s = still_game(2, 1, 101);
+    s.field.add_hull(100_000);
+    let engine =
+        |s: &Survival| s.field.trains().map(|t| t.engine.0).find(|at| at.1 == 297.0 && (618.0..623.0).contains(&at.0));
+    assert!((0..180 * 60).any(|_| (s.field.step(Input::default()), engine(&s).is_some()).1), "none comes by");
+    // As a long game left them: no room the ways it is shoved first.
+    for at in [(628, 270), (617, 277), (614, 255), (615, 266), (627, 259), (639, 264)] {
+        let one = crate::waves::enemy(EnemyKind::Weasel, at, SHOT_LEVELS[0], 1, 0);
+        s.field.add_structure(one.with_speed(0.001));
+    }
+    s.field.move_player_to((632.7, 285.0));
+    let from = engine(&s).expect("it is there");
+    let mut leaps = 0.0f32;
+    for _ in 0..60 {
+        let was = ship(&s.field);
+        s.field.step(Input::default());
+        let now = ship(&s.field);
+        leaps = leaps.max((now.0 - was.0).hypot(now.1 - was.1));
+    }
+    assert!(leaps > 5.0, "it was not penned in: {leaps} cells at once");
+    let gone = s.field.trains().map(|t| (t.engine.0.0 - from.0).hypot(t.engine.0.1 - from.1)).fold(f32::MAX, f32::min);
+    println!("{gone} cells in 60 ticks");
+    assert!(gone > 50.0 * crate::tuning::TRAIN_SPEED, "it waits: {gone} cells");
+}
+
+#[test]
+fn nothing_stops_the_trains_of_the_forge_nor_is_caught_by_them() {
+    trains_go_on(1, 2);
+}
+
+#[test]
+#[ignore = "half an hour of crowds"]
+fn nothing_stops_the_trains_for_half_an_hour() {
+    (1..=2).for_each(|seed| trains_go_on(seed, 15));
+}
+
+/// Crowds as at wave 12, on a ship that goes round with them, then stays: the trains go on through all of it.
+fn trains_go_on(seed: u64, minutes: u32) {
+    use crate::tuning::TRAIN_SPEED;
+    let mut s = still_game(2, seed, 101);
+    s.field.add_hull(100_000);
+    let engines = |s: &Survival| s.field.trains().map(|t| t.engine.0).collect::<Vec<_>>();
+    assert_eq!(engines(&s).len(), 2);
+    let (mut were, mut waits, mut longest) = (engines(&s), [0u32; 2], 0);
+    let mut stay: Vec<(usize, (f32, f32), u32)> = Vec::new();
+    for t in 0..180 * 60 * minutes {
+        let home = s.home;
+        // Round and round, over the rails, then still for a while.
+        let (sin, cos) = (t as f32 / 900.0).sin_cos();
+        let to = (home.0 + 250.0 * cos, home.1 + 130.0 * sin);
+        let p = ship(&s.field);
+        let goes = if t / 5400 % 2 == 0 { (to.0 - p.0, to.1 - p.1) } else { (0.0, 0.0) };
+        s.field.step(Input { move_dir: goes, ..Input::default() });
+        if s.field.enemies_left() < 6 && t % 720 == 0 {
+            s.field.deal_a_wave(
+                &[Pack::Guarded(SHOT_LEVELS[0], SHOT_LEVELS[1]), Pack::Same(SHOT_LEVELS[2])],
+                packs::tempo(12),
+            );
+        }
+        if t % 8 == 0 {
+            let now = engines(&s);
+            for k in 0..2 {
+                let gone = (now[k].0 - were[k].0).hypot(now[k].1 - were[k].1);
+                waits[k] = if gone < TRAIN_SPEED { waits[k] + 8 } else { 0 };
+                longest = longest.max(waits[k]);
+            }
+            were = now;
+        }
+        // Who does not get anywhere for long is caught.
+        if t % 360 == 0 {
+            let near = ship(&s.field);
+            let one = |i: usize| (i, s.field.structures()[i].center());
+            stay = alive(&s)
+                .into_iter()
+                .map(one)
+                .map(|(i, at)| {
+                    let was = stay.iter().find(|w| w.0 == i && (w.1.0 - at.0).hypot(w.1.1 - at.1) < 6.0);
+                    let far = (at.0 - near.0).hypot(at.1 - near.1) > 40.0;
+                    (i, at, was.filter(|_| far).map_or(0, |w| w.2 + 1))
+                })
+                .collect();
+            assert!(stay.iter().all(|w| w.2 < 5), "seed {seed}, caught for 10 s: {stay:?}");
+        }
+    }
+    println!("seed {seed}: a train waited {longest} ticks at most");
+    assert!(longest < 60, "seed {seed}: a train stood for {longest} ticks");
+}
+
+/// The strength of the violet one of a wave.
+fn violet_strength(wave: u32) -> f32 {
+    let mut s = still_game(2, 1, 101);
+    s.field.deal_a_wave(&[Pack::Alone(crate::tuning::VIOLET)], packs::tempo(wave));
+    assert!((0..600).any(|_| (s.field.step(Input::default()), alive(&s).len() == 1).1));
+    s.field.structures()[alive(&s)[0]].strength().expect("it breaks")
+}
+
+#[test]
+fn only_what_a_plate_sends_breaks_the_violet_one() {
+    use crate::tuning::{VIOLET, VIOLET_ONE};
+    let strength = violet_strength(20);
+    let any = crate::waves::enemy(EnemyKind::Weasel, (0, 0), VIOLET, 1, 0).strength().expect("it breaks");
+    assert!((strength / any - VIOLET_ONE * packs::tempo(20).tough).abs() < 1e-3, "{strength} next to {any}");
+    let plates: Vec<_> = {
+        let s = game(2, 1);
+        s.field.structures().iter().filter_map(|p| Some((p.bounds(), p.exchange()?.face))).collect()
+    };
+    assert_eq!(plates.len(), 4);
+    // Whether it breaks there, and when: aimed at from here, by what `fire` says.
+    let breaks = |ship_at: (f32, f32), one: (f32, f32), aim_at: (f32, f32), fire: fn(u32) -> [bool; 2]| {
+        let mut s = game(2, 1);
+        s.field.move_player_to(ship_at);
+        let weasel = crate::waves::enemy(EnemyKind::Weasel, (one.0 as usize, one.1 as usize), VIOLET, 1, 0);
+        s.field.add_structure(weasel.with_speed(0.001).with_strength(strength));
+        let i = s.field.structures().len() - 1;
+        assert!(s.field.strangers().any(|other| other == (i, VIOLET)));
+        let aim = (aim_at.0 - ship_at.0, aim_at.1 - ship_at.1);
+        (0..180 * 8).find(|&t| {
+            s.field.step(Input { fire: fire(t), aim, ..Input::default() });
+            s.field.structures()[i].is_broken()
+        })
+    };
+    for (rect, face) in plates {
+        let ((x, y), (dx, dy)) = (crate::structure::middle(rect), crate::structure::outward(face));
+        // The ship so far ahead of the plate and aside, the weasel so far ahead of it.
+        for (ahead, aside, one) in [(110.0, -40.0, 60.0), (60.0, 0.0, 100.0), (150.0, 30.0, 90.0)] {
+            let from = (x + ahead * dx + aside * dy, y + ahead * dy + aside * dx);
+            let took = breaks(from, (x + one * dx - 6.0, y + one * dy - 6.0), (x, y), |_| [false, true]);
+            println!("{face:?} {ahead} {aside} {one}: {took:?} ticks");
+            assert!(took.is_some_and(|t| t < 180 * 7), "{face:?} {ahead} {aside} {one}: {took:?}");
+        }
+    }
+    let (x, y) = game(2, 1).home;
+    let in_turn = |t| [t % 540 < 360, t % 540 >= 180];
+    assert_eq!(breaks((x, y), (x + 60.0, y - 6.0), (x + 66.0, y), in_turn), None, "away from them, no key does");
 }
 
 #[test]

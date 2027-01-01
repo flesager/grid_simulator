@@ -54,7 +54,7 @@ use sim::arena::{Arena, Input};
 use sim::footprint::Side;
 use sim::structure::Kind;
 use sim::structure::Structure;
-use sim::survival::lands;
+use sim::survival::LANDS;
 
 /// Largest image made, in pixels: a 24 by 24 screens map at one pixel per
 /// cell fits.
@@ -193,11 +193,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--land" => {
                 let v = value("--land")?;
                 let (seed, land) = v.split_once(':').ok_or_else(|| bad("--land"))?;
-                let land = land
-                    .parse()
-                    .ok()
-                    .filter(|&l| lands().any(|with_a_field| with_a_field == l))
-                    .ok_or_else(|| bad("--land"))?;
+                let land = land.parse().ok().filter(|land| (1..=LANDS).contains(land)).ok_or_else(|| bad("--land"))?;
                 opts.land = Some((seed.parse().map_err(|_| bad("--land"))?, land));
             }
             "--wave" => opts.wave = value("--wave")?.parse().map_err(|_| bad("--wave"))?,

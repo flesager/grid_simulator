@@ -74,10 +74,8 @@ fn main() -> ExitCode {
             None
         }
         [flag, land] if flag == "--land" => {
-            let Some(land) =
-                land.parse().ok().filter(|&land| survival::lands().any(|with_a_field| with_a_field == land))
-            else {
-                eprintln!("game: no field in this land\n{USAGE}");
+            let Some(land) = land.parse().ok().filter(|land| (1..=survival::LANDS).contains(land)) else {
+                eprintln!("game: no such land\n{USAGE}");
                 return ExitCode::FAILURE;
             };
             tried = Some(Tried::Land(land));

@@ -23,7 +23,7 @@ use sim::arena::{Arena, Input};
 use sim::footprint::{Footprint, Side};
 use sim::path_gen::GiftKind;
 use sim::survival::Survival;
-use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL};
+use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL, YELLOW};
 
 use crate::backdrop::Backdrop;
 use crate::controls::{Aim, Commands, Controls};
@@ -42,6 +42,8 @@ const fn rgba([r, g, b, a]: [u8; 4], alpha: f32) -> Color {
 /// new wave's banner stays, in ticks.
 const HIT_FLASH_TICKS: u64 = 30;
 const WAVE_BANNER_TICKS: u64 = 360;
+/// How long it takes to read a letter of what the survival mode says, in the middle of a fight.
+const LETTER_TICKS: u64 = 9;
 /// How long a level says where it is: there is more to read.
 const LEVEL_BANNER_TICKS: u64 = 540;
 /// How long a completed level stays on screen before the next, in ticks.
@@ -90,8 +92,8 @@ pub struct ArenaView {
     wave_came: Option<(u32, u64)>,
     /// What the survival mode has to say, in large then smaller, and since when.
     news: Option<([String; 2], u64)>,
-    /// Whether one was told who wants both voices.
-    told_of_both: bool,
+    /// The colors no key has that one was told how to break.
+    told_of: Vec<f32>,
     /// When the Konami code was typed this game, for its banner (once per
     /// game).
     konami_at: Option<u64>,
@@ -184,7 +186,7 @@ impl ArenaView {
             jumped: false,
             wave_came: None,
             news: None,
-            told_of_both: false,
+            told_of: Vec::new(),
             konami_at: None,
             soundtrack: Soundtrack::of(&play),
             grid: GridImage::default(),
@@ -529,9 +531,10 @@ impl ArenaView {
             self.news = Some(([small(), text("survival.clean").to_owned()], now));
         } else if tally.no_boss {
             self.news = Some(([small(), text("survival.no_boss").to_owned()], now));
-        } else if !self.told_of_both && s.arena().wanting_both().next().is_some() {
-            self.told_of_both = true;
-            self.news = Some(([small(), text("survival.both").to_owned()], now));
+        } else if let Some((_, color)) = s.arena().strangers().find(|s| !self.told_of.contains(&s.1)) {
+            self.told_of.push(color);
+            let said = if color == YELLOW { "survival.both" } else { "survival.violet" };
+            self.news = Some(([small(), lang::in_colors(text(said))], now));
         }
         if tally.mended {
             self.won = Some((text("game.won_hull"), now));
@@ -816,7 +819,8 @@ impl ArenaView {
         if let Some((_, level)) = s.medal() {
             return Some([String::new(), text_with("survival.medal", &[("boss", &lang::boss(level).0)])]);
         }
-        let news = self.news.as_ref().filter(|(_, at)| tick < at + WAVE_BANNER_TICKS).map(|(said, _)| said.clone());
+        let lasts = |said: &[String; 2]| WAVE_BANNER_TICKS.max(LETTER_TICKS * said[1].chars().count() as u64);
+        let news = self.news.as_ref().filter(|(said, at)| tick < at + lasts(said)).map(|(said, _)| said.clone());
         let wave = self.wave_came.filter(|&(_, at)| tick < at + WAVE_BANNER_TICKS);
         let wave = wave.map(|(n, _)| text_with("game.wave", &[("n", &n)]));
         match (news, wave) {

@@ -7,8 +7,9 @@
 use super::ice::ROUND_A_MACHINE;
 use super::{Arena, Events, UNIT_RADIUS};
 use crate::footprint::Footprint;
-use crate::structure::{Rect, Structure};
+use crate::structure::{Rect, Structure, rects_overlap};
 use crate::tuning::{TRAIN_SHOVE, TRAIN_SPEED};
+use std::f32::consts::TAU;
 
 /// How far the middle of the first wagon is behind that of the engine, and that of each
 /// one behind the one before it, in cells.
@@ -235,7 +236,8 @@ impl Arena {
         (ex, ey): (f32, f32),
     ) -> bool {
         let s = &self.structures[o];
-        if !s.is_enemy() || s.is_shielded() {
+        // Behind its shield, one stops a train, but in a field: nothing stops those of a field.
+        if !s.is_enemy() || s.is_shielded() && !self.is_a_field() {
             return false;
         }
         let ((x, y), (cx, cy)) = (s.position(), s.center());
@@ -248,11 +250,17 @@ impl Arena {
             })
         });
         let player = self.player_cells();
+        let (x0, y0, x1, y1) = s.bounds();
+        // Put into the shape of another, neither would get out.
+        let hooks = |at: (usize, usize), other: &Structure| {
+            let boxed = (at.0, at.1, at.0 + x1 - x0, at.1 + y1 - y0);
+            self.is_a_field() && self.keep_apart(s, other) && rects_overlap(boxed, other.bounds())
+        };
         let is_free = |at: &(usize, usize)| {
             let mut others = self.structures.iter().enumerate().filter(|(i, s)| *i != o && !s.is_broken());
             !s.covers_any_at(*at, player)
                 && !parts.iter().any(|(i, p)| train.contains(i) && s.overlaps_at(*at, p))
-                && !others.any(|(i, other)| !train.contains(&i) && s.overlaps_at(*at, other))
+                && !others.any(|(i, other)| !train.contains(&i) && (s.overlaps_at(*at, other) || hooks(*at, other)))
         };
         let places = places.filter(|&(x, y)| x >= 0.0 && y >= 0.0).map(|(x, y)| (x as usize, y as usize));
         let Some(at) = places.into_iter().find(is_free) else { return false };
@@ -266,11 +274,12 @@ impl Arena {
     /// them; `None` if there is nowhere. The train is off the walls meanwhile.
     fn aside_of(&self, parts: &[(usize, Structure)], (ex, ey): (f32, f32), way: f32) -> Option<Aside> {
         let (x, y) = (self.player.x, self.player.y);
-        let clear = |(x, y): (f32, f32)| {
+        let body = |(x, y): (f32, f32)| {
             let r = UNIT_RADIUS;
-            let body = ((x - r) as usize, (y - r) as usize, (x + r) as usize + 1, (y + r) as usize + 1);
-            !parts.iter().any(|(i, s)| !self.structures[*i].is_broken() && s.covers_any(body))
+            ((x - r) as usize, (y - r) as usize, (x + r) as usize + 1, (y + r) as usize + 1)
         };
+        let stands = |i: usize| !self.structures[i].is_broken();
+        let clear = |at: (f32, f32)| !parts.iter().any(|(i, s)| stands(*i) && s.covers_any(body(at)));
         if clear((x, y)) {
             return Some(Aside { at: (x, y), thrown: None });
         }
@@ -279,10 +288,21 @@ impl Arena {
         let side = if (x - ex) * -sin + (y - ey) * cos < 0.0 { -1.0 } else { 1.0 };
         let ways = [(0.8, 0.6 * side), (0.2, side), (1.0, 0.0), (0.2, -side), (-0.7, 0.7 * side)];
         let ways = ways.map(|(a, s)| (a * cos - s * sin, a * sin + s * cos));
-        let places =
-            (1..16).flat_map(|far| ways.map(|(dx, dy)| ((x + far as f32 * dx, y + far as f32 * dy), (dx, dy))));
-        let mut free = places.into_iter().filter(|&(at, _)| clear(at) && self.fits(at.0, at.1));
-        free.next().map(|(at, (dx, dy))| Aside { at, thrown: Some((TRAIN_SHOVE * dx, TRAIN_SHOVE * dy)) })
+        let free = |far: i32, (dx, dy): (f32, f32)| {
+            let at = (x + far as f32 * dx, y + far as f32 * dy);
+            (clear(at) && self.fits(at.0, at.1)).then_some((at, (dx, dy)))
+        };
+        let nearest = (1..16).find_map(|far| ways.into_iter().find_map(|to| free(far, to)));
+        // In a field, whatever the crowd leaves all round, over its heads: a train there waits for nobody. Its
+        // rails are to stay farther than that from any thin wall. The hollow of a wagon is no place to be.
+        let in_a_wagon = |at| parts.iter().any(|(i, s)| stands(*i) && rects_overlap(s.bounds(), body(at)));
+        let all_round = || {
+            let ways = (0..24).map(|k| (k as f32 * TAU / 24.0).sin_cos()).map(|(sin, cos)| (cos, sin));
+            (1..30).find_map(|far| ways.clone().find_map(|to| free(far, to).filter(|&(at, _)| !in_a_wagon(at))))
+        };
+        nearest
+            .or_else(|| if self.is_a_field() { all_round() } else { None })
+            .map(|(at, (dx, dy))| Aside { at, thrown: Some((TRAIN_SHOVE * dx, TRAIN_SHOVE * dy)) })
     }
 }
 
