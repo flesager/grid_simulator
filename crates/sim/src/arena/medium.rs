@@ -147,6 +147,15 @@ impl Medium {
         (clip(x0, ox, self.map.0), clip(y0, oy, self.map.1), clip(x1, ox, self.map.0), clip(y1, oy, self.map.1))
     }
 
+    /// The part of `live` where a wave may pass within so many steps.
+    pub(super) fn live_in(&self, steps: u64) -> Rect {
+        let (x0, y0, x1, y1) = self.live();
+        let on_the_map = |y: usize| (y + self.origin.1).saturating_sub(MARGIN);
+        let (from, to) = self.spectrum.stirred_in(&self.field, steps as usize).within(0, self.field.height());
+        let (from, to) = (on_the_map(from).max(y0), on_the_map(to).min(y1));
+        if from < to { (x0, from, x1, to) } else { (x0, y0, x0, y0) }
+    }
+
     pub(super) fn field(&self) -> &WaveField {
         &self.field
     }
@@ -474,6 +483,31 @@ mod tests {
             assert!(origin + kept == full || to + CLEARANCE <= origin + kept, "{to}: starts at {origin}");
         }
         assert!(moves < 120, "moved {moves} times over 8000 cells");
+    }
+
+    #[test]
+    fn no_wave_goes_where_none_may_pass() {
+        use crate::tuning::{SHOT_LEVELS, VIOLET};
+        let mut m = Medium::new((1200, 900), (600.0, 450.0));
+        let none = m.live_in(3);
+        assert!(none.1 == none.3, "still water: {none:?}");
+        let (live, mut left_out) = (m.live(), 0);
+        for step in 0..400 {
+            match step {
+                0 => m.emit(Burst::point(600, 450, SHOT_LEVELS[2])),
+                60 => m.emit(Burst::point(500, 380, VIOLET)),
+                _ => {}
+            }
+            let (x0, y0, x1, y1) = m.live_in(3);
+            assert!(x0 >= live.0 && y0 >= live.1 && x1 <= live.2 && y1 <= live.3);
+            let out: Vec<_> = (live.1..live.3).filter(|y| !(y0..y1).contains(y)).collect();
+            left_out += out.len();
+            for _ in 0..3 {
+                m.step();
+                assert!(out.iter().all(|&y| (live.0..live.2).all(|x| m.own_wavelength(x, y).is_none())), "{step}");
+            }
+        }
+        assert!(left_out > 1000, "it leaves out {left_out} rows");
     }
 
     #[test]

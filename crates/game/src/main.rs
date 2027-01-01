@@ -22,6 +22,7 @@ use game::MapSource;
 use game::audio::Audio;
 use game::colors;
 use game::crash;
+use game::frame_rate::{FrameRate, Limiter};
 use game::lang;
 use game::night;
 use game::settings::Settings;
@@ -146,6 +147,7 @@ async fn play(mut source: Option<MapSource>, mut settings: Settings, tried: Opti
     let (mut intro, mut bestiary, mut lands) = (Intro::default(), Bestiary::default(), Lands::default());
     let (mut controls, mut pads) = (Controls::default(), Pads::default());
     let mut audio = Audio::default();
+    let (mut frame_rate, mut limiter) = (FrameRate::default(), Limiter::default());
     let mut screen = Screen::Warning;
     let mut game: Option<ArenaView> = None;
     // A level tried on its own opens no other.
@@ -355,6 +357,15 @@ async fn play(mut source: Option<MapSource>, mut settings: Settings, tried: Opti
             audio.accent(accent);
         }
         audio.frame(game.as_mut().map(ArenaView::soundtrack), scene, settings.music_level());
+        if Controls::read_frame_rate() {
+            settings.show_fps = !settings.show_fps;
+            menu::save(&settings);
+        }
+        frame_rate.count(get_frame_time());
+        if let Some(shown) = frame_rate.shown().filter(|_| settings.show_fps) {
+            arena::draw_frame_rate(shown, scene == Scene::Menu);
+        }
+        limiter.wait(settings.frame_limit);
         next_frame().await;
     }
 }

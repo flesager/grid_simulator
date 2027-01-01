@@ -253,6 +253,13 @@ impl Spectrum {
         }
     }
 
+    /// The rows out of which there is no wave to color, nor will be for so many steps of `field` and its
+    /// channels.
+    pub(crate) fn stirred_in(&self, field: &WaveField, steps: usize) -> Stirred {
+        let beyond = self.beyond.as_ref().map_or(Stirred::NONE, |b| b.field.stirred_in(steps));
+        self.stirred.with(field.stirred_in(steps)).with(self.high.stirred_in(steps)).with(beyond)
+    }
+
     /// Advances the channels by one tick, in step with `field` (call
     /// right after `field.step()`), and updates the envelopes.
     pub(crate) fn step(&mut self, field: &WaveField) {

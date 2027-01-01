@@ -189,7 +189,8 @@ impl FixedStep {
             self.accumulator = 0.0;
             return 0;
         }
-        self.accumulator += get_frame_time() as f64;
+        // Never less than nothing: the clock of the system may be set back.
+        self.accumulator += get_frame_time().max(0.0) as f64;
         let tick = 1.0 / rate;
         let mut steps = 0;
         while self.accumulator >= tick && steps < MAX_STEPS_PER_FRAME {

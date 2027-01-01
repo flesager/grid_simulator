@@ -71,8 +71,9 @@ The game opens on the seizure warning, to be accepted each time, then on a
 welcome menu: Resume adventure (at the level it got to, with the bombs you had
 there), New adventure (its introduction, then the first level), Survival (choose
 a land, see below), Bestiary (a page for each boss, filled once you have met it),
-Settings (language, window size, full screen, color-blind friendly colors, outlines in the dark, the music's
-volume, and the keys and buttons of each action; saved in
+Settings (language, window size, full screen, color-blind friendly colors, outlines in
+the dark, the most frames a second, whether their number shows, the music's volume, and
+the keys and buttons of each action; saved in
 `~/.config/grid_simulator/settings.txt`, or
 `%APPDATA%\grid_simulator\settings.txt` on Windows), Quit. Esc in a game goes back to it,
 the game waiting, paused (Continue).
@@ -96,7 +97,7 @@ The keys below are the defaults: each can be changed in Settings, Keys.
 | R | Survival: start over on the same land. Adventure: back to the last checkpoint |
 | M | Music on or off, in the menus too |
 | Esc | Back to the menu |
-| F3 | Show or hide the frame rate |
+| F3 | Show or hide the frame rate, averaged over the last second (kept for the next time) |
 
 With a pad (the buttons of an Xbox's; the game names those of a PlayStation's or a
 Nintendo's as they are printed):

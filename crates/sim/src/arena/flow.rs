@@ -15,8 +15,9 @@ const BLOCK: usize = 6;
 /// Ticks after which the field is grown again even if the ship stayed in
 /// its block.
 const REFRESH: u64 = 90;
-/// Fewest ticks between two growths when the ship changes blocks: at full
-/// speed it does every 7 ticks, and a growth costs about a millisecond.
+/// Fewest ticks between two growths when the ship changes blocks, or an
+/// obstacle moves: at full speed the ship does every 7 ticks, a train every
+/// 4, and a growth costs about a millisecond.
 const MIN_INTERVAL: u64 = 20;
 /// How far the field grows from the ship, in blocks (beyond, enemies head
 /// straight for the ship): past where enemies appear.
@@ -70,7 +71,7 @@ impl FlowField {
     }
 
     /// Grows the field again from the ship at `target` (map cells), and from the late one, when
-    /// the obstacles changed, or the ship changed blocks (at most every
+    /// the obstacles changed or the ship changed blocks (at most every
     /// `MIN_INTERVAL` ticks), or the field is `REFRESH` ticks old.
     /// `obstacles` counts the changes to the obstacles' cells (see
     /// `is_obstacle`).
@@ -83,10 +84,9 @@ impl FlowField {
     ) {
         let block = self.block_of(target);
         let other = other.map(|at| self.block_of(at));
-        let moved = self.obstacles_seen != Some(obstacles);
-        let due = tick >= self.made_at + REFRESH
-            || (self.from != Some((block, other)) && tick >= self.made_at + MIN_INTERVAL);
-        if !moved && !due && self.from.is_some() {
+        let changed = self.obstacles_seen != Some(obstacles) || self.from != Some((block, other));
+        let due = tick >= self.made_at + if changed { MIN_INTERVAL } else { REFRESH };
+        if !due && self.from.is_some() {
             return;
         }
         self.find_blocked(block, structures, water);
@@ -252,4 +252,27 @@ pub(super) fn blocks_enemies(s: &Structure) -> bool {
 /// Whether enemies go round this structure now.
 fn is_obstacle(s: &Structure) -> bool {
     !s.is_broken() && blocks_enemies(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_of_obstacles_waits_its_turn_and_is_not_forgotten() {
+        let mut flow = FlowField::new((600, 300));
+        let ship = ((100.0, 150.0), None);
+        // A wall across, but for a gap at the bottom.
+        let wall = [Structure::scenery((300, 0, 312, 240))];
+        let beyond = (400.0, 60.0);
+        flow.update(ship, 1000, (&[], &[]), 0);
+        let straight = flow.next_toward(beyond);
+        for tick in 1001..1000 + MIN_INTERVAL {
+            flow.update(ship, tick, (&wall, &[]), tick);
+            assert_eq!(flow.next_toward(beyond), straight, "tick {tick}");
+        }
+        flow.update(ship, 1000 + MIN_INTERVAL, (&wall, &[]), 1000 + MIN_INTERVAL);
+        let round = flow.next_toward(beyond).expect("a way");
+        assert!(round.1 > beyond.1 && Some(round) != straight, "down to the gap: {round:?}");
+    }
 }

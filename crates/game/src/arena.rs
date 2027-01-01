@@ -107,8 +107,6 @@ pub struct ArenaView {
     veil: VeilImage,
     controls: Controls,
     hints: Hints,
-    /// Whether the frame rate shows (F3).
-    show_fps: bool,
     /// Triggers pressed since the last tick, kept until a tick sees them
     /// so that a click is never lost on a frame that runs no tick.
     pressed: [bool; 2],
@@ -195,7 +193,6 @@ impl ArenaView {
             veil: VeilImage::default(),
             play,
             hints,
-            show_fps: false,
             controls: {
                 // The click on Play does not fire.
                 let mut controls = Controls::default();
@@ -410,9 +407,6 @@ impl ArenaView {
                 }
                 _ => self.play_next(),
             }
-        }
-        if commands.toggle_fps {
-            self.show_fps = !self.show_fps;
         }
         if commands.konami {
             self.give_what_the_code_does();
@@ -680,7 +674,7 @@ impl ArenaView {
     }
 
     /// The overlay over the map: the ship's hull top left, the wave top
-    /// right, the pause under the ship, and the frame rate when asked (F3).
+    /// right, and the pause under the ship.
     /// Its sizes grow with the window's cells.
     fn draw_overlay(&self, layout: &Layout) {
         let (view, k) = (layout.view_rect(), layout.overlay_scale());
@@ -743,9 +737,6 @@ impl ArenaView {
                 let size = fitting(line, 18.0 * k, 0.94 * view.w);
                 shadowed_centered(line, center, y + (36.0 + 22.0 * n as f32) * k, size, LIGHTGRAY);
             }
-        }
-        if self.show_fps {
-            shadowed_right(&format!("{} fps", get_fps()), right, view.bottom() - margin, 18.0 * k, GRAY);
         }
     }
 
@@ -1124,6 +1115,13 @@ fn draw_strength_bars(layout: &Layout, bars: Vec<hud::StrengthBar>) {
         draw_rectangle(around.0, around.1, around.2, around.3, rgba(hud::STRENGTH_BAR_BACK, 1.0));
         draw_rectangle(corner.x, corner.y, w * filled, h, rgba(color, 1.0));
     }
+}
+
+/// The frame rate, in a corner of the window: over the line of help in the menus, which may be as wide.
+pub fn draw_frame_rate(shown: u32, in_a_menu: bool) {
+    let k = (screen_height() / 800.0).max(0.8);
+    let y = screen_height() - if in_a_menu { 60.0 } else { 12.0 } * k;
+    shadowed_right(&format!("{shown} fps"), screen_width() - 12.0 * k, y, 18.0 * k, LIGHTGRAY);
 }
 
 /// Draws `text` with a dark shadow, so that it reads over any wave, its

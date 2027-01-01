@@ -54,7 +54,7 @@ impl Stirred {
     }
 
     /// So many rows more on each side, in a field that high.
-    fn wider(self, by: usize, height: usize) -> Self {
+    pub(crate) fn wider(self, by: usize, height: usize) -> Self {
         if self.is_none() { self } else { Self { from: self.from.saturating_sub(by), to: (self.to + by).min(height) } }
     }
 
@@ -84,6 +84,9 @@ impl Stirred {
         Self::rows(from, to)
     }
 }
+
+/// The rows that one step may stir, on each side of those that are.
+const ROWS_A_STEP: usize = 2;
 
 /// Rows a solver thread takes at a time: enough to outweigh the cost of
 /// handing work out.
@@ -411,6 +414,13 @@ impl WaveField {
     #[cfg(test)]
     pub(crate) fn stir_all(&mut self) {
         self.stirred = Stirred::rows(0, self.height);
+    }
+
+    /// The rows out of which it is still water for so many steps more, the sources there are at work.
+    pub(crate) fn stirred_in(&self, steps: usize) -> Stirred {
+        let sources = self.bursts().filter(|b| b.amplitude != 0.0).map(|b| b.rows());
+        let all = sources.fold(self.stirred, |all, (from, to)| all.with(Stirred::rows(from, to)));
+        all.wider(steps * ROWS_A_STEP, self.height)
     }
 
     /// The rows out of which it is still water.
@@ -786,7 +796,7 @@ impl WaveField {
             self.absorb_at_surface();
         }
         // A wave went a row further, and into the wall behind it.
-        self.stirred = self.stirred.wider(2, self.height);
+        self.stirred = self.stirred.wider(ROWS_A_STEP, self.height);
         std::mem::swap(&mut self.u, &mut self.prev);
         self.tick += 1;
 

@@ -8,6 +8,7 @@ pub mod colors;
 pub mod crash;
 pub mod decor;
 pub mod echo;
+pub mod frame_rate;
 pub mod hud;
 pub mod keys;
 pub mod lang;

@@ -50,8 +50,6 @@ pub struct Commands {
     pub menu: bool,
     /// The Konami code was just typed in full.
     pub konami: bool,
-    /// Show or hide the frame rate (F3).
-    pub toggle_fps: bool,
 }
 
 /// The keys that go to each side in a menu.
@@ -249,6 +247,11 @@ impl Controls {
         Self::pressed(settings, &pad, Action::Mute)
     }
 
+    /// Whether the player asks to see the frame rate, or to hide it (F3), on any screen.
+    pub fn read_frame_rate() -> bool {
+        is_key_pressed(KeyCode::F3)
+    }
+
     /// Whether a key of `action`, or its button, was pressed this frame.
     fn pressed(Settings { keys, buttons, .. }: &Settings, pad: &Pad, action: Action) -> bool {
         keys.of(action).iter().any(|&k| is_key_pressed(k)) || pad.presses(buttons, action)
@@ -299,7 +302,6 @@ impl Controls {
             pause: pressed(pad, Action::Pause),
             restart: pressed(if is_still { pad } else { &none }, Action::Restart),
             menu: is_key_pressed(KeyCode::Escape) || pad.menu,
-            toggle_fps: is_key_pressed(KeyCode::F3),
             konami: get_last_key_pressed().or(typed_on(pad)).is_some_and(|key| self.konami.feed(key)),
         }
     }

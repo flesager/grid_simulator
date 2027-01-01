@@ -422,6 +422,16 @@ fn unit((x, y): (f32, f32)) -> Option<(f32, f32)> {
     (len > 1e-6 && len.is_finite()).then(|| (x / len, y / len))
 }
 
+/// A cell of the skin of a structure: whose it is, its share of what the skin absorbs, and how the
+/// ground there damps waves without it.
+#[derive(Clone, Copy)]
+struct SkinCell {
+    at: (usize, usize),
+    of: usize,
+    share: f32,
+    ground: f32,
+}
+
 /// The game state: wave field, map, structures and the player.
 pub struct Arena {
     /// The waves, and which wavelength passes where: for the display, and
@@ -433,8 +443,8 @@ pub struct Arena {
     width: usize,
     height: usize,
     player: Unit,
-    /// Map cells whose damping a structure's skin set this tick, to reset
-    /// before the next.
+    /// Map cells under the skin of a structure this tick: the ground there gets its own
+    /// damping back before the next.
     skin_cells: Vec<(usize, usize)>,
     /// The boss of the map, if any, and what it was before the fight.
     boss: Option<Boss>,
@@ -1036,8 +1046,11 @@ impl Arena {
         let steps = if self.no_waves { 0 } else { WAVE_STEPS_PER_TICK };
         #[cfg(not(test))]
         let steps = WAVE_STEPS_PER_TICK;
+        let skins = self.skins();
+        self.take_over_from_old_skins(&skins);
         for _ in 0..steps {
-            for (total, step) in absorbed.iter_mut().zip(self.apply_skins()) {
+            let taken = self.apply_skins(&skins);
+            for (total, step) in absorbed.iter_mut().zip(taken) {
                 total.energy += step.energy;
                 total.sideways += step.sideways;
                 total.red += step.red;
@@ -1287,44 +1300,67 @@ impl Arena {
         (left, top, (x + r).floor() as usize + 1, (y + r).floor() as usize + 1)
     }
 
-    /// Sets the absorbing skin of every breakable structure for this tick,
-    /// each skin cell absorbing according to the wavelength passing there,
-    /// and returns what each structure is about to absorb. Where skins
-    /// overlap, a cell belongs to the structure that absorbs most there.
-    fn apply_skins(&mut self) -> Vec<Absorbed> {
+    /// The cells of all skins within the waves' reach, in the same order every run (determinism), those
+    /// that share a cell one after the other. Nothing of it changes while the waves of a tick move on.
+    fn skins(&self) -> Vec<SkinCell> {
+        // Only where waves may pass meanwhile: elsewhere there is nothing to absorb.
+        let (area, deep) = (self.medium.live_in(WAVE_STEPS_PER_TICK), self.counts_by_height());
+        let mut cells = Vec::new();
+        for (of, s) in self.structures.iter().enumerate() {
+            // What waves cannot hurt for now reflects them.
+            if !s.absorbs() || (s.is_of_a_boss() && self.is_sheltered(of)) {
+                continue;
+            }
+            let open = s.skin(area, deep).filter(|&(x, y, _)| !self.is_wall(x, y));
+            cells.extend(open.map(|(x, y, share)| SkinCell { at: (x, y), of, share, ground: 0.0 }));
+        }
+        // By cell, then by whose it is, in one number: there are thousands to sort.
+        cells.sort_unstable_by_key(|c| (c.at.0 as u64) << 48 | (c.at.1 as u64) << 32 | c.of as u64);
+        for c in &mut cells {
+            c.ground = self.ground_damping(c.at);
+        }
+        cells
+    }
+
+    /// Gives the ground its own damping back where skins set it, and remembers where these will.
+    fn take_over_from_old_skins(&mut self, skins: &[SkinCell]) {
         // Skins only lie on the map, never in the absorbing margin around
         // it: clearing their damping leaves the margin's alone.
         for (x, y) in std::mem::take(&mut self.skin_cells) {
             self.medium.set_damping(x, y, self.ground_damping((x, y)));
         }
-        // Each skin cell, its damping, which structure sets it, the wavelength there and the
-        // one it is taken for.
-        let mut cells = Vec::new();
-        // Only where waves are computed: elsewhere there is nothing to absorb.
-        let (area, is_lit) = (self.medium.live(), self.medium.is_lit());
-        for (i, s) in self.structures.iter().enumerate() {
-            // What waves cannot hurt for now reflects them.
-            if !s.absorbs() || (s.is_of_a_boss() && self.is_sheltered(i)) {
+        self.skin_cells.extend(skins.chunk_by(|a, b| a.at == b.at).map(|c| c[0].at));
+    }
+
+    /// Sets the absorbing skin of every breakable structure for a step of the waves,
+    /// each skin cell absorbing according to the wavelength passing there,
+    /// and returns what each structure is about to absorb. Where skins
+    /// overlap, a cell belongs to the structure that absorbs most there.
+    fn apply_skins(&mut self, skins: &[SkinCell]) -> Vec<Absorbed> {
+        let is_lit = self.medium.is_lit();
+        let mut absorbed = vec![Absorbed::default(); self.structures.len()];
+        for shared in skins.chunk_by(|a, b| a.at == b.at) {
+            let SkinCell { at: (x, y), ground, .. } = shared[0];
+            let Some(own) = self.medium.own_wavelength(x, y) else {
+                self.medium.set_damping(x, y, ground);
+                continue;
+            };
+            // Of those that share a cell, the one that absorbs most: what it damps, which one it is, and
+            // the wavelength this one is taken for.
+            let mut most = (0.0, 0, own);
+            for c in shared {
+                let s = &self.structures[c.of];
+                // The light of a lantern adds to what a wave can do, and takes nothing from it.
+                let lit = if is_lit && !s.is_pure() { self.medium.wavelength(x, y).unwrap_or(own) } else { own };
+                let wavelength = if s.absorption(lit) > s.absorption(own) { lit } else { own };
+                let damping = s.absorption(wavelength) * c.share;
+                most = if damping > most.0 { (damping, c.of, wavelength) } else { most };
+            }
+            let (damping, i, wavelength) = most;
+            if damping <= 0.0 {
+                self.medium.set_damping(x, y, ground);
                 continue;
             }
-            for (x, y, share) in s.skin(area, self.counts_by_height()) {
-                let Some(own) = self.medium.own_wavelength(x, y) else { continue };
-                // The light of a lantern adds to what a wave can do, and takes nothing from it.
-                let lit = self.medium.wavelength(x, y).filter(|_| is_lit && !s.is_pure()).unwrap_or(own);
-                let wavelength = if s.absorption(lit) > s.absorption(own) { lit } else { own };
-                let damping = s.absorption(wavelength) * share;
-                if damping <= 0.0 || self.is_wall(x, y) {
-                    continue;
-                }
-                cells.push(((x, y), damping, i, (own, wavelength)));
-            }
-        }
-        // In the same order every run (determinism), and of those that share a cell the one
-        // that absorbs most: a list sorted once, several times faster than a map.
-        cells.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
-        cells.dedup_by_key(|c| c.0);
-        let mut absorbed = vec![Absorbed::default(); self.structures.len()];
-        for ((x, y), damping, i, (own, wavelength)) in cells {
             let velocity = self.motion_at((x, y), own);
             let taken = self.structures[i].split((velocity, own, damping), wavelength);
             absorbed[i].energy += taken.energy;
@@ -1335,7 +1371,6 @@ impl Arena {
                 absorbed[i].sideways += structure::sideways(velocity, slope, own, damping);
             }
             self.medium.set_damping(x, y, damping);
-            self.skin_cells.push((x, y));
         }
         absorbed
     }
@@ -1929,14 +1964,32 @@ mod tests {
         let pair = [Structure::breakable(a_rect, TARGET_COLOR), Structure::breakable(b_rect, TARGET_COLOR)];
         let mut a = Arena::with_layout((60.0, 100.0), &pair);
         fire_with(&mut a, TARGET_COLOR, (1.0, 0.0));
+        // What both take of a step is what each takes of the cells it damps most, and no more.
+        let mut shared_ones = 0;
         for _ in 0..ticks(300) {
             a.step(Input::default());
-            let mut cells = a.skin_cells.clone();
-            cells.sort_unstable();
-            cells.dedup();
-            assert_eq!(cells.len(), a.skin_cells.len(), "a skin cell was set twice");
+            let skins = a.skins();
+            let both: f32 = a.apply_skins(&skins).iter().map(|t| t.energy).sum();
+            let (shared, own): (Vec<_>, Vec<_>) =
+                skins.chunk_by(|a, b| a.at == b.at).map(<[SkinCell]>::to_vec).partition(|cell| cell.len() > 1);
+            shared_ones +=
+                shared.iter().filter(|cell| a.medium.own_wavelength(cell[0].at.0, cell[0].at.1).is_some()).count();
+            let mut takes = |cells: &[SkinCell]| a.apply_skins(cells).iter().map(|t| t.energy).sum::<f32>();
+            let most: f32 = shared.iter().map(|cell| cell.iter().map(|c| takes(&[*c])).fold(0.0, f32::max)).sum();
+            let sum = most + takes(&own.concat());
+            assert!((both - sum).abs() <= 1e-3 * sum.max(1e-6), "{both} by both, {sum} cell by cell");
         }
-        assert!(a.skin_cells.iter().any(|&(x, _)| x == 193), "the shared cells between them are skin");
+        assert!(shared_ones > 100, "waves went between them: {shared_ones}");
+        // The waves gone, the ground is as it was.
+        let under = a.skin_cells.clone();
+        (0..ticks(3000)).for_each(|_| drop(a.step(Input::default())));
+        assert!(
+            under
+                .iter()
+                .all(|&(x, y)| a.medium.own_wavelength(x, y).is_some()
+                    || a.field().damping(x + MARGIN, y + MARGIN) == 0.0)
+        );
+        assert!(under.iter().any(|&(x, y)| a.medium.own_wavelength(x, y).is_none()), "none is left");
     }
 
     /// Share of its own waves a tall wall of this color absorbs: the echo

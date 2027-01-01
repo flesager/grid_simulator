@@ -12,6 +12,7 @@ use sim::survival::LANDS;
 use sim::tuning::{BOMBS_AT_START, BOMBS_MOST};
 
 use crate::colors::Palette;
+use crate::frame_rate::LIMITS;
 use crate::keys::Keys;
 use crate::lang::Language;
 use crate::pad::Buttons;
@@ -37,6 +38,9 @@ pub struct Settings {
     pub palette: Palette,
     /// Whether the outline of the rock shows by night.
     pub outlines: bool,
+    /// The most frames a second, if not as many as the screen shows; and whether their number shows.
+    pub frame_limit: Option<u32>,
+    pub show_fps: bool,
     /// The keys of each action.
     pub keys: Keys,
     /// The buttons of each action, on a pad.
@@ -64,6 +68,8 @@ impl Default for Settings {
             language: None,
             palette: Palette::Classic,
             outlines: false,
+            frame_limit: None,
+            show_fps: false,
             keys: Keys::default(),
             buttons: Buttons::default(),
             music_volume: 70,
@@ -109,6 +115,8 @@ impl Settings {
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
                 ("outlines", v) => s.outlines = v == "true",
+                ("frame_limit", v) => s.frame_limit = v.parse().ok().filter(|&n| LIMITS.contains(&Some(n))),
+                ("show_fps", v) => s.show_fps = v == "true",
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
                 ("music_muted", v) => s.music_muted = v == "true",
                 ("adventure_bombs", v) => s.adventure_bombs = v.parse().unwrap_or(BOMBS_AT_START).min(BOMBS_MOST),
@@ -195,13 +203,15 @@ impl Settings {
         let records: String =
             records.map(|(land, (score, wave))| format!("survival.{land} = {score} {wave}\n")).collect();
         format!(
-            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nmusic_volume = {}\nmusic_muted = {}\n\
+            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nframe_limit = {}\nshow_fps = {}\nmusic_volume = {}\nmusic_muted = {}\n\
              levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{records}{}{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
             self.language.map_or("", Language::code),
             self.outlines,
+            self.frame_limit.map_or("none".to_owned(), |n| n.to_string()),
+            self.show_fps,
             self.music_volume,
             self.music_muted,
             self.reached_level,
@@ -234,6 +244,12 @@ impl Settings {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(path, self.to_text())
+    }
+
+    /// The limit of frames offered after this one, or before it.
+    pub fn next_limit(&self, forward: bool) -> Option<u32> {
+        let (at, n) = (LIMITS.iter().position(|&l| l == self.frame_limit).unwrap_or(0), LIMITS.len());
+        LIMITS[(at + if forward { 1 } else { n - 1 }) % n]
     }
 
     /// The window size offered before this one.
@@ -318,6 +334,8 @@ mod tests {
             language: Some(Language::German),
             palette: Palette::ColorBlind,
             outlines: true,
+            frame_limit: Some(60),
+            show_fps: true,
             music_volume: 30,
             music_muted: true,
             reached_level: 7,
@@ -373,6 +391,17 @@ mod tests {
         s.resolution = s.previous_resolution();
         assert_eq!(s.resolution, RESOLUTIONS[RESOLUTIONS.len() - 1]);
         assert_eq!(Settings::from_text("resolution = 99999x800").resolution, RESOLUTIONS[0], "too large");
+    }
+
+    #[test]
+    fn limits_go_round_and_no_other_is_read() {
+        let mut s = Settings::default();
+        for &limit in LIMITS.iter().cycle().skip(1).take(LIMITS.len()) {
+            s.frame_limit = s.next_limit(true);
+            assert_eq!(s.frame_limit, limit);
+        }
+        assert_eq!(s.next_limit(false), LIMITS[LIMITS.len() - 1]);
+        assert_eq!(Settings::from_text("frame_limit = 45").frame_limit, None);
     }
 
     #[test]

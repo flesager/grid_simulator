@@ -237,10 +237,9 @@ tuning. All values are in `tuning.rs`.
   enemy of the first wave stays stuck (7 games out of 30 had one before).
   Enemies appear at three quarters of `SPAWN_DISTANCE` at least, even
   with the ship in a corner.
-  The field is grown again at most every 20 ticks (or when obstacles
-  change), up to 110 blocks from the ship; a growth costs about 0.6 ms on a
-  field,
-  and a tick 0.26 ms on average with the ship moving among enemies (4x4
+  The field is grown again at most every 20 ticks, when the ship changes
+  blocks or an obstacle changes, up to 110 blocks from the ship; a growth
+  costs about 0.6 ms on a field, and a tick 0.26 ms on average with the ship moving among enemies (4x4
   and 8x8 maps, 4 threads). On a map too small to appear that far,
   enemies appear anywhere at least 100 cells away.
 - Each game prints its seed (terminal, game-over screen); the snapshot

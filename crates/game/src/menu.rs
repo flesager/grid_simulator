@@ -224,18 +224,22 @@ enum SettingItem {
     FullScreen,
     Colors,
     Outlines,
+    FrameLimit,
+    FrameRate,
     Music,
     Keys,
     Buttons,
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 9] = [
+const SETTING_ITEMS: [SettingItem; 11] = [
     SettingItem::Language,
     SettingItem::WindowSize,
     SettingItem::FullScreen,
     SettingItem::Colors,
     SettingItem::Outlines,
+    SettingItem::FrameLimit,
+    SettingItem::FrameRate,
     SettingItem::Music,
     SettingItem::Keys,
     SettingItem::Buttons,
@@ -290,6 +294,14 @@ impl SettingsScreen {
                 SettingItem::Outlines => {
                     let state = text(if settings.outlines { "settings.on" } else { "settings.off" });
                     (text_with("settings.outlines", &[("state", &state)]), true)
+                }
+                SettingItem::FrameLimit => {
+                    let limit = settings.frame_limit.map_or(text("settings.no_limit").to_owned(), |n| n.to_string());
+                    (text_with("settings.frame_limit", &[("limit", &limit)]), true)
+                }
+                SettingItem::FrameRate => {
+                    let state = text(if settings.show_fps { "settings.on" } else { "settings.off" });
+                    (text_with("settings.show_fps", &[("state", &state)]), true)
                 }
                 SettingItem::Music => {
                     let volume = match (settings.music_volume, settings.music_muted) {
@@ -350,6 +362,8 @@ impl SettingsScreen {
                 settings.outlines = !settings.outlines;
                 night::set_outlines(settings.outlines);
             }
+            SettingItem::FrameLimit => settings.frame_limit = settings.next_limit(forward),
+            SettingItem::FrameRate => settings.show_fps = !settings.show_fps,
             SettingItem::Music => {
                 let (volume, step) = (settings.music_volume, VOLUME_STEP);
                 settings.music_volume = match forward {
