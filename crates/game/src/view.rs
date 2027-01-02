@@ -101,11 +101,11 @@ pub struct GridImage {
 }
 
 impl GridImage {
-    /// Recolors the cells the view shows with `color(x, y)`, in map cells,
-    /// and draws them at `layout`. The view starts between cells, so one
+    /// Colors the cells the view shows, `paint` a row of them at a time: the row, its first column, in map
+    /// cells, and its pixels; and draws them at `layout`. The view starts between cells, so one
     /// more column and row are drawn; what falls past the view is left to
     /// `Layout::mask_outside`.
-    pub fn draw(&mut self, layout: &Layout, color: impl Fn(usize, usize) -> [u8; 4]) {
+    pub fn draw(&mut self, layout: &Layout, paint: impl Fn(usize, usize, &mut [[u8; 4]]) + Sync) {
         let (w, h) = (layout.view.0 + 1, layout.view.1 + 1);
         let fits = self.canvas.as_ref().is_some_and(|(image, _)| (image.width(), image.height()) == (w, h));
         if !fits {
@@ -118,13 +118,14 @@ impl GridImage {
         let (cx, cy) = (layout.camera.0.floor() as usize, layout.camera.1.floor() as usize);
         let outside = color_bytes(BACKGROUND);
         let pixels = image.get_image_data_mut();
-        for y in 0..h {
-            for x in 0..w {
-                let (mx, my) = (x + cx, y + cy);
-                let on_map = mx < layout.map.0 && my < layout.map.1;
-                pixels[y * w + x] = if on_map { color(mx, my) } else { outside };
+        let on_map = layout.map.0.saturating_sub(cx).min(w);
+        sim::fill_rows(pixels, w, |y, row| {
+            let (inside, past) = row.split_at_mut(if y + cy < layout.map.1 { on_map } else { 0 });
+            past.fill(outside);
+            if !inside.is_empty() {
+                paint(y + cy, cx, inside);
             }
-        }
+        });
         texture.update(image);
         let corner = layout.grid_to_screen((cx as f32, cy as f32));
         let size = vec2(w as f32, h as f32) * layout.cell;

@@ -26,10 +26,8 @@
 //! a structure of a color in between that neither hurts alone. The user
 //! accepted that as a mechanic (docs/ROADMAP.md, open question 5).
 
-use rayon::prelude::*;
-
 use crate::tuning::SHOT_LEVELS;
-use crate::wave::{CALMS_EVERY, ROWS_PER_TASK, Stirred, SurfaceCell, Window, carry_over};
+use crate::wave::{CALMS_EVERY, Open, Stirred, SurfaceCell, Window, carry_over, share_rows};
 use crate::{Burst, MIN_WAVELENGTH, WaveField};
 
 /// How fast the per-cell strength envelopes fade, per solver step. They hold each
@@ -49,6 +47,8 @@ pub(crate) struct Spectrum {
     longest: f32,
     envelope_high: Vec<f32>,
     envelope_low: Vec<f32>,
+    /// Where the envelopes may move: where the field is open, and one cell into the walls around.
+    open: Open,
     /// The rows where the envelopes may not be at rest.
     stirred: Stirred,
     /// The longest wave of all, whole in the beyond channel.
@@ -81,7 +81,17 @@ impl Spectrum {
         }
         let cells = field.width() * field.height();
         let (envelope_high, envelope_low) = (vec![0.0; cells], vec![0.0; cells]);
-        Self { high, shortest, longest, envelope_high, envelope_low, stirred: Stirred::NONE, furthest, beyond: None }
+        Self {
+            high,
+            shortest,
+            longest,
+            envelope_high,
+            envelope_low,
+            open: Open::new(field.width(), field.height()),
+            stirred: Stirred::NONE,
+            furthest,
+            beyond: None,
+        }
     }
 
     /// Share of a shot that goes to the high channel: 1 at the shortest
@@ -117,12 +127,43 @@ impl Spectrum {
     /// Mirrors `WaveField::mark_wall_row`.
     pub(crate) fn mark_wall_row(&mut self, y: usize, xs: (usize, usize), wall: bool) {
         self.channels().for_each(|c| c.mark_wall_row(y, xs, wall));
+        self.open_up(y, xs, wall);
     }
 
     /// Mirrors a wall change made to the real field (see
     /// `WaveField::set_wall_row`).
     pub(crate) fn set_wall_row(&mut self, y: usize, xs: (usize, usize), wall: bool) {
         self.channels().for_each(|c| c.set_wall_row(y, xs, wall));
+        self.open_up(y, xs, wall);
+    }
+
+    /// The envelopes move again where a wall goes, and one cell around.
+    fn open_up(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
+        if !wall && x0 < x1 {
+            let (width, height) = (self.high.width(), self.high.height());
+            let xs = (x0.saturating_sub(1), (x1 + 1).min(width));
+            (y.saturating_sub(1)..(y + 2).min(height)).for_each(|y| self.open.opened(y, xs));
+        }
+    }
+
+    /// Looks again at where the envelopes may move. Not in the walls, but at their face, that may hold a value
+    /// (see `SurfaceCell`), and where a wave had been before they came.
+    fn find_open(&mut self) {
+        let (width, height, walls) = (self.high.width(), self.high.height(), self.high.walls());
+        let (high, low) = (&self.envelope_high, &self.envelope_low);
+        let beyond = self.beyond.as_ref().map(|b| &b.envelope);
+        let is_wall = |x: usize, y: usize| walls[y * width + x];
+        self.open.refresh(width, |x, y| {
+            let i = y * width + x;
+            walls[i]
+                && high[i] == 0.0
+                && low[i] == 0.0
+                && beyond.is_none_or(|b| b[i] == 0.0)
+                && (x == 0 || is_wall(x - 1, y))
+                && (x + 1 == width || is_wall(x + 1, y))
+                && (y == 0 || is_wall(x, y - 1))
+                && (y + 1 == height || is_wall(x, y + 1))
+        });
     }
 
     /// Mirrors `WaveField::slow_row`.
@@ -221,6 +262,7 @@ impl Spectrum {
         let new = self.high.live_cells();
         let size = (self.high.width(), self.high.height());
         self.stirred = self.stirred.moved(by.1, size.1);
+        self.open.forget(size.0);
         for envelope in self.envelopes() {
             carry_over(envelope, size, by, old, new);
         }
@@ -260,6 +302,11 @@ impl Spectrum {
         self.stirred.with(field.stirred_in(steps)).with(self.high.stirred_in(steps)).with(beyond)
     }
 
+    /// The runs of row `y`, among these cells, out of which there is no wave to color.
+    pub(crate) fn open_runs(&self, y: usize, xs: (usize, usize)) -> impl Iterator<Item = (usize, usize)> {
+        self.open.runs(y, xs).filter(move |_| self.stirred.has(y))
+    }
+
     /// Advances the channels by one tick, in step with `field` (call
     /// right after `field.step()`), and updates the envelopes.
     pub(crate) fn step(&mut self, field: &WaveField) {
@@ -279,9 +326,13 @@ impl Spectrum {
         if top == bottom && self.beyond.is_none() {
             return;
         }
+        if self.open.is_stale() {
+            self.find_open();
+        }
+        let open = &self.open;
         let (real, high) = (field.values(), self.high.values());
         let beyond = self.beyond.as_ref().map(|b| b.field.values());
-        let update_row = |row: usize, eh: &mut [f32], el: &mut [f32]| {
+        let update_run = |row: usize, eh: &mut [f32], el: &mut [f32], (left, right): (usize, usize)| {
             let cells = row * width + left..row * width + right;
             let waves = real[cells.clone()].iter().zip(&high[cells.clone()]);
             let envelopes = eh[left..right].iter_mut().zip(&mut el[left..right]);
@@ -297,39 +348,26 @@ impl Spectrum {
                 *el = (*el * ENVELOPE_DECAY).max((r - h).abs());
             }
         };
+        let update_row = |row: usize, eh: &mut [f32], el: &mut [f32]| {
+            open.runs(row, (left, right)).for_each(|run| update_run(row, eh, el, run));
+        };
         let rows_high = &mut self.envelope_high[top * width..bottom * width];
         let rows_low = &mut self.envelope_low[top * width..bottom * width];
         // Each cell on its own: the same result on any number of threads.
-        match crate::wave::solver_pool() {
-            Some(pool) => pool.install(|| {
-                rows_high
-                    .par_chunks_mut(width)
-                    .zip(rows_low.par_chunks_mut(width))
-                    .with_min_len(ROWS_PER_TASK)
-                    .enumerate()
-                    .for_each(|(k, (eh, el))| update_row(k + top, eh, el))
-            }),
-            None => rows_high
-                .chunks_mut(width)
-                .zip(rows_low.chunks_mut(width))
-                .enumerate()
-                .for_each(|(k, (eh, el))| update_row(k + top, eh, el)),
-        }
+        let pool = crate::wave::solver_pool();
+        share_rows(pool, [rows_high, rows_low], width, |k, [eh, el]| update_row(k + top, eh, el));
         let Some(Beyond { field, envelope }) = &mut self.beyond else { return };
         let values = field.values();
         let update_row = |(k, row): (usize, &mut [f32])| {
             let start = (k + top) * width;
-            for (e, b) in row[left..right].iter_mut().zip(&values[start + left..start + right]) {
-                *e = (*e * ENVELOPE_DECAY).max(b.abs());
+            for (from, to) in open.runs(k + top, (left, right)) {
+                for (e, b) in row[from..to].iter_mut().zip(&values[start + from..start + to]) {
+                    *e = (*e * ENVELOPE_DECAY).max(b.abs());
+                }
             }
         };
         let rows = &mut envelope[top * width..bottom * width];
-        match crate::wave::solver_pool() {
-            Some(pool) => pool.install(|| {
-                rows.par_chunks_mut(width).with_min_len(ROWS_PER_TASK).enumerate().for_each(update_row);
-            }),
-            None => rows.chunks_mut(width).enumerate().for_each(update_row),
-        }
+        share_rows(pool, [&mut *rows], width, |k, [row]| update_row((k, row)));
         // Nothing worth coloring left in it: done with, until the next
         // such wave.
         let checked = field.steps().is_multiple_of(CHECK_EVERY) && field.bursts().all(|b| b.amplitude == 0.0);
@@ -386,8 +424,8 @@ impl Spectrum {
 mod tests {
     use super::*;
 
-    /// Skipping still water changes nothing, bit for bit: the same shots, walls,
-    /// absorbing walls, window and moves, once with every row computed.
+    /// Skipping still water and the inside of the rock changes nothing, bit for bit: the same shots, walls that
+    /// come and go, absorbing walls, window and moves, once with every cell computed.
     #[test]
     fn still_water_skipped_changes_nothing() {
         let (w, h) = (260, 220);
@@ -396,8 +434,8 @@ mod tests {
             let mut spectrum = Spectrum::new(&field, (15.0, 66.0), 96.0);
             let walls = |f: &mut WaveField, s: &mut Spectrum| {
                 for y in 60..120 {
-                    f.set_wall_row(y, (150, 158), true);
-                    s.set_wall_row(y, (150, 158), true);
+                    f.set_wall_row(y, (150, 230), true);
+                    s.set_wall_row(y, (150, 230), true);
                 }
                 let absorbs = (60..120)
                     .map(|y| SurfaceCell {
@@ -416,8 +454,14 @@ mod tests {
             let mut seen = Vec::new();
             for t in 0..2600u64 {
                 match t {
-                    200 | 900 => {
-                        let b = Burst::beam(100, 90, if t == 200 { 15.0 } else { 66.0 }, (1.0, 0.2), 8.0);
+                    200 | 900 | 980 | 1120 | 1580 => {
+                        let b = Burst::beam(
+                            100,
+                            90,
+                            if t == 900 { 66.0 } else { 15.0 },
+                            (1.0, if t < 950 { 0.2 } else { 0.0 }),
+                            8.0,
+                        );
                         field.fire(b);
                         spectrum.fire(b);
                     }
@@ -436,9 +480,24 @@ mod tests {
                         spectrum.relocate((0, 25), [true, false, true, false], Some(win));
                         walls(&mut field, &mut spectrum);
                     }
+                    // A door in the rock, that blue goes through: it shuts over it, once just before the move.
+                    1000 | 1290 | 1600 | 1750 => {
+                        for y in 80..100 {
+                            field.set_wall_row(y, (150, 200), t == 1290 || t == 1750);
+                            spectrum.set_wall_row(y, (150, 200), t == 1290 || t == 1750);
+                        }
+                    }
                     _ => {}
                 }
+                // A row of the rock where no wave ever was, neither before the move nor after.
+                if [300, 1400].contains(&t) && !all {
+                    let inside = spectrum.open.runs(85, (0, w)).all(|(from, to)| to <= 190 || from >= 190);
+                    assert!(inside, "the inside of the rock is skipped");
+                }
                 if all {
+                    field.compute_all();
+                    spectrum.channels().for_each(WaveField::compute_all);
+                    spectrum.open = Open::all(w, h);
                     field.stir_all();
                     spectrum.channels().for_each(WaveField::stir_all);
                     spectrum.stirred = Stirred::rows(0, h);

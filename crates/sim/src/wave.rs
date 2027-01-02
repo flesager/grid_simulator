@@ -8,10 +8,13 @@
 //! layer damps outgoing waves, and the border cells themselves let what is
 //! left pass out (Mur boundary), so the domain behaves as if it were open.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
-use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
+
+mod open;
+
+pub(crate) use open::Open;
 
 use crate::sources::{Burst, Shape};
 use crate::tuning::SOLVER_THREADS;
@@ -88,9 +91,8 @@ impl Stirred {
 /// The rows that one step may stir, on each side of those that are.
 const ROWS_A_STEP: usize = 2;
 
-/// Rows a solver thread takes at a time: enough to outweigh the cost of
-/// handing work out.
-pub(crate) const ROWS_PER_TASK: usize = 8;
+/// Fewest rows worth sharing between threads: fewer cost more to hand out.
+const WORTH_SHARING: usize = 16;
 
 /// Threads the solver runs on: GAME_THREADS if set to a number of at least
 /// 1, else `SOLVER_THREADS` or the machine's cores, whichever is fewer.
@@ -117,6 +119,44 @@ pub(crate) fn solver_pool() -> Option<&'static ThreadPool> {
             .flatten()
     })
     .as_ref()
+}
+
+/// Has the pool's threads go through the rows of these grids, `width` cells wide, all at once: `each` gets
+/// the number of a row, from 0, and that row of each grid. A thread takes one band of rows, and much the
+/// same one from step to step: most of them stay in its cache, where handing out rows as they come sends them from
+/// one to another.
+pub(crate) fn share_rows<const N: usize, T: Send>(
+    pool: Option<&ThreadPool>,
+    grids: [&mut [T]; N],
+    width: usize,
+    each: impl Fn(usize, [&mut [T]; N]) + Sync,
+) {
+    let rows = grids[0].len() / width;
+    let run = |from: usize, band: [&mut [T]; N]| {
+        let mut band = band.map(|grid| grid.chunks_exact_mut(width));
+        for k in from..from + band[0].len() {
+            each(k, band.each_mut().map(|rows| rows.next().expect("as many rows in each")));
+        }
+    };
+    let Some(pool) = pool.filter(|_| rows >= WORTH_SHARING) else { return run(0, grids) };
+    let long = rows.div_ceil(pool.current_num_threads());
+    let mut grids = grids.map(|grid| grid.chunks_mut(long * width));
+    let bands: Vec<_> = (0..rows.div_ceil(long))
+        .map(|_| Mutex::new(Some(grids.each_mut().map(|bands| bands.next().expect("as many rows in each")))))
+        .collect();
+    pool.broadcast(|thread| {
+        let band = bands.get(thread.index()).and_then(|band| band.lock().ok()?.take());
+        if let Some(band) = band {
+            run(thread.index() * long, band);
+        }
+    });
+}
+
+/// Fills an image, or any grid `width` wide, on the solver's threads: `each` gets the number of a row, from 0,
+/// and that row.
+pub fn fill_rows<T: Send>(grid: &mut [T], width: usize, each: impl Fn(usize, &mut [T]) + Sync) {
+    assert!(width > 0 && grid.len().is_multiple_of(width), "{} cells are no rows of {width}", grid.len());
+    share_rows(solver_pool(), [grid], width, |y, [row]| each(y, row));
 }
 
 /// Wave speed in cells per solver step. The scheme is stable (CFL condition) for
@@ -309,6 +349,7 @@ pub struct WaveField {
     /// next tick during `step()`, then swapped with `u`.
     prev: Vec<f32>,
     wall: Vec<bool>,
+    open: Open,
     damping: Vec<f32>,
     sponge_width: usize,
     sponge_damping: f32,
@@ -347,6 +388,7 @@ impl WaveField {
             u: vec![0.0; n],
             prev: vec![0.0; n],
             wall: vec![false; n],
+            open: Open::new(width, height),
             damping: vec![0.0; n],
             sponge_width: DEFAULT_SPONGE_WIDTH,
             sponge_damping: DEFAULT_SPONGE_DAMPING,
@@ -375,6 +417,7 @@ impl WaveField {
             u: still(),
             prev: still(),
             wall: self.wall.clone(),
+            open: self.open.clone(),
             damping: self.damping.clone(),
             bursts: self.bursts.iter().map(|&(t, b)| (t, Burst { amplitude: 0.0, ..b })).collect(),
             ramp_columns: self.ramp_columns.clone(),
@@ -408,6 +451,12 @@ impl WaveField {
     #[cfg(test)]
     pub(crate) fn keep_faint(&mut self) {
         self.faint = 0.0;
+    }
+
+    /// Has the inside of the rock computed at the next step, as the rest.
+    #[cfg(test)]
+    pub(crate) fn compute_all(&mut self) {
+        self.open = Open::all(self.width, self.height);
     }
 
     /// Has every row computed at the next step.
@@ -524,6 +573,7 @@ impl WaveField {
         carry_over(&mut self.prev, size, by, old, new);
         self.stirred = self.stirred.moved(by.1, self.height);
         self.wall.fill(false);
+        self.open.forget(self.width);
         self.surface.clear();
         self.slow = Slow::default();
         self.layers = layers;
@@ -605,6 +655,9 @@ impl WaveField {
     pub fn set_wall(&mut self, x: usize, y: usize, wall: bool) {
         let i = self.index(x, y);
         self.wall[i] = wall;
+        if !wall {
+            self.open.opened(y, (x, x + 1));
+        }
         self.u[i] = 0.0;
         self.prev[i] = 0.0;
     }
@@ -620,6 +673,9 @@ impl WaveField {
     pub(crate) fn mark_wall_row(&mut self, y: usize, (x0, x1): (usize, usize), wall: bool) {
         assert!(x0 <= x1 && x1 <= self.width && y < self.height, "row {y}, {x0} to {x1}: out of bounds");
         self.wall[y * self.width + x0..y * self.width + x1].fill(wall);
+        if !wall {
+            self.open.opened(y, (x0, x1));
+        }
     }
 
     /// Has waves go at this share of their speed in the cells `x0..x1` of row `y`: 1 as on
@@ -723,6 +779,11 @@ impl WaveField {
     /// result is the same, bit for bit, either way.
     fn step_with(&mut self, pool: Option<&ThreadPool>) {
         let w = self.width;
+        if self.open.is_stale() {
+            let wall = &self.wall;
+            self.open.refresh(w, |x, y| wall[y * w + x]);
+        }
+        let open = &self.open;
         let (u, wall, damping, slow) = (&self.u, &self.wall, &self.damping, &self.slow);
         let (ramp_columns, ramp_rows, windowed) = (&self.ramp_columns, &self.ramp_rows, self.window.is_some());
         // Border rows and columns are not updated here: they stay 0
@@ -737,7 +798,7 @@ impl WaveField {
         // neighbors side by side, so the compiler drops bounds checks and
         // can vectorize; a wall cell keeps its value (always 0). In a
         // window, a cell's damping is the larger of its own and the ramp's.
-        let next_row = |y: usize, row: &mut [f32]| {
+        let next_run = |y: usize, row: &mut [f32], (left, right): (usize, usize)| {
             let at = |dy: usize, dx: usize| &u[(y + dy - 1) * w + left + dx - 1..(y + dy - 1) * w + right + dx - 1];
             let (up, down, west, east, here) = (at(0, 1), at(2, 1), at(1, 0), at(1, 2), at(1, 1));
             let (walls, damp) = (&wall[y * w + left..y * w + right], &damping[y * w + left..y * w + right]);
@@ -760,6 +821,9 @@ impl WaveField {
                     *cell = if is_wall { *cell } else { next };
                 }
             }
+        };
+        let next_row = |y: usize, row: &mut [f32]| {
+            open.runs(y, (left, right)).for_each(|run| next_run(y, row, run));
             // Then what waves lag in ice, over its cells and those that touch it only: open ground
             // costs nothing more.
             let Some((from, to)) = slow.near(y, (left, right)) else { return };
@@ -779,16 +843,7 @@ impl WaveField {
             }
         };
         let rows = &mut self.prev[top * w..bottom * w];
-        match pool {
-            _ if rows.is_empty() => {}
-            Some(pool) => pool.install(|| {
-                rows.par_chunks_mut(w)
-                    .with_min_len(ROWS_PER_TASK)
-                    .enumerate()
-                    .for_each(|(k, row)| next_row(k + top, row))
-            }),
-            None => rows.chunks_mut(w).enumerate().for_each(|(k, row)| next_row(k + top, row)),
-        }
+        share_rows(pool, [rows], w, |k, [row]| next_row(k + top, row));
         if !self.stirred.is_none() {
             if self.absorbing_edges {
                 self.absorb_at_border();
@@ -963,6 +1018,21 @@ impl WaveField {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_are_shared_once_each_and_side_by_side() {
+        let pool = ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+        for rows in [0, 1, 15, 16, 17, 101] {
+            let (mut a, mut b) = (vec![0; rows * 3], vec![0; rows * 3]);
+            share_rows(Some(&pool), [&mut a, &mut b], 3, |k, [a, b]| {
+                a.iter_mut().for_each(|v| *v += k + 1);
+                b.iter_mut().for_each(|v| *v += 2 * (k + 1));
+            });
+            let numbers: Vec<usize> = (0..rows * 3).map(|i| i / 3 + 1).collect();
+            assert_eq!(a, numbers, "{rows} rows");
+            assert!(b.iter().zip(&a).all(|(b, a)| *b == 2 * a), "{rows} rows");
+        }
+    }
 
     #[test]
     fn threads_change_nothing_but_speed() {

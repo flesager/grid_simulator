@@ -26,6 +26,7 @@ use sim::survival::Survival;
 use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL, YELLOW};
 
 use crate::backdrop::Backdrop;
+use crate::colors::WavePainter;
 use crate::controls::{Aim, Commands, Controls};
 use crate::lands::spaced;
 use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, VeilImage, fitting};
@@ -560,9 +561,8 @@ impl ArenaView {
         // Only the view is shown: the rest of the map, and the absorbing
         // margin around it, stay hidden.
         let arena = self.play.arena();
-        self.grid.draw(layout, |x, y| {
-            colors::cell_color(arena.value(x, y), arena.local_wavelength(x, y), arena.is_wall(x, y))
-        });
+        let waves = WavePainter::new();
+        self.grid.draw(layout, |y, left, pixels| waves.row(arena, y, left, pixels));
         let (left, top) = layout.camera;
         let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
         draw_parts(layout, decor::ground(&self.play, view));

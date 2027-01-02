@@ -14,8 +14,10 @@
 //! below).
 
 use crate::lang::text;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sim::arena::Arena;
 use sim::structure::Structure;
 use sim::tuning::{SHOT_LEVELS, VIOLET, YELLOW};
 use sim::weapon::{MAX_SHOT_WAVELENGTH, MIN_SHOT_WAVELENGTH};
@@ -186,20 +188,54 @@ fn brightness(v: f32) -> f32 {
     if v < 0.0 { s * TROUGH } else { s }
 }
 
-/// Color of a game cell: wave value `v` with its local wavelength (`None`
-/// where there is no wave). Walls belong to structures, drawn over the
-/// grid: their cells are left dark, so that a shaking structure never
-/// shows a fringe of another color.
-pub fn cell_color(v: f32, wavelength: Option<f32>, wall: bool) -> [u8; 4] {
-    if wall {
-        let [r, g, b] = ZERO.map(|c| c as u8);
-        return [r, g, b, 255];
+/// How many hues a cell of wavelength has in the table of the palette in use.
+const HUES_A_CELL: f32 = 8.0;
+
+/// The hue of each wavelength, with a palette: looked up for each cell of each frame.
+type Hues = Vec<[f32; 3]>;
+
+fn hues_of(hue: fn(f32) -> [f32; 3]) -> Hues {
+    (0..=(VIOLET * HUES_A_CELL) as usize).map(|k| hue(k as f32 / HUES_A_CELL)).collect()
+}
+
+/// What paints the waves, with the palette in use.
+pub struct WavePainter(&'static Hues);
+
+impl WavePainter {
+    pub fn new() -> Self {
+        static HUES: [LazyLock<Hues>; 2] =
+            [LazyLock::new(|| hues_of(classic_hue)), LazyLock::new(|| hues_of(color_blind_hue))];
+        Self(&HUES[usize::from(palette() == Palette::ColorBlind)])
     }
-    // No wavelength means no wave to speak of: any hue would do, gray it is.
-    let target = wavelength.map_or([150.0; 3], hue);
-    let s = brightness(v);
-    let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
-    [mix(0), mix(1), mix(2), 255]
+
+    /// Color of a cell where waves of this wavelength pass, at value `v`.
+    pub fn color(&self, v: f32, wavelength: f32) -> [u8; 4] {
+        let target = self.0[((wavelength * HUES_A_CELL + 0.5) as usize).min(self.0.len() - 1)];
+        let s = brightness(v);
+        let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
+        [mix(0), mix(1), mix(2), 255]
+    }
+
+    /// Colors the map cells of row `y` from column `left` on. Walls belong to structures, drawn over the grid:
+    /// their cells are left dark, so that a shaking structure never shows a fringe of another color.
+    pub fn row(&self, arena: &Arena, y: usize, left: usize, pixels: &mut [[u8; 4]]) {
+        pixels.fill(ground_color());
+        arena.waves_in_row(y, (left, left + pixels.len()), |x, v, wavelength| {
+            pixels[x - left] = self.color(v, wavelength);
+        });
+    }
+}
+
+impl Default for WavePainter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Where no wave passes.
+fn ground_color() -> [u8; 4] {
+    let [r, g, b] = ZERO.map(|c| c as u8);
+    [r, g, b, 255]
 }
 
 #[cfg(test)]
@@ -354,9 +390,8 @@ mod tests {
     #[test]
     fn cells_take_the_hue_of_their_wavelength() {
         let blue = |c: [u8; 4]| c[2] as i32 - c[0] as i32;
-        let (short, long) = (cell_color(0.3, Some(12.0), false), cell_color(0.3, Some(72.0), false));
+        let (short, long) = (WavePainter::new().color(0.3, 12.0), WavePainter::new().color(0.3, 72.0));
         assert!(blue(short) > 50 && blue(long) < -50, "short {short:?}, long {long:?}");
-        assert_eq!(cell_color(0.3, Some(30.0), true), [10, 10, 16, 255], "walls are left dark under structures");
     }
 
     #[test]
@@ -369,7 +404,7 @@ mod tests {
     #[test]
     fn troughs_are_dimmer_than_crests() {
         let sum = |c: [u8; 4]| c[..3].iter().map(|&x| x as u32).sum::<u32>();
-        let (crest, trough) = (cell_color(0.3, Some(16.0), false), cell_color(-0.3, Some(16.0), false));
-        assert!(sum(crest) > sum(trough) && sum(trough) > sum(cell_color(0.0, Some(16.0), false)));
+        let (crest, trough) = (WavePainter::new().color(0.3, 16.0), WavePainter::new().color(-0.3, 16.0));
+        assert!(sum(crest) > sum(trough) && sum(trough) > sum(WavePainter::new().color(0.0, 16.0)));
     }
 }

@@ -185,16 +185,41 @@ impl Medium {
     /// Wavelength of the waves at a map cell (see `Spectrum`), as the lights there have it: they
     /// draw it toward theirs, halfway at most.
     pub(super) fn wavelength(&self, x: usize, y: usize) -> Option<f32> {
-        let (wavelength, height) = self.waves(x, y)?;
+        self.waves(x, y).map(|waves| self.lit((x, y), waves))
+    }
+
+    /// The same, for waves of this wavelength and height there.
+    fn lit(&self, (x, y): (usize, usize), (wavelength, height): (f32, f32)) -> f32 {
+        if self.glows.is_empty() {
+            return wavelength;
+        }
         let lights = self.glows.iter().map(|g| (g.at_cell(x, y), g.color));
         let (light, sum) = lights.fold((0.0, 0.0), |(light, sum), (h, c)| (light + h, sum + h * c));
         if light == 0.0 {
-            return Some(wavelength);
+            return wavelength;
         }
         let color = sum / light;
         // Violet draws a little further: blue in it is red, not something short of it.
         let most = if color > MAX_SHOT_WAVELENGTH { 0.6 } else { 0.5 };
-        Some(wavelength + (color - wavelength) * (light / (light + height)).min(most))
+        wavelength + (color - wavelength) * (light / (light + height)).min(most)
+    }
+
+    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: where, their value, and their
+    /// wavelength as the lights have it.
+    pub(super) fn waves_in_row(&self, y: usize, xs: (usize, usize), mut each: impl FnMut(usize, f32, f32)) {
+        let Some((row, kept)) = self.kept_run(y, xs) else { return };
+        let (start, left) = (row * self.field.width(), self.origin.0);
+        for (from, to) in self.spectrum.open_runs(row, kept) {
+            let cells = start + from..start + to;
+            let (values, walls) = (&self.field.values()[cells.clone()], &self.field.walls()[cells]);
+            for (k, (&value, _)) in values.iter().zip(walls).enumerate().filter(|(_, (_, is_wall))| !**is_wall) {
+                let x = from + k;
+                if let Some(waves) = self.spectrum.waves(x, row) {
+                    let on_the_map = x + left - MARGIN;
+                    each(on_the_map, value, self.lit((on_the_map, y), waves));
+                }
+            }
+        }
     }
 
     /// The same in the dark.

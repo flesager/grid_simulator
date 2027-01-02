@@ -194,6 +194,35 @@ mod tests {
         }
     }
 
+    /// A row at a time or cell by cell, by a lantern or not, before and after what is kept of the waves moved.
+    #[test]
+    fn waves_read_row_by_row_are_those_of_each_cell() {
+        let all =
+            vec![Structure::scenery((200, 100, 260, 140)), Structure::breakable((60, 40, 84, 64), SHOT_LEVELS[0])];
+        let mut map = Map::one_screen((150.0, 170.0), all);
+        map.width = 3 * 480;
+        map.lanterns = vec![Lantern { room: ROOM, at: (216.0, 72.0), color: SHOT_LEVELS[2], lock: None, turns: None }];
+        let mut a = Arena::from_map(&map);
+        let mut seen = 0;
+        for at in [(150.0, 170.0), (1000.0, 150.0)] {
+            a.move_player_to(at);
+            let fire = Input { fire: [true, true], aim: (1.0, 0.1), ..Input::default() };
+            (0..150).for_each(|_| drop(a.step(fire)));
+            let left = at.0 as usize - 150;
+            for y in 0..a.height() {
+                let mut row = vec![None; 480];
+                a.waves_in_row(y, (left, left + 480), |x, v, wavelength| row[x - left] = Some((v, wavelength)));
+                for (x, read) in (left..).zip(row) {
+                    let there = a.local_wavelength(x, y).filter(|_| !a.is_wall(x, y));
+                    assert_eq!(read, there.map(|w| (a.value(x, y), w)), "({x}, {y})");
+                    assert!(read.is_some() || a.is_wall(x, y) || a.value(x, y).abs() <= 1e-4, "({x}, {y}) is left out");
+                    seen += usize::from(read.is_some());
+                }
+            }
+        }
+        assert!(seen > 20_000, "{seen} cells with a wave");
+    }
+
     #[test]
     fn it_takes_nothing_from_a_color_that_was_right() {
         for (color, fire) in [(SHOT_LEVELS[0], [true, false]), (SHOT_LEVELS[1], [true, true])] {

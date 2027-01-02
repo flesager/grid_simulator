@@ -80,7 +80,7 @@ change color); a single place where waves are emitted.
   in a ramp past its edges, so they never travel much more than two
   screens across; cells beyond are not computed, so the cost does not
   grow with the map. A structure far off is only hit once you get closer.
-- The wave solver runs on several threads: 8 by default (4 at first), at
+- The wave solver runs on several threads: 4 by default (8 for a while), at
   most one per core, or the number given by the GAME_THREADS environment
   variable. Results are the same whatever the number of threads. With the
   window, a tick of the game map costs about 0.2 ms on 4 threads (0.4 ms on
@@ -620,6 +620,12 @@ The steps:
      from 2.6 ms to 0.04, the whole suite from 25 minutes to 8. What limits
      the machine is its memory, not its cores: 2 to 4 games at once. Next, if needed:
      the three solver steps of a tick in one pass.
+   - Nor is the inside of the rock (`wave/open.rs`), half of what a boss's room has around it. Each thread
+     keeps much the same rows from step to step, and they color the waves too (`fill_rows`): handed out as they
+     came, they went from one core's cache to another's. Measured at the pace of the screen, asleep between two
+     frames, which is where threads cost most: in front of the Phonograph, both cannons firing, the ticks and the
+     colors of a frame took 12 ms on average and up to 35, where the game fell to 20 frames a second; they take
+     4.3, and 8 at most. Eight threads do worse there than four (6.4 ms, up to 16), though better in a tight loop.
    - Mended: a wave caught between the claws of Carcinos grew by itself, ten times
      every 5 s, pushed by its walls that sway; in the hollows of a boss waves now
      lose a little each time it moves (`HOLLOWS_KEEP`).

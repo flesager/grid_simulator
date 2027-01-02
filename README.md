@@ -760,7 +760,7 @@ ramp half a screen thick fades them out, so they never travel much more
 than about two screens across, and cells beyond it are not computed: the
 cost depends on the view, not on the map's size (`WAVE_REACH` in
 `tuning.rs`). Only that part of the waves is kept in memory, and it moves
-with the view. The solver spreads each tick's rows over several threads (8
+with the view. The solver spreads each tick's rows over several threads (4
 by default, at most one per core: `SOLVER_THREADS` in `tuning.rs` or the
 `GAME_THREADS` environment variable); the result is the same, bit for bit,
 whatever the number.

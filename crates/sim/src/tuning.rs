@@ -41,7 +41,7 @@ pub const YELLOW: f32 = 51.0;
 /// cores), unless the GAME_THREADS environment variable says otherwise.
 /// The result is the same, bit for bit, whatever the number: only the
 /// speed changes.
-pub const SOLVER_THREADS: usize = 8;
+pub const SOLVER_THREADS: usize = 4;
 
 /// How far waves live beyond the view, in screens: past the view's edges, a
 /// ramp this thick damps them out, so they never travel much more than

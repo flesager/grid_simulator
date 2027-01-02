@@ -312,25 +312,12 @@ fn render(
     // Map cells (continuous) to canvas pixels.
     let px = |x: f32| ((x - origin.0 as f32) * s as f32) as i64;
     let py = |y: f32| ((y - origin.1 as f32) * s as f32) as i64;
-    // Walls from the structures at once: far from the view, asking cell by
-    // cell looks through them all each time.
-    let mut walls = vec![false; size.0 * size.1];
-    for s in arena.structures().iter().filter(|s| !s.is_broken() && s.stops_waves()) {
-        for (y, x0, x1) in s.spans_in((origin.0, origin.1, origin.0 + size.0, origin.1 + size.1)) {
-            let row = (y - origin.1) * size.0;
-            walls[row + x0 - origin.0..row + x1 - origin.0].fill(true);
-        }
-    }
+    let waves = colors::WavePainter::new();
+    let mut row = vec![[0; 4]; size.0];
     for vy in 0..size.1 {
-        for vx in 0..size.0 {
-            let (cx, cy) = (vx + origin.0, vy + origin.1);
-            let wall = walls[vy * size.0 + vx];
-            let c = colors::cell_color(arena.value(cx, cy), arena.local_wavelength(cx, cy), wall);
-            for dy in 0..s {
-                for dx in 0..s {
-                    canvas.put((vx * s + dx) as i64, (vy * s + dy) as i64, c);
-                }
-            }
+        waves.row(arena, vy + origin.1, origin.0, &mut row);
+        for (k, pixel) in canvas.pixels[vy * s * w..(vy + 1) * s * w].iter_mut().enumerate() {
+            *pixel = row[k % w / s];
         }
     }
     // Structures over the grid, as in the game (see `hud::structure_look`).

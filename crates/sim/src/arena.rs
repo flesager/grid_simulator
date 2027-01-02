@@ -742,6 +742,12 @@ impl Arena {
         self.medium.wavelength(x, y)
     }
 
+    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: the column, their value, and
+    /// their wavelength (see `local_wavelength`). Much faster than asking cell by cell.
+    pub fn waves_in_row(&self, y: usize, xs: (usize, usize), each: impl FnMut(usize, f32, f32)) {
+        self.medium.waves_in_row(y, xs, each);
+    }
+
     /// Wave value at a map cell.
     pub fn value(&self, x: usize, y: usize) -> f32 {
         assert!(x < self.width && y < self.height, "({x}, {y}) is off the map");
