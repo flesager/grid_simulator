@@ -2,8 +2,11 @@
 //! Window plumbing: where the map sits on screen (a view that follows the
 //! player), how it gets there, and the fixed-timestep clock.
 
+use game::colors::WavePainter;
 use game::night::{GRAIN, VEIL};
+use game::waves::{self, Look};
 use macroquad::prelude::*;
+use sim::arena::Arena;
 
 pub const BACKGROUND: Color = Color::new(0.02, 0.02, 0.03, 1.0);
 /// Upper bound on sim steps per frame, so a slow frame can't snowball
@@ -33,7 +36,7 @@ impl Layout {
     pub fn following(map: (usize, usize), focus: (f32, f32)) -> Self {
         let (camera, view) = sim::map::camera(map, focus);
         // The whole window: cells may take a fraction of a pixel, the grid
-        // being drawn smoothly (see `GridImage`).
+        // being drawn smoothly (see `WaveImage`).
         let avail = vec2(screen_width(), screen_height());
         let cell = (avail.x / view.0 as f32).min(avail.y / view.1 as f32);
         let size = vec2(view.0 as f32, view.1 as f32) * cell;
@@ -92,51 +95,72 @@ impl Layout {
     }
 }
 
-/// A grid drawn as one texture: one pixel per cell, scaled up as a single
-/// quad, so one draw call regardless of grid size.
+/// The waves, drawn by the graphics card from what passes in each cell (see `game::waves`).
 #[derive(Default)]
-pub struct GridImage {
+pub struct WaveImage {
     /// The image and its texture, made at the size the view needs.
     canvas: Option<(Image, Texture2D)>,
+    /// What draws them: made once there is a window. None inside if the graphics card would not have it: each
+    /// cell then only takes its color.
+    material: Option<Option<Material>>,
 }
 
-impl GridImage {
-    /// Colors the cells the view shows, `paint` a row of them at a time: the row, its first column, in map
-    /// cells, and its pixels; and draws them at `layout`. The view starts between cells, so one
-    /// more column and row are drawn; what falls past the view is left to
-    /// `Layout::mask_outside`.
-    pub fn draw(&mut self, layout: &Layout, paint: impl Fn(usize, usize, &mut [[u8; 4]]) + Sync) {
+impl WaveImage {
+    /// Draws the waves the view shows. The view starts between cells, so one more column and row are drawn;
+    /// what falls past the view is left to `Layout::mask_outside`.
+    pub fn draw(&mut self, layout: &Layout, arena: &Arena, look: Look) {
+        let material = self.material.get_or_insert_with(wave_material).as_ref();
         let (w, h) = (layout.view.0 + 1, layout.view.1 + 1);
-        let fits = self.canvas.as_ref().is_some_and(|(image, _)| (image.width(), image.height()) == (w, h));
+        // Side by side, where one is in the wave and its color; or only the color.
+        let wide = if material.is_some() { 2 * w } else { w };
+        let fits = self.canvas.as_ref().is_some_and(|(image, _)| (image.width(), image.height()) == (wide, h));
         if !fits {
-            let image = Image::gen_image_color(w as u16, h as u16, BLACK);
+            let image = Image::gen_image_color(wide as u16, h as u16, BLACK);
             let texture = Texture2D::from_image(&image);
             texture.set_filter(FilterMode::Linear); // smooth between cells
             self.canvas = Some((image, texture));
         }
         let (image, texture) = self.canvas.as_mut().expect("made above");
         let (cx, cy) = (layout.camera.0.floor() as usize, layout.camera.1.floor() as usize);
-        let outside = color_bytes(BACKGROUND);
-        let pixels = image.get_image_data_mut();
-        let on_map = layout.map.0.saturating_sub(cx).min(w);
-        sim::fill_rows(pixels, w, |y, row| {
-            let (inside, past) = row.split_at_mut(if y + cy < layout.map.1 { on_map } else { 0 });
-            past.fill(outside);
-            if !inside.is_empty() {
-                paint(y + cy, cx, inside);
+        let painter = WavePainter::new();
+        sim::fill_rows(image.get_image_data_mut(), wide, |y, row| {
+            if material.is_some() {
+                waves::row(&painter, arena, y + cy, cx, row);
+            } else {
+                painter.row(arena, y + cy, cx, row);
             }
         });
         texture.update(image);
+        if let Some(material) = material {
+            material.set_uniform("cells", vec2(w as f32, h as f32));
+            material.set_uniform("corner", vec2(cx as f32, cy as f32));
+            material.set_uniform("torn", look.torn);
+            material.set_uniform("halo", look.halo);
+            material.set_uniform("front", look.front);
+            gl_use_material(material);
+        }
         let corner = layout.grid_to_screen((cx as f32, cy as f32));
         let size = vec2(w as f32, h as f32) * layout.cell;
-        draw_texture_ex(
-            texture,
-            corner.x,
-            corner.y,
-            WHITE,
-            DrawTextureParams { dest_size: Some(size), ..Default::default() },
-        );
+        let whole = DrawTextureParams { dest_size: Some(size), ..Default::default() };
+        draw_texture_ex(texture, corner.x, corner.y, WHITE, whole);
+        gl_use_default_material();
     }
+}
+
+/// What draws the waves, if the graphics card takes it.
+fn wave_material() -> Option<Material> {
+    let uniform = |name: &str, kind| UniformDesc::new(name, kind);
+    let uniforms = vec![
+        uniform("cells", UniformType::Float2),
+        uniform("corner", UniformType::Float2),
+        uniform("torn", UniformType::Float1),
+        uniform("halo", UniformType::Float1),
+        uniform("front", UniformType::Float1),
+    ];
+    let shader = ShaderSource::Glsl { vertex: waves::VERTEX, fragment: waves::FRAGMENT };
+    load_material(shader, MaterialParams { uniforms, ..Default::default() })
+        .inspect_err(|e| eprintln!("game: the waves are drawn plainly: {e}"))
+        .ok()
 }
 
 /// The night, a pixel for each of its squares, scaled up as one quad.
@@ -168,11 +192,6 @@ impl VeilImage {
         let whole = DrawTextureParams { dest_size: Some(size), ..Default::default() };
         draw_texture_ex(texture, corner.x, corner.y, WHITE, whole);
     }
-}
-
-/// A color as the bytes of an image pixel.
-fn color_bytes(c: Color) -> [u8; 4] {
-    [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
 }
 
 /// Fixed-timestep clock: the simulation advances in whole ticks at a set

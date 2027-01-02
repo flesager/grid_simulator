@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the music hears of the game: the rules that turn its state and its
 //! events into the music's `Moment` and `Accent`s. No sound here (see
-//! `audio`), so that they can be tested.
+//! `audio`), so that they can be tested. What is drawn with the mood of the game asks it too: the
+//! waves (`Soundtrack::tension`), the decor of the last land (`Soundtrack::returns`).
 //!
 //! Fire and enemies are smoothed, just enough for the music not to stop at each
 //! lull: it takes them up on its own beats, and must not be late.
@@ -29,6 +30,17 @@ const ENEMIES_RISE: f32 = 0.08;
 const ENEMIES_FALL: f32 = 0.5;
 /// Under this, there is none left.
 const ENEMIES_GONE: f32 = 0.015;
+
+/// How tense a fight is, from 0 to 1, for what shows it (see `Soundtrack::tension`): the share of the enemies,
+/// of a boss that fights and of how worn it is, and of one's own fire, that is not a fight by itself.
+const TENSE_ENEMIES: f32 = 0.85;
+const TENSE_BOSS: f32 = 0.35;
+const TENSE_STRIKE: f32 = 0.2;
+const TENSE_WEAR: f32 = 0.3;
+const TENSE_FIRE: f32 = 0.15;
+/// It rises with a fight, and lasts a little after it, in seconds.
+const TENSION_RISES: f32 = 0.4;
+const TENSION_FALLS: f32 = 2.5;
 
 /// How pressing an enemy is, far away and close; a generator, wherever it is;
 /// a projectile. Added up, `PRESSING` of it is a pressure of about two thirds.
@@ -69,6 +81,7 @@ pub struct Soundtrack {
     /// How things stand in the game, whatever screen shows.
     game: Moment,
     accents: Vec<Accent>,
+    tension: f32,
     tick: u64,
     /// The tick each cannon fired last at.
     fired: [Option<u64>; 2],
@@ -121,6 +134,7 @@ impl Soundtrack {
         let level = play.level().unwrap_or(0);
         let number = (1..=level).filter(|&l| boss_of(l).is_some()).count() as u32;
         self.game.boss = self.boss(arena, number);
+        self.tension = toward(self.tension, tension(&self.game), TENSION_RISES, TENSION_FALLS);
     }
 
     /// How things stand, on the screen that shows.
@@ -131,6 +145,11 @@ impl Soundtrack {
             Scene::Play if self.lost => Moment { scene: Scene::Lost, ..self.game },
             _ => Moment { scene, ..self.game },
         }
+    }
+
+    /// How tense the fight is, from 0 (none) to 1: it rises fast and falls slowly.
+    pub fn tension(&self) -> f32 {
+        self.tension
     }
 
     /// What of the colors and of the song came back so far.
@@ -262,6 +281,18 @@ impl Soundtrack {
         let wear = breakable().map(worn).sum::<f32>() / breakable().count().max(1) as f32;
         Some(Boss { number, state, near: near.clamp(0.0, 1.0), wear })
     }
+}
+
+/// How tense it is right now.
+fn tension(game: &Moment) -> f32 {
+    let boss = game.boss.map_or(0.0, |boss| match boss.state {
+        BossState::Asleep | BossState::Beaten => 0.0,
+        BossState::Striking => TENSE_BOSS + TENSE_STRIKE + TENSE_WEAR * boss.wear,
+        _ => TENSE_BOSS + TENSE_WEAR * boss.wear,
+    });
+    let fight = TENSE_ENEMIES * game.enemies + boss;
+    // One's own fire only adds to a fight.
+    (fight + TENSE_FIRE * game.fire * (fight / TENSE_FIRE).min(1.0)).min(1.0)
 }
 
 /// How something that breaks is heard.
@@ -404,6 +435,37 @@ mod tests {
         assert!(press(&[400]) < press(&[60]));
         assert!(press(&[60]) < press(&[60, 90]));
         assert!(press(&[60, 90, 120, 150, 180, 210, 240, 270, 300, 330]) > 0.7);
+    }
+
+    #[test]
+    fn a_fight_is_tense_not_ones_own_fire() {
+        let calm = Moment { fire: 1.0, ..Moment::default() };
+        assert_eq!(tension(&calm), 0.0);
+        let few = Moment { enemies: 0.3, ..calm };
+        let many = Moment { enemies: 0.9, ..calm };
+        assert!(0.1 < tension(&few) && tension(&few) < 0.5 && tension(&many) > 0.8);
+        let boss = |state, wear| {
+            tension(&Moment { boss: Some(Boss { number: 1, state, near: 1.0, wear }), fire: 0.6, ..calm })
+        };
+        assert_eq!((boss(BossState::Asleep, 0.0), boss(BossState::Beaten, 1.0)), (0.0, 0.0));
+        let (at_first, in_the_end) = (boss(BossState::Fighting, 0.0), boss(BossState::Fighting, 0.9));
+        assert!(0.3 < at_first && at_first < in_the_end && in_the_end < boss(BossState::Striking, 0.9));
+    }
+
+    #[test]
+    fn tension_rises_fast_and_falls_slowly() {
+        let ships: Vec<Structure> =
+            (0..8).map(|k| Structure::breakable((60 + 40 * k, 20, 71 + 40 * k, 31), 15.0).as_enemy()).collect();
+        let mut play = Play::OpenMap(Box::new(Arena::with_layout((30.0, 200.0), &ships)));
+        let mut s = Soundtrack::default();
+        hold(&mut s, &mut play, [false; 2], TICKS_PER_SECOND as u64);
+        let tense = s.tension();
+        assert!(tense > 0.4, "{tense}");
+        let mut play = open_ground();
+        hold(&mut s, &mut play, [false; 2], TICKS_PER_SECOND as u64);
+        assert!(s.tension() > 0.5 * tense && s.tension() < tense, "it lasts a little: {}", s.tension());
+        hold(&mut s, &mut play, [false; 2], 12 * TICKS_PER_SECOND as u64);
+        assert!(s.tension() < 0.02, "{}", s.tension());
     }
 
     #[test]

@@ -20,6 +20,7 @@ pub mod returns;
 pub mod settings;
 pub mod shapes;
 pub mod soundtrack;
+pub mod waves;
 
 use sim::adventure::{self, Adventure, LEVELS};
 use sim::arena::Arena;

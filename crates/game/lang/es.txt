@@ -28,6 +28,7 @@ settings.colors = Colores: {colors}
 settings.classic = clásicos
 settings.color_blind = para daltónicos
 settings.outlines = Contornos en la oscuridad: {state}
+settings.wave_effects = Halo y desgarro de las ondas: {state}
 settings.frame_limit = Máximo de imágenes por segundo: {limit}
 settings.no_limit = como la pantalla
 settings.show_fps = Mostrar las imágenes por segundo: {state}

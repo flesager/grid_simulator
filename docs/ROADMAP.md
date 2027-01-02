@@ -626,6 +626,11 @@ The steps:
      frames, which is where threads cost most: in front of the Phonograph, both cannons firing, the ticks and the
      colors of a frame took 12 ms on average and up to 35, where the game fell to 20 frames a second; they take
      4.3, and 8 at most. Eight threads do worse there than four (6.4 ms, up to 16), though better in a tight loop.
+   - The waves are shock fronts (user's choice, on drawings): a white line, sharp, and the color behind. Behind it
+     only, they tear into flames as the fight gets fast (`Soundtrack::tension`: the enemies, a boss, how worn it
+     is; one's own fire adds to a fight and makes none), fast to come and slow to go. The graphics card draws
+     them (`waves.glsl`) from what passes in each cell; `waves.rs` has the same in Rust for the snapshots, and the
+     two must change together. Only the look: what hurts is the same. A setting turns the halo and the tearing off.
    - Mended: a wave caught between the claws of Carcinos grew by itself, ten times
      every 5 s, pushed by its walls that sway; in the hollows of a boss waves now
      lose a little each time it moves (`HOLLOWS_KEEP`).
@@ -1015,7 +1020,7 @@ designer proposes ideas for the next one, and the user picks.
   [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] [--move DX,DY]
   [--aim DX,DY] [--view] [--map FILE] [--generate SEED] [--waves SEED]
   [--path SEED:LEVEL [--boss | --room N]] [--land SEED:LAND [--wave N] [--boss]]
-  [--color-blind]` plays a scripted
+  [--color-blind] [--tension T] [--no-effects]` plays a scripted
   scenario without a window and writes a PNG plus the final state.
 - **Windows**: the tests run on Linux; what is only for Windows is at least compiled, with
   `cargo clippy --target x86_64-pc-windows-gnu -p game --bin game`. Left to do there: the names

@@ -38,6 +38,8 @@ pub struct Settings {
     pub palette: Palette,
     /// Whether the outline of the rock shows by night.
     pub outlines: bool,
+    /// Whether the waves shine and tear.
+    pub wave_effects: bool,
     /// The most frames a second, if not as many as the screen shows; and whether their number shows.
     pub frame_limit: Option<u32>,
     pub show_fps: bool,
@@ -68,6 +70,7 @@ impl Default for Settings {
             language: None,
             palette: Palette::Classic,
             outlines: false,
+            wave_effects: true,
             frame_limit: None,
             show_fps: false,
             keys: Keys::default(),
@@ -115,6 +118,7 @@ impl Settings {
                 ("palette", "color-blind") => s.palette = Palette::ColorBlind,
                 ("palette", _) => s.palette = Palette::Classic,
                 ("outlines", v) => s.outlines = v == "true",
+                ("wave_effects", v) => s.wave_effects = v != "false",
                 ("frame_limit", v) => s.frame_limit = v.parse().ok().filter(|&n| LIMITS.contains(&Some(n))),
                 ("show_fps", v) => s.show_fps = v == "true",
                 ("music_volume", v) => s.music_volume = v.parse().map_or(s.music_volume, |v: u32| v.min(100)),
@@ -203,13 +207,14 @@ impl Settings {
         let records: String =
             records.map(|(land, (score, wave))| format!("survival.{land} = {score} {wave}\n")).collect();
         format!(
-            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nframe_limit = {}\nshow_fps = {}\nmusic_volume = {}\nmusic_muted = {}\n\
+            "resolution = {}x{}\nfullscreen = {}\nlanguage = {}\npalette = {palette}\noutlines = {}\nwave_effects = {}\nframe_limit = {}\nshow_fps = {}\nmusic_volume = {}\nmusic_muted = {}\n\
              levels = {LEVELS}\nreached_level = {}\nadventure_bombs = {}\nbosses_met = {}\n{records}{}{}",
             self.resolution.0,
             self.resolution.1,
             self.fullscreen,
             self.language.map_or("", Language::code),
             self.outlines,
+            self.wave_effects,
             self.frame_limit.map_or("none".to_owned(), |n| n.to_string()),
             self.show_fps,
             self.music_volume,
@@ -334,6 +339,7 @@ mod tests {
             language: Some(Language::German),
             palette: Palette::ColorBlind,
             outlines: true,
+            wave_effects: false,
             frame_limit: Some(60),
             show_fps: true,
             music_volume: 30,

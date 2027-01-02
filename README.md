@@ -72,7 +72,7 @@ welcome menu: Resume adventure (at the level it got to, with the bombs you had
 there), New adventure (its introduction, then the first level), Survival (choose
 a land, see below), Bestiary (a page for each boss, filled once you have met it),
 Settings (language, window size, full screen, color-blind friendly colors, outlines in
-the dark, the most frames a second, whether their number shows, the music's volume, and
+the dark, whether the waves shine and tear, the most frames a second, whether their number shows, the music's volume, and
 the keys and buttons of each action; saved in
 `~/.config/grid_simulator/settings.txt`, or
 `%APPDATA%\grid_simulator\settings.txt` on Windows), Quit. Esc in a game goes back to it,
@@ -687,8 +687,8 @@ edge of the view point to the targets out of view, in their color. Every
 balance value is in `crates/sim/src/tuning.rs`.
 
 Waves are colored by frequency: blue, green or red at the three levels,
-blended where waves of different levels overlap; brightness shows their
-strength. A palette readable with color blindness (blue, gray, orange)
+blended where waves of different levels overlap. Each is a shock front, a sharp
+white line with its color behind, that tears into flames as the fight gets fast. A palette readable with color blindness (blue, gray, orange)
 is in the settings.
 
 The frequency at each cell is exact, by superposition: the wave equation is
@@ -814,7 +814,8 @@ whatever the number.
   - `bin/render`: a scripted game to a sound file, or measured (`--check`).
 - `crates/game`: frontend.
   - library (`lib.rs`): what the window and the snapshot tool share:
-    `colors.rs`, `hud.rs`, `echo.rs` (what the player steers), `shapes.rs`
+    `colors.rs`, `waves.rs` and `waves.glsl` (how the waves look, tearing as the fight gets
+    fast), `hud.rs`, `echo.rs` (what the player steers), `shapes.rs`
     (what they are drawn with), `night.rs` (the dark of the wood), `decor.rs` and
     `decor/` (the rock in the theme of its chapter, what
     stands in it, mirrors, doors, dust); and the

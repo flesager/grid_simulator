@@ -31,6 +31,8 @@
 //!   --worn NAME,...     with --boss: without these parts of it, a second after it wakes
 //!   --room N            with --path: start in the Nth room of the way, from 0
 //!   --color-blind       the color-blind palette
+//!   --tension T         draw the waves as in a fight this tense, 0 to 1 (default: as it is)
+//!   --no-effects        without the halo and the tearing of the waves, as the setting does
 //!   --outlines          the outline of the rock by night, as the setting shows it
 //!   --bomb T            drop a bomb at tick T
 //!   --act T,T...        press the action key at these ticks
@@ -47,7 +49,8 @@ use game::night::{self, Night};
 use game::play::Play;
 use game::returns::{Returns, faded};
 use game::shapes::{Part, Shape};
-use game::{MapSource, bomb, colors, hud};
+use game::soundtrack::Soundtrack;
+use game::{MapSource, bomb, colors, hud, waves};
 use macroquad::texture::Image;
 use sim::adventure::{Adventure, LEVELS};
 use sim::arena::{Arena, Input};
@@ -62,7 +65,7 @@ const MAX_PIXELS: usize = 100_000_000;
 
 const MAX_SCALE: usize = 8;
 const USAGE: &str = "usage: snapshot OUT.png [--ticks N] [--fire-at T[:C[:DX:DY]],...] [--hold C] [--no-fire] \
-                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss [--worn NAME,...] | --room N]] [--land SEED:LAND [--wave N] [--boss]] [--color-blind] [--outlines] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
+                     [--move DX,DY] [--aim DX,DY] [--scale S] [--view] [--map FILE] [--generate SEED] [--path SEED:LEVEL [--boss [--worn NAME,...] | --room N]] [--land SEED:LAND [--wave N] [--boss]] [--color-blind] [--outlines] [--tension T] [--no-effects] [--waves SEED] [--bomb T] [--act T,T...]   (C: left, right or both)";
 
 struct Options {
     out: String,
@@ -73,6 +76,8 @@ struct Options {
     move_dir: (f32, f32),
     aim: (f32, f32),
     scale: usize,
+    /// How tense the fight looks, if not as it is.
+    tension: Option<f32>,
     /// Only the player's view, not the whole map.
     view: bool,
     /// A map file drawn as text, instead of the game's map.
@@ -150,6 +155,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         move_dir: (0.0, 0.0),
         aim: (1.0, 0.0),
         scale: 3,
+        tension: None,
         view: false,
         map: None,
         generate: None,
@@ -173,6 +179,11 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--hold" => opts.hold = cannons(&value("--hold")?).ok_or(bad("--hold"))?,
             "--scale" => opts.scale = value("--scale")?.parse().map_err(|_| bad("--scale"))?,
             "--view" => opts.view = true,
+            "--tension" => {
+                let tension = value("--tension")?.parse().ok().filter(|t| (0.0..=1.0).contains(t));
+                opts.tension = Some(tension.ok_or(bad("--tension"))?);
+            }
+            "--no-effects" => waves::set_effects(false),
             "--map" => opts.map = Some(value("--map")?),
             "--boss" => opts.boss = true,
             "--worn" => opts.worn = value("--worn")?.split(',').map(str::to_owned).collect(),
@@ -301,7 +312,7 @@ fn fill_disc(canvas: &mut Canvas, (cx, cy): (f32, f32), radius: f32, color: [u8;
 /// `size` cells large, `s` pixels per cell.
 fn render(
     play: &Play,
-    (night, returns): (Option<&Night>, &Returns),
+    (night, returns, look): (Option<&Night>, &Returns, waves::Look),
     s: usize,
     origin: (usize, usize),
     size: (usize, usize),
@@ -312,14 +323,15 @@ fn render(
     // Map cells (continuous) to canvas pixels.
     let px = |x: f32| ((x - origin.0 as f32) * s as f32) as i64;
     let py = |y: f32| ((y - origin.1 as f32) * s as f32) as i64;
-    let waves = colors::WavePainter::new();
-    let mut row = vec![[0; 4]; size.0];
-    for vy in 0..size.1 {
-        waves.row(arena, vy + origin.1, origin.0, &mut row);
-        for (k, pixel) in canvas.pixels[vy * s * w..(vy + 1) * s * w].iter_mut().enumerate() {
-            *pixel = row[k % w / s];
-        }
-    }
+    // The waves, as the graphics card draws them in the game.
+    let painter = colors::WavePainter::new();
+    let mut cells = vec![[0; 4]; 2 * size.0 * size.1];
+    sim::fill_rows(&mut cells, 2 * size.0, |y, row| waves::row(&painter, arena, y + origin.1, origin.0, row));
+    let sheet = waves::Sheet { pixels: &cells, cells: size, corner: origin };
+    sim::fill_rows(&mut canvas.pixels, w, |y, row| {
+        let at = |v: usize| (v as f32 + 0.5) / s as f32;
+        row.iter_mut().enumerate().for_each(|(x, pixel)| *pixel = sheet.color((at(x), at(y)), look));
+    });
     // Structures over the grid, as in the game (see `hud::structure_look`).
     let fill_rect =
         |canvas: &mut Canvas, (x, y, w, h): (f32, f32, f32, f32), paint: &dyn Fn(i64, i64, i64, i64) -> [u8; 4]| {
@@ -560,7 +572,7 @@ fn main() -> ExitCode {
     let mut shots = [0; 2];
     let mut aim = opts.aim;
     let mut night = Night::of(&play);
-    let mut returns = Returns::of(play.adventure());
+    let mut soundtrack = Soundtrack::of(&play);
     for tick in 0..opts.ticks {
         // A second into its fight, once it is up; one after the other: one may come out of another.
         if let (Some(name), Play::Adventure(a)) =
@@ -575,25 +587,20 @@ fn main() -> ExitCode {
             aim = a;
         }
         let fire = [0, 1].map(|k| opts.hold[k] || pressed.iter().any(|s| s.cannons[k]));
-        for shot in play
-            .step(Input {
-                move_dir: opts.move_dir,
-                fire,
-                aim,
-                bomb: opts.bomb == Some(tick),
-                action: opts.act.contains(&tick),
-            })
-            .0
-            .fired
-        {
+        let (events, progress) = play.step(Input {
+            move_dir: opts.move_dir,
+            fire,
+            aim,
+            bomb: opts.bomb == Some(tick),
+            action: opts.act.contains(&tick),
+        });
+        for shot in &events.fired {
             shots[shot.cannon] += 1;
         }
         if let Some(night) = &mut night {
             night.watch(play.arena(), (0, 0, play.arena().width(), play.arena().height()));
         }
-        if let Some(a) = play.adventure() {
-            returns.watch(a);
-        }
+        soundtrack.tick(&play, &events, &progress);
     }
 
     let arena = play.arena();
@@ -611,7 +618,8 @@ fn main() -> ExitCode {
         eprintln!("snapshot: a {width}x{height} image is too large: use a smaller --scale, or --view");
         return ExitCode::FAILURE;
     }
-    let mut canvas = render(&play, (night.as_ref(), &returns), opts.scale, origin, size);
+    let look = waves::Look::of(opts.tension.unwrap_or(soundtrack.tension()));
+    let mut canvas = render(&play, (night.as_ref(), soundtrack.returns(), look), opts.scale, origin, size);
     if opts.view {
         draw_target_arrows(&mut canvas, arena, opts.scale, origin, size);
     }

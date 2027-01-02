@@ -211,10 +211,10 @@ mod tests {
             let left = at.0 as usize - 150;
             for y in 0..a.height() {
                 let mut row = vec![None; 480];
-                a.waves_in_row(y, (left, left + 480), |x, v, wavelength| row[x - left] = Some((v, wavelength)));
+                a.waves_in_row(y, (left, left + 480), |x, p| row[x - left] = Some((p.value, p.speed, p.wavelength)));
                 for (x, read) in (left..).zip(row) {
                     let there = a.local_wavelength(x, y).filter(|_| !a.is_wall(x, y));
-                    assert_eq!(read, there.map(|w| (a.value(x, y), w)), "({x}, {y})");
+                    assert_eq!(read, there.map(|w| (a.value(x, y), a.medium.velocity(x, y), w)), "({x}, {y})");
                     assert!(read.is_some() || a.is_wall(x, y) || a.value(x, y).abs() <= 1e-4, "({x}, {y}) is left out");
                     seen += usize::from(read.is_some());
                 }

@@ -43,6 +43,17 @@ const SLACK: usize = 128;
 /// is not the map's own: the field's border must not see them.
 const CLEARANCE: usize = 2;
 
+/// What passes in a cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Passing {
+    /// How high the cell is, and by how much it rose in the last solver step.
+    pub value: f32,
+    pub speed: f32,
+    /// How high the waves that pass there are, whatever their step.
+    pub height: f32,
+    pub wavelength: f32,
+}
+
 pub(super) struct Medium {
     field: WaveField,
     spectrum: Spectrum,
@@ -204,19 +215,21 @@ impl Medium {
         wavelength + (color - wavelength) * (light / (light + height)).min(most)
     }
 
-    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: where, their value, and their
-    /// wavelength as the lights have it.
-    pub(super) fn waves_in_row(&self, y: usize, xs: (usize, usize), mut each: impl FnMut(usize, f32, f32)) {
+    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: where, and what passes there,
+    /// in the color the lights give it.
+    pub(super) fn waves_in_row(&self, y: usize, xs: (usize, usize), mut each: impl FnMut(usize, Passing)) {
         let Some((row, kept)) = self.kept_run(y, xs) else { return };
         let (start, left) = (row * self.field.width(), self.origin.0);
         for (from, to) in self.spectrum.open_runs(row, kept) {
-            let cells = start + from..start + to;
-            let (values, walls) = (&self.field.values()[cells.clone()], &self.field.walls()[cells]);
-            for (k, (&value, _)) in values.iter().zip(walls).enumerate().filter(|(_, (_, is_wall))| !**is_wall) {
+            let ([now, was], walls) = (self.field.row(row, (from, to)), &self.field.walls()[start + from..start + to]);
+            for (k, ((&value, &before), _)) in
+                now.iter().zip(was).zip(walls).enumerate().filter(|(_, (_, is_wall))| !**is_wall)
+            {
                 let x = from + k;
                 if let Some(waves) = self.spectrum.waves(x, row) {
                     let on_the_map = x + left - MARGIN;
-                    each(on_the_map, value, self.lit((on_the_map, y), waves));
+                    let wavelength = self.lit((on_the_map, y), waves);
+                    each(on_the_map, Passing { value, speed: value - before, height: waves.1, wavelength });
                 }
             }
         }

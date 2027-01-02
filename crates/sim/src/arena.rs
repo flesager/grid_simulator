@@ -138,6 +138,7 @@ pub use knocks::{Knocker, Knocking};
 pub use lanterns::Lantern;
 pub use late::{Late, Moment};
 pub use leaves::{Kind as LeavesKind, Leaves, LeavesLook};
+pub use medium::Passing;
 pub use moths::{Flight, Moth};
 pub use panes::Pane;
 pub use posts::{Hearing, Post};
@@ -742,9 +743,9 @@ impl Arena {
         self.medium.wavelength(x, y)
     }
 
-    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: the column, their value, and
-    /// their wavelength (see `local_wavelength`). Much faster than asking cell by cell.
-    pub fn waves_in_row(&self, y: usize, xs: (usize, usize), each: impl FnMut(usize, f32, f32)) {
+    /// Goes through the waves of the map cells `xs` of row `y`, off the walls: the column, and what
+    /// passes there. Much faster than asking cell by cell.
+    pub fn waves_in_row(&self, y: usize, xs: (usize, usize), each: impl FnMut(usize, Passing)) {
         self.medium.waves_in_row(y, xs, each);
     }
 

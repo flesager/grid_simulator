@@ -26,6 +26,7 @@ use game::frame_rate::{FrameRate, Limiter};
 use game::lang;
 use game::night;
 use game::settings::Settings;
+use game::waves;
 use intro::{Intro, IntroExit};
 use lands::{Lands, LandsExit};
 use macroquad::prelude::*;
@@ -105,6 +106,7 @@ fn main() -> ExitCode {
     let settings = Settings::load();
     colors::set_palette(settings.palette);
     night::set_outlines(settings.outlines);
+    waves::set_effects(settings.wave_effects);
     lang::speak(settings.speaks());
     macroquad::Window::from_config(window_conf(&settings), play(source, settings, tried));
     ExitCode::SUCCESS

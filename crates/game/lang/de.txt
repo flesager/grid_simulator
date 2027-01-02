@@ -28,6 +28,7 @@ settings.colors = Farben: {colors}
 settings.classic = klassisch
 settings.color_blind = für Farbenblinde
 settings.outlines = Umrisse im Dunkeln: {state}
+settings.wave_effects = Leuchten und Reißen der Wellen: {state}
 settings.frame_limit = Bilder pro Sekunde, höchstens: {limit}
 settings.no_limit = wie der Bildschirm
 settings.show_fps = Bilder pro Sekunde anzeigen: {state}

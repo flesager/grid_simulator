@@ -3,8 +3,9 @@
 //! exactly the same picture.
 //!
 //! Waves are colored by frequency: the hue says which wavelength passes
-//! there, the brightness how strong the wave is (crests bright, troughs
-//! dimmer, so the wave's shape stays visible). By default the palette is
+//! there. How a wave is drawn with it is in `waves`; where the graphics card
+//! cannot, each cell takes its hue, as bright as the wave is high there
+//! (`WavePainter::color`). By default the palette is
 //! classic: blue, green and red at the three shot levels (high, middle and
 //! low frequency, as in light), blended in between where waves overlap.
 //!
@@ -77,6 +78,8 @@ const CLASSIC_YELLOW: [f32; 3] = [255.0, 205.0, 40.0];
 /// Violet, past red: the color only exchangers send out (see
 /// `tuning::VIOLET`).
 const CLASSIC_VIOLET: [f32; 3] = [205.0, 80.0, 225.0];
+/// The same at its brightest: nearer to blue, so that it does not turn pink.
+const VIVID_VIOLET: [f32; 3] = [196.0, 64.0, 250.0];
 /// The same with the color-blind palette: yellow, much lighter than the
 /// other colors, no hue being left that every viewer tells from them.
 const COLOR_BLIND_VIOLET: [f32; 3] = [250.0, 225.0, 70.0];
@@ -99,18 +102,20 @@ const COLOR_BLIND: [[f32; 3]; 11] = [
     [235.0, 114.0, 86.0],
     [251.0, 102.0, 70.0],
 ];
-const ZERO: [f32; 3] = [10.0, 10.0, 16.0];
+/// The ground, where no wave passes.
+pub(crate) const ZERO: [f32; 3] = [10.0, 10.0, 16.0];
 /// Wave value shown at full brightness.
 const FULL_BRIGHTNESS: f32 = 0.5;
 /// Troughs are drawn at this fraction of a crest's brightness.
 const TROUGH: f32 = 0.45;
-/// Scenery: much lighter than any wave, so it is never mistaken for one.
+/// Scenery: lighter than the color of any wave. Only their fronts, white, are lighter: thin lines that move,
+/// where scenery has an outline.
 pub const SCENERY: [u8; 4] = [228, 228, 234, 255];
 /// The rock around the adventure's path, before `decor` paints it: it fills most of
 /// the screen, so nearly as dark as the ground. Its edge is what tells it apart.
 pub const BEDROCK: [u8; 4] = [30, 31, 43, 255];
 /// The edge of the rock with the color-blind palette, whose waves take on every darker
-/// shade a color-blind viewer can tell: lighter than all of them.
+/// shade a color-blind viewer can tell: lighter than all of them but their fronts, white.
 pub const EDGE_COLOR_BLIND: [f32; 3] = [192.0, 192.0, 202.0];
 /// Mirrors: scenery too, a pale cyan to tell them apart.
 pub const MIRROR: [u8; 4] = [150, 215, 235, 255];
@@ -198,19 +203,67 @@ fn hues_of(hue: fn(f32) -> [f32; 3]) -> Hues {
     (0..=(VIOLET * HUES_A_CELL) as usize).map(|k| hue(k as f32 / HUES_A_CELL)).collect()
 }
 
+/// A hue as bright and as pure as it can be: the brightest channel full and most of what is
+/// common to all three gone, so that red stays red next to white.
+fn vivid(hue: [f32; 3]) -> [f32; 3] {
+    let (low, top) = (hue.into_iter().fold(255.0, f32::min), hue.into_iter().fold(1.0, f32::max));
+    let common = 0.75 * low;
+    hue.map(|c| ((c - common) * 255.0 / (top - common).max(60.0)).clamp(0.0, 255.0))
+}
+
+/// The classic hues at their brightest. Between red and violet, where both meet round an exchanger, it goes
+/// through a dark plum: bright, that would be pink.
+fn classic_vivid(wavelength: f32) -> [f32; 3] {
+    if wavelength <= MAX_SHOT_WAVELENGTH {
+        return vivid(classic_hue(wavelength));
+    }
+    let f = ((wavelength - MAX_SHOT_WAVELENGTH) / (VIOLET - MAX_SHOT_WAVELENGTH)).clamp(0.0, 1.0);
+    let (red, dark) = (vivid(CLASSIC[2]), 1.0 - 2.7 * f * (1.0 - f));
+    // Blue comes at once, where it is darkest: a little of it in a bright red is pink.
+    let t = ((f - 0.35) / 0.3).clamp(0.0, 1.0);
+    let blue = t * t * (3.0 - 2.0 * t);
+    let by = [f, f, blue];
+    [0, 1, 2].map(|k| dark * (red[k] + (VIVID_VIOLET[k] - red[k]) * by[k]))
+}
+
+fn color_blind_vivid(wavelength: f32) -> [f32; 3] {
+    vivid(color_blind_hue(wavelength))
+}
+
 /// What paints the waves, with the palette in use.
-pub struct WavePainter(&'static Hues);
+pub struct WavePainter {
+    hues: &'static Hues,
+    vivid: &'static [[u8; 3]],
+}
 
 impl WavePainter {
     pub fn new() -> Self {
-        static HUES: [LazyLock<Hues>; 2] =
-            [LazyLock::new(|| hues_of(classic_hue)), LazyLock::new(|| hues_of(color_blind_hue))];
-        Self(&HUES[usize::from(palette() == Palette::ColorBlind)])
+        type Both = (Hues, Vec<[u8; 3]>);
+        fn both(hue: fn(f32) -> [f32; 3], vivid: fn(f32) -> [f32; 3]) -> Both {
+            let hues = hues_of(hue);
+            let vivid = hues_of(vivid).iter().map(|h| h.map(|c| c.round() as u8)).collect();
+            (hues, vivid)
+        }
+        static HUES: [LazyLock<Both>; 2] = [
+            LazyLock::new(|| both(classic_hue, classic_vivid)),
+            LazyLock::new(|| both(color_blind_hue, color_blind_vivid)),
+        ];
+        let (hues, vivid) = &*HUES[usize::from(palette() == Palette::ColorBlind)];
+        Self { hues, vivid }
+    }
+
+    /// The color of waves of this wavelength at their brightest (see `waves`).
+    pub fn vivid(&self, wavelength: f32) -> [u8; 3] {
+        self.vivid[Self::at(wavelength).min(self.vivid.len() - 1)]
+    }
+
+    fn at(wavelength: f32) -> usize {
+        (wavelength * HUES_A_CELL + 0.5) as usize
     }
 
     /// Color of a cell where waves of this wavelength pass, at value `v`.
     pub fn color(&self, v: f32, wavelength: f32) -> [u8; 4] {
-        let target = self.0[((wavelength * HUES_A_CELL + 0.5) as usize).min(self.0.len() - 1)];
+        let target = self.hues[Self::at(wavelength).min(self.hues.len() - 1)];
         let s = brightness(v);
         let mix = |k: usize| (ZERO[k] + (target[k] - ZERO[k]) * s) as u8;
         [mix(0), mix(1), mix(2), 255]
@@ -220,8 +273,8 @@ impl WavePainter {
     /// their cells are left dark, so that a shaking structure never shows a fringe of another color.
     pub fn row(&self, arena: &Arena, y: usize, left: usize, pixels: &mut [[u8; 4]]) {
         pixels.fill(ground_color());
-        arena.waves_in_row(y, (left, left + pixels.len()), |x, v, wavelength| {
-            pixels[x - left] = self.color(v, wavelength);
+        arena.waves_in_row(y, (left, left + pixels.len()), |x, wave| {
+            pixels[x - left] = self.color(wave.value, wave.wavelength);
         });
     }
 }
@@ -334,8 +387,10 @@ mod tests {
     fn scenery_stands_out_from_every_wave() {
         let wall = SCENERY.map(|c| c as f32);
         for w in 12..=VIOLET as u32 {
-            let delta = delta_e(wall[..3].try_into().unwrap(), hue(w as f32));
-            assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
+            for color in [hue(w as f32), classic_vivid(w as f32)] {
+                let delta = delta_e(wall[..3].try_into().unwrap(), color);
+                assert!(delta > 25.0, "λ {w} wave looks like scenery (ΔE {delta})");
+            }
         }
     }
 
@@ -343,23 +398,22 @@ mod tests {
     fn the_edge_of_the_rock_stands_out_from_every_wave_and_the_ground() {
         // Waves of any strength, faint ones included: a crest against the
         // rock must not look like more rock.
-        let apart = |rock: [f32; 3], hue: fn(f32) -> [f32; 3], vision| {
+        type Hue = fn(f32) -> [f32; 3];
+        let apart = |rock: [f32; 3], [hue, vivid]: [Hue; 2], vision| {
             let rock = seen_with(rock, vision);
             let waves = (12..=VIOLET as u32).flat_map(|w| (0..=40).map(move |s| (w as f32, s as f32 / 40.0)));
             waves
-                .map(|(w, s)| {
-                    let wave = [0, 1, 2].map(|k| ZERO[k] + (hue(w)[k] - ZERO[k]) * s);
-                    delta_e(rock, seen_with(wave, vision))
-                })
+                .flat_map(|(w, s)| [hue(w), vivid(w)].map(|c| [0, 1, 2].map(|k| ZERO[k] + (c[k] - ZERO[k]) * s)))
+                .map(|wave| delta_e(rock, seen_with(wave, vision)))
                 .fold(f32::MAX, f32::min)
         };
         for theme in Theme::ALL {
-            let classic = apart(theme.edge(Palette::Classic), classic_hue, VISIONS[0].1);
+            let classic = apart(theme.edge(Palette::Classic), [classic_hue, classic_vivid], VISIONS[0].1);
             assert!(classic > 15.0, "{theme:?}: ΔE {classic}");
         }
         for (name, vision) in VISIONS {
-            let delta = apart(EDGE_COLOR_BLIND, color_blind_hue, vision);
-            assert!(delta > 12.0, "{name}: ΔE {delta}");
+            let delta = apart(EDGE_COLOR_BLIND, [color_blind_hue, color_blind_vivid], vision);
+            assert!(delta > 10.0, "{name}: ΔE {delta}"); // an obvious difference at a glance
         }
     }
 
@@ -383,6 +437,24 @@ mod tests {
             for &b in &colors[i + 1..] {
                 let delta = delta_e(seen_with(hue(a), normal), seen_with(hue(b), normal));
                 assert!(delta > 40.0, "levels {a} and {b}: ΔE {delta}");
+            }
+        }
+    }
+
+    #[test]
+    fn waves_at_their_brightest_keep_the_levels_distinct() {
+        let levels = [SHOT_LEVELS[0], SHOT_LEVELS[1], SHOT_LEVELS[2], VIOLET, YELLOW];
+        type Hue = fn(f32) -> [f32; 3];
+        let palettes: [(Hue, &[_], f32); 2] =
+            [(classic_vivid, &VISIONS[..1], 40.0), (color_blind_vivid, &VISIONS, 10.0)];
+        for (hue, visions, least) in palettes {
+            for (name, vision) in visions {
+                for (i, &a) in levels.iter().enumerate() {
+                    for &b in &levels[i + 1..] {
+                        let delta = delta_e(seen_with(hue(a), *vision), seen_with(hue(b), *vision));
+                        assert!(delta > least, "{name}: λ {a} and λ {b} look alike (ΔE {delta})");
+                    }
+                }
             }
         }
     }

@@ -16,6 +16,7 @@ use game::play::Play;
 use game::settings::Settings;
 use game::shapes::{Part, Shape};
 use game::soundtrack::Soundtrack;
+use game::waves::Look;
 use macroquad::prelude::*;
 use sim::TICKS_PER_SECOND;
 use sim::adventure::{LEVELS, LEVELS_A_CHAPTER};
@@ -26,10 +27,9 @@ use sim::survival::Survival;
 use sim::tuning::{BOMBS_AT_START, KONAMI_BOMBS, KONAMI_HULL, PLAYER_HULL, YELLOW};
 
 use crate::backdrop::Backdrop;
-use crate::colors::WavePainter;
 use crate::controls::{Aim, Commands, Controls};
 use crate::lands::spaced;
-use crate::view::{BACKGROUND, FixedStep, GridImage, Layout, VeilImage, fitting};
+use crate::view::{BACKGROUND, FixedStep, Layout, VeilImage, WaveImage, fitting};
 
 const PLAYER: Color = rgba(hud::PLAYER, 1.0);
 const OUTLINE: Color = rgba(hud::OUTLINE, OUTLINE_ALPHA);
@@ -100,7 +100,7 @@ pub struct ArenaView {
     konami_at: Option<u64>,
     /// What the music hears of this game.
     soundtrack: Soundtrack,
-    grid: GridImage,
+    waves: WaveImage,
     /// The rock of a level, over the waves.
     backdrop: Backdrop,
     /// The night over it, if there is one, and how it is drawn.
@@ -188,7 +188,7 @@ impl ArenaView {
             told_of: Vec::new(),
             konami_at: None,
             soundtrack: Soundtrack::of(&play),
-            grid: GridImage::default(),
+            waves: WaveImage::default(),
             backdrop: Backdrop::default(),
             night: Night::of(&play),
             veil: VeilImage::default(),
@@ -561,8 +561,7 @@ impl ArenaView {
         // Only the view is shown: the rest of the map, and the absorbing
         // margin around it, stay hidden.
         let arena = self.play.arena();
-        let waves = WavePainter::new();
-        self.grid.draw(layout, |y, left, pixels| waves.row(arena, y, left, pixels));
+        self.waves.draw(layout, arena, Look::of(self.soundtrack.tension()));
         let (left, top) = layout.camera;
         let view = (left, top, left + layout.view.0 as f32, top + layout.view.1 as f32);
         draw_parts(layout, decor::ground(&self.play, view));

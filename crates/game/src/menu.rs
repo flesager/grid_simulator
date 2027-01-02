@@ -14,6 +14,7 @@ use game::night;
 use game::pad::{Buttons, PadButton, menu_button, menu_line};
 use game::picture::Picture;
 use game::settings::Settings;
+use game::waves;
 use macroquad::miniquad;
 use macroquad::prelude::*;
 use sim::tuning::SHOT_LEVELS;
@@ -224,6 +225,7 @@ enum SettingItem {
     FullScreen,
     Colors,
     Outlines,
+    WaveEffects,
     FrameLimit,
     FrameRate,
     Music,
@@ -232,12 +234,13 @@ enum SettingItem {
     Back,
 }
 
-const SETTING_ITEMS: [SettingItem; 11] = [
+const SETTING_ITEMS: [SettingItem; 12] = [
     SettingItem::Language,
     SettingItem::WindowSize,
     SettingItem::FullScreen,
     SettingItem::Colors,
     SettingItem::Outlines,
+    SettingItem::WaveEffects,
     SettingItem::FrameLimit,
     SettingItem::FrameRate,
     SettingItem::Music,
@@ -294,6 +297,10 @@ impl SettingsScreen {
                 SettingItem::Outlines => {
                     let state = text(if settings.outlines { "settings.on" } else { "settings.off" });
                     (text_with("settings.outlines", &[("state", &state)]), true)
+                }
+                SettingItem::WaveEffects => {
+                    let state = text(if settings.wave_effects { "settings.on" } else { "settings.off" });
+                    (text_with("settings.wave_effects", &[("state", &state)]), true)
                 }
                 SettingItem::FrameLimit => {
                     let limit = settings.frame_limit.map_or(text("settings.no_limit").to_owned(), |n| n.to_string());
@@ -361,6 +368,10 @@ impl SettingsScreen {
             SettingItem::Outlines => {
                 settings.outlines = !settings.outlines;
                 night::set_outlines(settings.outlines);
+            }
+            SettingItem::WaveEffects => {
+                settings.wave_effects = !settings.wave_effects;
+                waves::set_effects(settings.wave_effects);
             }
             SettingItem::FrameLimit => settings.frame_limit = settings.next_limit(forward),
             SettingItem::FrameRate => settings.show_fps = !settings.show_fps,

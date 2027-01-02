@@ -646,7 +646,7 @@ impl WaveField {
         (self.u[after] - self.u[before] + self.prev[after] - self.prev[before]) / 4.0
     }
 
-    /// How fast a cell moves: its change over the last tick.
+    /// How fast a cell moves: its change over the last solver step.
     pub fn velocity(&self, x: usize, y: usize) -> f32 {
         let i = self.index(x, y);
         self.u[i] - self.prev[i]
