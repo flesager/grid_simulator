@@ -17,4 +17,4 @@ The stoat, brown in summer and white in winter, but for the black tip of its tai
 
 ## Level
 
-The survival mode only, from wave 8.
+From level 31 on; in the survival mode, from wave 8.

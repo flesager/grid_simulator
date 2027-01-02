@@ -1,0 +1,11 @@
+; The puffer, small, as it can be hurt.
+; Mobile enemy, 11 x 8: passes everywhere. Faces left.
+; b: the fish; #: its eye.
+...bbbb....
+..bbbbbb..b
+.bbbbbbbbbb
+bb##bbbbbbb
+bb##bbbbbb.
+.bbbbbbbbbb
+..bbbbbb..b
+...bbbb....

@@ -107,6 +107,8 @@ impl Pack {
     fn last_color(self) -> f32 {
         match self {
             Pack::Eggs => EGG_COLORS[LAST_LAYER],
+            // They change, and the last one wears any: that of the first as it comes.
+            Pack::Ermines(color) => color,
             pack => pack.color_of(MENDS),
         }
     }
@@ -333,7 +335,10 @@ impl Arena {
             let (kind, (x, y)) = (EnemyKind::Egg(o.layer + 1), self.structures[o.i].center());
             let (w, h) = waves::shape(kind).size();
             let at = ((x - w as f32 / 2.0) as usize, (y - h as f32 / 2.0) as usize);
-            let next = d.tempo.change(waves::enemy(kind, at, EGG_COLORS[o.layer + 1], 1, 0), EGG_SPEED[o.layer + 1]);
+            let next = d
+                .tempo
+                .change(waves::enemy(kind, at, EGG_COLORS[o.layer + 1], 1, 0), EGG_SPEED[o.layer + 1])
+                .of_a_room();
             if self.has_room(&next) {
                 self.add_structure(next);
                 self.dens[k].out[n] = Out { i: self.structures.len() - 1, layer: o.layer + 1, ..o };
@@ -420,6 +425,7 @@ impl Arena {
             let speed = match kind {
                 EnemyKind::Egg(layer) => EGG_SPEED[layer],
                 EnemyKind::Beast => BEAST_SPEED,
+                // Quicker than any weasel already.
                 EnemyKind::Ship => ENEMY_SPEED * SPRATS_HURRY,
                 _ if matches!(all, Pack::Toad(_)) => ENEMY_SPEED * TOAD_WALKS,
                 _ if all == Pack::Alone(VIOLET) => ENEMY_SPEED * VIOLET_WALKS,
@@ -428,7 +434,7 @@ impl Arena {
             // The beast of a hand does not hurry with the waves: caught, one must have the time to answer.
             let tempo = if kind == EnemyKind::Beast { Tempo { pace: 1.0, ..tempo } } else { tempo };
             let tempo = Tempo { tough: tempo.tough * all.tough(), ..tempo };
-            let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed);
+            let enemy = tempo.change(waves::enemy(kind, at, all.color_of(member), 1, phase), speed).of_a_room();
             let hooks = |o: &Structure| o.is_enemy() && !o.is_broken() && rects_overlap(o.bounds(), enemy.bounds());
             if self.has_room(&enemy) && !self.structures.iter().any(hooks) {
                 self.add_structure(enemy);

@@ -1,0 +1,14 @@
+; The sickle weasel, third version: the face, seen from the front.
+; Mobile enemy, 11 x 11: passes everywhere. The same from all sides: it never has to turn.
+; b: the head (g and r for the other two); #: the eyes, the teeth, the two sickles it holds.
+bb.......bb
+bbbb...bbbb
+bbbbbbbbbbb
+b##bbbbb##b
+bbb#bbb#bbb
+#bbbbbbbbb#
+#.b#b#b#b.#
+##b#b#b#b##
+.##bbbbb##.
+..##bbb##..
+...#...#...

@@ -1,0 +1,13 @@
+; The lynx nobody called.
+; Mobile enemy, 15 x 10: wide passages. Faces left.
+; b: the lynx; #: its eyes, all that is seen of it when it is not there.
+b...b..........
+bb.bb.......bb.
+bbbbb.bbbbbbbb.
+##b##bbbbbbbb..
+##b##bbbbbbbb..
+bbbbbbbbbbbbb..
+.bbbbbbbbbbbb..
+..bbb.b..bbbb..
+.bbb.bb..bb.bb.
+.bb..bb..bb.bb.

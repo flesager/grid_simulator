@@ -1,14 +1,14 @@
-; Kama-itachi, the sickle weasel
-; Mobile enemy, 11 x 11: passes everywhere.
-; b: the body (g and r for the other two of the trio); #: the sickle.
-...######..
-..##...###.
-.bb......##
-bbb.......#
-bbb.......#
-bbb........
-bbbb...b...
-bbbbbbbbbb.
-.bbbbbbbobb
-..bbbbbbbbb
-...bbb..b..
+; The sickle weasel, second version: the reaper, that stands up to strike, seen from the side.
+; Mobile enemy, 11 x 11: passes everywhere. Faces left.
+; b: the body (g and r for the other two); #: the sickle it holds, the eye, the teeth.
+.###..b..b.
+##...bbbbb.
+#....b#bbb.
+#...bbbbbb.
+##..##bbb..
+.##bbbbbbb.
+..#bbbbbbbb
+...#.bbbbbb
+.....bbbbb.
+....bbb.bbb
+...bbb..bb.

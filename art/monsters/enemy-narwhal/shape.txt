@@ -1,0 +1,10 @@
+; The narwhal.
+; Mobile enemy, 15 x 7, in water and under ice only. Faces left.
+; g: the body; #: the tusk and the eye.
+.......ggg...g.
+.....ggggggg.gg
+....g#ggggggggg
+######gggggggg.
+....ggggggggggg
+.....ggggg...gg
+.......g.....g.

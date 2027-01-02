@@ -1,0 +1,8 @@
+; Half a rainworm: each half goes its way.
+; 9 x 5: passes everywhere. Faces left.
+; r: the worm; #: its eye.
+..rrr....
+.rrrrr...
+r#rrrrrrr
+rrrrrrrrr
+.rr..rrr.

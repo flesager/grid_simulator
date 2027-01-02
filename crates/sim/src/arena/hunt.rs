@@ -3,7 +3,7 @@
 //! pack comes out of one burrow, far enough from the ship; from the nearest ones, one after the
 //! other, for who stays in one place. A few rules are the field's own: both keys at once do not do
 //! for all, water and sand go back to what they were, a lamp helps who fights by its light. And two of
-//! its enemies are met nowhere else: the bell toad, that rings its color as it breaks, for who waited
+//! its enemies were first met there: the bell toad, that rings its color as it breaks, for who waited
 //! until its weasels are near it; the ermine, that changes its coat.
 
 use super::dens::{Pack, Tempo, next_coat};
@@ -262,7 +262,8 @@ impl Arena {
         if self.who_is(i).is_none_or(|who| who.0 != EnemyKind::Toad) {
             return;
         }
-        let company = self.dens.iter().flat_map(|d| d.company_of(i).map(|j| (j, d.tempo.speed(ENEMY_SPEED))));
+        let company =
+            self.dens.iter().flat_map(|d| d.company_of(i).map(|j| (j, d.tempo.speed(ENEMY_SPEED * d.den.pace))));
         for (j, speed) in company.filter(|c| !self.structures[c.0].is_broken()).collect::<Vec<_>>() {
             self.structures[j] = self.structures[j].clone().with_speed(speed);
         }

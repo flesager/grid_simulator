@@ -757,7 +757,7 @@ pub const DEN_APART: f32 = 48.0;
 /// How long after one rammed the ship the others spare it, in ticks (0.7 s).
 pub const DEN_SPARES: u64 = 126;
 /// How much stronger a weasel is than a small ship of its area.
-pub const WEASEL_STRENGTH: f32 = 10.0;
+pub const WEASEL_STRENGTH: f32 = 8.8;
 /// Koschei's egg, layer after layer: how much stronger than a small ship of its area, and
 /// how fast, in cells per tick (a weasel: 0.375). The colors of its layers.
 pub const EGG_STRENGTH: [f32; 3] = [4.0, 6.0, 9.0];

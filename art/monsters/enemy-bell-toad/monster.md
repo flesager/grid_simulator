@@ -16,4 +16,4 @@ The small toads of the hedges whose call sounds like a bell far away. The bell o
 
 ## Level
 
-The survival mode only, from wave 7.
+From level 22 on; in the survival mode, from wave 7.

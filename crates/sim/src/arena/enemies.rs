@@ -172,7 +172,11 @@ impl Arena {
     /// onto it (see `onto_the_ship`). Reaching the ship, it rams it: the
     /// ship takes a hit and the seeker breaks.
     pub(super) fn seek(&mut self, i: usize, events: &mut Events) {
-        if self.stays_back(i) || self.is_dazed(i) {
+        if self.is_dazed(i) {
+            return;
+        }
+        self.look_at_the_ship(i);
+        if self.stays_back(i) {
             return;
         }
         let s = &self.structures[i];
@@ -189,7 +193,7 @@ impl Arena {
         });
         let back = (-slide.0, -slide.1);
         // Two that head for the same place from both ends of it: on to the next one.
-        let lives_here = self.structures[i].marks().is_some() || self.is_a_field();
+        let lives_here = self.lives_here(&self.structures[i]);
         let beyond = self.flow.next_toward((tx, ty)).filter(|_| lives_here).map(|(bx, by)| {
             let (dx, dy) = (bx - cx, by - cy);
             if dx.abs() >= dy.abs() { (dx.signum() as i64, 0) } else { (0, dy.signum() as i64) }
@@ -219,8 +223,35 @@ impl Arena {
     /// Whether these two enemies keep the boxes of their shapes apart: in a field all do, elsewhere those that
     /// live in a room.
     pub(super) fn keep_apart(&self, one: &Structure, other: &Structure) -> bool {
-        let lives_here = |s: &Structure| s.is_enemy() && (self.is_a_field() || s.marks().is_some());
-        lives_here(one) && lives_here(other)
+        self.lives_here(one) && self.lives_here(other)
+    }
+
+    /// Whether it is an enemy of this field, or of a room.
+    pub(super) fn lives_here(&self, s: &Structure) -> bool {
+        s.is_enemy() && (self.is_a_field() || s.lives_in_a_room())
+    }
+
+    /// Seeker `i`, if it is drawn from the side, turns to whom it goes for, where it has room to.
+    fn look_at_the_ship(&mut self, i: usize) {
+        /// So near above or below, it does not turn from side to side.
+        const ABOVE: f32 = 4.0;
+        /// Nor more often than that, in ticks: halfway between the ship and the late one, it would.
+        const KEEPS: u64 = 30;
+        let Some((looks_right, since)) = self.structures[i].looks_right() else { return };
+        let center = self.structures[i].center();
+        let across = self.nearer_of_two(center).0 - center.0;
+        if across.abs() < ABOVE || (across > 0.0) == looks_right || since.is_some_and(|t| self.tick < t + KEEPS) {
+            return;
+        }
+        let mut turned = self.structures[i].clone();
+        turned.turn_round(self.tick);
+        let mut others = self.structures.iter().enumerate().filter(|&(j, o)| j != i && !o.is_broken());
+        if others.any(|(j, o)| turned.overlaps(o) && !self.is_a_hand(j)) || turned.covers_any(self.player_cells()) {
+            return;
+        }
+        self.clear_cells(i);
+        self.structures[i] = turned;
+        self.fill_cells(i);
     }
 
     /// Tries to move seeker `i` by `step` (one cell).
@@ -272,5 +303,57 @@ impl Arena {
     /// Enemies still standing.
     pub fn enemies_left(&self) -> usize {
         self.structures.iter().filter(|s| s.is_enemy() && !s.is_broken()).count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arena::Input;
+    use crate::tuning::SHOT_LEVELS;
+    use crate::waves::{EnemyKind, enemy};
+
+    /// The ship at (100, 150), and a weasel there that goes for it.
+    fn with_a_weasel(at: (usize, usize), walls: &[Structure]) -> Arena {
+        let weasel = enemy(EnemyKind::Weasel, at, SHOT_LEVELS[0], 1, 0);
+        Arena::with_layout((100.0, 150.0), &[&[weasel], walls].concat())
+    }
+
+    fn after(mut a: Arena, ticks: usize) -> Structure {
+        (0..ticks).for_each(|_| drop(a.step(Input::default())));
+        a.structures()[0].clone()
+    }
+
+    #[test]
+    fn a_weasel_looks_at_the_ship() {
+        let drawn = enemy(EnemyKind::Weasel, (0, 0), SHOT_LEVELS[0], 1, 0);
+        for (x, looks_right) in [(30, true), (160, false)] {
+            let s = after(with_a_weasel((x, 145), &[]), 20);
+            assert_eq!(s.looks_right().map(|l| l.0), Some(looks_right));
+            assert_eq!(s.shape() == drawn.shape(), !looks_right);
+            assert_eq!(s.shape().area(), drawn.shape().area());
+        }
+    }
+
+    #[test]
+    fn it_does_not_turn_into_a_wall() {
+        // A corner of rock where its sickle would go.
+        let weasel = enemy(EnemyKind::Weasel, (30, 145), SHOT_LEVELS[0], 1, 0);
+        let free = (40, 145, 41, 149);
+        let corner = Structure::scenery(free);
+        assert!(!weasel.overlaps(&corner), "it stands there as it is drawn");
+        let mut a = with_a_weasel((30, 145), &[corner]);
+        a.look_at_the_ship(0);
+        assert_eq!(a.structures()[0].looks_right(), Some((false, None)));
+    }
+
+    #[test]
+    fn turned_twice_it_is_as_before() {
+        let mut s = enemy(EnemyKind::Weasel, (30, 145), SHOT_LEVELS[0], 1, 0);
+        let was = s.clone();
+        s.turn_round(1);
+        assert_ne!((s.shape(), s.marks()), (was.shape(), was.marks()));
+        s.turn_round(2);
+        assert_eq!((s.shape(), s.marks()), (was.shape(), was.marks()));
     }
 }

@@ -1,0 +1,14 @@
+; One of the paired birds, seen from above: one wing, one eye. The other is its mirror image, in r.
+; Mobile enemy, 7 x 11, 14 x 11 with the other. Faces up.
+; b: the bird; #: its eye, a line on its wing.
+.....bb
+....b#b
+....bbb
+..bbbbb
+.bbbbbb
+bbb#bbb
+bb#bbbb
+b#bb.bb
+b.b..bb
+....bbb
+...bb.b

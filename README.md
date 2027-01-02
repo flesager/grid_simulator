@@ -268,6 +268,11 @@ lit, and a wave runs from it to the door it opens:
   it, a blue egg in the hare, each smaller and faster;
 - weasels in a **trio**: the red one shoves you, the blue one wounds, the green one stays
   back and mends the other two;
+- **sprats**, small, quick and frail, come four at once, from level 2 on; a **shield** is up while
+  who bears it stands still, from level 5 on, and two sprats go with it;
+- a **bell toad** walks among weasels of its color, from level 22 on: broken among them, its bell
+  breaks them too. **Ermines**, from level 31 on, change their coat every five seconds, and stand
+  still while they do;
 - **bars** sort the waves: only blue goes through the fine ones, green too where they stand
   farther apart, red wants the widest side;
 - **currents** run faster than you fly: cross them, go with them, never up them. Shots do not

@@ -1,0 +1,14 @@
+; The hushling, shut.
+; Mobile enemy, 15 x 11: wide passages. Faces left.
+; o: the hush it carries on its back, that swallows a voice that is alone; r: what is under it (b for some); #: its eyes.
+....ooooooo....
+..ooooooooooo..
+.ooooooooooooo.
+rrooooooooooooo
+#rrrooooooooooo
+rrrrooooooooooo
+#rrrooooooooooo
+rrooooooooooooo
+.ooooooooooooo.
+..ooooooooooo..
+....ooooooo....

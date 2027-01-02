@@ -236,8 +236,8 @@ impl Arena {
         (ex, ey): (f32, f32),
     ) -> bool {
         let s = &self.structures[o];
-        // Behind its shield, one stops a train, but in a field: nothing stops those of a field.
-        if !s.is_enemy() || s.is_shielded() && !self.is_a_field() {
+        // Behind its shield, one stops a train, but in a field or a room: nothing stops those there.
+        if !s.is_enemy() || s.is_shielded() && !self.lives_here(s) {
             return false;
         }
         let ((x, y), (cx, cy)) = (s.position(), s.center());

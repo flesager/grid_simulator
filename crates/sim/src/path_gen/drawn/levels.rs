@@ -32,6 +32,19 @@ pub(super) const RED: Pack = Pack::Same(SHOT_LEVELS[2]);
 const TRIO: Pack = Pack::Trio;
 const EGGS: Pack = Pack::Eggs;
 const HANDS: Pack = Pack::Hands(BEAST_PACK);
+/// Small, quick and frail, four at once.
+const BLUE_SPRATS: Pack = Pack::Sprats(SHOT_LEVELS[0]);
+const GREEN_SPRATS: Pack = Pack::Sprats(SHOT_LEVELS[1]);
+const RED_SPRATS: Pack = Pack::Sprats(SHOT_LEVELS[2]);
+/// A shield that is up while it stops, and two sprats of another color.
+const BLUE_SHIELD: Pack = Pack::Guarded(SHOT_LEVELS[0], SHOT_LEVELS[2]);
+const RED_SHIELD: Pack = Pack::Guarded(SHOT_LEVELS[2], SHOT_LEVELS[0]);
+/// Broken among its weasels, it wears them out.
+const BLUE_TOAD: Pack = Pack::Toad(SHOT_LEVELS[0]);
+const GREEN_TOAD: Pack = Pack::Toad(SHOT_LEVELS[1]);
+const RED_TOAD: Pack = Pack::Toad(SHOT_LEVELS[2]);
+/// Two, that change their coats by turns.
+const ERMINES: Pack = Pack::Ermines(SHOT_LEVELS[0]);
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] = &[
@@ -50,7 +63,7 @@ const CARCINOS: &[Stop] = &[
     room!("latches"),
     room!("moat", RED, BLUE, RED),
     room!("well"),
-    room!("gallery", BLUE, RED),
+    room!("gallery", BLUE_SPRATS, RED),
     room!("two_mirrors"),
     room!("latches_den", BLUE, RED),
     room!("buffer_nave"),
@@ -62,7 +75,7 @@ const WEATHERCOCK: &[Stop] = &[
     room!("vane"),
     room!("bars", BLUE, RED, BLUE),
     room!("snail"),
-    room!("pump", BLUE, BLUE, BLUE),
+    room!("pump", BLUE, BLUE_SPRATS, BLUE),
     room!("first_lamp"),
     room!("vane_den", BLUE, RED, BLUE),
     room!("buffer_round"),
@@ -72,9 +85,9 @@ const WEATHERCOCK: &[Stop] = &[
 const BONNACON: &[Stop] = &[
     room!("start"),
     room!("furnace"),
-    room!("pond", RED, BLUE, RED),
+    room!("pond", RED, BLUE, RED_SPRATS),
     room!("two_cups"),
-    room!("pillars", BLUE, RED),
+    room!("pillars", BLUE_SPRATS, RED),
     room!("far_bank"),
     room!("furnace_den", BLUE, RED),
     room!("buffer"),
@@ -84,9 +97,9 @@ const BONNACON: &[Stop] = &[
 const NIGHT_TRAIN: &[Stop] = &[
     room!("start_hall"),
     room!("crossing"),
-    room!("crossroads", BLUE, RED, BLUE),
+    room!("crossroads", BLUE_SPRATS, RED, BLUE),
     room!("well"),
-    room!("moat", BLUE, RED, BLUE),
+    room!("moat", BLUE, RED_SHIELD, BLUE),
     room!("pipes"),
     room!("yard", BLUE, RED),
     room!("buffer_nave"),
@@ -96,9 +109,9 @@ const NIGHT_TRAIN: &[Stop] = &[
 const AMMOUT: &[Stop] = &[
     room!("start_round"),
     room!("scales"),
-    room!("glasses", RED, BLUE),
+    room!("glasses", RED_SPRATS, BLUE),
     room!("vat"),
-    room!("gallery", BLUE, RED),
+    room!("gallery", BLUE_SHIELD, RED),
     room!("vigil"),
     room!("scales_den", RED, BLUE, RED),
     room!("buffer_round"),
@@ -108,7 +121,7 @@ const AMMOUT: &[Stop] = &[
 const THE_MOTH: &[Stop] = &[
     room!("start"),
     room!("moth"),
-    room!("crossroads", TRIO, BLUE, TRIO),
+    room!("crossroads", TRIO, BLUE_SPRATS, TRIO),
     room!("ferry"),
     room!("eye"),
     room!("corner"),
@@ -120,7 +133,7 @@ const THE_MOTH: &[Stop] = &[
 const GHOST_NET: &[Stop] = &[
     room!("start_hall"),
     room!("trap"),
-    room!("pond", TRIO, BLUE, TRIO),
+    room!("pond", TRIO, BLUE_SHIELD, TRIO),
     room!("spill"),
     room!("slope", BLUE, TRIO),
     room!("snail"),
@@ -132,7 +145,7 @@ const GHOST_NET: &[Stop] = &[
 const HYDRA: &[Stop] = &[
     room!("start_round"),
     room!("vines"),
-    room!("two_caves", BLUE, TRIO),
+    room!("two_caves", BLUE_SPRATS, TRIO),
     room!("crossing"),
     room!("glasses", TRIO, RED, TRIO),
     room!("two_cups"),
@@ -144,7 +157,7 @@ const HYDRA: &[Stop] = &[
 const EAGLE: &[Stop] = &[
     room!("start"),
     room!("perch"),
-    room!("cage", BLUE, TRIO),
+    room!("cage", RED_SHIELD, TRIO),
     room!("vat"),
     room!("furnace_den", TRIO, BLUE),
     room!("gusts"),
@@ -158,7 +171,7 @@ const CLAW_MACHINE: &[Stop] = &[
     room!("crane"),
     room!("catwalks", RED, BLUE, RED),
     room!("night_shift"),
-    room!("two_caves", TRIO, BLUE),
+    room!("two_caves", TRIO, GREEN_SPRATS),
     room!("drawbar"),
     room!("crane_den", BLUE, RED),
     room!("buffer_nave"),
@@ -170,7 +183,7 @@ const SAMPO: &[Stop] = &[
     room!("chimes"),
     room!("wind_tunnel", BLUE, RED, BLUE),
     room!("aviary"),
-    room!("slope", TRIO, RED),
+    room!("slope", TRIO, RED_SPRATS),
     room!("ferry"),
     room!("mill", RED, BLUE),
     room!("buffer_round"),
@@ -180,9 +193,9 @@ const SAMPO: &[Stop] = &[
 const NIAN: &[Stop] = &[
     room!("start"),
     room!("shy"),
-    room!("hourglass", RED, TRIO, BLUE),
+    room!("hourglass", RED, TRIO, BLUE_SPRATS),
     room!("plates"),
-    room!("cage", TRIO, BLUE),
+    room!("cage", RED_SHIELD, BLUE),
     room!("far_bank"),
     room!("shy_den", BLUE, BLUE),
     room!("buffer"),
@@ -192,7 +205,7 @@ const NIAN: &[Stop] = &[
 const GREAT_EAR: &[Stop] = &[
     room!("start_hall"),
     room!("post"),
-    room!("pinwheel", BLUE, TRIO, RED),
+    room!("pinwheel", BLUE_SPRATS, TRIO, RED),
     room!("airlock"),
     room!("eye"),
     room!("shutter_glass"),
@@ -206,7 +219,7 @@ const TALOS: &[Stop] = &[
     room!("hammers"),
     room!("roundhouse", TRIO, BLUE, RED),
     room!("distillery"),
-    room!("pump", BLUE, BLUE, BLUE),
+    room!("pump", BLUE, BLUE_SHIELD, BLUE_SPRATS),
     room!("shutter"),
     room!("hammers_den", BLUE, TRIO, RED),
     room!("buffer_round"),
@@ -218,7 +231,7 @@ const BAKUNAWA: &[Stop] = &[
     room!("orrery"),
     room!("dam", TRIO, BLUE, RED),
     room!("decant"),
-    room!("catwalks", BLUE, EGGS, BLUE),
+    room!("catwalks", BLUE_SPRATS, EGGS, BLUE),
     room!("night_shift"),
     room!("eclipse", RED, EGGS),
     room!("buffer"),
@@ -228,7 +241,7 @@ const BAKUNAWA: &[Stop] = &[
 const MURMURATION: &[Stop] = &[
     room!("start_hall"),
     room!("flock"),
-    room!("comb", BLUE, EGGS, TRIO),
+    room!("comb", BLUE_SHIELD, EGGS, TRIO),
     room!("twin_bars"),
     room!("wind_tunnel", TRIO, EGGS, TRIO),
     room!("aviary"),
@@ -240,7 +253,7 @@ const MURMURATION: &[Stop] = &[
 const HUMBABA: &[Stop] = &[
     room!("start_round"),
     room!("radiances"),
-    room!("rings", TRIO, EGGS, TRIO),
+    room!("rings", TRIO, GREEN_SPRATS, TRIO),
     room!("overgrown"),
     room!("hourglass", TRIO, EGGS),
     room!("plates"),
@@ -254,7 +267,7 @@ const HUT: &[Stop] = &[
     room!("hut"),
     room!("ess", TRIO, EGGS, RED),
     room!("tube"),
-    room!("pinwheel", TRIO, EGGS),
+    room!("pinwheel", BLUE_SHIELD, EGGS),
     room!("airlock"),
     room!("hut_den", RED, EGGS),
     room!("buffer"),
@@ -264,7 +277,7 @@ const HUT: &[Stop] = &[
 const ULLIKUMMI: &[Stop] = &[
     room!("start_hall"),
     room!("basalt"),
-    room!("throne", TRIO, EGGS),
+    room!("throne", TRIO, RED_SHIELD),
     room!("vault"),
     room!("roundhouse", EGGS, TRIO),
     room!("distillery"),
@@ -290,7 +303,7 @@ const KELPIE: &[Stop] = &[
     room!("ford"),
     room!("two_streams", TRIO, BLUE),
     room!("race"),
-    room!("comb", TRIO, BLUE, TRIO),
+    room!("comb", TRIO, BLUE_TOAD, TRIO),
     room!("windmill"),
     room!("pools", TRIO, RED),
     room!("buffer"),
@@ -300,9 +313,9 @@ const KELPIE: &[Stop] = &[
 const SEA_URCHIN: &[Stop] = &[
     room!("start_hall"),
     room!("lighthouse"),
-    room!("buoys", TRIO, TRIO, TRIO),
+    room!("buoys", TRIO, GREEN_SPRATS, TRIO),
     room!("lamp_yard"),
-    room!("ess", TRIO, BLUE, TRIO),
+    room!("ess", TRIO, RED_TOAD),
     room!("overgrown"),
     room!("lamps_den", RED, TRIO),
     room!("buffer_nave"),
@@ -312,7 +325,7 @@ const SEA_URCHIN: &[Stop] = &[
 const KITE: &[Stop] = &[
     room!("start_round"),
     room!("conch"),
-    room!("dam", TRIO, EGGS),
+    room!("dam", BLUE_TOAD, EGGS),
     room!("string"),
     room!("post_den", RED, TRIO),
     room!("vault"),
@@ -324,9 +337,9 @@ const KITE: &[Stop] = &[
 const ORGAN: &[Stop] = &[
     room!("start"),
     room!("scale"),
-    room!("nave", TRIO, EGGS, TRIO),
+    room!("nave", TRIO, GREEN_TOAD, TRIO),
     room!("organ_loft"),
-    room!("throne", EGGS, TRIO, EGGS),
+    room!("throne", EGGS, BLUE_SHIELD, EGGS),
     room!("chimes"),
     room!("bellows_den", RED, TRIO),
     room!("buffer"),
@@ -338,7 +351,7 @@ const GEYSER: &[Stop] = &[
     room!("signal"),
     room!("board", TRIO, BLUE),
     room!("two_voices"),
-    room!("rings", EGGS, TRIO, EGGS),
+    room!("rings", EGGS, RED_TOAD, EGGS),
     room!("echoes"),
     room!("shy_den", TRIO, EGGS),
     room!("buffer_nave"),
@@ -360,9 +373,9 @@ const CHARYBDIS: &[Stop] = &[
 const HIDEBEHIND: &[Stop] = &[
     room!("start"),
     room!("glass_hall"),
-    room!("copse", TRIO, EGGS, TRIO),
+    room!("copse", TRIO, BLUE_TOAD, TRIO),
     room!("race"),
-    room!("cedars", EGGS, TRIO, EGGS),
+    room!("cedars", EGGS, RED_SPRATS, EGGS),
     room!("tube"),
     room!("conch_den", TRIO, EGGS),
     room!("buffer"),
@@ -374,7 +387,7 @@ const ARACHNE: &[Stop] = &[
     room!("loom"),
     room!("threads", EGGS, HANDS, EGGS),
     room!("lamp_yard"),
-    room!("hut_den", TRIO, EGGS),
+    room!("hut_den", GREEN_TOAD, EGGS),
     room!("web"),
     room!("vines_den", EGGS, TRIO),
     room!("buffer_nave"),
@@ -398,7 +411,7 @@ const WOLVES: &[Stop] = &[
     room!("ice_bridge"),
     room!("thin_ice", TRIO, BLUE, TRIO),
     room!("isles"),
-    room!("nave", TRIO, EGGS),
+    room!("nave", TRIO, ERMINES),
     room!("vigil"),
     room!("wolf_pond", TRIO, RED),
     room!("buffer_snow"),
@@ -422,7 +435,7 @@ const NAGLFAR: &[Stop] = &[
     room!("still_bird"),
     room!("weir", EGGS, TRIO, EGGS),
     room!("isles"),
-    room!("redoubt", TRIO, EGGS),
+    room!("redoubt", ERMINES, EGGS),
     room!("signal"),
     room!("maelstrom", TRIO, EGGS, TRIO),
     room!("buffer_nave"),
@@ -432,9 +445,9 @@ const NAGLFAR: &[Stop] = &[
 const AURORA_FOX: &[Stop] = &[
     room!("start_snow"),
     room!("aurora"),
-    room!("copse", EGGS, TRIO, EGGS),
+    room!("copse", EGGS, ERMINES, EGGS),
     room!("two_voices"),
-    room!("rink", TRIO, EGGS, TRIO),
+    room!("rink", TRIO, BLUE_SPRATS, TRIO),
     room!("glass_hall"),
     room!("kite_den", TRIO, EGGS),
     room!("buffer_snow"),
@@ -446,7 +459,7 @@ const SERPENT: &[Stop] = &[
     room!("floes"),
     room!("pools", TRIO, RED),
     room!("whirl"),
-    room!("threads", EGGS, TRIO, EGGS),
+    room!("threads", EGGS, RED_TOAD),
     room!("ice_thread"),
     room!("serpent_den", TRIO, EGGS, TRIO),
     room!("buffer"),
@@ -456,7 +469,7 @@ const SERPENT: &[Stop] = &[
 const MAGNETIC_MOUNTAIN: &[Stop] = &[
     room!("start_round"),
     room!("crane"),
-    room!("crossfire", TRIO, EGGS),
+    room!("crossfire", ERMINES, EGGS),
     room!("wind_cell"),
     room!("bellows_den", EGGS, TRIO),
     room!("snow_train"),
@@ -472,7 +485,7 @@ const SNOWMAN: &[Stop] = &[
     room!("fork"),
     room!("board", EGGS, TRIO),
     room!("drawbar"),
-    room!("three_roads", TRIO, EGGS, TRIO),
+    room!("three_roads", TRIO, ERMINES, TRIO),
     room!("buffer_snow"),
 ];
 
@@ -480,7 +493,7 @@ const SNOWMAN: &[Stop] = &[
 const GIANT: &[Stop] = &[
     room!("start"),
     room!("ice_bridge"),
-    room!("redoubt", EGGS, TRIO),
+    room!("redoubt", BLUE_SHIELD, TRIO),
     room!("wind_cell"),
     room!("procession", TRIO, EGGS, TRIO),
     room!("undertow"),
@@ -492,7 +505,7 @@ const GIANT: &[Stop] = &[
 const HERMIT_CRAB: &[Stop] = &[
     room!("start_hall"),
     room!("snow_train"),
-    room!("warren", EGGS, TRIO, EGGS),
+    room!("warren", EGGS, ERMINES, EGGS),
     room!("fork"),
     room!("rink", TRIO, EGGS),
     room!("twin_bars"),
@@ -508,7 +521,7 @@ const SNOW_QUEEN: &[Stop] = &[
     room!("floes"),
     room!("conch_den", EGGS, TRIO),
     room!("last_winter"),
-    room!("queens_court", TRIO, EGGS, TRIO),
+    room!("queens_court", TRIO, ERMINES, TRIO),
     room!("buffer_snow"),
 ];
 
@@ -528,7 +541,7 @@ const ANT_LION: &[Stop] = &[
 const SCORPION: &[Stop] = &[
     room!("start_hall"),
     room!("sand_gate"),
-    room!("caravan", TRIO, EGGS, TRIO),
+    room!("caravan", TRIO, BLUE_TOAD, TRIO),
     room!("sand_bird"),
     room!("vane_den", EGGS, TRIO, EGGS),
     room!("hammers"),
@@ -540,11 +553,11 @@ const SCORPION: &[Stop] = &[
 const GLASS_TEAR: &[Stop] = &[
     room!("start_round"),
     room!("glass_bank"),
-    room!("crossfire", EGGS, TRIO),
+    room!("crossfire", BLUE_SHIELD, TRIO),
     room!("you_first"),
     room!("cage_den", TRIO, EGGS),
     room!("web"),
-    room!("ring_den", EGGS, TRIO, EGGS),
+    room!("ring_den", EGGS, ERMINES, EGGS),
     room!("buffer_round"),
 ];
 
@@ -554,7 +567,7 @@ const MAGIC_LANTERN: &[Stop] = &[
     room!("old_windows"),
     room!("glass_alley", TRIO, EGGS, TRIO),
     room!("lamplit_glass"),
-    room!("moth_den", EGGS, TRIO, EGGS),
+    room!("moth_den", EGGS, GREEN_SPRATS, EGGS),
     room!("orrery"),
     room!("lamps_den", EGGS, TRIO),
     room!("buffer_city"),
@@ -564,7 +577,7 @@ const MAGIC_LANTERN: &[Stop] = &[
 const COLOSSI: &[Stop] = &[
     room!("start"),
     room!("conch_dune"),
-    room!("caravan", EGGS, TRIO, EGGS),
+    room!("caravan", EGGS, RED_TOAD, EGGS),
     room!("seam"),
     room!("mill", TRIO, EGGS),
     room!("echoes"),
@@ -590,7 +603,7 @@ const HOURGLASS: &[Stop] = &[
     room!("you_first"),
     room!("perch_den", EGGS, TRIO),
     room!("conch_dune"),
-    room!("hour_den", EGGS, TRIO, EGGS),
+    room!("hour_den", EGGS, ERMINES, EGGS),
     room!("buffer_city"),
 ];
 
@@ -612,7 +625,7 @@ const SIMOOM: &[Stop] = &[
     room!("sheltered"),
     room!("hour_den", TRIO, EGGS),
     room!("flock"),
-    room!("roofs", EGGS, TRIO, EGGS),
+    room!("roofs", EGGS, BLUE_TOAD, EGGS),
     room!("gusts"),
     room!("perch"),
     room!("kiln_yard", EGGS, TRIO, EGGS),
@@ -625,7 +638,7 @@ const GLASSBLOWER: &[Stop] = &[
     room!("bells"),
     room!("white_pan", EGGS, TRIO, EGGS),
     room!("last_window"),
-    room!("workshop", TRIO, EGGS, TRIO),
+    room!("workshop", TRIO, ERMINES, TRIO),
     room!("buffer_city"),
 ];
 
@@ -635,7 +648,7 @@ const BLASTED_OAK: &[Stop] = &[
     room!("first_rain"),
     room!("heath", TRIO, BLUE, TRIO),
     room!("roots"),
-    room!("old_oak", EGGS, TRIO),
+    room!("old_oak", BLUE_TOAD, TRIO),
     room!("vines"),
     room!("buffer_storm"),
 ];
@@ -657,7 +670,7 @@ const TELEGRAPH: &[Stop] = &[
     room!("wire_office"),
     room!("wire_yard", TRIO, EGGS, TRIO),
     room!("switchboard"),
-    room!("heath", TRIO, EGGS, TRIO),
+    room!("heath", TRIO, GREEN_SPRATS, TRIO),
     room!("post"),
     room!("buffer_storm"),
 ];
@@ -666,7 +679,7 @@ const TELEGRAPH: &[Stop] = &[
 const BALL_LIGHTNING: &[Stop] = &[
     room!("start_round"),
     room!("horn"),
-    room!("laboratory", TRIO, EGGS, TRIO),
+    room!("laboratory", TRIO, RED_TOAD, TRIO),
     room!("one_too_many"),
     room!("stake_den", RED, TRIO),
     room!("pipes"),
@@ -681,7 +694,7 @@ const KRAKEN: &[Stop] = &[
     room!("roots"),
     room!("wire_yard", TRIO, RED),
     room!("foghorn"),
-    room!("old_oak", EGGS, TRIO, EGGS),
+    room!("old_oak", EGGS, ERMINES, EGGS),
     room!("buffer_storm"),
 ];
 
@@ -701,7 +714,7 @@ const WILD_HUNT: &[Stop] = &[
     room!("run"),
     room!("high_road", TRIO, EGGS, TRIO),
     room!("switchboard"),
-    room!("calm", TRIO, TRIO),
+    room!("calm", TRIO, ERMINES),
     room!("wagon_road"),
     room!("buffer_storm"),
 ];
@@ -710,7 +723,7 @@ const WILD_HUNT: &[Stop] = &[
 const LEYDEN_JAR: &[Stop] = &[
     room!("start_hall"),
     room!("signpost"),
-    room!("jar_hall", TRIO, EGGS, TRIO),
+    room!("jar_hall", TRIO, BLUE_TOAD, TRIO),
     room!("jar"),
     room!("laboratory", TRIO, EGGS),
     room!("conch"),
@@ -724,7 +737,7 @@ const GATES_OF_YS: &[Stop] = &[
     room!("wagon"),
     room!("dyke", TRIO, EGGS, TRIO),
     room!("lamps_in_the_rain"),
-    room!("high_road", TRIO, TRIO),
+    room!("high_road", RED_SPRATS, TRIO),
     room!("one_too_many"),
     room!("quay", TRIO, BLUE, TRIO),
     room!("spill"),
@@ -737,7 +750,7 @@ const STORM_CLOUD: &[Stop] = &[
     room!("horn"),
     room!("calm", TRIO, EGGS, TRIO),
     room!("last_bolt"),
-    room!("jar_hall", TRIO, EGGS, TRIO),
+    room!("jar_hall", TRIO, ERMINES, TRIO),
     room!("buffer_storm"),
 ];
 
@@ -745,7 +758,7 @@ const STORM_CLOUD: &[Stop] = &[
 const SHOOTING_GALLERY: &[Stop] = &[
     room!("start_fair"),
     room!("turnstile"),
-    room!("midway", TRIO, BLUE, TRIO),
+    room!("midway", TRIO, BLUE_SPRATS, TRIO),
     room!("half_masks"),
     room!("stalls", TRIO, EGGS),
     room!("two_steps"),
@@ -758,7 +771,7 @@ const DODGEMS: &[Stop] = &[
     room!("wrong_man"),
     room!("dodgem_floor", TRIO, BLUE, TRIO),
     room!("limelight"),
-    room!("menagerie", TRIO, EGGS),
+    room!("menagerie", GREEN_TOAD, EGGS),
     room!("shy"),
     room!("buffer_nave"),
 ];
@@ -769,7 +782,7 @@ const PHONOGRAPH: &[Stop] = &[
     room!("brakeman"),
     room!("helter_skelter", TRIO, EGGS, TRIO),
     room!("two_steps"),
-    room!("big_top", EGGS, TRIO),
+    room!("big_top", ERMINES, TRIO),
     room!("vane"),
     room!("buffer_fair"),
 ];
@@ -780,7 +793,7 @@ const SHADOW_HANDS: &[Stop] = &[
     room!("duet"),
     room!("backstage", TRIO, EGGS, TRIO),
     room!("footlights"),
-    room!("midway", TRIO, RED),
+    room!("midway", TRIO, RED_TOAD),
     room!("first_lamp"),
     room!("buffer_round"),
 ];
@@ -791,7 +804,7 @@ const LOOKING_GLASS: &[Stop] = &[
     room!("other_side"),
     room!("two_halves", TRIO, BLUE, TRIO),
     room!("limelight"),
-    room!("hall_of_mirrors", TRIO, EGGS),
+    room!("hall_of_mirrors", ERMINES, EGGS),
     room!("two_mirrors"),
     room!("buffer_fair"),
 ];
@@ -802,7 +815,7 @@ const LOVE_TESTER: &[Stop] = &[
     room!("half_masks"),
     room!("love_tunnel", TRIO, RED, TRIO),
     room!("footlights"),
-    room!("dodgem_floor", TRIO, EGGS, TRIO),
+    room!("dodgem_floor", TRIO, BLUE_TOAD, TRIO),
     room!("buffer"),
 ];
 
@@ -812,7 +825,7 @@ const KNIFE_THROWER: &[Stop] = &[
     room!("wrong_man"),
     room!("wheel_yard", TRIO, EGGS, TRIO),
     room!("one_for_two"),
-    room!("stalls", TRIO, RED),
+    room!("stalls", ERMINES, RED),
     room!("furnace"),
     room!("buffer_nave"),
 ];
@@ -823,7 +836,7 @@ const PHOTOGRAPHER: &[Stop] = &[
     room!("portrait"),
     room!("two_gates", TRIO, EGGS, TRIO),
     room!("long_exposure"),
-    room!("big_top", TRIO, EGGS),
+    room!("big_top", GREEN_SPRATS, EGGS),
     room!("shutter"),
     room!("buffer_fair"),
 ];
@@ -833,7 +846,7 @@ const CAROUSEL: &[Stop] = &[
     room!("start"),
     room!("brakeman"),
     room!("rope_walk", TRIO, EGGS, TRIO),
-    room!("wheel_yard", TRIO, BLUE, TRIO),
+    room!("wheel_yard", TRIO, RED_TOAD, TRIO),
     room!("one_for_two"),
     room!("love_tunnel", EGGS, TRIO),
     room!("turnstile"),
@@ -846,7 +859,7 @@ const NARCISSUS: &[Stop] = &[
     room!("portrait"),
     room!("closing_time", TRIO, EGGS, TRIO),
     room!("last_ride"),
-    room!("hall_of_mirrors", TRIO, EGGS, TRIO),
+    room!("hall_of_mirrors", TRIO, ERMINES, TRIO),
     room!("buffer_fair"),
 ];
 
@@ -867,7 +880,7 @@ const HULDRA: &[Stop] = &[
     room!("hollow_tree"),
     room!("two_hedges", TRIO, BLUE, TRIO),
     room!("in_its_shade"),
-    room!("deer_path", TRIO, TRIO),
+    room!("deer_path", TRIO, ERMINES),
     room!("fences"),
     room!("buffer_round"),
 ];
@@ -878,7 +891,7 @@ const DIOGENES: &[Stop] = &[
     room!("take_the_lamp"),
     room!("edge", TRIO, EGGS, TRIO),
     room!("first_log"),
-    room!("camp", TRIO, BLUE, TRIO),
+    room!("camp", TRIO, BLUE_TOAD, TRIO),
     room!("lighthouse"),
     room!("buffer_wood"),
 ];
@@ -887,7 +900,7 @@ const DIOGENES: &[Stop] = &[
 const BAT: &[Stop] = &[
     room!("start"),
     room!("lark_mirror"),
-    room!("bracken", TRIO, RED, TRIO),
+    room!("bracken", TRIO, RED_SPRATS, TRIO),
     room!("in_its_shade"),
     room!("roosts", TRIO, EGGS, TRIO),
     room!("radiances"),
@@ -900,7 +913,7 @@ const LESHY: &[Stop] = &[
     room!("leave_the_lamp"),
     room!("two_hedges", TRIO, EGGS, TRIO),
     room!("hush_on_the_log"),
-    room!("grove", TRIO, BLUE, TRIO),
+    room!("grove", TRIO, ERMINES, TRIO),
     room!("hut"),
     room!("buffer_wood"),
 ];
@@ -911,7 +924,7 @@ const DAHU: &[Stop] = &[
     room!("knock_knock"),
     room!("deer_path", TRIO, EGGS, TRIO),
     room!("hollow_tree"),
-    room!("round_hill", TRIO, BLUE, TRIO),
+    room!("round_hill", TRIO, BLUE_TOAD, TRIO),
     room!("buffer_nave"),
 ];
 
@@ -919,7 +932,7 @@ const DAHU: &[Stop] = &[
 const STAR_NOSED_MOLE: &[Stop] = &[
     room!("start_wood"),
     room!("behind_the_first"),
-    room!("camp", TRIO, EGGS, TRIO),
+    room!("camp", ERMINES, EGGS, TRIO),
     room!("take_the_lamp"),
     room!("root_cellar", TRIO, RED, TRIO),
     room!("trap"),
@@ -932,7 +945,7 @@ const FIREFLY: &[Stop] = &[
     room!("knock_knock"),
     room!("grove", TRIO, EGGS, TRIO),
     room!("leave_the_lamp"),
-    room!("glade", TRIO, BLUE, TRIO),
+    room!("glade", TRIO, ERMINES, TRIO),
     room!("scale"),
     room!("buffer_round"),
 ];
@@ -941,7 +954,7 @@ const FIREFLY: &[Stop] = &[
 const LOG_DRIVER: &[Stop] = &[
     room!("start_wood"),
     room!("log_trunk_log"),
-    room!("roosts", TRIO, BLUE, TRIO),
+    room!("roosts", TRIO, BLUE_SPRATS, TRIO),
     room!("behind_the_first"),
     room!("log_jam", TRIO, TRIO),
     room!("hush_on_the_log"),
@@ -955,7 +968,7 @@ const BOITATA: &[Stop] = &[
     room!("two_ways_over"),
     room!("root_cellar", TRIO, EGGS, TRIO),
     room!("last_call"),
-    room!("den", TRIO, EGGS, TRIO),
+    room!("den", TRIO, ERMINES, TRIO),
     room!("buffer"),
 ];
 
@@ -963,7 +976,7 @@ const BOITATA: &[Stop] = &[
 const CHAMELEON: &[Stop] = &[
     room!("start_garden"),
     room!("trellis"),
-    room!("lawn", TRIO, BLUE),
+    room!("lawn", TRIO, BLUE_SPRATS),
     room!("say_it_red"),
     room!("orchard", TRIO, EGGS),
     room!("windmill"),
@@ -976,7 +989,7 @@ const WOLF_IN_SHEEPS_CLOTHING: &[Stop] = &[
     room!("arbour"),
     room!("hedgerows", TRIO, BLUE, TRIO),
     room!("last_leaf"),
-    room!("topiary", TRIO, TRIO),
+    room!("topiary", TRIO, RED_SPRATS),
     room!("scales"),
     room!("buffer_round"),
 ];
@@ -987,7 +1000,7 @@ const BOWERBIRD: &[Stop] = &[
     room!("two_faces"),
     room!("lawn", TRIO, EGGS, TRIO),
     room!("say_it_red"),
-    room!("beanpoles", TRIO, RED, TRIO),
+    room!("beanpoles", TRIO, RED_TOAD, TRIO),
     room!("aurora"),
     room!("buffer_garden"),
 ];
@@ -996,7 +1009,7 @@ const BOWERBIRD: &[Stop] = &[
 const STRANGLER_FIG: &[Stop] = &[
     room!("start"),
     room!("cricket"),
-    room!("orchard", TRIO, BLUE, TRIO),
+    room!("orchard", TRIO, BLUE_TOAD, TRIO),
     room!("arbour"),
     room!("nursery", TRIO, EGGS, TRIO),
     room!("old_windows"),
@@ -1009,7 +1022,7 @@ const TWO_DYERS: &[Stop] = &[
     room!("last_leaf"),
     room!("hedgerows", TRIO, EGGS, TRIO),
     room!("across_the_beds"),
-    room!("drying_green", TRIO, BLUE, TRIO),
+    room!("drying_green", TRIO, BLUE_SPRATS, TRIO),
     room!("last_lamp"),
     room!("buffer_garden"),
 ];
@@ -1020,7 +1033,7 @@ const TEAKETTLE: &[Stop] = &[
     room!("two_faces"),
     room!("topiary", TRIO, EGGS, TRIO),
     room!("orange_tree"),
-    room!("tea_garden", TRIO, RED, TRIO),
+    room!("tea_garden", TRIO, RED_SPRATS, TRIO),
     room!("buffer_nave"),
 ];
 
@@ -1030,7 +1043,7 @@ const HIVE: &[Stop] = &[
     room!("across_the_beds"),
     room!("beanpoles", TRIO, EGGS, TRIO),
     room!("under_the_leaves"),
-    room!("palm_house", TRIO, BLUE, TRIO),
+    room!("palm_house", TRIO, GREEN_TOAD, TRIO),
     room!("signpost"),
     room!("buffer_garden"),
 ];
@@ -1039,7 +1052,7 @@ const HIVE: &[Stop] = &[
 const PIED_PIPER: &[Stop] = &[
     room!("start_round"),
     room!("orange_tree"),
-    room!("nursery", TRIO, RED, TRIO),
+    room!("nursery", TRIO, RED_TOAD, TRIO),
     room!("cricket"),
     room!("hives", TRIO, EGGS, TRIO),
     room!("weather"),
@@ -1052,7 +1065,7 @@ const MAGPIE: &[Stop] = &[
     room!("far_one_first"),
     room!("drying_green", TRIO, EGGS, TRIO),
     room!("hand_it_on"),
-    room!("avenue", TRIO, TRIO),
+    room!("avenue", TRIO, GREEN_SPRATS),
     room!("under_the_leaves"),
     room!("ha_ha", TRIO, EGGS, TRIO),
     room!("buffer_garden"),
@@ -1064,7 +1077,7 @@ const VERTUMNUS: &[Stop] = &[
     room!("borrowed_lock"),
     room!("palm_house", TRIO, EGGS, TRIO),
     room!("last_leaves"),
-    room!("parterre", TRIO, EGGS, TRIO),
+    room!("parterre", TRIO, BLUE_TOAD, TRIO),
     room!("buffer"),
 ];
 
@@ -1072,7 +1085,7 @@ const VERTUMNUS: &[Stop] = &[
 const WASHING_MACHINE: &[Stop] = &[
     room!("start_round"),
     room!("one_word"),
-    room!("gray_pillars", TRIO, BLUE),
+    room!("gray_pillars", TRIO, BLUE_SHIELD),
     room!("gray_first_lamp"),
     room!("gray_curtains", TRIO, EGGS),
     room!("latches"),
@@ -1085,7 +1098,7 @@ const SPHINX: &[Stop] = &[
     room!("say_here"),
     room!("gray_hammers", TRIO, BLUE, TRIO),
     room!("gray_plates"),
-    room!("whispering_gallery", TRIO, TRIO),
+    room!("whispering_gallery", TRIO, ERMINES),
     room!("chimes"),
     room!("buffer_nave"),
 ];
@@ -1096,7 +1109,7 @@ const DEBRIS_RING: &[Stop] = &[
     room!("two_deep"),
     room!("gray_lamps", TRIO, EGGS, TRIO),
     room!("gray_conch"),
-    room!("still_yard", TRIO, RED, TRIO),
+    room!("still_yard", TRIO, RED_TOAD, TRIO),
     room!("ford"),
     room!("buffer_round"),
 ];
@@ -1107,7 +1120,7 @@ const CANDLE: &[Stop] = &[
     room!("let_it_speak"),
     room!("gray_wolf_pond", TRIO, BLUE, TRIO),
     room!("gray_ice_bridge"),
-    room!("gray_curtains", TRIO, EGGS, TRIO),
+    room!("gray_curtains", ERMINES, EGGS, TRIO),
     room!("still_bird"),
     room!("buffer_snow"),
 ];
@@ -1118,7 +1131,7 @@ const SHIP_OF_THESEUS: &[Stop] = &[
     room!("roll_call"),
     room!("gray_dunes", TRIO, EGGS, TRIO),
     room!("gray_old_windows"),
-    room!("whispering_gallery", TRIO, BLUE, TRIO),
+    room!("whispering_gallery", TRIO, BLUE_TOAD, TRIO),
     room!("caught_train"),
     room!("buffer_city"),
 ];
@@ -1129,7 +1142,7 @@ const MOSQUITO: &[Stop] = &[
     room!("two_deep"),
     room!("gray_heath", TRIO, EGGS, TRIO),
     room!("gray_horn"),
-    room!("still_yard", TRIO, BLUE, TRIO),
+    room!("still_yard", TRIO, ERMINES, TRIO),
     room!("buffer_storm"),
 ];
 
@@ -1139,7 +1152,7 @@ const THE_DOOR: &[Stop] = &[
     room!("said_long_ago"),
     room!("gray_midway", TRIO, EGGS, TRIO),
     room!("long_talk"),
-    room!("murmurs", TRIO, BLUE, TRIO),
+    room!("murmurs", TRIO, BLUE_TOAD, TRIO),
     room!("other_side"),
     room!("buffer_fair"),
 ];
@@ -1150,7 +1163,7 @@ const CHORD: &[Stop] = &[
     room!("let_it_speak"),
     room!("gray_camp", TRIO, EGGS, TRIO),
     room!("gray_hollow_tree"),
-    room!("last_choir", TRIO, RED, TRIO),
+    room!("last_choir", TRIO, RED_TOAD, TRIO),
     room!("let_go"),
     room!("buffer_wood"),
 ];
@@ -1161,7 +1174,7 @@ const OTHER_ECHO: &[Stop] = &[
     room!("own_answer"),
     room!("gray_lawn", TRIO, EGGS, TRIO),
     room!("roll_call"),
-    room!("murmurs", TRIO, TRIO),
+    room!("murmurs", TRIO, GREEN_TOAD),
     room!("say_here"),
     room!("tea_garden", TRIO, BLUE, TRIO),
     room!("buffer_garden"),
@@ -1173,7 +1186,7 @@ const THE_SILENCE: &[Stop] = &[
     room!("long_talk"),
     room!("last_choir", TRIO, EGGS, TRIO),
     room!("last_conversation"),
-    room!("all_of_them", TRIO, EGGS, TRIO),
+    room!("all_of_them", TRIO, ERMINES, TRIO),
     room!("buffer_silence"),
 ];
 

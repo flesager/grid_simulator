@@ -1,0 +1,10 @@
+; The caterpillar, in the color of the last tree it ate.
+; Mobile enemy, 15 x 7: wide passages. Faces left.
+; g: the body (b and r too); #: its eye, its feet.
+g..g...........
+gg.gg.gg...gg..
+gggggg#gg#ggg#.
+g#ggg##gg#ggg#g
+gggggg#gg#ggg#g
+ggggggggggggggg
+.gg.gg.gg.gg.g.

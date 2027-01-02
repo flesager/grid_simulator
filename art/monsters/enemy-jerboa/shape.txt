@@ -1,0 +1,14 @@
+; The jerboa.
+; Mobile enemy, 11 x 11: passes everywhere. Faces left.
+; b: the body; #: its eye, the tuft of its tail.
+.bb.bb.....
+.bb.bb..##.
+.bbbbb..##.
+bb#bbb...b.
+bbbbbbb..bb
+.bbbbbbb..b
+..bbbbbbb.b
+.bb.bbbbbbb
+....bbbbbb.
+...bbbbb...
+.bbbbb.....

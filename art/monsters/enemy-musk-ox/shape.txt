@@ -1,0 +1,14 @@
+; The musk ox, seen from above.
+; Mobile enemy, 15 x 11: wide passages. Faces left.
+; r: the fleece; #: the brow and the horns, armor: a part of its own, that reflects; the pale saddle on its back, drawn.
+.##............
+##..rrrrrrr....
+#..rrrrrrrrrr..
+#.#rrrrrrrrrrr.
+###rrrr###rrrrr
+###rrr#####rrrr
+###rrrr###rrrrr
+#.#rrrrrrrrrrr.
+#..rrrrrrrrrr..
+##..rrrrrrr....
+.##............

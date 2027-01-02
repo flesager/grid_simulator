@@ -1,0 +1,12 @@
+; One of the two firedogs: b for the other.
+; Mobile enemy, 11 x 9: passes everywhere. Faces left.
+; r: the dog; #: its eye, its collar, where the chain starts.
+..r........
+.rrr......r
+rr#r#....rr
+rrrr#rrrrr.
+..rr#rrrrr.
+....rrrrrr.
+...rrrrrrr.
+..rr...rrr.
+..r......rr

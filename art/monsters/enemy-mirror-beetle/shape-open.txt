@@ -1,0 +1,20 @@
+; The mirror beetle, its wing cases open: its body is bare.
+; 13 x 17. Faces left.
+; m: the wing cases, a mirror; b: the body; #: its eyes.
+......mmmmmm.
+....mmmmmmmmm
+...mmmmmmmmm.
+...mmmmmmm...
+...mmmm......
+.b..bbbb.....
+.bbbbbbbbbb..
+b#bbbbbbbbbb.
+bbbbbbbbbbbbb
+b#bbbbbbbbbb.
+.bbbbbbbbbb..
+.b..bbbb.....
+...mmmm......
+...mmmmmmm...
+...mmmmmmmmm.
+....mmmmmmmmm
+......mmmmmm.

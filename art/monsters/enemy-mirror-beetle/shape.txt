@@ -1,0 +1,14 @@
+; The mirror beetle, shut, seen from above.
+; Mobile enemy, 13 x 11: wide passages. Faces left.
+; m: the wing cases, a mirror; b: the head; o: the seam.
+.b.bmmmmm....
+.bbmmmmmmmm..
+.b.mmmmmmmmm.
+bbmmmmmmmmmm.
+bbmmmmmmmmmmm
+bbooooooooooo
+bbmmmmmmmmmmm
+bbmmmmmmmmmm.
+.b.mmmmmmmmm.
+.bbmmmmmmmm..
+.b.bmmmmm....

@@ -1,0 +1,14 @@
+; The squirrel, who takes a bomb for a nut.
+; Mobile enemy, 11 x 11: passes everywhere. Faces left.
+; r: the squirrel; #: its eye, the nut it holds (or a bomb).
+.......rrr.
+......rrrrr
+.r.r.rrrrrr
+.rrr.rrr.rr
+r#rrr.rrr..
+rrrrr..rrr.
+.##rrr.rrr.
+.##rrrrrrr.
+..rrrrrrr..
+...rrrrr...
+..rrrr.....

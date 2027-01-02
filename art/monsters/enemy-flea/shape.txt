@@ -1,0 +1,14 @@
+; The flea of the circus.
+; Mobile enemy, 11 x 11: passes everywhere. Faces left.
+; g: the flea; #: its eye, the stripes of its costume.
+.......gg..
+......gggg.
+...ggggg.g.
+..g#gg#g.gg
+.gg#gg#gg.g
+g#g#gg#gg.g
+ggggggggggg
+.ggggggggg.
+.g.g.gg.gg.
+gg.g.g...g.
+...g.gg..gg

@@ -1,0 +1,12 @@
+; The sickle weasel, first version: the leap, seen from the side.
+; Mobile enemy, 11 x 9: passes everywhere. Faces left.
+; b: the body (g and r for the other two); #: the sickle at the end of the tail, the eye, the teeth.
+.....#####.
+.b.b....###
+.bbbb.....#
+b#bbbb..bb#
+bbbbbbbbbb.
+##.bbbbbbb.
+.bbbbbbbbb.
+bb.bb..bbbb
+b..b.....bb

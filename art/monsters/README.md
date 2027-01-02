@@ -85,8 +85,37 @@ their `shape.txt`; their cards say where the joints are.
 | [Ahuizotl](enemy-ahuizotl/monster.md) | Aztec Mexico | 3-8 | 15, wide passages | blue, green | Its hand grabs the ship |
 | [The Eye of Balor](enemy-oeil-de-balor/monster.md) | Ireland | 4-9 | 30 x 25, fixed | red | Fragile only while it looks |
 | [Koschei's egg](enemy-oeuf-de-kochtchei/monster.md) | Russia | 5-10 | 15, wide passages | red, green, blue | Boxes within boxes, a color each |
-| [The bell toad](enemy-bell-toad/monster.md) | Ours | survival | 15, wide passages | blue, or red, or green | Its bell breaks those of its color round it |
-| [The ermine](enemy-ermine/monster.md) | Ours | survival | 15, wide passages | blue, green, red in turn | Changes its coat |
+| [The bell toad](enemy-bell-toad/monster.md) | Ours | 22-100, survival | 15, wide passages | blue, or red, or green | Its bell breaks those of its color round it |
+| [The ermine](enemy-ermine/monster.md) | Ours | 31-100, survival | 15, wide passages | blue, green, red in turn | Changes its coat |
+
+### Proposals
+
+Not in the game: two for each land, and two more drawings of the weasel ([leap](enemy-weasel-leap/monster.md),
+[face](enemy-weasel-mask/monster.md)). Their pictures are the sheets in
+`proposals/`, drawn by `python3 art/monsters/proposals/make.py`. All face left, but for the paired birds, who face up.
+
+| Monster | Levels | Colors | In a line |
+|---|---|---|---|
+| [The Lid Mouse](enemy-lid-mouse/monster.md) | 1-10 | blue; the lid is armor | Comes behind a shield |
+| [The Will-o'-the-Wisp](enemy-will-o-wisp/monster.md) | 1-10 | green | Keeps its distance, and spits |
+| [The Pig of Iron](enemy-pig-iron/monster.md) | 11-20 | red while hot; armor while cold | Hot, it breaks; quenched, it is a wall |
+| [The Firedogs](enemy-firedogs/monster.md) | 11-20 | one red, one blue | Two, and a chain that shoves |
+| [The Lantern Fish](enemy-lantern-fish/monster.md) | 21-30 | green; the red lantern is drawn | Carries a light that changes colors |
+| [The Puffer](enemy-puffer/monster.md) | 21-30 | blue; nothing while it is full | The wrong color fills it until it bursts |
+| [The Musk Oxen](enemy-musk-ox/monster.md) | 31-40 | red; the brow is armor | Stand in a ring, and charge one at a time |
+| [The Narwhal](enemy-narwhal/monster.md) | 31-40 | green; the tusk is drawn | Saws through the ice one made |
+| [The Jerboa](enemy-jerboa/monster.md) | 41-50 | blue | Builds its own cover |
+| [The Mirror Beetle](enemy-mirror-beetle/monster.md) | 41-50 | blue; the wing cases are mirrors | Reflects until it flies |
+| [The Rainworm](enemy-rainworm/monster.md) | 51-60 | red | Cut, it makes two |
+| [The Umbrella Heron](enemy-umbrella-heron/monster.md) | 51-60 | green; the open wings are armor | Shelters the others |
+| [The Flea](enemy-flea/monster.md) | 61-70 | green | Leaps, out of reach |
+| [The Bunch of Balloons](enemy-balloons/monster.md) | 61-70 | a balloon of each: blue, green, red | Carries another over the walls |
+| [The Lynx](enemy-lynx/monster.md) | 71-80 | blue | Only there when called |
+| [The Squirrel](enemy-squirrel/monster.md) | 71-80 | red | Steals a bomb |
+| [The Caterpillar](enemy-caterpillar/monster.md) | 81-90 | that of the last tree it ate: blue, green, red | Takes the color of what it eats |
+| [The Garden Snail](enemy-painter-snail/monster.md) | 81-90 | red; the shell is armor; its trail is blue | Draws a line that changes waves |
+| [The Hushling](enemy-hushling/monster.md) | 91-100 | red under its hush; blue for some | Swallows a voice that is alone |
+| [The Paired Birds](enemy-paired-birds/monster.md) | 91-100 | one blue, one red | Each brings the other back |
 
 ## Common rules
 

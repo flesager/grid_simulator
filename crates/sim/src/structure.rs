@@ -185,6 +185,15 @@ pub struct Spawner {
     pub max_alive: usize,
 }
 
+/// The shape of an enemy that looks the other way, its skins and what is drawn on it.
+#[derive(Clone, Debug, PartialEq)]
+struct Profile {
+    shape: Arc<Footprint>,
+    skin: Arc<[(i64, i64, f32)]>,
+    deep: Arc<OnceLock<Vec<(i64, i64, f32)>>>,
+    marks: Option<(Arc<Footprint>, (usize, usize))>,
+}
+
 /// What makes a breakable structure an enemy of a wave, and its state as
 /// one.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -203,6 +212,13 @@ struct Enemy {
     /// For a seeker going round something in its way: the way it slides
     /// (one cell), kept until its way ahead is clear.
     detour: Option<(i64, i64)>,
+    /// Whether it lives in a room.
+    lives_here: bool,
+    /// For one drawn from the side: what it is when it looks the other way, and whether it looks
+    /// right now, and the tick it last turned at.
+    other_side: Option<Profile>,
+    looks_right: bool,
+    turned_at: Option<u64>,
 }
 
 /// What scenery is made of.
@@ -457,6 +473,9 @@ impl Structure {
         self.kind = Kind::Breakable { color, strength: strength * share };
         self.damage *= share;
         self.skin = skin_around(&self.shape, skin_depth(self.kind)).collect();
+        if let Some(other) = self.enemy.as_mut().and_then(|e| e.other_side.as_mut()) {
+            other.skin = skin_around(&other.shape, skin_depth(self.kind)).collect();
+        }
     }
 
     /// Takes damage, as a share of its strength.
@@ -544,6 +563,48 @@ impl Structure {
         assert!(self.is_breakable(), "only a breakable structure can be an enemy");
         let enemy = Some(self.enemy.clone().unwrap_or_default());
         Self { enemy, ..self }
+    }
+
+    /// The same enemy, of those that live in a room.
+    pub(crate) fn of_a_room(self) -> Self {
+        let mut s = self.as_enemy();
+        s.enemy.as_mut().expect("just made an enemy").lives_here = true;
+        s
+    }
+
+    /// Whether it is an enemy that lives in a room.
+    pub(crate) fn lives_in_a_room(&self) -> bool {
+        self.enemy.as_ref().is_some_and(|e| e.lives_here)
+    }
+
+    /// The same enemy, drawn from the side, looking left: it turns to whom it goes for.
+    pub(crate) fn with_two_sides(self) -> Self {
+        let mut s = self.as_enemy();
+        let shape = s.shape.mirrored();
+        let marks = s.marks.as_ref().map(|(marks, (x, y))| {
+            let across = s.shape.size().0 - marks.size().0 - x;
+            (Arc::new(marks.mirrored()), (across, *y))
+        });
+        let skin = skin_around(&shape, skin_depth(s.kind)).collect();
+        let other = Profile { shape: Arc::new(shape), skin, deep: Arc::default(), marks };
+        s.enemy.as_mut().expect("just made an enemy").other_side = Some(other);
+        s
+    }
+
+    /// Whether it looks right, if it is drawn from the side, and the tick it last turned at.
+    pub(crate) fn looks_right(&self) -> Option<(bool, Option<u64>)> {
+        self.enemy.as_ref().filter(|e| e.other_side.is_some()).map(|e| (e.looks_right, e.turned_at))
+    }
+
+    /// Looks the other way, if it is drawn from the side.
+    pub(crate) fn turn_round(&mut self, tick: u64) {
+        let Some(enemy) = &mut self.enemy else { return };
+        let Some(other) = &mut enemy.other_side else { return };
+        std::mem::swap(&mut self.shape, &mut other.shape);
+        std::mem::swap(&mut self.skin, &mut other.skin);
+        std::mem::swap(&mut self.deep, &mut other.deep);
+        std::mem::swap(&mut self.marks, &mut other.marks);
+        (enemy.looks_right, enemy.turned_at) = (!enemy.looks_right, Some(tick));
     }
 
     /// The same enemy, with a shield that comes and goes (see `Shield`),

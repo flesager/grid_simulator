@@ -90,6 +90,12 @@ impl Footprint {
         self
     }
 
+    /// The same, as in a mirror: its left is its right.
+    pub(crate) fn mirrored(&self) -> Self {
+        let last = self.size().0 - 1;
+        Self::from_cells(self.cells().map(|(x, y)| (last - x, y))).expect("it has cells").0
+    }
+
     /// Size of its bounding box, in cells.
     pub fn size(&self) -> (usize, usize) {
         (self.width, self.height)

@@ -1,0 +1,16 @@
+; The will-o'-the-wisp.
+; Mobile enemy, 11 x 13: passes everywhere.
+; g: the flame; #: its heart. No face: the legend gives it none.
+.......g...
+.g....gg...
+.gg..ggg...
+.gg.gggg...
+..ggggggg.g
+.ggggggg.gg
+ggggg#ggggg
+gggg##ggggg
+gggg###gggg
+ggg#####ggg
+ggg#####ggg
+.gg#####gg.
+...ggggg...

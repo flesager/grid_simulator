@@ -1,0 +1,12 @@
+; The pig of iron, hot: the same shape, all white, when it is cold.
+; Mobile enemy, 11 x 9: passes everywhere. Faces left.
+; r: the pig; #: its eye, the line of its mold.
+..rr.......
+.rrrrrrrr.r
+rr#rrrrrrrr
+rrrrrrrrrr.
+rrrrr####r.
+.rrrrrrrrr.
+..rrrrrrrr.
+..rr...rr..
+..rr...rr..

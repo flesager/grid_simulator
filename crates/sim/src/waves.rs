@@ -147,7 +147,7 @@ fn drawn_in(text: &str) -> (Footprint, Marks) {
     drawn(text.lines().filter(|l| !l.starts_with(';') && !l.is_empty()))
 }
 
-/// The sickle weasel, its blade and its eye.
+/// The sickle weasel, looking left: its blade, its eye and its teeth.
 fn weasel_shape() -> (Footprint, Marks) {
     const DRAWN: &str = include_str!("../../../art/monsters/enemy-kama-itachi/shape.txt");
     drawn_in(DRAWN)
@@ -218,11 +218,11 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
     let strength = s.strength().expect("an enemy is breakable");
     let s = s.with_strength(strength * (1.0 + ENEMY_STRENGTH_PER_WAVE * (n.max(1) - 1) as f32));
     let speed = (ENEMY_SPEED + ENEMY_SPEED_PER_WAVE * (n.max(1) - 1) as f32).min(MAX_ENEMY_SPEED);
-    match kind {
+    let s = match kind {
         EnemyKind::Ship => s.seeking(speed),
         EnemyKind::Weasel => {
             let (_, blade) = weasel_shape();
-            s.with_strength(WEASEL_STRENGTH * strength).seeking(speed).with_marks(blade)
+            s.with_strength(WEASEL_STRENGTH * strength).seeking(speed).with_marks(blade).with_two_sides()
         }
         EnemyKind::Egg(layer) => {
             let (_, marks) = egg_shape(layer);
@@ -240,7 +240,9 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }
         EnemyKind::Generator => s.spawning(Spawner { every: GENERATOR_EVERY, max_alive: GENERATOR_MAX_ALIVE }),
-    }
+    };
+    // Those drawn for it live in rooms; the ships do if they come out of a burrow.
+    if s.marks().is_some() { s.of_a_room() } else { s }
 }
 
 /// A random place anywhere on a `map`-sized map for a box of `size`, at

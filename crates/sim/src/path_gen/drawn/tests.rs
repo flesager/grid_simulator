@@ -251,6 +251,88 @@ fn a_den_opens_in_every_position() {
     fight_in_the_dens(|_| positions().collect());
 }
 
+/// Somebody stands in the middle of a room and fires at the nearest of those who live there: the tick the
+/// door opens at, the hull that is left, how many there were at once, and who is left.
+fn fight_in(text: &str, packs: &[Pack], (heading, flipped): (Point, bool)) -> Fight {
+    let path = alone(text, heading, flipped, packs);
+    let door = path.locks[0].door;
+    let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
+    a.add_hull(20);
+    // Only who lives there keeps the door shut.
+    let triggers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
+    triggers.for_each(|i| a.light(i));
+    a.set_the_pads();
+    a.scatter_the_flocks();
+    path.map.stones.iter().for_each(|s| a.break_part(s.body));
+    // On a step, or they stay behind the gate it holds.
+    let on = path.map.steps.first().map(|s| middle(s.at));
+    let (mut most, mut opened) = (0, None);
+    for t in 0..180 * 60 {
+        if let Some(at) = on {
+            a.move_player_to(at);
+        }
+        let p = a.player();
+        let (x, y) = (p.x, p.y);
+        let alive = || a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
+        most = most.max(alive().count());
+        let far = |s: &&Structure| (s.center().0 - x).hypot(s.center().1 - y);
+        let nearest = alive().min_by(|s, o| far(s).total_cmp(&far(o)));
+        let aim = nearest.map(|s| (s.center().0 - x, s.center().1 - y));
+        let color = nearest.and_then(Structure::color);
+        let fire = [color.is_some_and(|c| c != SHOT_LEVELS[2]), color.is_some_and(|c| c != SHOT_LEVELS[0])];
+        if a.step(Input { fire, aim: aim.unwrap_or((0.0, 0.0)), ..Input::default() }).opened.contains(&door) {
+            opened = Some(t);
+            break;
+        }
+    }
+    let alive = a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
+    (
+        opened,
+        a.player().hull(),
+        most,
+        alive.map(|s| (s.color(), s.bounds())).collect(),
+        a.has_company(path.map.dens[0].room),
+    )
+}
+
+/// The tick the door opened at, the hull, the most at once, who is left, and whether somebody lives there still.
+type Fight = (Option<u32>, u32, usize, Vec<Left>, bool);
+/// One that is left: its color, and where it is.
+type Left = (Option<f32>, crate::structure::Rect);
+
+/// The packs the levels put there, each room once for each set of them: nobody stays stuck.
+#[test]
+#[ignore = "long: to run after the packs of a level changed"]
+fn the_packs_of_the_levels_can_be_beaten() {
+    let mut all: Vec<(&str, &str, &[Pack])> = Vec::new();
+    for stop in levels().into_iter().flatten().filter(|s| !s.packs.is_empty()) {
+        if !all.iter().any(|o| (o.0, o.2) == (stop.name, stop.packs)) {
+            all.push((stop.name, stop.drawn, stop.packs));
+        }
+    }
+    // `PART=1/3`: one room out of three, from the second one; `ROOM=` only those.
+    let part = std::env::var("PART").unwrap_or("0/1".into());
+    let (nth, of) = part.split_once('/').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).expect("PART=1/3");
+    let only = std::env::var("ROOM").unwrap_or_default();
+    let all = all.into_iter().filter(|a| only.is_empty() || only.split(',').any(|o| o == a.0));
+    let mut stuck = Vec::new();
+    for (k, (name, text, packs)) in all.enumerate().skip(nth).step_by(of) {
+        if !["furnace", "train", "vine", "perch"].iter().all(|m| Drawing::read(text).things(&[*m]).count() == 0) {
+            continue;
+        }
+        for (heading, flipped) in two_positions(k) {
+            let (opened, hull, most, left, lives) = fight_in(text, packs, (heading, flipped));
+            let after = opened.map(|t| t / 180);
+            println!("{name} {packs:?} {heading:?} {flipped}: {after:?} s, hull {hull}, {most} at once, left {left:?}");
+            // Some doors want more than their death.
+            if opened.is_none() && lives {
+                stuck.push((name, packs, heading, flipped, left));
+            }
+        }
+    }
+    assert!(stuck.is_empty(), "never open: {stuck:#?}");
+}
+
 fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
     let dens = rooms().into_iter().filter(|(_, text)| {
         let d = Drawing::read(text);
@@ -266,49 +348,12 @@ fn fight_in_the_dens(of_room: impl Fn(usize) -> Vec<(Point, bool)>) {
             [BLUE, RED, BLUE]
         };
         for (heading, flipped) in of_room(k + 1) {
-            let path = alone(text, heading, flipped, &packs);
-            let door = path.locks[0].door;
-            let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
-            a.add_hull(20);
-            // Only who lives there keeps the door shut.
-            let triggers = (0..path.map.structures.len()).filter(|&i| path.map.structures[i].as_trigger().is_some());
-            triggers.for_each(|i| a.light(i));
-            a.set_the_pads();
-            a.scatter_the_flocks();
-            path.map.stones.iter().for_each(|s| a.break_part(s.body));
-            // On a step, or they stay behind the gate it holds.
-            let on = path.map.steps.first().map(|s| middle(s.at));
-            let (mut most, mut opened) = (0, None);
-            for t in 0..180 * 60 {
-                if let Some(at) = on {
-                    a.move_player_to(at);
-                }
-                let p = a.player();
-                let (x, y) = (p.x, p.y);
-                let alive = || a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
-                most = most.max(alive().count());
-                let far = |s: &&Structure| (s.center().0 - x).hypot(s.center().1 - y);
-                let nearest = alive().min_by(|s, o| far(s).total_cmp(&far(o)));
-                let aim = nearest.map(|s| (s.center().0 - x, s.center().1 - y));
-                let red = nearest.is_some_and(|s| s.color() == Some(SHOT_LEVELS[2]));
-                let fire = [aim.is_some() && !red, red];
-                if a.step(Input { fire, aim: aim.unwrap_or((0.0, 0.0)), ..Input::default() }).opened.contains(&door) {
-                    opened = Some(t);
-                    break;
-                }
-            }
-            let hull = a.player().hull();
+            let (opened, hull, most, left, _) = fight_in(text, &packs, (heading, flipped));
             println!(
                 "{name} {heading:?} {flipped}: opened after {:?} s, hull {hull} of 25, {most} at once",
                 opened.map(|t| t / 180)
             );
-            let alive = a.structures().iter().filter(|s| s.is_enemy() && !s.is_broken());
-            let left: Vec<_> = alive.map(|s| (s.color(), s.bounds())).collect();
-            let place = (path.rooms[1].bounds, (a.player().x, a.player().y));
-            assert!(
-                opened.is_some_and(|t| t > 180 * 6),
-                "{name}, {heading:?}, {flipped}: {opened:?}, {left:?} left, room and player {place:?}"
-            );
+            assert!(opened.is_some_and(|t| t > 180 * 6), "{name}, {heading:?}, {flipped}: {opened:?}, {left:?} left");
             assert!((3..=7).contains(&most), "{name}: {most} at once");
         }
     }

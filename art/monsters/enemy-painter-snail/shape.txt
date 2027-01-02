@@ -1,0 +1,14 @@
+; The garden snail.
+; Mobile enemy, 15 x 11: wide passages. Faces left.
+; r: the snail; #: its shell, armor: a part of its own, that reflects; o: the spiral on it.
+......#####....
+.....#######...
+r..r##ooooo##..
+r..r##o###o##..
+rr.r##o#o#o##..
+.rrrr#o#ooo##..
+rrrrr##o#####..
+rrrrrr######r..
+rrrrrrrrrrrrrr.
+.rrrrrrrrrrrrrr
+..rrrrrrrrrrrrr
