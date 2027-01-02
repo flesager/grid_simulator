@@ -452,7 +452,9 @@ fn points(kind: EnemyKind) -> u32 {
         EnemyKind::Beast => BEAST_POINTS,
         EnemyKind::Toad => TOAD_POINTS,
         EnemyKind::Ermine => ERMINE_POINTS,
-        EnemyKind::Generator | EnemyKind::Weasel | EnemyKind::Hand | EnemyKind::Child => WEASEL_POINTS,
+        EnemyKind::Generator | EnemyKind::Weasel | EnemyKind::Hand | EnemyKind::Child | EnemyKind::Jerboa => {
+            WEASEL_POINTS
+        }
     }
 }
 

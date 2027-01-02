@@ -200,7 +200,10 @@ impl Arena {
         });
         let beyond = beyond.filter(|&b| b != main).unwrap_or((0, 0));
         let (onto, touches) = self.onto_the_ship(i).unwrap_or(((0, 0), false));
-        for (step, detour) in [(onto, None), (main, None), (beyond, None), (slide, Some(slide)), (back, Some(back))] {
+        let aside = self.steps_aside(i, main).unwrap_or((0, 0));
+        for (step, detour) in
+            [(onto, None), (aside, None), (main, None), (beyond, None), (slide, Some(slide)), (back, Some(back))]
+        {
             if step == (0, 0) {
                 continue;
             }

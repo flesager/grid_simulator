@@ -14,8 +14,8 @@ use crate::rng::Rng;
 use crate::structure::{Marks, Shield, Spawner, Structure};
 use crate::tuning::{
     BEAST_SPEED, BEAST_STRENGTH, CHILD_STRENGTH, EGG_SPEED, EGG_STRENGTH, ENEMY_SPEED, ENEMY_SPEED_PER_WAVE,
-    ENEMY_STRENGTH_PER_WAVE, ERMINE_STRENGTH, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, MAX_ENEMY_SPEED, SHIELD_MOVING,
-    SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, TOAD_STRENGTH, WAVE_PAUSE, WEASEL_STRENGTH,
+    ENEMY_STRENGTH_PER_WAVE, ERMINE_STRENGTH, GENERATOR_EVERY, GENERATOR_MAX_ALIVE, JERBOA_STRENGTH, MAX_ENEMY_SPEED,
+    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPAWN_DISTANCE, TOAD_STRENGTH, WAVE_PAUSE, WEASEL_STRENGTH,
 };
 
 /// The wave counter and when the next wave comes.
@@ -52,6 +52,8 @@ pub enum EnemyKind {
     Toad,
     /// An ermine, that changes its coat (see `arena::hunt`).
     Ermine,
+    /// A jerboa, that hops, and hides behind the sand it kicks up (see `arena::dens::jerboa`).
+    Jerboa,
 }
 
 impl Waves {
@@ -186,6 +188,12 @@ fn ermine_shape() -> (Footprint, Marks) {
     drawn_in(DRAWN)
 }
 
+/// The jerboa, looking left: its eye and the tuft of its tail.
+fn jerboa_shape() -> (Footprint, Marks) {
+    const DRAWN: &str = include_str!("../../../art/monsters/enemy-jerboa/shape.txt");
+    drawn_in(DRAWN)
+}
+
 /// A generator's shape: a square with notched corners, 24 cells across.
 fn generator_shape() -> Footprint {
     let cells = (0..24).flat_map(|y| (0..24).map(move |x| (x, y))).filter(|&(x, y): &(usize, usize)| {
@@ -208,6 +216,7 @@ pub fn shape(kind: EnemyKind) -> Footprint {
         EnemyKind::Child => child_shape().0,
         EnemyKind::Toad => toad_shape().0,
         EnemyKind::Ermine => ermine_shape().0,
+        EnemyKind::Jerboa => jerboa_shape().0,
     }
 }
 
@@ -236,6 +245,9 @@ pub fn enemy(kind: EnemyKind, at: (usize, usize), color: f32, n: u32, phase: u32
         EnemyKind::Child => s.with_strength(CHILD_STRENGTH * strength).with_marks(child_shape().1),
         EnemyKind::Toad => s.with_strength(TOAD_STRENGTH * strength).seeking(speed).with_marks(toad_shape().1),
         EnemyKind::Ermine => s.with_strength(ERMINE_STRENGTH * strength).seeking(speed).with_marks(ermine_shape().1),
+        EnemyKind::Jerboa => {
+            s.with_strength(JERBOA_STRENGTH * strength).seeking(speed).with_marks(jerboa_shape().1).with_two_sides()
+        }
         EnemyKind::Shielded => {
             s.seeking(speed).with_shield(Shield { moving: SHIELD_MOVING, resting: SHIELD_RESTING }, phase)
         }

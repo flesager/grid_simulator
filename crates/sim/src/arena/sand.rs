@@ -9,10 +9,10 @@
 use super::blocks::{Plot, cells_of};
 use super::{Arena, Events, Medium, UNIT_RADIUS};
 use crate::path_gen::BLOCK;
-use crate::structure::{Rect, middle, rects_overlap};
+use crate::structure::{Rect, Structure, middle, rects_overlap};
 use crate::tuning::{
-    CRACK_RUNS, GLASS_BREAKS, GLASS_GLOWS, HALF_A_BREACH, LITTER_LASTS, PANE_TAKES, PANE_WARMS, SAND_FADES, SAND_MELTS,
-    SAND_SMOTHERS,
+    CRACK_RUNS, GLASS_BREAKS, GLASS_GLOWS, HALF_A_BREACH, KICKED_HEAPS, KICKED_ROOM, LITTER_LASTS, PANE_TAKES,
+    PANE_WARMS, SAND_FADES, SAND_MELTS, SAND_SMOTHERS,
 };
 
 /// What sand is dyed with: what the glass it makes keeps back.
@@ -68,6 +68,8 @@ pub(super) struct Dune {
     room: Rect,
     blocks: Vec<Block>,
     plot: Plot,
+    /// Whether a jerboa kicked it up: it is gone with its pack.
+    kicked: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,7 +141,7 @@ impl Dune {
         let plot = Plot::new(sand.blocks.iter().map(|b| b.0));
         let mut blocks: Vec<Block> = sand.blocks.iter().map(block).collect();
         blocks.iter_mut().filter(|b| b.state == SandState::Litter).for_each(|b| b.left = LITTER_LASTS);
-        Self { room: sand.room, blocks, plot }
+        Self { room: sand.room, blocks, plot, kicked: false }
     }
 
     /// The hot glass that touches a block with these bounds breaks next: the litter keeps the blue
@@ -277,6 +279,69 @@ impl Arena {
         turned
     }
 
+    /// A heap comes up between who kicks it, there, and the ship, two blocks by four across that way: not
+    /// where it would shut a way, nor on anybody.
+    pub(super) fn kick_up_a_heap(&mut self, (x, y): (f32, f32)) {
+        const AWAY: f32 = 15.0;
+        let Some(room) = self.dens.iter().map(|d| d.den.room).find(|&r| self.is_in(r)) else { return };
+        let (dx, dy) = (self.player.x - x, self.player.y - y);
+        let (at, (wide, high)) = if dx.abs() > dy.abs() {
+            ((x + AWAY.copysign(dx), y), (2, 4))
+        } else {
+            ((x, y + AWAY.copysign(dy)), (4, 2))
+        };
+        let first = |v: f32, blocks: usize| ((v / BLOCK as f32).round() as usize).saturating_sub(blocks / 2);
+        let (left, top) = (first(at.0, wide), first(at.1, high));
+        let all = (BLOCK * left, BLOCK * top, BLOCK * (left + wide), BLOCK * (top + high));
+        let free = KICKED_ROOM * BLOCK;
+        let round = (all.0.saturating_sub(free), all.1.saturating_sub(free), all.2 + free, all.3 + free);
+        let is_inside = round.0 >= room.0 && round.1 >= room.1 && round.2 <= room.2 && round.3 <= room.3;
+        let is_taken =
+            |s: &Structure| !s.is_enemy() && !s.is_broken() && rects_overlap(s.bounds(), round) && s.covers_any(round);
+        if !is_inside
+            || self.is_in_sand(round)
+            || self.is_over_water(round)
+            || self.is_walked_on(all, 1)
+            || (self.player.x - at.0).hypot(self.player.y - at.1) < 2.5 * AWAY
+            || self.structures.iter().any(is_taken)
+        {
+            return;
+        }
+        let blocks = (top..top + high).flat_map(|y| (left..left + wide).map(move |x| (x, y)));
+        // A heap nothing is left of makes room for another.
+        self.dunes.retain(|d| !d.kicked || d.blocks.iter().any(|b| b.state != SandState::Bare));
+        // Where other sand is, whatever it is now, it is left alone.
+        if self.dunes.iter().any(|d| d.under(all).next().is_some()) {
+            return;
+        }
+        let blocks = blocks.map(|at| (at, Dust::Plain, SandState::Heap)).collect();
+        let dune = Dune { kicked: true, ..Dune::new(&Sand { room, blocks }) };
+        dune.blocks.iter().for_each(|b| b.tell(&mut self.medium));
+        self.dunes.push(dune);
+        self.obstacle_changes += 1;
+        let kicked = |d: &Dune| d.kicked && d.room == room;
+        if self.dunes.iter().filter(|d| kicked(d)).count() > KICKED_HEAPS {
+            let oldest = self.dunes.iter().position(kicked).expect("there are some");
+            self.take_away(oldest);
+        }
+    }
+
+    /// The heaps jerboas kicked up in this room are gone.
+    pub(super) fn blow_the_heaps_away(&mut self, room: Rect) {
+        while let Some(d) = self.dunes.iter().position(|d| d.kicked && d.room == room) {
+            self.take_away(d);
+        }
+    }
+
+    fn take_away(&mut self, d: usize) {
+        let mut dune = self.dunes.remove(d);
+        self.obstacle_changes += 1;
+        for block in &mut dune.blocks {
+            block.turn(SandState::Bare);
+            block.tell(&mut self.medium);
+        }
+    }
+
     /// The heat of what comes up to a block with these bounds, from whichever side the most comes.
     fn heat_beside(&self, (x0, y0, x1, y1): Rect) -> f32 {
         let beside = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
@@ -330,7 +395,9 @@ impl Arena {
                     // Cold glass takes no harm.
                     SandState::Glass if block.left == 0 => block.took[0] = 0.0,
                     // Half a breach is no way for anyone, and keeps the red off the sand behind.
-                    SandState::Litter if !self.dunes[d].opens_a_way(block.at, |x, y| self.is_wall(x, y)) => {
+                    SandState::Litter
+                        if !self.dunes[d].kicked && !self.dunes[d].opens_a_way(block.at, |x, y| self.is_wall(x, y)) =>
+                    {
                         block.left = block.left.saturating_sub(HALF_A_BREACH);
                         if block.left == 0 && self.is_walked_on(block.bounds(), 1) {
                             block.left = 1;
@@ -339,7 +406,9 @@ impl Arena {
                         }
                     }
                     SandState::Litter if self.is_walked_on(block.bounds(), BLOCK / 2) => block.left = LITTER_LASTS,
-                    SandState::Litter if block.left == 0 => block.turn(SandState::Heap),
+                    SandState::Litter if block.left == 0 => {
+                        block.turn(if self.dunes[d].kicked { SandState::Bare } else { SandState::Heap });
+                    }
                     _ => {}
                 }
                 let has_turned = block.state != self.dunes[d].blocks[k].state;
@@ -369,7 +438,6 @@ mod tests {
     use crate::arena::Input;
     use crate::map::Map;
     use crate::path_gen::BLOCK;
-    use crate::structure::Structure;
     use crate::tuning::SHOT_LEVELS;
 
     const NOTHING: Input =

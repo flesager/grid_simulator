@@ -87,10 +87,11 @@ their `shape.txt`; their cards say where the joints are.
 | [Koschei's egg](enemy-oeuf-de-kochtchei/monster.md) | Russia | 5-10 | 15, wide passages | red, green, blue | Boxes within boxes, a color each |
 | [The bell toad](enemy-bell-toad/monster.md) | Ours | 22-100, survival | 15, wide passages | blue, or red, or green | Its bell breaks those of its color round it |
 | [The ermine](enemy-ermine/monster.md) | Ours | 31-100, survival | 15, wide passages | blue, green, red in turn | Changes its coat |
+| [The jerboa](enemy-jerboa/monster.md) | Ours | 41-50 | 11, passes everywhere | blue | Builds its own cover |
 
 ### Proposals
 
-Not in the game: two for each land, and two more drawings of the weasel ([leap](enemy-weasel-leap/monster.md),
+Not in the game yet: what is left of two for each land, and two more drawings of the weasel ([leap](enemy-weasel-leap/monster.md),
 [face](enemy-weasel-mask/monster.md)). Their pictures are the sheets in
 `proposals/`, drawn by `python3 art/monsters/proposals/make.py`. All face left, but for the paired birds, who face up.
 
@@ -104,7 +105,6 @@ Not in the game: two for each land, and two more drawings of the weasel ([leap](
 | [The Puffer](enemy-puffer/monster.md) | 21-30 | blue; nothing while it is full | The wrong color fills it until it bursts |
 | [The Musk Oxen](enemy-musk-ox/monster.md) | 31-40 | red; the brow is armor | Stand in a ring, and charge one at a time |
 | [The Narwhal](enemy-narwhal/monster.md) | 31-40 | green; the tusk is drawn | Saws through the ice one made |
-| [The Jerboa](enemy-jerboa/monster.md) | 41-50 | blue | Builds its own cover |
 | [The Mirror Beetle](enemy-mirror-beetle/monster.md) | 41-50 | blue; the wing cases are mirrors | Reflects until it flies |
 | [The Rainworm](enemy-rainworm/monster.md) | 51-60 | red | Cut, it makes two |
 | [The Umbrella Heron](enemy-umbrella-heron/monster.md) | 51-60 | green; the open wings are armor | Shelters the others |

@@ -5,6 +5,7 @@
 use super::Point;
 use crate::arena::Pack;
 use crate::tuning::{BEAST_PACK, SHOT_LEVELS, WEASELS_HURRY};
+use crate::waves::EnemyKind;
 
 /// A room of a level: its drawing (and the name of it, for the tests), and the packs that
 /// live there.
@@ -45,6 +46,9 @@ const GREEN_TOAD: Pack = Pack::Toad(SHOT_LEVELS[1]);
 const RED_TOAD: Pack = Pack::Toad(SHOT_LEVELS[2]);
 /// Two, that change their coats by turns.
 const ERMINES: Pack = Pack::Ermines(SHOT_LEVELS[0]);
+
+/// Of the City under the Sand: they hop, and hide behind the sand they kick up.
+const JERBOAS: Pack = Pack::Of(EnemyKind::Jerboa, SHOT_LEVELS[0]);
 
 /// Level 1, the Bell: one button for each.
 const BELL: &[Stop] = &[
@@ -529,7 +533,7 @@ const SNOW_QUEEN: &[Stop] = &[
 const ANT_LION: &[Stop] = &[
     room!("start_city"),
     room!("last_well"),
-    room!("dunes", TRIO, BLUE, TRIO),
+    room!("dunes", TRIO, JERBOAS, TRIO),
     room!("sand_road"),
     room!("latches_den", EGGS, TRIO),
     room!("shutter_glass"),
@@ -545,7 +549,7 @@ const SCORPION: &[Stop] = &[
     room!("sand_bird"),
     room!("vane_den", EGGS, TRIO, EGGS),
     room!("hammers"),
-    room!("gate_den", TRIO, EGGS),
+    room!("gate_den", JERBOAS, EGGS),
     room!("buffer_nave"),
 ];
 
@@ -555,7 +559,7 @@ const GLASS_TEAR: &[Stop] = &[
     room!("glass_bank"),
     room!("crossfire", BLUE_SHIELD, TRIO),
     room!("you_first"),
-    room!("cage_den", TRIO, EGGS),
+    room!("cage_den", TRIO, JERBOAS),
     room!("web"),
     room!("ring_den", EGGS, ERMINES, EGGS),
     room!("buffer_round"),
@@ -565,7 +569,7 @@ const GLASS_TEAR: &[Stop] = &[
 const MAGIC_LANTERN: &[Stop] = &[
     room!("start_city"),
     room!("old_windows"),
-    room!("glass_alley", TRIO, EGGS, TRIO),
+    room!("glass_alley", TRIO, JERBOAS, TRIO),
     room!("lamplit_glass"),
     room!("moth_den", EGGS, GREEN_SPRATS, EGGS),
     room!("orrery"),
@@ -581,7 +585,7 @@ const COLOSSI: &[Stop] = &[
     room!("seam"),
     room!("mill", TRIO, EGGS),
     room!("echoes"),
-    room!("kiln_yard", EGGS, TRIO, EGGS),
+    room!("kiln_yard", JERBOAS, TRIO, JERBOAS),
     room!("buffer"),
 ];
 
@@ -591,7 +595,7 @@ const DUNG_BEETLE: &[Stop] = &[
     room!("caught_train"),
     room!("dunes", EGGS, TRIO, EGGS),
     room!("sand_road"),
-    room!("dung_yard", TRIO, EGGS),
+    room!("dung_yard", TRIO, JERBOAS),
     room!("buffer_nave"),
 ];
 
@@ -599,7 +603,7 @@ const DUNG_BEETLE: &[Stop] = &[
 const HOURGLASS: &[Stop] = &[
     room!("start_city"),
     room!("still_hours"),
-    room!("gate_den", TRIO, EGGS, TRIO),
+    room!("gate_den", TRIO, JERBOAS, TRIO),
     room!("you_first"),
     room!("perch_den", EGGS, TRIO),
     room!("conch_dune"),
@@ -615,7 +619,7 @@ const MIRAGE: &[Stop] = &[
     room!("lamplit_glass"),
     room!("dung_yard", EGGS, TRIO),
     room!("loom"),
-    room!("white_pan", TRIO, EGGS, TRIO),
+    room!("white_pan", TRIO, JERBOAS, TRIO),
     room!("buffer_round"),
 ];
 
@@ -623,7 +627,7 @@ const MIRAGE: &[Stop] = &[
 const SIMOOM: &[Stop] = &[
     room!("start"),
     room!("sheltered"),
-    room!("hour_den", TRIO, EGGS),
+    room!("hour_den", TRIO, JERBOAS),
     room!("flock"),
     room!("roofs", EGGS, BLUE_TOAD, EGGS),
     room!("gusts"),
@@ -636,7 +640,7 @@ const SIMOOM: &[Stop] = &[
 const GLASSBLOWER: &[Stop] = &[
     room!("start_city"),
     room!("bells"),
-    room!("white_pan", EGGS, TRIO, EGGS),
+    room!("white_pan", JERBOAS, TRIO, JERBOAS),
     room!("last_window"),
     room!("workshop", TRIO, ERMINES, TRIO),
     room!("buffer_city"),

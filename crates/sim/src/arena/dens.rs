@@ -7,16 +7,19 @@
 //! wounds, the green one stays back and mends the other two. An egg comes in three layers,
 //! each to its color: as one breaks, the next one comes out of it.
 
+mod jerboa;
+
 use super::{Arena, Events};
 use crate::footprint::Side;
 use crate::structure::{Rect, Structure, outward, rects_overlap};
 use crate::tuning::{
     BEAST_SPEED, DEN_APART, DEN_CROWD, DEN_PACK, DEN_PACK_EVERY, DEN_SPARES, DEN_WAKES, DEN_WARNS, EGG_COLORS,
-    EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, SHIELD_MOVING,
-    SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
+    EGG_PACK, EGG_SPEED, ENEMY_SPEED, ERMINE_COAT, ERMINE_PACK, FASTEST_ENEMY, GUARDED_PACK, HUNT_RUNS, JERBOA_SPEED,
+    SHIELD_MOVING, SHIELD_RESTING, SHOT_LEVELS, SPRATS_HURRY, SPRATS_PACK, TOAD_PACK, TOAD_WALKS,
 };
 use crate::tuning::{TRIO_BACK, TRIO_MENDS, TRIO_REACH, TRIO_RESTS, TRIO_SHOVE, VIOLET, VIOLET_ONE, VIOLET_WALKS};
 use crate::waves::{self, EnemyKind};
+use jerboa::Hops;
 
 /// A hole in the wall of a room, where they come out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +50,8 @@ pub enum Pack {
     Guarded(f32, f32),
     /// A bell toad and three weasels, all of this color (see `hunt`).
     Toad(f32),
+    /// Those of one land, three of this color, each with its own way (see `Doing`).
+    Of(EnemyKind, f32),
     /// Two ermines, the first in this coat, the other in the next one (see `hunt`).
     Ermines(f32),
 }
@@ -55,7 +60,7 @@ impl Pack {
     /// The color of one of them, by its place in the pack.
     fn color_of(self, member: usize) -> f32 {
         match self {
-            Pack::Same(color) | Pack::Alone(color) => color,
+            Pack::Same(color) | Pack::Alone(color) | Pack::Of(_, color) => color,
             Pack::Trio => TRIO[member],
             Pack::Eggs => EGG_COLORS[0],
             Pack::Hands(_) => SHOT_LEVELS[1],
@@ -69,6 +74,7 @@ impl Pack {
     /// What one of them is, by its place in the pack, and its layer for an egg.
     fn kind_of(self, member: usize, layer: usize) -> EnemyKind {
         match self {
+            Pack::Of(kind, _) => kind,
             Pack::Eggs => EnemyKind::Egg(layer),
             Pack::Hands(_) => EnemyKind::Beast,
             Pack::Sprats(_) => EnemyKind::Ship,
@@ -90,7 +96,7 @@ impl Pack {
             Pack::Guarded(..) => GUARDED_PACK,
             Pack::Toad(_) => TOAD_PACK,
             Pack::Ermines(_) => ERMINE_PACK,
-            Pack::Same(_) | Pack::Trio => DEN_PACK,
+            Pack::Same(_) | Pack::Trio | Pack::Of(..) => DEN_PACK,
         }
     }
 
@@ -189,6 +195,23 @@ impl Tempo {
     }
 }
 
+/// What one that came out is about, if its kind has a way of its own: each in its file, in `dens/`.
+#[derive(Clone, Copy, Debug)]
+enum Doing {
+    Runs,
+    Hops(Hops),
+}
+
+impl Doing {
+    /// What one of this kind does as it comes out.
+    fn new(kind: EnemyKind, member: usize, tick: u64) -> Self {
+        match kind {
+            EnemyKind::Jerboa => Doing::Hops(Hops::new(tick, member)),
+            _ => Doing::Runs,
+        }
+    }
+}
+
 /// One that came out: its number in the arena, its pack and its place there, whether it
 /// threw itself on the ship, and the tick it goes on at after it shoved it.
 #[derive(Clone, Copy, Debug)]
@@ -202,6 +225,7 @@ struct Out {
     rests_until: u64,
     /// The tick it came out at.
     came: u64,
+    does: Doing,
 }
 
 /// A den in the arena.
@@ -378,13 +402,18 @@ impl Arena {
             self.hatch_the_eggs(k);
             let d = &self.dens[k];
             if self.packs_of(d).all(|(_, dead)| dead) {
-                self.open_doors(d.den.lock, events);
+                let (room, lock) = (d.den.room, d.den.lock);
+                self.blow_the_heaps_away(room);
+                self.open_doors(lock, events);
                 continue;
             }
             if !self.is_in(d.den.room) {
                 self.dens[k].next_at = None;
                 continue;
             }
+            self.run_those_out(k, tick);
+            self.tidy_the_sand(k);
+            let d = &self.dens[k];
             let Some(pack) = d.next_pack() else { continue };
             let out: usize = (0..d.inside.len()).map(|p| self.out_of(d, p)).sum();
             // The next ones as soon as nobody is left to fight.
@@ -400,6 +429,34 @@ impl Arena {
                     self.dens[k].mouth = None;
                 }
             }
+        }
+    }
+
+    /// Those that have a way of their own go on with it.
+    fn run_those_out(&mut self, k: usize, tick: u64) {
+        for n in 0..self.dens[k].out.len() {
+            let Out { i, does, .. } = self.dens[k].out[n];
+            if self.structures[i].is_broken() {
+                continue;
+            }
+            self.dens[k].out[n].does = match does {
+                Doing::Runs => continue,
+                Doing::Hops(hops) => Doing::Hops(self.run_a_jerboa(i, hops, tick)),
+            };
+        }
+    }
+
+    /// What structure `i` is about.
+    fn does(&self, i: usize) -> Doing {
+        let one = self.dens.iter().flat_map(|d| &d.out).find(|o| o.i == i);
+        one.map_or(Doing::Runs, |o| o.does)
+    }
+
+    /// The step aside structure `i` takes, if its way is not straight, when it would take this one.
+    pub(super) fn steps_aside(&self, i: usize, step: (i64, i64)) -> Option<(i64, i64)> {
+        match self.does(i) {
+            Doing::Hops(hops) => self.hops_aside(i, hops, step),
+            Doing::Runs => None,
         }
     }
 
@@ -429,6 +486,8 @@ impl Arena {
                 EnemyKind::Ship => ENEMY_SPEED * SPRATS_HURRY,
                 _ if matches!(all, Pack::Toad(_)) => ENEMY_SPEED * TOAD_WALKS,
                 _ if all == Pack::Alone(VIOLET) => ENEMY_SPEED * VIOLET_WALKS,
+                // As fast as enemies go already.
+                EnemyKind::Jerboa => JERBOA_SPEED,
                 _ => ENEMY_SPEED * pace,
             };
             // The beast of a hand does not hurry with the waves: caught, one must have the time to answer.
@@ -447,6 +506,7 @@ impl Arena {
                     rammed: false,
                     rests_until: 0,
                     came: self.tick,
+                    does: Doing::new(kind, member, self.tick),
                 });
                 self.dens[k].inside[pack].remove(0);
                 if kind == EnemyKind::Beast {
@@ -472,7 +532,8 @@ impl Arena {
     /// Whether structure `i` has come near enough: who mends the others stays back, while
     /// there are some.
     pub(super) fn stays_back(&self, i: usize) -> bool {
-        if self.stands_off(i) || self.changes_its_coat(i) {
+        let is_still = matches!(self.does(i), Doing::Hops(hops) if hops.is_still());
+        if is_still || self.stands_off(i) || self.changes_its_coat(i) {
             return true;
         }
         let (x, y) = self.structures[i].center();
@@ -567,6 +628,7 @@ impl Arena {
     pub(super) fn go_back_to_the_dens(&mut self) {
         self.draw_the_hands_in();
         for k in 0..self.dens.len() {
+            self.blow_the_heaps_away(self.dens[k].den.room);
             self.dens[k].next_at = None;
             // Once all are dead, the door is open: nobody is left.
             let over = self.packs_of(&self.dens[k]).all(|(_, dead)| dead);

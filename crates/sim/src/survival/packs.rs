@@ -161,7 +161,7 @@ fn cost(pack: Pack) -> f32 {
         Pack::Alone(_) => 1.0,
         Pack::Sprats(_) => 2.0,
         Pack::Guarded(..) => 2.5,
-        Pack::Same(_) => 3.0,
+        Pack::Same(_) | Pack::Of(..) => 3.0,
         Pack::Trio | Pack::Toad(_) | Pack::Ermines(_) => 4.0,
         Pack::Hands(count) => 5.0 * count as f32,
         Pack::Eggs => 6.0,

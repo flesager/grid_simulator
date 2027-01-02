@@ -781,9 +781,10 @@ The steps:
      room, and keep its door shut. The eye of Balor followed, from level 7, and Koschei's egg, from level 16. One more is
      drawn, the ahuizotl, came with level 27.
      From a tester's word that they are too few kinds: the weasel was drawn again, and looks at the
-     ship; sprats, shields, bell toads and ermines came from survival into the levels. Next, one of its
-     own for each land, chosen by the user on drawings: the lid mouse, the pig of iron, the lantern fish,
-     the narwhal, the jerboa, the rainworm, the balloons, the squirrel, the caterpillar, the paired birds.
+     ship; sprats, shields, bell toads and ermines came from survival into the levels. Then one of its
+     own for each land, chosen by the user on drawings. Done: the jerboa (`arena/dens/jerboa.rs`). To come: the
+     lid mouse, the pig of iron, the lantern fish, the narwhal, the rainworm, the balloons, the squirrel, the
+     caterpillar, the paired birds.
    - A seizure warning shows each time the game starts, before the menu, and
      must be accepted (user's decision: the game stays as nervous as it is). Its
      picture, a player who did not read the sign, is pixel art drawn by

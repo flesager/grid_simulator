@@ -554,8 +554,7 @@ fn the_gauge_then_the_lamp_and_not_the_other_way() {
 /// a vane, but once in a great while. Without waves, that take most of the time.
 #[test]
 fn weasels_do_not_jam() {
-    let (mut jams, mut runs) = (0, 0);
-    for name in [
+    let rooms = [
         "rings",
         "shy_den",
         "vane_den",
@@ -589,9 +588,23 @@ fn weasels_do_not_jam() {
         "parterre",
         "tea_garden",
         "topiary",
-    ] {
+    ];
+    nobody_jams(&rooms, &[RED, Pack::Trio, BLUE]);
+}
+
+/// Nor do jerboas, among the heaps they kick up and the sand of the room.
+#[test]
+fn jerboas_do_not_jam() {
+    let hops = Pack::Of(crate::waves::EnemyKind::Jerboa, SHOT_LEVELS[0]);
+    let rooms = ["dunes", "gate_den", "cage_den", "glass_alley", "kiln_yard", "dung_yard", "white_pan", "hour_den"];
+    nobody_jams(&rooms, &[hops, Pack::Trio, hops]);
+}
+
+fn nobody_jams(rooms: &[&str], packs: &[Pack]) {
+    let (mut jams, mut runs) = (0, 0);
+    for &name in rooms {
         for (n, (heading, flipped)) in positions().enumerate() {
-            let path = alone(drawn(name), heading, flipped, &[RED, Pack::Trio, BLUE]);
+            let path = alone(drawn(name), heading, flipped, packs);
             let mut a = Arena::from_map(&Map { start: path.rooms[1].center, ..path.map.clone() });
             a.still_the_waves();
             let (left, top, right, bottom) = path.rooms[1].bounds;

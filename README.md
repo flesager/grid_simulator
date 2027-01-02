@@ -273,6 +273,8 @@ lit, and a wave runs from it to the door it opens:
 - a **bell toad** walks among weasels of its color, from level 22 on: broken among them, its bell
   breaks them too. **Ermines**, from level 31 on, change their coat every five seconds, and stand
   still while they do;
+- **jerboas**, in the city under the sand, come by hops, left, then right. Each third hop kicks up a heap of
+  sand they rest behind: red makes a window of it, and blue goes through;
 - **bars** sort the waves: only blue goes through the fine ones, green too where they stand
   farther apart, red wants the widest side;
 - **currents** run faster than you fly: cross them, go with them, never up them. Shots do not
@@ -532,7 +534,8 @@ each part you have to break, in its color: edged in white while waves can hurt i
   swoons. It only holds out a hand to who is on that side: you on one, the late one on the other.
 - **The Knife Thrower** (level 67), without lamps, so without anybody late, outlines who stands still, then
   comes and pulls his knives out, bent over.
-- **The Spirit Photographer** (level 68): be two in the picture, you and the late one, and the plate cracks.
+- **The Spirit Photographer** (level 68): be two in the picture, you and the late one, and the plate cracks:
+  six seconds to fire at his back, in its color alone.
 - **The Carousel** (level 69) stops while somebody stands on a brake; from there one hits nothing. Leave it to
   the late one.
 - **Narcissus** (level 70) turns to whoever called last, then wants an answer in both ears at once. In the end

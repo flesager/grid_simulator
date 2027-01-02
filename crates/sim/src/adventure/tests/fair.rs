@@ -210,6 +210,24 @@ fn two_on_a_plate_crack_it() {
     assert!(cracks(true) && !cracks(false), "{} {}", cracks(true), cracks(false));
 }
 
+/// Level 68: from the frame to its back, late by two seconds, and in blue alone: one cracked plate is enough.
+#[test]
+fn one_cracked_plate_is_enough_for_the_blue() {
+    let (mut a, _) = facing_boss(3, 68);
+    let places = [spot(&a, 0.0, 62.0), spot(&a, 0.0, 98.0)];
+    stand(&mut a, places[0]);
+    wear(&mut a, "plate holder", 1.0);
+    let cracked = (0..180 * 60).find(|t| (stand(&mut a, places[t / LATE_BY % 2]), step_of(&a) == ASIDE).1);
+    assert!(cracked.is_some());
+    (0..360).for_each(|_| stand(&mut a, places[0]));
+    let (c, front) = (a.arena.point_of(0), a.arena.front_of(0));
+    let behind = (c.0 - 72.0 * front.cos(), c.1 - 72.0 * front.sin());
+    while step_of(&a) == ASIDE && a.arena.stands("shutter") {
+        fires(&mut a, behind, (front.cos(), front.sin()));
+    }
+    assert!(!a.arena.stands("shutter"));
+}
+
 /// Level 69: it stops for who stands on a brake, and for the late one once one left.
 #[test]
 fn the_late_one_stops_the_carousel() {

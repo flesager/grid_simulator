@@ -819,6 +819,21 @@ pub const ERMINE_PACK: usize = 2;
 pub const ERMINE_STRENGTH: f32 = 14.0;
 pub const ERMINE_COAT: u64 = 900;
 pub const ERMINE_CHANGES: u64 = 180;
+/// A jerboa: how strong it is, against a small ship of its area; how fast it goes in a hop, in cells per
+/// tick; how long a hop lasts, and it stands after it; how many it takes to kick up a heap, and how long
+/// it rests behind that one; how fast its ball goes, and how long it hangs before.
+pub const JERBOA_STRENGTH: f32 = 5.5;
+pub const JERBOA_SPEED: f32 = 0.78;
+pub const JERBOA_HOPS: u64 = 60;
+pub const JERBOA_LANDS: u64 = 24;
+pub const JERBOA_KICKS: u32 = 3;
+pub const JERBOA_RESTS: u64 = 150;
+pub const JERBOA_BALL: f32 = 0.8;
+pub const JERBOA_BALL_WAITS: u32 = 80;
+/// Its heaps: how many there are at most in a room; how many blocks are left free round one, so that it
+/// shuts no way, and two of them pass side by side.
+pub const KICKED_HEAPS: usize = 8;
+pub const KICKED_ROOM: usize = 4;
 /// What a wave is worth, in points to spend on packs: the first one, then so many more each; how
 /// fast enemies are, in cells per tick, the same way, and at most; how much tougher each wave; and
 /// the ticks between two packs.

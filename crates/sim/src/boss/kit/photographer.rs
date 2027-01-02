@@ -125,8 +125,8 @@ const PORTRAIT: Step = Step { lasts: FOLLOWS + SHOWS + 12, moves: Move::Rule(1),
 const SMOKES: Step = Step { lasts: 200, moves: Move::Rule(2), warns: true, ..WALKS };
 /// Three legs, one after the other.
 const FOLDS: Step = Step { lasts: 380, moves: Move::Rule(3), warns: true, ..WALKS };
-/// Two on one plate.
-const CRACKED: Step = Step { lasts: 900, moves: Move::Rule(4), ..WALKS };
+/// Two on one plate: one comes from its front, and has to get behind it.
+const CRACKED: Step = Step { lasts: 1080, moves: Move::Rule(4), ..WALKS };
 /// Nobody on it: it changes its plate.
 const CHANGES: Step = Step { lasts: 324, moves: Move::Rule(5), ..WALKS };
 
